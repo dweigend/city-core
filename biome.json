@@ -1,0 +1,168 @@
+{
+	"$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+	"vcs": {
+		"enabled": true,
+		"clientKind": "git",
+		"useIgnoreFile": true
+	},
+	"files": {
+		"includes": ["**", "!experiments", "!docs", "!.svelte-kit", "!build", "!node_modules"]
+	},
+	"html": {
+		"experimentalFullSupportEnabled": true
+	},
+	"formatter": {
+		"enabled": true,
+		"indentStyle": "tab",
+		"lineWidth": 100
+	},
+	"javascript": {
+		"formatter": {
+			"quoteStyle": "single",
+			"trailingCommas": "none"
+		}
+	},
+	"assist": {
+		"actions": {
+			"source": {
+				"organizeImports": "on"
+			}
+		}
+	},
+	"linter": {
+		"enabled": true,
+		"rules": {
+			"preset": "recommended",
+			"style": {
+				"noNonNullAssertion": "error"
+			},
+			"suspicious": {
+				"noExplicitAny": "error"
+			}
+		}
+	},
+	"overrides": [
+		{
+			"includes": ["src/**", "preview/**"],
+			"linter": {
+				"rules": {
+					"style": {
+						"noRestrictedImports": {
+							"level": "error",
+							"options": {
+								"patterns": [
+									{
+										"group": ["**/experiments", "**/experiments/**"],
+										"message": "Nothing in src/ or preview/ may import from experiments/."
+									}
+								]
+							}
+						}
+					}
+				}
+			}
+		},
+		{
+			"includes": ["src/lib/**"],
+			"linter": {
+				"rules": {
+					"style": {
+						"noRestrictedImports": {
+							"level": "error",
+							"options": {
+								"patterns": [
+									{
+										"group": ["**/preview", "**/preview/**", "**/experiments", "**/experiments/**"],
+										"message": "The core library in src/lib/ must not import from preview/ or experiments/."
+									}
+								]
+							}
+						}
+					}
+				}
+			}
+		},
+		{
+			"includes": ["src/lib/gpu/**"],
+			"linter": {
+				"rules": {
+					"style": {
+						"noRestrictedImports": {
+							"level": "error",
+							"options": {
+								"paths": {
+									"three": "Use three/webgpu for rendering and three/tsl for shader nodes."
+								},
+								"patterns": [
+									{
+										"group": ["**/preview", "**/preview/**", "**/experiments", "**/experiments/**"],
+										"message": "The core library in src/lib/ must not import from preview/ or experiments/."
+									}
+								]
+							}
+						}
+					}
+				}
+			}
+		},
+		{
+			"includes": ["src/lib/sim/**"],
+			"linter": {
+				"rules": {
+					"nursery": {
+						"noJsRestrictedProperties": {
+							"level": "error",
+							"options": {
+								"entries": [
+									{
+										"object": "Math",
+										"property": "random",
+										"message": "Rule B4: use rng(seed, key) instead of Math.random()."
+									}
+								]
+							}
+						}
+					},
+					"style": {
+						"noRestrictedGlobals": {
+							"level": "error",
+							"options": {
+								"deniedGlobals": {
+									"window": "Rule B7: sim/ must stay headless.",
+									"document": "Rule B7: sim/ must stay headless.",
+									"navigator": "Rule B7: sim/ must stay headless.",
+									"requestAnimationFrame": "Rule B7: sim/ must stay headless.",
+									"cancelAnimationFrame": "Rule B7: sim/ must stay headless."
+								}
+							}
+						},
+						"noRestrictedImports": {
+							"level": "error",
+							"options": {
+								"paths": {
+									"three": "Rule B2: import only from the three/src/math or curve allow-list in sim/.",
+									"three/webgpu": "Rule B2: no WebGPU renderer imports in sim/.",
+									"three/tsl": "Rule B2: no TSL imports in sim/."
+								},
+								"patterns": [
+									{
+										"group": [
+											"three/addons/*",
+											"../gpu/*",
+											"**/gpu/*",
+											"**/preview",
+											"**/preview/**",
+											"**/experiments",
+											"**/experiments/**"
+										],
+										"message": "Rule A5/B2: sim/ must not import GPU/renderer, three/addons, preview/, or experiments/."
+									}
+								]
+							}
+						}
+					}
+				}
+			}
+		}
+	]
+}

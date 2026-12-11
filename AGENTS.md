@@ -6,10 +6,13 @@ Every change follows the `port` skill: minimal code, the shared syntax, the codi
 
 ## Layout
 
+The repository strictly separates the `city-core` library (`src/lib/`) from the browser preview app (`preview/`). See `docs/structure.md` for full folder boundaries.
+
 - `src/lib/sim/` — headless simulations. Data in, plain objects and typed arrays out. three.js only from the allow-list (B2).
 - `src/lib/gpu/` — the renderer: owns the three.js scene and meshes, one instanced draw per kind, TSL shaders.
-- `src/lib/index.ts` — the only public entry point.
-- `src/routes/lab/<name>/` — one browser page per module; this is where it is verified.
+- `src/lib/index.ts` — the only public entry point of the core library.
+- `preview/` — browser preview & interactive playground (SvelteKit app); `preview/lab/<name>/` holds one verification page per module.
+- `static/` — static assets served by the preview app (e.g., `favicon.svg`).
 - `experiments/` — local, git-ignored workspace for new modules (see Experiments first).
 
 ## Experiments first
@@ -20,7 +23,7 @@ Every new module is built in three stages, in this order:
 2. **Radical refactor:** reduce it to the minimal code that keeps the same result, in the syntax and under all rules of this file.
 3. **Transfer:** only then write it into `src/` (with its lab page), as new code, never by copying the experiment.
 
-Nothing in `src/` imports from `experiments/`. The folder is never committed and may be deleted at any time.
+Nothing in `src/` or `preview/` imports from `experiments/`, and nothing in `src/lib/` imports from `preview/`. The `experiments/` folder is never committed and may be deleted at any time.
 
 ## Architecture
 
@@ -70,6 +73,7 @@ Private study library with one TypeScript function per file, ported from other l
 
 ## Docs
 
+- `docs/structure.md` — folder boundaries separating the core library from the preview app, static assets, experiments and docs.
 - `docs/syntax.md` — the public syntax of the library. Every module follows it.
 - `docs/index.html` — functions of the private city-reference repository that are built and checked (🟢). Search here first when you need a function.
 - `docs/reference.html` — all candidate functions and ideas, with status 🔴 not created, 🟡 file exists but not checked, 🟢 type check passed. A new idea goes here as a new row with 🔴.
@@ -83,3 +87,5 @@ The old repository `city-game-design-system` is a read-only quarry. Code moves o
 ## Git
 
 - `main` plus short-lived branches. Never force-push. No AI attribution.
+- Commit immediately after every step approved by David so each verified state is tracked cleanly.
+- Use checkpoint commits (and lightweight tags like `checkpoint/<name>` at milestones) so progress is always traceable and easy to roll back.

@@ -95,8 +95,11 @@ paths.connect(a, b, { kind: 'bridge' });
 
 ### Render and save
 
+`init()` and `dispose()` are async; `renderer.backend` returns `'webgpu' | 'webgl2' | null`.
+
 ```ts
 const renderer = new CityRenderer({ canvas });
+await renderer.init();
 renderer.render(scene, camera);
 
 scene.addEventListener('change', () => renderer.render(scene, camera));
