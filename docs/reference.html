@@ -7,17 +7,74 @@
 table { border-collapse: collapse; }
 th, td { border: 1px solid #999; padding: 4px 8px; text-align: left; vertical-align: top; }
 pre { margin: 0; white-space: pre-wrap; }
-tr.struck td { color: #888; text-decoration: line-through; }
-tr.struck td:nth-child(2) { text-decoration: none; }
 </style>
 </head>
 <body>
 <h1>City Reference</h1>
-<p>All candidate functions and ideas for the private city-reference repository. One row per function. Add a new idea here as a new row with status 🔴. Functions that are built and checked (🟢) are also listed in <a href="index.html">index.html</a>, the list to search when you need a function.</p>
-<p>Triage: the step from city-core AGENTS.md that decides the row. Only T5 rows are ported. Struck rows are not built; their Triage cell names what replaces them.</p>
+<p>Candidate functions for the private city-reference repository (sibling folder <code>../city-reference</code>, GitHub <code>dweigend/city-reference</code>). Each row is one function from a foreign library or paper that city-core may need and three.js does not provide. Built and checked functions are also listed in <a href="index.html">index.html</a>; search there first.</p>
+
+<h2>Rules</h2>
+<ol>
+<li><b>Everything builds on three.js.</b> city-core uses three.js r187 (core, addons, TSL) as its base. This list only fills real gaps.</li>
+<li><b>three.js core first.</b> Before using anything here, check the three.js core, then <code>three/addons</code> and TSL built-ins. Use them directly when they fit.</li>
+<li><b>Only what three.js does not have.</b> A function goes into this list only if three.js does not provide it explicitly and it cannot be written in a few three.js/TSL lines (triage T1 and T2 in city-core <code>AGENTS.md</code>).</li>
+<li><b>Only with a user.</b> Port a row only when a demo or module needs it now (T0). Everything else stays a candidate.</li>
+<li><b>Port, never depend.</b> A foreign function is ported into city-reference (one function per file, type check), then copied into city-core. No npm dependency (T5).</li>
+<li><b>Truth on the CPU.</b> Functions that run on the GPU are appearance only and never feed back into simulation state (A7).</li>
+</ol>
+
+<h2>Already in three.js</h2>
+<p>Do not port these. Use the three.js function on the right.</p>
+<table>
+<thead><tr><th>Function</th><th>Use instead</th><th>Triage</th></tr></thead>
+<tbody>
+<tr><td>pcgHash</td><td>TSL hash()</td><td>T1</td></tr>
+<tr><td>cellular2d</td><td>TSL mx_worley_noise_float on the GPU</td><td>T1</td></tr>
+<tr><td>ridgedMultifractal2d</td><td>variant of fbm2d (abs and invert per octave)</td><td>T2</td></tr>
+<tr><td>curl3d</td><td>three/addons/tsl/math/curlNoise.js</td><td>T1</td></tr>
+<tr><td>tileableSimplex2d</td><td>TSL mx_noise_float</td><td>T1</td></tr>
+<tr><td>shaderSimplex3d</td><td>TSL mx_noise_float</td><td>T1</td></tr>
+<tr><td>shaderPerlin2d</td><td>TSL mx_noise_float</td><td>T1</td></tr>
+<tr><td>materialxNoise</td><td>TSL mx_noise_float</td><td>T1</td></tr>
+<tr><td>polygonSignedArea</td><td>ShapeUtils.area</td><td>T1</td></tr>
+<tr><td>convexHull</td><td>three/addons/math/ConvexHull.js</td><td>T1</td></tr>
+<tr><td>bridgePolygonHoles</td><td>ShapeUtils.triangulateShape (Earcut)</td><td>T1</td></tr>
+<tr><td>clipPolygonEars</td><td>ShapeUtils.triangulateShape (Earcut)</td><td>T1</td></tr>
+<tr><td>earcut</td><td>ShapeUtils.triangulateShape (Earcut)</td><td>T1</td></tr>
+<tr><td>resamplePolyline</td><td>Curve.getSpacedPoints</td><td>T1</td></tr>
+<tr><td>arcLengthToParameter</td><td>Curve.getUtoTmapping</td><td>T1</td></tr>
+<tr><td>evaluateCatmullRom</td><td>CatmullRomCurve3</td><td>T1</td></tr>
+<tr><td>evaluateCubicBezier</td><td>CubicBezierCurve3</td><td>T1</td></tr>
+<tr><td>parallelTransportFrames</td><td>Curve.computeFrenetFrames</td><td>T1</td></tr>
+<tr><td>twist</td><td>rotate positionLocal by an angle from its height</td><td>T2</td></tr>
+<tr><td>taper</td><td>scale positionLocal by its height</td><td>T2</td></tr>
+<tr><td>bend</td><td>bend positionLocal along an arc in a few TSL lines</td><td>T2</td></tr>
+<tr><td>revolveProfile</td><td>LatheGeometry</td><td>T1</td></tr>
+<tr><td>bSplinePatch</td><td>three/addons/curves/NURBSSurface.js</td><td>T1</td></tr>
+<tr><td>parametricNormal</td><td>cross product of two TSL derivatives</td><td>T2</td></tr>
+<tr><td>sweepProfile</td><td>TubeGeometry / ExtrudeGeometry with extrudePath</td><td>T1</td></tr>
+<tr><td>instancePathOffset</td><td>three.js example webgpu_instance_path</td><td>T1</td></tr>
+<tr><td>billboard</td><td>SpriteNodeMaterial</td><td>T1</td></tr>
+<tr><td>toonBands</td><td>MeshToonNodeMaterial</td><td>T1</td></tr>
+<tr><td>triplanarSample</td><td>TSL triplanarTexture</td><td>T1</td></tr>
+<tr><td>roundedBoxSdf</td><td>a few TSL lines</td><td>T2</td></tr>
+<tr><td>matcapUv</td><td>MeshMatcapNodeMaterial</td><td>T1</td></tr>
+<tr><td>invertedHull</td><td>TSL toonOutlinePass</td><td>T1</td></tr>
+<tr><td>objectIdEdge</td><td>three/addons/tsl/display/OutlineNode.js</td><td>T1</td></tr>
+<tr><td>robertsCross</td><td>three/addons/tsl/display/SobelOperatorNode.js</td><td>T1</td></tr>
+<tr><td>creaseDepthEdge</td><td>three/addons/tsl/display/OutlineNode.js</td><td>T1</td></tr>
+<tr><td>sobelDepthNormal</td><td>three/addons/tsl/display/SobelOperatorNode.js</td><td>T1</td></tr>
+<tr><td>particleStep</td><td>TSL compute (three.js example webgpu_compute_particles)</td><td>T1</td></tr>
+<tr><td>frustumSphereVisible</td><td>Frustum.intersectsSphere; renderer culls</td><td>T1</td></tr>
+<tr><td>boidsVelocityStep</td><td>TSL compute (three.js example webgpu_compute_birds)</td><td>T1</td></tr>
+<tr><td>bitonicCompareSwap</td><td>three/addons/gpgpu/BitonicSort.js</td><td>T1</td></tr>
+</tbody>
+</table>
+
+<h2>Candidates</h2>
 <p>Status: 🔴 not created · 🟡 file exists, not checked · 🟢 file exists, type check passed</p>
-<p>Order: basics (random, noise, geometry) → structure (grid, graph) → ground (terrain, water) → growth and shape → GPU (deform, surface, outline, compute).</p>
-<p>218 functions: Random (19) · Noise (16) · Geometry (37) · Grid (17) · Graph (18) · Terrain (15) · Water (20) · Growth (22) · Shape (13) · Deform (vertex) (16) · Surface (fragment) (11) · Outline (6) · Compute (8)</p>
+<p>Order: basics (random, noise, geometry) → structure (grid, graph) → ground (terrain, water) → growth and shape → GPU (deform, surface).</p>
+<p>147 functions: Random (5) · Noise (4) · Geometry (25) · Grid (17) · Graph (18) · Terrain (15) · Water (20) · Growth (22) · Shape (13) · Deform (vertex) (4) · Surface (fragment) (4)</p>
 <table>
 <thead>
 <tr>
@@ -69,66 +126,6 @@ tr.struck td:nth-child(2) { text-decoration: none; }
 <td></td>
 </tr>
 <tr><th colspan="13">Random</th></tr>
-<tr class="struck">
-<td>🔴</td>
-<td>T0 – no user: covered by keyedSeed</td>
-<td>random-xxhash32.ts</td>
-<td>xxhash32</td>
-<td>cpu</td>
-<td>Hashes a byte sequence to a 32-bit unsigned integer.</td>
-<td>Takes bytes and an optional 32-bit seed. Independent implementations agree when they read the same bytes with the specified little-endian word order.</td>
-<td>Fingerprint serialized terrain chunk inputs for a quick cache lookup.</td>
-<td>Do not use the digest as a unique save ID or as proof that two files are identical.</td>
-<td><pre>fingerprint ← xxhash32(chunk bytes, world seed)</pre></td>
-<td><a href="https://github.com/Cyan4973/xxHash/blob/dev/xxhash.h#L2184">xxHash</a><br>xxhash.h · C · BSD-2-Clause</td>
-<td></td>
-<td>MurmurHash3 x86_32</td>
-</tr>
-<tr class="struck">
-<td>🔴</td>
-<td>T0 – no user: covered by keyedSeed</td>
-<td>random-murmur3-fmix32.ts</td>
-<td>murmur3Fmix32</td>
-<td>cpu</td>
-<td>Mixes the bits of a single 32-bit word using the MurmurHash3 finalizer.</td>
-<td>Returns a 32-bit word after a fixed sequence of shifts and multiplies. It can spread changes in a packed integer across the result.</td>
-<td>Mix compact lot indices before mapping them to roof tint variations.</td>
-<td>Do not XOR a list of fields and rely on this finalizer to distinguish changes in field order.</td>
-<td><pre>bits ← murmur3Fmix32(packed lot index)</pre></td>
-<td><a href="https://github.com/aappleby/smhasher/blob/master/src/MurmurHash3.cpp#L68">SMHasher by Austin Appleby</a><br>MurmurHash3.cpp · C++ · Public domain</td>
-<td></td>
-<td>PCG RXS-M-XS hash</td>
-</tr>
-<tr class="struck">
-<td>🔴</td>
-<td>T1 – three.js has it: TSL hash()</td>
-<td>random-pcg-hash.ts</td>
-<td>pcgHash</td>
-<td>compute</td>
-<td>Maps one unsigned 32-bit input to a pseudorandom unsigned word with the PCG output permutation.</td>
-<td>Runs with fixed-cost 32-bit integer arithmetic. The same input always gives the same result.</td>
-<td>Generate one repeatable phase or wind offset per GPU instance.</td>
-<td>Do not feed more tuple bits than fit in the input word and assume every instance still gets a distinct key.</td>
-<td><pre>phase ← uintToUnit(pcgHash(instance index))</pre></td>
-<td><a href="https://www.reedbeta.com/blog/hash-functions-for-gpu-rendering/">Nathan Reed, Hash Functions for GPU Rendering</a><br>Hash Functions for GPU Rendering · C-style shader code · CC-BY-4.0</td>
-<td>Mark Jarzynski and Marc Olano 2020 &quot;Hash Functions for GPU Rendering&quot;</td>
-<td>Jarzynski and Olano pcg3d for multidimensional inputs</td>
-</tr>
-<tr class="struck">
-<td>🔴</td>
-<td>T0 – no user: covered by keyedSeed</td>
-<td>random-squirrel-noise-5.ts</td>
-<td>squirrelNoise5</td>
-<td>cpu</td>
-<td>Hashes an integer position and seed without advancing a generator.</td>
-<td>Takes a signed 32-bit index and unsigned 32-bit seed. Results can be queried in any order.</td>
-<td>Assign each indexed tree instance a stable palette variation when chunks load asynchronously.</td>
-<td>Do not sample adjacent indices expecting smooth terrain heights.</td>
-<td><pre>tint bits ← squirrelNoise5(tree index, grove seed)</pre></td>
-<td><a href="https://gist.github.com/kevinmoran/0198d8e9de0da7057abe8b8b34d50f86">Squirrel Eiserloh, original header mirrored by Kevin Moran</a><br>SquirrelNoise5.hpp · C++ · CC-BY-3.0-US</td>
-<td></td>
-<td>Squirrel3 from Eiserloh&#x27;s GDC talk, and PCG hash</td>
-</tr>
 <tr>
 <td>🔴</td>
 <td>T5</td>
@@ -158,81 +155,6 @@ tr.struck td:nth-child(2) { text-decoration: none; }
 <td><a href="https://gist.github.com/tommyettinger/46a874533244883189143505d203312c">Tommy Ettinger, original Mulberry32 reference</a><br>mulberry32.c · C · CC0-1.0</td>
 <td></td>
 <td>SplitMix32 for a one-word generator with a bijective output mix</td>
-</tr>
-<tr class="struck">
-<td>🔴</td>
-<td>T0 – no user: one PRNG is enough (mulberry32)</td>
-<td>random-sfc32.ts</td>
-<td>sfc32</td>
-<td>cpu</td>
-<td>Advances Small Fast Counter&#x27;s three mixing words and counter to generate a random value.</td>
-<td>Takes four 32-bit state words. Match the seeding and warm-up procedure if comparing streams across implementations.</td>
-<td>Drive a repeatable sequence of facade details inside one building generator.</td>
-<td>Do not share one mutable stream among independent chunk jobs whose execution order can change.</td>
-<td><pre>next state, draw ← sfc32(facade state)</pre></td>
-<td><a href="https://github.com/bryc/code/blob/master/jshash/PRNGs.md#sfc32">Chris Doty-Humphrey&#x27;s PractRand generator, JavaScript port by bryc</a><br>PRNGs.md · JavaScript · No explicit license found for this port</td>
-<td></td>
-<td>PractRand C++ reference, or xoshiro128**</td>
-</tr>
-<tr class="struck">
-<td>🔴</td>
-<td>T0 – no user: one PRNG is enough (mulberry32)</td>
-<td>random-xoshiro128-star-star.ts</td>
-<td>xoshiro128StarStar</td>
-<td>cpu</td>
-<td>Advances a four-word xoshiro state and returns a scrambled 32-bit word.</td>
-<td>Requires a nonzero 128-bit state. The reference also describes jump operations for separating streams.</td>
-<td>Run long, reproducible sequences for settlement generation or block-level decoration.</td>
-<td>Do not initialize all four state words to zero or silently replace a saved generator with this one.</td>
-<td><pre>next state, bits ← xoshiro128StarStar(block state)</pre></td>
-<td><a href="https://prng.di.unimi.it/xoshiro128starstar.c">Blackman and Vigna, xoshiro128** reference</a><br>xoshiro128starstar.c · C · Public-domain dedication with permissive grant</td>
-<td>David Blackman and Sebastiano Vigna 2021 &quot;Scrambled Linear Pseudorandom Number Generators&quot;</td>
-<td>sfc32, or pure-rand&#x27;s distinct xoroshiro128+ generator</td>
-</tr>
-<tr class="struck">
-<td>🔴</td>
-<td>T0 – no user: one PRNG is enough (mulberry32)</td>
-<td>random-splitmix32.ts</td>
-<td>splitmix32</td>
-<td>cpu</td>
-<td>Steps a 32-bit counter by a fixed odd increment and mixes the result into a random word.</td>
-<td>Uses the second SplitMix32 variant in the source, identified by multipliers 0x21f0aaad and 0x735a2d97. The state has a period of 2^32.</td>
-<td>Expand each chunk seed into a few state words or drive small, local scatter passes.</td>
-<td>Do not substitute another SplitMix32 variant when loading saved streams.</td>
-<td><pre>next state, word ← splitmix32(chunk state)</pre></td>
-<td><a href="https://github.com/bryc/code/blob/master/jshash/PRNGs.md#splitmix32">bryc, SplitMix32 variants</a><br>PRNGs.md · JavaScript · No explicit license found for this port</td>
-<td></td>
-<td>Marc B. Reynolds&#x27;s 32-bit Weyl-sequence mixers</td>
-</tr>
-<tr class="struck">
-<td>🔴</td>
-<td>T0 – no user: one PRNG is enough (mulberry32)</td>
-<td>random-splitmix64.ts</td>
-<td>splitmix64</td>
-<td>cpu</td>
-<td>Advances a 64-bit state and mixes it into a pseudorandom 64-bit word.</td>
-<td>Uses unsigned wrapping arithmetic. A TypeScript port needs BigInt or exact 32-bit limbs to preserve all bits.</td>
-<td>Expand a 64-bit world seed into generator state without discarding its high word.</td>
-<td>Do not use ordinary JavaScript number multiplication for a bit-exact port.</td>
-<td><pre>next state, word ← splitmix64(world seed state)</pre></td>
-<td><a href="https://prng.di.unimi.it/splitmix.c">Sebastiano Vigna, SplitMix64 reference</a><br>splitmix.c · C · Public-domain dedication with permissive grant</td>
-<td>Guy L. Steele Jr., Doug Lea and Christine H. Flood 2014 &quot;Fast Splittable Pseudorandom Number Generators&quot;</td>
-<td>OpenJDK SplittableRandom for the broader split API</td>
-</tr>
-<tr class="struck">
-<td>🔴</td>
-<td>T0 – no user: one PRNG is enough (mulberry32)</td>
-<td>random-philox-4x32.ts</td>
-<td>philox4x32</td>
-<td>cpu</td>
-<td>Turns a four-word counter and two-word key into four pseudorandom 32-bit words.</td>
-<td>Use the reference&#x27;s ten-round Philox4x32 variant. Counters can be evaluated independently and require exact high and low halves of 32-by-32-bit products.</td>
-<td>Generate each tree candidate from its chunk and candidate index so unrelated insertions do not shift results.</td>
-<td>Do not reuse a key and counter combination for draws meant to be independent.</td>
-<td><pre>draws ← philox4x32(candidate counter, world key)</pre></td>
-<td><a href="https://github.com/DEShawResearch/random123/blob/main/include/Random123/philox.h#L449">D. E. Shaw Research Random123</a><br>philox.h · C/C++ · BSD-3-Clause</td>
-<td>John K. Salmon, Mark A. Moraes, Ron O. Dror and David E. Shaw 2011 &quot;Parallel Random Numbers: As Easy as 1, 2, 3&quot;</td>
-<td>Random123 Threefry</td>
 </tr>
 <tr>
 <td>🔴</td>
@@ -264,81 +186,6 @@ tr.struck td:nth-child(2) { text-decoration: none; }
 <td></td>
 <td>Prefix sums and binary search, or an alias table</td>
 </tr>
-<tr class="struck">
-<td>🔴</td>
-<td>T0 – no user: weightedChoice is enough</td>
-<td>random-build-alias-table.ts</td>
-<td>buildAliasTable</td>
-<td>cpu</td>
-<td>Preprocesses discrete weights into probability thresholds and alias indices.</td>
-<td>Uses linear time and memory for a finite nonnegative weight list with a positive total. The resulting table can be reused across draws.</td>
-<td>Cache a weighted species table for a district whose planting policy changes infrequently.</td>
-<td>Do not rebuild the table for each draw or reuse it after the weights change.</td>
-<td><pre>tree table ← buildAliasTable(species weights)</pre></td>
-<td><a href="https://github.com/mmp/pbrt-v4/blob/master/src/pbrt/util/sampling.cpp#L563">PBRT v4</a><br>sampling.cpp · C++ · Apache-2.0</td>
-<td>Michael D. Vose 1991 &quot;A Linear Algorithm for Generating Random Numbers with a Given Distribution&quot;</td>
-<td>Keith Schwarz&#x27;s Vose alias implementation</td>
-</tr>
-<tr class="struck">
-<td>🔴</td>
-<td>T0 – no user: weightedChoice is enough</td>
-<td>random-sample-alias-table.ts</td>
-<td>sampleAliasTable</td>
-<td>cpu</td>
-<td>Uses a uniform draw to choose a table column and resolve its primary or alias outcome.</td>
-<td>Makes a constant-time draw from a prebuilt alias table. PBRT can also return the chosen probability and remap the draw within the selected outcome.</td>
-<td>Pick a species for each of thousands of seeded tree instances from a shared district table.</td>
-<td>Do not pass raw weights or a table prepared for a different species ordering.</td>
-<td><pre>species index ← sampleAliasTable(tree table, uniform draw)</pre></td>
-<td><a href="https://github.com/mmp/pbrt-v4/blob/master/src/pbrt/util/sampling.cpp#L620">PBRT v4</a><br>sampling.cpp · C++ · Apache-2.0</td>
-<td>Michael D. Vose 1991 &quot;A Linear Algorithm for Generating Random Numbers with a Given Distribution&quot;</td>
-<td>Direct weighted choice for small or changing lists</td>
-</tr>
-<tr class="struck">
-<td>🔴</td>
-<td>T0 – no user: no demo needs it</td>
-<td>random-gaussian-sample.ts</td>
-<td>gaussianSample</td>
-<td>cpu</td>
-<td>Uses the Marsaglia polar method to transform uniform draws into normally distributed values.</td>
-<td>Takes a mean and standard deviation. Rejection means variable draw counts, and the source caches the second value for the next call.</td>
-<td>Vary the height of street trees around a species mean, with explicit age or height bounds where needed.</td>
-<td>Do not use raw Gaussian outputs for dimensions that must always stay positive or within zoning limits.</td>
-<td><pre>height ← clamp(gaussianSample(tree seed, mean, spread), min, max)</pre></td>
-<td><a href="https://github.com/d3/d3-random/blob/main/src/normal.js">d3-random</a><br>normal.js · JavaScript · ISC</td>
-<td>George Marsaglia and Thomas A. Bray 1964 &quot;A Convenient Method for Generating Normal Variables&quot;</td>
-<td>Box–Muller transform</td>
-</tr>
-<tr class="struck">
-<td>🔴</td>
-<td>T0 – no user: no demo needs it</td>
-<td>random-sample-disk.ts</td>
-<td>sampleDisk</td>
-<td>cpu</td>
-<td>Maps a pair of uniform samples to a uniform-area point on a disk with the concentric square-to-disk transform.</td>
-<td>The output is on the unit disk. Scale and translate it to the desired radius and center.</td>
-<td>Scatter flower clumps within a round planting bed without favoring its center.</td>
-<td>Do not use it when points require a minimum spacing or must lie on the circumference.</td>
-<td><pre>point ← bed center + radius × sampleDisk(u, v)</pre></td>
-<td><a href="https://github.com/mmp/pbrt-v4/blob/master/src/pbrt/util/sampling.h#L325">PBRT v4</a><br>sampling.h · C++ · Apache-2.0</td>
-<td>Peter Shirley and Kenneth Chiu 1997 &quot;A Low Distortion Map Between Disk and Square&quot;</td>
-<td>Polar disk map with square-root radius</td>
-</tr>
-<tr class="struck">
-<td>🔴</td>
-<td>T0 – no user: no demo needs it</td>
-<td>random-sample-sphere.ts</td>
-<td>sampleSphere</td>
-<td>cpu</td>
-<td>Maps two uniform draws to a direction uniformly distributed over the unit sphere.</td>
-<td>Returns a unit direction spanning all orientations. It samples solid angle uniformly.</td>
-<td>Generate isotropic perturbation directions for dry-run tests of 3D tree LOD selection.</td>
-<td>Do not use it as a hemisphere sampler or as a uniform distribution inside a sphere.</td>
-<td><pre>direction ← sampleSphere(u, v)</pre></td>
-<td><a href="https://github.com/mmp/pbrt-v4/blob/master/src/pbrt/util/sampling.h#L391">PBRT v4</a><br>sampling.h · C++ · Apache-2.0</td>
-<td></td>
-<td>Marsaglia&#x27;s sphere-point picking method</td>
-</tr>
 <tr>
 <td>🔴</td>
 <td>T5</td>
@@ -355,36 +202,6 @@ tr.struck td:nth-child(2) { text-decoration: none; }
 <td>Dunbar and Humphreys&#x27;s scalloped sectors, or progressive multi-jittered sets for reusable ordered samples</td>
 </tr>
 <tr><th colspan="13">Noise</th></tr>
-<tr class="struck">
-<td>🔴</td>
-<td>T0 – no user: one CPU kernel is enough (simplex2d)</td>
-<td>noise-value-2d.ts</td>
-<td>value2d</td>
-<td>cpu</td>
-<td>Interpolates pseudorandom scalar values at the four corners of a square lattice cell.</td>
-<td>Uses seeded lattice values and a cubic Hermite fade. The lattice can show through at some scales.</td>
-<td>Add broad, low-amplitude variation to soil moisture or vegetation density.</td>
-<td>Do not use it as the sole terrain basis where visible square-grid structure is unacceptable.</td>
-<td><pre>moisture ← value2d(world seed, scaled XZ)</pre></td>
-<td><a href="https://github.com/Auburn/FastNoiseLite/blob/master/C/FastNoiseLite.h#L1833">FastNoise Lite</a><br>FastNoiseLite.h · C · MIT</td>
-<td></td>
-<td>Inigo Quilez&#x27;s value noise examples</td>
-</tr>
-<tr class="struck">
-<td>🔴</td>
-<td>T0 – no user: one CPU kernel is enough (simplex2d)</td>
-<td>noise-perlin-2d.ts</td>
-<td>perlin2d</td>
-<td>cpu</td>
-<td>Interpolates corner gradient dot products with a quintic fade to make smooth 2D noise.</td>
-<td>Takes a seed and position. Scale the coordinates to set the wavelength. The lattice can still introduce directional bias.</td>
-<td>Build an editable low-frequency elevation layer beneath the street grid.</td>
-<td>Do not expect opposite terrain edges to meet seamlessly without a periodic variant.</td>
-<td><pre>height offset ← amplitude × perlin2d(world seed, scaled XZ)</pre></td>
-<td><a href="https://github.com/Auburn/FastNoiseLite/blob/master/C/FastNoiseLite.h#L1688">FastNoise Lite</a><br>FastNoiseLite.h · C · MIT</td>
-<td>Ken Perlin 2002 &quot;Improving Noise&quot;</td>
-<td>Ken Perlin&#x27;s Improved Noise reference</td>
-</tr>
 <tr>
 <td>🔴</td>
 <td>T5</td>
@@ -400,66 +217,6 @@ tr.struck td:nth-child(2) { text-decoration: none; }
 <td>Stefan Gustavson 2005 &quot;Simplex noise demystified&quot;</td>
 <td>FastNoise Lite simplex</td>
 </tr>
-<tr class="struck">
-<td>🔴</td>
-<td>T0 – no user: one CPU kernel is enough (simplex2d)</td>
-<td>noise-simplex-3d.ts</td>
-<td>simplex3d</td>
-<td>cpu</td>
-<td>Constructs a scalar noise sampler over tetrahedra in three dimensions.</td>
-<td>Takes a seeded permutation and three coordinates. Nearby points produce coherent values along all three axes.</td>
-<td>Vary ground material through bridge embankments and exposed cut faces using one volumetric field.</td>
-<td>Do not use it for solid-cell occupancy where a direct query against the grid is required.</td>
-<td><pre>stone blend ← simplex3d(world seed)(scaled XYZ)</pre></td>
-<td><a href="https://github.com/jwagner/simplex-noise.js/blob/main/simplex-noise.ts#L201">simplex-noise.js</a><br>simplex-noise.ts · TypeScript · MIT</td>
-<td>Stefan Gustavson 2005 &quot;Simplex noise demystified&quot;</td>
-<td>OpenSimplex2 3D, or Ashima&#x27;s shader implementation</td>
-</tr>
-<tr class="struck">
-<td>🔴</td>
-<td>T0 – no user: one CPU kernel is enough (simplex2d)</td>
-<td>noise-simplex-4d.ts</td>
-<td>simplex4d</td>
-<td>cpu</td>
-<td>Constructs a noise sampler over 4D simplices with five contributing corners.</td>
-<td>Accepts four coordinates and a seeded permutation. Two angle-to-circle mappings can make a seamless 2D field or one can make a looping animation.</td>
-<td>Build a repeatable preview of looping two-dimensional wind variation by spending two coordinates on time.</td>
-<td>Do not provide raw increasing time as the fourth coordinate when the animation must close seamlessly.</td>
-<td><pre>gust ← simplex4d(wind seed)(x, z, cos phase, sin phase)</pre></td>
-<td><a href="https://github.com/jwagner/simplex-noise.js/blob/main/simplex-noise.ts#L346">simplex-noise.js</a><br>simplex-noise.ts · TypeScript · MIT</td>
-<td>Stefan Gustavson 2005 &quot;Simplex noise demystified&quot;</td>
-<td>stegu/webgl-noise 4D simplex</td>
-</tr>
-<tr class="struck">
-<td>🔴</td>
-<td>T0 – no user: one CPU kernel is enough (simplex2d)</td>
-<td>noise-open-simplex2-3d.ts</td>
-<td>openSimplex23d</td>
-<td>cpu</td>
-<td>Evaluates OpenSimplex2&#x27;s faster 3D noise with the orientation tuned for a distinguished vertical axis.</td>
-<td>Takes a 64-bit seed and 3D coordinates. The ImproveXZ entry point treats Y as vertical or time.</td>
-<td>Sample terrain variation across XZ at a continuous season parameter on Y.</td>
-<td>Do not port the 64-bit lattice hash using lossy floating-point integer arithmetic.</td>
-<td><pre>variation ← openSimplex23d(seed, x, season, z)</pre></td>
-<td><a href="https://github.com/KdotJPG/OpenSimplex2/blob/master/java/OpenSimplex2.java#L160">KdotJPG OpenSimplex2</a><br>OpenSimplex2.java · Java · CC0-1.0</td>
-<td></td>
-<td>OpenSimplex2S for a different visual character, or FastNoise Lite&#x27;s 3D OpenSimplex2</td>
-</tr>
-<tr class="struck">
-<td>🔴</td>
-<td>T1 – three.js has it: TSL mx_worley_noise_float on the GPU</td>
-<td>noise-cellular-2d.ts</td>
-<td>cellular2d</td>
-<td>cpu</td>
-<td>Measures distances to nearby pseudorandom feature points in a jittered lattice.</td>
-<td>Provides nearest and second-nearest distance modes, cell values and several distance metrics. Stay within the supported jitter range for the fixed neighborhood search.</td>
-<td>Use a nearest-distance difference to draw stone seams in plaza paving.</td>
-<td>Do not treat its jittered sites as a Poisson disk sample or use arbitrary jitter with the fixed search radius.</td>
-<td><pre>seam mask ← threshold(cellular2d(seed, XZ, distance difference mode))</pre></td>
-<td><a href="https://github.com/Auburn/FastNoiseLite/blob/master/C/FastNoiseLite.h#L1412">FastNoise Lite</a><br>FastNoiseLite.h · C · MIT</td>
-<td>Steven Worley 1996 &quot;A Cellular Texture Basis Function&quot;</td>
-<td>Worley&#x27;s original cellular basis, or stegu/webgl-noise cellular</td>
-</tr>
 <tr>
 <td>🔴</td>
 <td>T5</td>
@@ -474,21 +231,6 @@ tr.struck td:nth-child(2) { text-decoration: none; }
 <td><a href="https://github.com/Auburn/FastNoiseLite/blob/master/C/FastNoiseLite.h#L785">FastNoise Lite</a><br>FastNoiseLite.h · C · MIT</td>
 <td></td>
 <td>Inigo Quilez&#x27;s fBm examples</td>
-</tr>
-<tr class="struck">
-<td>🔴</td>
-<td>T2 – a few three.js/TSL lines: variant of fbm2d (abs and invert per octave)</td>
-<td>noise-ridged-multifractal-2d.ts</td>
-<td>ridgedMultifractal2d</td>
-<td>cpu</td>
-<td>Folds signed noise around zero into ridges and combines the results across octaves.</td>
-<td>FastNoise Lite optionally uses each ridge value to weight the next octave. With weighting disabled, it is a simple sum of ridged octaves.</td>
-<td>Add low relief to rocky bluffs or raised terrain beyond developable blocks.</td>
-<td>Do not treat the ridges as a drainage network or as evidence that water flows in the resulting valleys.</td>
-<td><pre>ridge mask ← ridgedMultifractal2d(seed, XZ, octave settings)</pre></td>
-<td><a href="https://github.com/Auburn/FastNoiseLite/blob/master/C/FastNoiseLite.h#L828">FastNoise Lite</a><br>FastNoiseLite.h · C · MIT</td>
-<td></td>
-<td>Musgrave&#x27;s ridged multifractal and libnoise RidgedMulti</td>
 </tr>
 <tr>
 <td>🔴</td>
@@ -520,81 +262,6 @@ tr.struck td:nth-child(2) { text-decoration: none; }
 <td></td>
 <td>Gustavson and McEwan&#x27;s psrdnoise for periodic analytic derivatives</td>
 </tr>
-<tr class="struck">
-<td>🔴</td>
-<td>T1 – three.js has it: three/addons/tsl/math/curlNoise.js</td>
-<td>noise-curl-3d.ts</td>
-<td>curl3d</td>
-<td>compute</td>
-<td>Approximates the curl of a 3D noise vector field with central differences and normalizes the result to a direction.</td>
-<td>The source samples six neighboring positions and uses three scalar noise evaluations at each. Normalization discards speed and can alter divergence.</td>
-<td>Give GPU animated leaf particles a gentle swirling direction around rows of trees.</td>
-<td>Do not treat the normalized output as a mass-conserving flow or use it for river routing.</td>
-<td><pre>direction ← curl3d(leaf position × scale)</pre></td>
-<td><a href="https://github.com/cabbibo/glsl-curl-noise/blob/master/curl.glsl#L14">Isaac Cohen, glsl-curl-noise</a><br>curl.glsl · GLSL · BSD, variant unspecified in package metadata</td>
-<td>Robert Bridson, Jim Hourihan and Marcus Nordenstam 2007 &quot;Curl-Noise for Procedural Fluid Flow&quot;</td>
-<td>Analytic curl using derivative-capable noise as the vector potential</td>
-</tr>
-<tr class="struck">
-<td>🔴</td>
-<td>T1 – three.js has it: TSL mx_noise_float</td>
-<td>noise-tileable-simplex-2d.ts</td>
-<td>tileableSimplex2d</td>
-<td>fragment</td>
-<td>Evaluates periodic simplex noise with rotating gradients and returns the analytic 2D derivative.</td>
-<td>A positive X period must be an integer. A positive Y period must be an even integer for the requested period to match the actual tiling period. Nonpositive periods disable wrapping on that axis.</td>
-<td>Make a seamless repeating paving microtexture with a matching bump gradient across UV seams.</td>
-<td>Do not request an odd Y period and expect the texture to join at that period.</td>
-<td><pre>value, gradient ← tileableSimplex2d(UV × periods, periods (8, 6), rotation)</pre></td>
-<td><a href="https://github.com/stegu/psrdnoise/blob/main/src/psrdnoise2.glsl#L67">Stefan Gustavson and Ian McEwan, psrdnoise</a><br>psrdnoise2.glsl · GLSL · MIT</td>
-<td>Stefan Gustavson and Ian McEwan 2022 &quot;Tiling Simplex Noise and Flow Noise in Two and Three Dimensions&quot;</td>
-<td>stegu/webgl-noise periodic classic noise or 4D simplex on a torus</td>
-</tr>
-<tr class="struck">
-<td>🔴</td>
-<td>T1 – three.js has it: TSL mx_noise_float</td>
-<td>noise-shader-simplex-3d.ts</td>
-<td>shaderSimplex3d</td>
-<td>fragment</td>
-<td>Evaluates 3D simplex noise using arithmetic lattice permutations in a shader.</td>
-<td>Uses a 3D coordinate and no texture lookup or permutation buffer. Very large coordinates lose useful precision in shader floats.</td>
-<td>Shade rock faces and terrain cutaways with a single object-space mottling field.</td>
-<td>Do not use it as a bit-matching shader clone of simplex-noise.js or sample it at unrecentered, very large world positions.</td>
-<td><pre>rock color ← palette(shaderSimplex3d(local XYZ × scale))</pre></td>
-<td><a href="https://github.com/ashima/webgl-noise/blob/master/src/noise3D.glsl#L30">Ashima Arts and Stefan Gustavson, webgl-noise</a><br>noise3D.glsl · GLSL · MIT</td>
-<td>Ian McEwan, David Sheets, Stefan Gustavson and Mark Richardson 2012 &quot;Efficient Computational Noise in GLSL&quot;</td>
-<td>LYGIA&#x27;s WGSL simplex noise</td>
-</tr>
-<tr class="struck">
-<td>🔴</td>
-<td>T1 – three.js has it: TSL mx_noise_float</td>
-<td>noise-shader-perlin-2d.ts</td>
-<td>shaderPerlin2d</td>
-<td>vertex</td>
-<td>Evaluates classic 2D gradient noise directly in WGSL with arithmetic gradient selection and quintic interpolation.</td>
-<td>Takes a float vector and computes gradients without a lookup texture. The modular permutation repeats on its lattice.</td>
-<td>Gently displace vertices of an ornamental ground mesh using locally scaled XZ coordinates.</td>
-<td>Do not use it for collision geometry unless CPU and GPU can evaluate the same field.</td>
-<td><pre>vertex Y ← base Y + amplitude × shaderPerlin2d(local XZ)</pre></td>
-<td><a href="https://github.com/patriciogonzalezvivo/lygia/blob/main/generative/cnoise.wgsl#L16">LYGIA, Gustavson and McEwan&#x27;s classic Perlin noise</a><br>cnoise.wgsl · WGSL · MIT, per-file notice</td>
-<td>Ken Perlin 2002 &quot;Improving Noise&quot;</td>
-<td>stegu/webgl-noise classicnoise2D.glsl or three.js MaterialX noise</td>
-</tr>
-<tr class="struck">
-<td>🔴</td>
-<td>T1 – three.js has it: TSL mx_noise_float</td>
-<td>noise-materialx-noise.ts</td>
-<td>materialxNoise</td>
-<td>fragment</td>
-<td>Builds a three.js TSL expression for scalar MaterialX Perlin noise, then applies amplitude and an additive pivot.</td>
-<td>Accepts a 2D or 3D coordinate node. The wrapper defaults to UVs and delegates gradient evaluation to the MaterialX node implementation.</td>
-<td>Keep facade plaster variation inside the existing WebGPU material graph and use local 3D positions where UV seams would show.</td>
-<td>Do not use its shader expression as a CPU sampler for parcel generation or save data.</td>
-<td><pre>plaster blend ← materialxNoise(local XYZ × scale, amplitude, pivot)</pre></td>
-<td><a href="https://github.com/mrdoob/three.js/blob/dev/src/nodes/materialx/MaterialXNodes.js#L67">three.js TSL MaterialX nodes</a><br>MaterialXNodes.js · JavaScript with TSL · MIT</td>
-<td></td>
-<td>MaterialX standard-library noise, or LYGIA cnoise</td>
-</tr>
 <tr><th colspan="13">Geometry</th></tr>
 <tr>
 <td>🔴</td>
@@ -610,21 +277,6 @@ tr.struck td:nth-child(2) { text-decoration: none; }
 <td><a href="https://github.com/mourner/robust-predicates/blob/main/src/orient2d.js#L55">robust-predicates (Vladimir Agafonkin)</a><br>src/orient2d.js · JavaScript · Unlicense</td>
 <td>Shewchuk 1997 &quot;Adaptive Precision Floating-Point Arithmetic and Fast Robust Geometric Predicates&quot;</td>
 <td>Shewchuk&#x27;s predicates.c</td>
-</tr>
-<tr class="struck">
-<td>🔴</td>
-<td>T1 – three.js has it: ShapeUtils.area</td>
-<td>geometry-polygon-signed-area.ts</td>
-<td>polygonSignedArea</td>
-<td>cpu</td>
-<td>Sums cross products to obtain the signed area of a planar ring.</td>
-<td>Implicitly closes the ring. The sign gives winding under d3&#x27;s screen-coordinate convention. Holes can be subtracted separately.</td>
-<td>Check parcel area and normalize outer-ring and hole winding before triangulation.</td>
-<td>Use a polygon union before measuring overlapping or self-crossing filled regions.</td>
-<td><pre>area = polygonSignedArea(parcelRing)</pre></td>
-<td><a href="https://github.com/d3/d3-polygon/blob/main/src/area.js#L1">d3-polygon</a><br>src/area.js · JavaScript · ISC</td>
-<td></td>
-<td>Clipper2 Clipper.Area</td>
 </tr>
 <tr>
 <td>🔴</td>
@@ -686,21 +338,6 @@ tr.struck td:nth-child(2) { text-decoration: none; }
 <td>Douglas and Peucker 1973 &quot;Algorithms for the Reduction of the Number of Points Required to Represent a Digitized Line or Its Caricature&quot;</td>
 <td>JTS DouglasPeuckerSimplifier</td>
 </tr>
-<tr class="struck">
-<td>🔴</td>
-<td>T1 – three.js has it: three/addons/math/ConvexHull.js</td>
-<td>geometry-convex-hull.ts</td>
-<td>convexHull</td>
-<td>cpu</td>
-<td>Builds the planar convex hull using upper and lower monotone chains.</td>
-<td>Takes an unordered point set and returns its extreme vertices in boundary order. The source returns null with fewer than three inputs.</td>
-<td>Find the envelope of a building group before computing a parcel rectangle.</td>
-<td>Use the original boundary for concave lots, courtyards, or shorelines.</td>
-<td><pre>hull = convexHull(buildingCorners)</pre></td>
-<td><a href="https://github.com/d3/d3-polygon/blob/main/src/hull.js#L23">d3-polygon</a><br>src/hull.js · JavaScript · ISC</td>
-<td>Andrew 1979 &quot;Another Efficient Algorithm for Convex Hulls in Two Dimensions&quot;</td>
-<td>CGAL convex_hull_2</td>
-</tr>
 <tr>
 <td>🔴</td>
 <td>T5</td>
@@ -730,51 +367,6 @@ tr.struck td:nth-child(2) { text-decoration: none; }
 <td><a href="https://github.com/shapely/shapely/blob/2.1.2/shapely/ops.py#L346">Shapely</a><br>shapely/ops.py · Python · BSD-3-Clause</td>
 <td></td>
 <td>JTS Polygonizer with noded boundary and cutter</td>
-</tr>
-<tr class="struck">
-<td>🔴</td>
-<td>T1 – three.js has it: ShapeUtils.triangulateShape (Earcut)</td>
-<td>geometry-bridge-polygon-holes.ts</td>
-<td>bridgePolygonHoles</td>
-<td>cpu</td>
-<td>Connects each hole to an outer boundary using a bridge and produces a single ring walk.</td>
-<td>Processes holes from left to right and preserves original vertex indices. The walk repeats bridge endpoints so it is suitable for the earcut stage.</td>
-<td>Prepare a plaza outline with courtyards for footprint triangulation.</td>
-<td>Use polygon union to merge overlapping footprints. The bridged walk is unsuitable as a clean outline for drawing.</td>
-<td><pre>walk = bridgePolygonHoles(outerRing, courtyardRings)</pre></td>
-<td><a href="https://github.com/mapbox/earcut/blob/v3.0.2/src/earcut.js#L260">Earcut (Mapbox)</a><br>src/earcut.js · JavaScript · ISC</td>
-<td></td>
-<td>earcut.hpp eliminateHoles</td>
-</tr>
-<tr class="struck">
-<td>🔴</td>
-<td>T1 – three.js has it: ShapeUtils.triangulateShape (Earcut)</td>
-<td>geometry-clip-polygon-ears.ts</td>
-<td>clipPolygonEars</td>
-<td>cpu</td>
-<td>Clips convex ears from a linked boundary until the ring is triangulated.</td>
-<td>Takes Earcut&#x27;s prepared ring, optionally filters candidates with a spatial index, and invokes repair or diagonal splitting if a pass stalls.</td>
-<td>Convert the prepared boundary of a patio or courtyard into renderable triangle indices.</td>
-<td>Use hole bridging first when the input still has separate interior rings.</td>
-<td><pre>triangles = clipPolygonEars(bridgedRing)</pre></td>
-<td><a href="https://github.com/mapbox/earcut/blob/v3.0.2/src/earcut.js#L84">Earcut (Mapbox)</a><br>src/earcut.js · JavaScript · ISC</td>
-<td></td>
-<td>earcut.hpp earcutLinked</td>
-</tr>
-<tr class="struck">
-<td>🔴</td>
-<td>T1 – three.js has it: ShapeUtils.triangulateShape (Earcut)</td>
-<td>geometry-earcut.ts</td>
-<td>earcut</td>
-<td>cpu</td>
-<td>Triangulates a flat polygon into triples of original vertex indices by clipping ears.</td>
-<td>Accepts concave outlines and hole start indices in a flat coordinate buffer. Delegates to hole bridging and linked-ring clipping. Additional coordinate components are ignored.</td>
-<td>Make fill meshes for plazas, floors, and projected shore polygons.</td>
-<td>Use constrained Delaunay when the mesh needs interior sample points or Delaunay quality. Earcut does not guarantee a valid result on arbitrary self-crossing rings.</td>
-<td><pre>triangles = earcut(flatCoordinates, holeStarts)</pre></td>
-<td><a href="https://github.com/mapbox/earcut/blob/v3.0.2/src/earcut.js#L2">Earcut (Mapbox)</a><br>src/earcut.js · JavaScript · ISC</td>
-<td></td>
-<td>earcut.hpp</td>
 </tr>
 <tr>
 <td>🔴</td>
@@ -986,21 +578,6 @@ tr.struck td:nth-child(2) { text-decoration: none; }
 <td></td>
 <td>CGAL construct_offset_contours for tracing all seeds</td>
 </tr>
-<tr class="struck">
-<td>🔴</td>
-<td>T0 – no user: duplicate of poissonDisk2d</td>
-<td>geometry-poisson-disk-sampling.ts</td>
-<td>poissonDiskSampling</td>
-<td>cpu</td>
-<td>Fills a bounded region with points separated by a minimum distance.</td>
-<td>Uses active samples and a background grid for neighbor checks. The fixed-density source supports rectangular extents in arbitrary dimensions and a supplied random generator.</td>
-<td>Scatter trees and benches with predictable clearance and a reproducible seed.</td>
-<td>Use a placement solver when an exact count or clearance between variable-sized footprints is required.</td>
-<td><pre>trees = poissonDiskSampling(parkBounds, spacing, seed)</pre></td>
-<td><a href="https://github.com/kchapelier/poisson-disk-sampling/blob/master/src/implementations/fixed-density.js#L250">poisson-disk-sampling (Kevin Chapelier)</a><br>src/implementations/fixed-density.js · JavaScript · MIT</td>
-<td>Bridson 2007 &quot;Fast Poisson Disk Sampling in Arbitrary Dimensions&quot;</td>
-<td>Bridson&#x27;s reference algorithm or poisson-disk-sampling variable-density implementation</td>
-</tr>
 <tr>
 <td>🔴</td>
 <td>T5</td>
@@ -1046,21 +623,6 @@ tr.struck td:nth-child(2) { text-decoration: none; }
 <td></td>
 <td>d3-quadtree visit with radius pruning</td>
 </tr>
-<tr class="struck">
-<td>🔴</td>
-<td>T0 – no user: no mesh truth on the CPU (A7); collision reads Space</td>
-<td>geometry-traverse-mesh-bvh.ts</td>
-<td>traverseMeshBvh</td>
-<td>cpu</td>
-<td>Visits a mesh BVH with caller-provided node overlap and leaf range callbacks.</td>
-<td>Supports optional traversal ordering, subtree containment, and early termination. Building the BVH and defining a triangle-level test are separate operations.</td>
-<td>Find terrain triangles intersecting a proposed bridge pier or selection volume.</td>
-<td>Use a direct grid lookup when voxel occupancy is already available by exact cell index.</td>
-<td><pre>hit = traverseMeshBvh(terrainBvh, intersectsPierBounds, testTriangles)</pre></td>
-<td><a href="https://github.com/gkjohnson/three-mesh-bvh/blob/master/src/core/cast/shapecast.js#L12">three-mesh-bvh (Garrett Johnson)</a><br>src/core/cast/shapecast.js · JavaScript · MIT</td>
-<td></td>
-<td>CGAL AABB_tree traversal</td>
-</tr>
 <tr>
 <td>🔴</td>
 <td>T5</td>
@@ -1075,81 +637,6 @@ tr.struck td:nth-child(2) { text-decoration: none; }
 <td><a href="https://github.com/gkjohnson/three-bvh-csg/blob/main/src/core/HalfEdgeMap.js#L66">three-bvh-csg (Garrett Johnson)</a><br>src/core/HalfEdgeMap.js · JavaScript · MIT</td>
 <td></td>
 <td>Delaunator halfedges for planar triangulations</td>
-</tr>
-<tr class="struck">
-<td>🔴</td>
-<td>T1 – three.js has it: Curve.getSpacedPoints</td>
-<td>geometry-resample-polyline.ts</td>
-<td>resamplePolyline</td>
-<td>cpu</td>
-<td>Samples an open or closed polyline at roughly even distances along its segments.</td>
-<td>Accepts a sample count or a target spacing and can retain corners above a given turn angle. Distance is measured on the piecewise-linear path.</td>
-<td>Place fence posts or path lamps along a surveyed alignment.</td>
-<td>Evaluate a spline first if you need a curved path rather than interpolation along straight segments.</td>
-<td><pre>posts = resamplePolyline(fence, spacing, keepSharpCorners)</pre></td>
-<td><a href="https://github.com/BelfrySCAD/BOSL2/blob/master/paths.scad#L585">BOSL2</a><br>paths.scad · OpenSCAD · BSD-2-Clause</td>
-<td></td>
-<td>three.js Curve.getSpacedPoints for smooth parametric curves</td>
-</tr>
-<tr class="struck">
-<td>🔴</td>
-<td>T1 – three.js has it: Curve.getUtoTmapping</td>
-<td>geometry-arc-length-to-parameter.ts</td>
-<td>arcLengthToParameter</td>
-<td>cpu</td>
-<td>Maps a distance along a curve to its native parameter by binary-searching a cumulative length table.</td>
-<td>Interpolates between samples from `getLengths`, so smooth curve distance is approximate and resolution controls accuracy.</td>
-<td>Advance a tram or camera along a spline at near-constant speed.</td>
-<td>Use direct segment lengths for exact polyline distances or refine sampling where a tight error bound is required.</td>
-<td><pre>t = arcLengthToParameter(lengthTable, traveledMeters)</pre></td>
-<td><a href="https://github.com/mrdoob/three.js/blob/dev/src/extras/core/Curve.js#L208">three.js</a><br>src/extras/core/Curve.js · JavaScript · MIT</td>
-<td></td>
-<td>BOSL2 path_cut_points for polylines</td>
-</tr>
-<tr class="struck">
-<td>🔴</td>
-<td>T1 – three.js has it: CatmullRomCurve3</td>
-<td>geometry-evaluate-catmull-rom.ts</td>
-<td>evaluateCatmullRom</td>
-<td>cpu</td>
-<td>Evaluates a three-dimensional Catmull–Rom spline through its control points.</td>
-<td>Supports open and closed curves, centripetal, chordal, and uniform modes, and tension in uniform mode. The parameter follows spline segments.</td>
-<td>Smooth a route or stream centerline while retaining authored waypoints.</td>
-<td>Use a curvature-constrained alignment solver for roads with a mandated minimum turn radius.</td>
-<td><pre>position = evaluateCatmullRom(waypoints, t, centripetal)</pre></td>
-<td><a href="https://github.com/mrdoob/three.js/blob/dev/src/extras/curves/CatmullRomCurve3.js#L175">three.js</a><br>src/extras/curves/CatmullRomCurve3.js · JavaScript · MIT</td>
-<td>Yuksel, Schaefer and Keyser 2011 &quot;Parameterization and Applications of Catmull–Rom Curves&quot;</td>
-<td>three.js Interpolations.CatmullRom for uniform scalar interpolation</td>
-</tr>
-<tr class="struck">
-<td>🔴</td>
-<td>T1 – three.js has it: CubicBezierCurve3</td>
-<td>geometry-evaluate-cubic-bezier.ts</td>
-<td>evaluateCubicBezier</td>
-<td>cpu</td>
-<td>Evaluates a cubic Bézier segment at a parameter using endpoint and handle weights.</td>
-<td>The scalar interpolator applies separately to each component in 2D or 3D. Endpoints are interpolated and intermediate controls shape the curve.</td>
-<td>Shape a path transition or an editable curb return using endpoint handles.</td>
-<td>Use an arc-length lookup for motion by meters along the curve.</td>
-<td><pre>position = evaluateCubicBezier(start, startHandle, endHandle, end, t)</pre></td>
-<td><a href="https://github.com/mrdoob/three.js/blob/dev/src/extras/core/Interpolations.js#L104">three.js</a><br>src/extras/core/Interpolations.js · JavaScript · MIT</td>
-<td></td>
-<td>De Casteljau evaluation</td>
-</tr>
-<tr class="struck">
-<td>🔴</td>
-<td>T1 – three.js has it: Curve.computeFrenetFrames</td>
-<td>geometry-parallel-transport-frames.ts</td>
-<td>parallelTransportFrames</td>
-<td>cpu</td>
-<td>Carries an orthonormal normal and binormal along sampled curve tangents using successive minimal rotations.</td>
-<td>Returns tangent, normal, and binormal vectors. The closed-curve option spreads residual seam twist across the frames.</td>
-<td>Orient a bridge deck, pipe, or ribbon mesh along a 3D alignment.</td>
-<td>Provide a separate rule at cusps or reversals where the tangent vanishes or flips abruptly.</td>
-<td><pre>frames = parallelTransportFrames(path, sampleCount, closed)</pre></td>
-<td><a href="https://github.com/mrdoob/three.js/blob/dev/src/extras/core/Curve.js#L338">three.js</a><br>src/extras/core/Curve.js · JavaScript · MIT</td>
-<td>Hanson and Ma 1995 &quot;Parallel Transport Approach to Curve Framing&quot;</td>
-<td>Wang et al. double reflection method</td>
 </tr>
 <tr><th colspan="13">Grid</th></tr>
 <tr>
@@ -2733,66 +2220,6 @@ tr.struck td:nth-child(2) { text-decoration: none; }
 <td>Wonka et al. give the split grammar background. https://erzherzog.cg.tuwien.ac.at/research/vr/instantarchitecture/instant_architecture.pdf</td>
 </tr>
 <tr><th colspan="13">Deform (vertex)</th></tr>
-<tr class="struck">
-<td>🔴</td>
-<td>T2 – a few three.js/TSL lines: rotate positionLocal by an angle from its height</td>
-<td>deform-twist.ts</td>
-<td>twist</td>
-<td>vertex</td>
-<td>Rotates each cross section about an axis by an angle that varies along that axis.</td>
-<td>Takes a local point, an axis and a twist rate or angle function. A vertex grid must be dense enough to show the rotation.</td>
-<td>Add a slight twist to a chimney cap or decorative tower.</td>
-<td>Keep it away from load-bearing façade modules whose edges must align with adjacent pieces.</td>
-<td><pre>out = rotateAroundAxis(point, rate × axialHeight)</pre></td>
-<td><a href="https://www.cs.drexel.edu/~deb39/Classes/CS586/Papers/p21-barr.pdf">Alan H. Barr</a><br>p21-barr.pdf, examples 2.2–2.4 · Mathematical notation · ACM copyright with limited copying permission</td>
-<td>Barr 1984 &quot;Global and Local Deformations of Solid Primitives&quot;</td>
-<td>Barr&#x27;s deformation Jacobian supplies the corresponding normal transform.</td>
-</tr>
-<tr class="struck">
-<td>🔴</td>
-<td>T2 – a few three.js/TSL lines: scale positionLocal by its height</td>
-<td>deform-taper.ts</td>
-<td>taper</td>
-<td>vertex</td>
-<td>Scales the two coordinates perpendicular to an axis as a function of height along it.</td>
-<td>Takes a local point and one or two cross-section scale functions. A zero scale collapses the cross section.</td>
-<td>Shape tapered chimneys, monument shafts and tree trunks.</td>
-<td>Keep it away from a wall that must retain constant thickness at every floor.</td>
-<td><pre>out = (x × scaleX(y), y, z × scaleZ(y))</pre></td>
-<td><a href="https://www.cs.drexel.edu/~deb39/Classes/CS586/Papers/p21-barr.pdf">Alan H. Barr</a><br>p21-barr.pdf, examples 2.2–2.4 · Mathematical notation · ACM copyright with limited copying permission</td>
-<td>Barr 1984 &quot;Global and Local Deformations of Solid Primitives&quot;</td>
-<td>Barr&#x27;s deformation Jacobian supplies the corresponding normal transform.</td>
-</tr>
-<tr class="struck">
-<td>🔴</td>
-<td>T2 – a few three.js/TSL lines: few TSL lines; no demo needs it</td>
-<td>deform-bend.ts</td>
-<td>bend</td>
-<td>vertex</td>
-<td>Maps a straight span to a circular bend and carries its cross sections along for the ride.</td>
-<td>Takes an axis, bending plane and curvature. The zero-curvature case is the identity. Offsets approaching the bend radius can collapse or invert.</td>
-<td>Curve a covered walkway or arch a short bridge deck.</td>
-<td>Keep it away from S-curves or routes defined by several independent turns.</td>
-<td><pre>out = circularCenterline(height, curvature) + rotatedSectionOffset</pre></td>
-<td><a href="https://www.cs.drexel.edu/~deb39/Classes/CS586/Papers/p21-barr.pdf">Alan H. Barr</a><br>p21-barr.pdf, examples 2.2–2.4 · Mathematical notation · ACM copyright with limited copying permission</td>
-<td>Barr 1984 &quot;Global and Local Deformations of Solid Primitives&quot;</td>
-<td>Use a framed sweep for a general path.</td>
-</tr>
-<tr class="struck">
-<td>🔴</td>
-<td>T0 – no user: no demo needs it</td>
-<td>deform-free-form-lattice.ts</td>
-<td>freeFormLattice</td>
-<td>vertex</td>
-<td>Deforms a point with a tensor product of Bernstein weights over a 3D control lattice.</td>
-<td>Takes the point&#x27;s coordinates in its rest lattice and the moved control points. A small fixed-degree cage suits the vertex stage.</td>
-<td>Push the ridge and eaves of a reusable roof mesh with a few handles.</td>
-<td>Keep it away from modules that require independently locked corners and brick courses.</td>
-<td><pre>out = Σ control[i,j,k] × Bᵢ(s) × Bⱼ(t) × Bₖ(u)</pre></td>
-<td><a href="https://people.eecs.berkeley.edu/~sequin/CS285/PAPERS/Sederberg_Parry.pdf">Thomas W. Sederberg and Scott R. Parry</a><br>Sederberg_Parry.pdf, lattice equation · Mathematical notation · ACM copyright with limited copying permission</td>
-<td>Sederberg and Parry 1986 &quot;Free-Form Deformation of Solid Geometric Models&quot;</td>
-<td>Grasshopper box morph is a simpler eight-corner variant.</td>
-</tr>
 <tr>
 <td>🔴</td>
 <td>T5</td>
@@ -2808,112 +2235,6 @@ out = trilinear(targetCorners, uvw)</pre></td>
 <td><a href="https://raw.githubusercontent.com/modelab/grasshopper-primer/master/en/1-foundations/1-5/1_surface-geometry.md">Mode Lab Grasshopper Primer</a><br>en/1-foundations/1-5/1_surface-geometry.md, Box Morph exercise · Grasshopper component workflow · No explicit license found</td>
 <td></td>
 <td>Use the Bernstein lattice for additional handles or split strongly curved cells.</td>
-</tr>
-<tr class="struck">
-<td>🔴</td>
-<td>T0 – no user: no demo needs it</td>
-<td>deform-ruled-loft.ts</td>
-<td>ruledLoft</td>
-<td>vertex</td>
-<td>Interpolates between matching points on two section curves to evaluate one surface vertex.</td>
-<td>Takes consistently oriented and parameterized profiles. Sections across the span are straight.</td>
-<td>Join the inner and outer edges of a canal embankment or bridge apron.</td>
-<td>Keep it away from lofts that need curved interpolation through several sections.</td>
-<td><pre>out = mix(profileA(u), profileB(u), v)</pre></td>
-<td><a href="https://aibolem.github.io/svaerchok_nortkan/docs/nodes/surface/ruled_surface.html">Sverchok Nortkan documentation</a><br>docs/nodes/surface/ruled_surface.html, linear interpolation along U · Mathematical description · No explicit license found</td>
-<td></td>
-<td>Rhino&#x27;s Straight loft and openNURBS CreateRuledSurface.</td>
-</tr>
-<tr class="struck">
-<td>🔴</td>
-<td>T1 – three.js has it: LatheGeometry</td>
-<td>deform-revolve-profile.ts</td>
-<td>revolveProfile</td>
-<td>vertex</td>
-<td>Rotates a radius and height sampled from a profile around an axis.</td>
-<td>Takes a profile point and start angle and sweep angle. Seam and pole handling depend on the input vertex grid.</td>
-<td>Make lamp bases, planters and water tower shells.</td>
-<td>Keep it away from profiles whose radius must vary with compass direction.</td>
-<td><pre>theta = start + span × u
-out = (radius(v) × sin(theta), height(v), radius(v) × cos(theta))</pre></td>
-<td><a href="https://raw.githubusercontent.com/mrdoob/three.js/r187/src/geometries/LatheGeometry.js">three.js r187</a><br>src/geometries/LatheGeometry.js, vertex generation · JavaScript · MIT</td>
-<td></td>
-<td>Rhino Revolve.</td>
-</tr>
-<tr class="struck">
-<td>🔴</td>
-<td>T0 – no user: no demo needs it</td>
-<td>deform-coons-patch.ts</td>
-<td>coonsPatch</td>
-<td>vertex</td>
-<td>Fills four boundary curves by blending two ruled surfaces and subtracting the shared corner blend.</td>
-<td>Takes four consistently oriented curves with matching endpoints. Boundary tangents alone do not guarantee a smooth join to an adjacent patch.</td>
-<td>Fill curved plaza corners or canal junction panels bounded by surveyed edges.</td>
-<td>Keep it away from irregular holes with three or five sides.</td>
-<td><pre>out = ruledAB(u,v) + ruledCD(u,v) - bilinear(corners,u,v)</pre></td>
-<td><a href="https://dspace.mit.edu/entities/publication/328448de-04ca-4f90-af28-a0e530f2b589">MIT Project MAC / Steven A. Coons</a><br>MIT-LCS-TR-041.pdf (repository record) · Mathematical notation · Copyrighted technical report</td>
-<td>Coons 1967 &quot;Surfaces for Computer-Aided Design of Space Forms&quot;</td>
-<td>A bicubic Bézier patch offers interior control handles.</td>
-</tr>
-<tr class="struck">
-<td>🔴</td>
-<td>T1 – three.js has it: three/addons/curves/NURBSSurface.js</td>
-<td>deform-b-spline-patch.ts</td>
-<td>bSplinePatch</td>
-<td>vertex</td>
-<td>Evaluates a tensor-product spline surface at one parameter pair.</td>
-<td>Uses control points, weights, degrees and knots. The cubic case needs at most 4 × 4 active controls per span. Equal weights give the nonrational case.</td>
-<td>Shape editable roof shells and smooth embankment panels.</td>
-<td>Keep it away from arbitrary trimmed holes or patch tessellation and stitching.</td>
-<td><pre>out = weightedBasisSum(activeControls,u,v) ÷ weightSum(u,v)</pre></td>
-<td><a href="https://raw.githubusercontent.com/mrdoob/three.js/r187/examples/jsm/curves/NURBSUtils.js">three.js r187</a><br>examples/jsm/curves/NURBSUtils.js, calcSurfacePoint · JavaScript · MIT</td>
-<td></td>
-<td>A clamped single cubic span with equal weights is a bicubic Bézier patch.</td>
-</tr>
-<tr class="struck">
-<td>🔴</td>
-<td>T2 – a few three.js/TSL lines: cross product of two TSL derivatives</td>
-<td>deform-parametric-normal.ts</td>
-<td>parametricNormal</td>
-<td>vertex</td>
-<td>Returns the unit normal from the two analytic partial derivatives of a parametric surface.</td>
-<td>Takes dS/du and dS/dv in the same space. Winding fixes cross-product order and degenerate points need a fallback.</td>
-<td>Keep lighting coherent on a vertex-evaluated bridge loft or roof patch.</td>
-<td>Keep it away from collapsed poles where both partials cannot define a normal.</td>
-<td><pre>out = normalize(cross(dSdu, dSdv))</pre></td>
-<td><a href="https://mathinsight.org/parametrized_surface_normal_vector">Math Insight / Duane Q. Nykamp</a><br>parametrized_surface_normal_vector · Mathematical notation · CC BY-NC-SA 4.0</td>
-<td></td>
-<td>three.js ParametricGeometry computes the same cross product from finite-difference tangents.</td>
-</tr>
-<tr class="struck">
-<td>🔴</td>
-<td>T1 – three.js has it: TubeGeometry / ExtrudeGeometry with extrudePath</td>
-<td>deform-sweep-profile.ts</td>
-<td>sweepProfile</td>
-<td>vertex</td>
-<td>Places one cross-section sample in a frame along a spine curve.</td>
-<td>Takes a spine position, precomputed rotation-minimizing frame and 2D section coordinates. Reorthogonalize interpolated frames and match the frame seam on closed loops.</td>
-<td>Sweep curb profiles, rails or narrow pipe bridges through curved streets.</td>
-<td>Keep it away from sharp junctions where neighboring sections cross or need a miter.</td>
-<td><pre>out = center(u) + side(u) × section(v).x + up(u) × section(v).y</pre></td>
-<td><a href="https://raw.githubusercontent.com/mrdoob/three.js/r187/src/geometries/TubeGeometry.js">three.js r187</a><br>src/geometries/TubeGeometry.js, generateSegment · JavaScript · MIT</td>
-<td>Wang, Jüttler, Zheng and Liu 2008 &quot;Computation of Rotation Minimizing Frames&quot;</td>
-<td>Wang, Jüttler, Zheng and Liu’s double-reflection method computes rotation-minimizing frames. The original TubeGeometry uses its precomputed curve frames.</td>
-</tr>
-<tr class="struck">
-<td>🔴</td>
-<td>T1 – three.js has it: three.js example webgpu_instance_path</td>
-<td>deform-instance-path-offset.ts</td>
-<td>instancePathOffset</td>
-<td>vertex</td>
-<td>Places a mesh vertex at its instance&#x27;s sampled path point, with optional per-instance animation.</td>
-<td>Takes a local vertex, a pre-sampled path position and instance attributes. The example uses fixed anchors; path-aligned rotation needs a supplied frame.</td>
-<td>Space bollards, lights or shrubs along a path and offset each instance independently.</td>
-<td>Keep it away from moving vehicles that need to sample their location continuously along the full route.</td>
-<td><pre>out = local × scale + instanceAnchor + swayOffset</pre></td>
-<td><a href="https://raw.githubusercontent.com/mrdoob/three.js/r187/examples/webgpu_instance_path.html">three.js r187</a><br>examples/webgpu_instance_path.html, material.positionNode · JavaScript / TSL · MIT</td>
-<td></td>
-<td>Use the framed sweep basis to align elongated instances.</td>
 </tr>
 <tr>
 <td>🔴</td>
@@ -2961,70 +2282,7 @@ out = normalize(shifted) × length(local)</pre></td>
 <td></td>
 <td>The three.js TSL wiki documents the time uniform. The r187 webgpu_instance_path example demonstrates time-driven instance scale using a repeating pulse.</td>
 </tr>
-<tr class="struck">
-<td>🔴</td>
-<td>T1 – three.js has it: SpriteNodeMaterial</td>
-<td>deform-billboard.ts</td>
-<td>billboard</td>
-<td>vertex</td>
-<td>Places a quad in view space so its face turns with the camera.</td>
-<td>Takes a center, local quad coordinates, scale, anchor offset and optional in-plane rotation. Camera-facing alignment follows the full view basis.</td>
-<td>Use distant tree cards or map marker silhouettes in the overview camera.</td>
-<td>Keep it away from near trees that need side and top geometry as the camera orbits.</td>
-<td><pre>out = centerView + (rotate2D((corner - anchor) × scale, angle), 0)</pre></td>
-<td><a href="https://raw.githubusercontent.com/mrdoob/three.js/r187/src/materials/nodes/SpriteNodeMaterial.js">three.js r187</a><br>src/materials/nodes/SpriteNodeMaterial.js, setupPositionView · JavaScript / TSL · MIT</td>
-<td></td>
-<td>Axis-locked tree cards preserve a vertical trunk.</td>
-</tr>
 <tr><th colspan="13">Surface (fragment)</th></tr>
-<tr class="struck">
-<td>🔴</td>
-<td>T1 – three.js has it: MeshToonNodeMaterial</td>
-<td>surface-toon-bands.ts</td>
-<td>toonBands</td>
-<td>fragment</td>
-<td>Converts the angle between a light and the surface normal into a small set of lighting values.</td>
-<td>Uses a gradient lookup or a two-band default with a derivative-smoothed transition.</td>
-<td>Give walls and roofs a readable palette under one directional key light.</td>
-<td>Keep it away from materials that need a smooth reflection response, such as glass at close range.</td>
-<td><pre>band = sampleRamp(0.5 + 0.5 × dot(unitNormal,unitLight))</pre></td>
-<td><a href="https://raw.githubusercontent.com/mrdoob/three.js/r187/src/nodes/functions/ToonLightingModel.js">three.js r187</a><br>src/nodes/functions/ToonLightingModel.js, getGradientIrradiance · JavaScript / TSL · MIT</td>
-<td></td>
-<td>A procedural step ramp avoids a lookup texture.</td>
-</tr>
-<tr class="struck">
-<td>🔴</td>
-<td>T1 – three.js has it: TSL triplanarTexture</td>
-<td>surface-triplanar-sample.ts</td>
-<td>triplanarSample</td>
-<td>fragment</td>
-<td>Samples a surface texture on three perpendicular planes and blends the results by normal direction.</td>
-<td>Takes a position and normal in the same space, tiling scale and up to three textures. Three projections cost more than one UV lookup.</td>
-<td>Texture cut terrain and retaining walls where UV seams would be distracting.</td>
-<td>Keep it away from lettering or façade details that need one precise orientation.</td>
-<td><pre>weights = normalizeSum(abs(normal))
-out = weightedSum(texX(yz),texY(zx),texZ(xy),weights)</pre></td>
-<td><a href="https://raw.githubusercontent.com/mrdoob/three.js/r187/src/nodes/utils/TriplanarTextures.js">three.js r187</a><br>src/nodes/utils/TriplanarTextures.js, triplanarTextures · JavaScript / TSL · MIT</td>
-<td></td>
-<td>LYGIA&#x27;s sampleTriplanar is useful when one direction vector serves as both lookup coordinate and blend direction.</td>
-</tr>
-<tr class="struck">
-<td>🔴</td>
-<td>T2 – a few three.js/TSL lines: a few TSL lines</td>
-<td>surface-rounded-box-sdf.ts</td>
-<td>roundedBoxSdf</td>
-<td>fragment</td>
-<td>Returns negative distance inside a rounded rectangle and positive distance outside.</td>
-<td>Takes a point, half-size and up to four corner radii in the same coordinate system. A derivative-sized ramp can soften the boundary.</td>
-<td>Cut rounded windows in a façade mask or draw repeated slots in a fence panel.</td>
-<td>Keep it away from actual openings that must cast shadows or expose mesh thickness.</td>
-<td><pre>r = radiusForQuadrant(localPoint)
-q = abs(localPoint) - halfSize + r
-out = length(max(q,0)) + min(max(q.x,q.y),0) - r</pre></td>
-<td><a href="https://iquilezles.org/articles/distfunctions2d/">Inigo Quilez</a><br>distfunctions2d, sdRoundedBox · GLSL · No license stated on the article</td>
-<td></td>
-<td>LYGIA&#x27;s rectSDF provides a uniform-radius GLSL variant.</td>
-</tr>
 <tr>
 <td>🔴</td>
 <td>T5</td>
@@ -3055,67 +2313,6 @@ out = mix(brickTone,mortarTone,jointMask(cell))</pre></td>
 <td><a href="https://raw.githubusercontent.com/CesiumGS/cesium/main/packages/engine/Source/Shaders/Materials/ElevationContourMaterial.glsl">CesiumJS</a><br>packages/engine/Source/Shaders/Materials/ElevationContourMaterial.glsl, czm_getMaterial · GLSL · Apache-2.0</td>
 <td></td>
 <td>A symmetric periodic distance with smoothstep yields a centered antialiased contour.</td>
-</tr>
-<tr class="struck">
-<td>🔴</td>
-<td>T1 – three.js has it: MeshMatcapNodeMaterial</td>
-<td>surface-matcap-uv.ts</td>
-<td>matcapUv</td>
-<td>fragment</td>
-<td>Maps a view-space normal into coordinates on a painted material sphere.</td>
-<td>Uses view direction and normal to construct the lookup basis. The selected material texture controls the final palette.</td>
-<td>Shade plaster houses or clay trees in an orthographic design preview.</td>
-<td>Keep it away from materials whose highlights must follow a world-space sun direction.</td>
-<td><pre>uv = center + sphereScale × (dot(right,N), dot(up,N))</pre></td>
-<td><a href="https://raw.githubusercontent.com/mrdoob/three.js/r187/src/nodes/utils/MatcapUV.js">three.js r187</a><br>src/nodes/utils/MatcapUV.js, matcapUV · JavaScript / TSL · MIT</td>
-<td></td>
-<td>MeshMatcapNodeMaterial combines this lookup with material color.</td>
-</tr>
-<tr class="struck">
-<td>🔴</td>
-<td>T0 – no user: no demo needs it</td>
-<td>surface-halftone-dots.ts</td>
-<td>halftoneDots</td>
-<td>fragment</td>
-<td>Repeats a dot mask on a grid, with optional size attenuation by view distance.</td>
-<td>Takes position, scale, radius, color and distance settings. Stick to a single grid pattern for a focused port.</td>
-<td>Give map insets or shaded roof faces a printed stipple.</td>
-<td>Keep it away from dense subpixel dots on distant foliage that will shimmer.</td>
-<td><pre>cell = repeat(position × scale)
-mask = length(cell - center) &lt; adjustedRadius</pre></td>
-<td><a href="https://raw.githubusercontent.com/boytchev/tsl-textures/main/src/halftone.js">tsl-textures / Pavel Boytchev</a><br>src/halftone.js, halftoneGridRaw · JavaScript / TSL · MIT</td>
-<td></td>
-<td>The same library has diagonal and trigonometric variants.</td>
-</tr>
-<tr class="struck">
-<td>🔴</td>
-<td>T0 – no user: no demo needs it</td>
-<td>surface-screen-crosshatch.ts</td>
-<td>screenCrosshatch</td>
-<td>fragment</td>
-<td>Layers rotated screen-space strokes as the underlying tone gets darker.</td>
-<td>Takes pixel or viewport coordinates, tone, stroke spacing and width. Fragment derivatives help filter narrow strokes.</td>
-<td>Apply a paper-like shadow overlay in a fixed overview camera.</td>
-<td>Keep it away from roof tiles that must keep their strokes attached to the roof during orbit.</td>
-<td><pre>paper = min(each mix(1,hatch(rotatedScreen,angle),darkToneWeight))</pre></td>
-<td><a href="https://raw.githubusercontent.com/lalunru/npr-shaders/main/crosshatch/shader.glsl">lalunru / NPR shaders</a><br>crosshatch/shader.glsl, hatchLayer and tone blend in mainImage · GLSL · MIT</td>
-<td></td>
-<td>mattdesl&#x27;s glsl-crosshatch-filter is a small alternative.</td>
-</tr>
-<tr class="struck">
-<td>🔴</td>
-<td>T0 – no user: no demo needs it</td>
-<td>surface-tonal-art-map.ts</td>
-<td>tonalArtMap</td>
-<td>fragment</td>
-<td>Blends coherent textures of progressively denser strokes according to lighting tone.</td>
-<td>Takes mesh or patch UVs, normalized tone and a mipmapped tonal art map. Stroke alignment and coherent texture generation are separate steps.</td>
-<td>Keep pencil hatching attached to model roofs and terrain while orbiting and zooming.</td>
-<td>Keep it away from UV-less assets with no credible way to orient or blend their strokes.</td>
-<td><pre>ink = weightedSum(sampleMipMap(toneTexture,uv),interpolatedToneWeights)</pre></td>
-<td><a href="https://hhoppe.com/hatching.pdf">Praun, Hoppe, Webb and Finkelstein</a><br>hatching.pdf, section 5 · Mathematical description of hardware multitexturing · ACM copyright with limited copying permission</td>
-<td>Praun, Hoppe, Webb and Finkelstein 2001 &quot;Real-Time Hatching&quot;</td>
-<td>Fine Tone Control in Hardware Hatching adds smoother tone changes.</td>
 </tr>
 <tr>
 <td>🔴</td>
@@ -3148,226 +2345,6 @@ out = faceAndUV(hit)</pre></td>
 <td><a href="https://www.proun-game.com/Oogst3D/CODING/InteriorMapping/InteriorMapping.pdf">Joost van Dongen</a><br>InteriorMapping.pdf, sections 2.1–2.2 · Mathematical notation · No explicit license found</td>
 <td>van Dongen 2008 &quot;Interior Mapping: A New Technique for Rendering Realistic Buildings&quot;</td>
 <td>Andrew Gotow&#x27;s Interior Mapping Part 1 explains the ray-box approach.</td>
-</tr>
-<tr><th colspan="13">Outline</th></tr>
-<tr class="struck">
-<td>🔴</td>
-<td>T1 – three.js has it: TSL toonOutlinePass</td>
-<td>outline-inverted-hull.ts</td>
-<td>invertedHull</td>
-<td>fragment</td>
-<td>Renders a back-facing expanded shell around toon meshes to form their silhouettes.</td>
-<td>Takes mesh normals, outline color, thickness and alpha. The r187 pass uses an extra draw for supported toon materials and carries over positionNode.</td>
-<td>Ink closed houses and trees with a thin outer contour.</td>
-<td>Keep it away from thin open meshes and internal roof creases that a silhouette cannot describe.</td>
-<td><pre>toonOutlinePass(scene,camera,ink,thickness,alpha)</pre></td>
-<td><a href="https://raw.githubusercontent.com/mrdoob/three.js/r187/src/nodes/display/ToonOutlinePassNode.js">three.js r187</a><br>src/nodes/display/ToonOutlinePassNode.js, toonOutlinePass and _createMaterial · JavaScript / TSL · MIT</td>
-<td></td>
-<td>The r187 WebGL OutlineEffect uses the same shell principle.</td>
-</tr>
-<tr class="struck">
-<td>🔴</td>
-<td>T1 – three.js has it: three/addons/tsl/display/OutlineNode.js</td>
-<td>outline-object-id-edge.ts</td>
-<td>objectIdEdge</td>
-<td>fragment</td>
-<td>Marks a screen pixel when neighbors carry a different object ID.</td>
-<td>Uses an integer ID attachment and four offset samples. The fraction of differing IDs becomes outline opacity.</td>
-<td>Separate touching blocks or neighboring parcels whose depth and normals are almost identical.</td>
-<td>Keep it away from internal roof ridges covered by a single object ID.</td>
-<td><pre>alpha = count(neighborId ≠ centerId) ÷ 4</pre></td>
-<td><a href="https://raw.githubusercontent.com/blender/blender/v4.3.2/source/blender/draw/engines/workbench/shaders/workbench_effect_outline_frag.glsl">Blender 4.3.2 Workbench</a><br>source/blender/draw/engines/workbench/shaders/workbench_effect_outline_frag.glsl, main · GLSL · GPL-2.0-or-later</td>
-<td></td>
-<td>Use per-surface IDs for selected seams within one object.</td>
-</tr>
-<tr class="struck">
-<td>🔴</td>
-<td>T1 – three.js has it: three/addons/tsl/display/SobelOperatorNode.js</td>
-<td>outline-roberts-cross.ts</td>
-<td>robertsCross</td>
-<td>fragment</td>
-<td>Finds edges by subtracting opposite corners of a 2 × 2 screen-space sample pattern.</td>
-<td>Takes depth or normal samples and pixel offsets. Threshold the magnitudes separately if combining the two signals.</td>
-<td>Render a light and inexpensive outline for the overview camera.</td>
-<td>Keep it away from a noisy depth buffer where a four-tap gradient flickers.</td>
-<td><pre>a = sampleNE - sampleSW
-b = sampleNW - sampleSE
-g = sqrt(dot(a,a) + dot(b,b))</pre></td>
-<td><a href="https://roystan.net/articles/outline-shader/">Roystan</a><br>outline-shader, Roberts cross and depth/normal sampling · HLSL · No explicit license found</td>
-<td></td>
-<td>Unity&#x27;s legacy RobertsCrossDepthNormals implements a related four-sample pass.</td>
-</tr>
-<tr class="struck">
-<td>🔴</td>
-<td>T1 – three.js has it: three/addons/tsl/display/OutlineNode.js</td>
-<td>outline-crease-depth-edge.ts</td>
-<td>creaseDepthEdge</td>
-<td>fragment</td>
-<td>Marks creases from the angle between adjacent normals and gaps from distance to the center tangent plane.</td>
-<td>Takes decoded normals and positions reconstructed from depth in the same space. Inputs include a crease cosine and distance threshold.</td>
-<td>Pick out roof ridges and curb edges while suppressing outlines across gently sloped ground.</td>
-<td>Keep it away from a grainy shading-normal buffer that turns normal-map detail into outlines.</td>
-<td><pre>edge = any(dot(N0,Ni) &lt; creaseCos or abs(dot(N0,Pi - P0)) &gt; gapMeters)</pre></td>
-<td><a href="https://wojtsterna.blogspot.com/2014/02/edge-detection-from-depths-and-normals.html">Wojtek Sterna</a><br>edge-detection-from-depths-and-normals.html, edge test snippet · HLSL · No explicit license found</td>
-<td></td>
-<td>Roystan&#x27;s depth threshold uses view angle to suppress false edges at grazing angles.</td>
-</tr>
-<tr class="struck">
-<td>🔴</td>
-<td>T1 – three.js has it: three/addons/tsl/display/SobelOperatorNode.js</td>
-<td>outline-sobel-depth-normal.ts</td>
-<td>sobelDepthNormal</td>
-<td>fragment</td>
-<td>Applies the Sobel gradient to sampled depth and normal data and combines the resulting edge strengths.</td>
-<td>Adapts the three.js scalar Sobel stencil to linear depth and decoded normal components. Use separate thresholds for the channels.</td>
-<td>Ink terrain features, roof lines and silhouettes from the same camera buffers.</td>
-<td>Keep it away from boundaries between coplanar objects that share the same normal and depth.</td>
-<td><pre>out = max(threshold(sobel(linearDepth)),threshold(vectorSobel(unitNormal)))</pre></td>
-<td><a href="https://raw.githubusercontent.com/mrdoob/three.js/r187/examples/jsm/tsl/display/SobelOperatorNode.js">three.js r187</a><br>examples/jsm/tsl/display/SobelOperatorNode.js, setup Sobel stencil · JavaScript / TSL · MIT</td>
-<td></td>
-<td>Depth- and Normal-Based Sobel Outlines in URP Rendering in Practice gives a direct HLSL variant.</td>
-</tr>
-<tr class="struck">
-<td>🔴</td>
-<td>T0 – no user: no demo needs it</td>
-<td>outline-line-thickness.ts</td>
-<td>lineThickness</td>
-<td>fragment</td>
-<td>Widens an existing line mask using a disk-like neighborhood in pixel space.</td>
-<td>Takes a mask, inverse texture size and a small radius. The LYGIA source biases sample selection toward the center. Cost grows with the sampled area.</td>
-<td>Make selected-building outlines heavier without changing which edges are detected.</td>
-<td>Keep it away from wide halos that close up small courtyards or need many samples per pixel.</td>
-<td><pre>out = maskValueAtBestNeighbor(mask + radialWeight,radiusPx)</pre></td>
-<td><a href="https://raw.githubusercontent.com/patriciogonzalezvivo/lygia/main/morphological/dilation.glsl">LYGIA / Patricio Gonzalez Vivo</a><br>morphological/dilation.glsl, dilation · GLSL · Prosperity 3.0 or Patron License</td>
-<td></td>
-<td>Jump-flood distance fields fit much wider outlines.</td>
-</tr>
-<tr><th colspan="13">Compute</th></tr>
-<tr class="struck">
-<td>🔴</td>
-<td>T1 – three.js has it: TSL compute (three.js example webgpu_compute_particles)</td>
-<td>compute-particle-step.ts</td>
-<td>particleStep</td>
-<td>compute</td>
-<td>Updates one particle&#x27;s velocity and position in GPU storage buffers.</td>
-<td>Uses instanceIndex, per-particle position and velocity, gravity, friction and bounce values. Each invocation updates only its own record.</td>
-<td>Animate drifting dust or short-lived construction particles without reading positions back to the CPU.</td>
-<td>Keep it away from particles that exchange momentum with one another or collide with arbitrary scene meshes.</td>
-<td><pre>i = invocationIndex
-v[i] += gravity
-p[i] += v[i]
-resolveFloorBounce(i)</pre></td>
-<td><a href="https://raw.githubusercontent.com/mrdoob/three.js/r187/examples/webgpu_compute_particles.html">three.js r187</a><br>examples/webgpu_compute_particles.html, computeUpdate · JavaScript / TSL · MIT</td>
-<td></td>
-<td>The WebGPU Samples computeBoids demo uses a separate output buffer for neighbor-dependent updates.</td>
-</tr>
-<tr class="struck">
-<td>🔴</td>
-<td>T1 – three.js has it: Frustum.intersectsSphere; renderer culls</td>
-<td>compute-frustum-sphere-visible.ts</td>
-<td>frustumSphereVisible</td>
-<td>compute</td>
-<td>Tests a bounding sphere against six view-frustum planes.</td>
-<td>Takes a world-space sphere and normalized planes. The demo uses a fixed radius; use conservative world-space radii for scaled batches.</td>
-<td>Reject offscreen instanced trees and houses before building a draw list.</td>
-<td>Keep it away from hiding objects behind hills or buildings, which requires occlusion data.</td>
-<td><pre>visible = every(dot(planeNormal,center) + planeOffset ≥ -radius)</pre></td>
-<td><a href="https://raw.githubusercontent.com/toji/webgpu-bundle-culling/main/index.html">Brandon Jones / WebGPU Render Bundle Culling</a><br>index.html, isVisible · WGSL embedded in JavaScript · MIT</td>
-<td></td>
-<td>Compare with three.js Frustum.intersectsSphere for CPU verification.</td>
-</tr>
-<tr class="struck">
-<td>🔴</td>
-<td>T0 – no user: only after a measured performance gap</td>
-<td>compute-prefix-sum-block.ts</td>
-<td>prefixSumBlock</td>
-<td>compute</td>
-<td>Computes exclusive prefix offsets within a workgroup tile and emits a tile total.</td>
-<td>Takes unsigned input, workgroup scratch memory and output buffers. Global offsets require a scan of tile totals plus an add pass.</td>
-<td>Count visible objects before each index or build bucket offsets for spatial queries.</td>
-<td>Keep it away from single-dispatch global scans that assume workgroup barriers synchronize the whole GPU.</td>
-<td><pre>offset[i] = sum(values before i in tile)
-blockTotal[group] = sum(tile)</pre></td>
-<td><a href="https://raw.githubusercontent.com/kishimisu/WebGPU-Radix-Sort/main/src/shaders/prefix_sum.js">WebGPU Radix Sort</a><br>src/shaders/prefix_sum.js, reduce_downsweep · WGSL embedded in JavaScript · MIT (package metadata)</td>
-<td></td>
-<td>GPU Gems 3 Chapter 39 explains the Blelloch scan. GPUPrefixSums includes larger WGSL variants.</td>
-</tr>
-<tr class="struck">
-<td>🔴</td>
-<td>T0 – no user: only after a measured performance gap</td>
-<td>compute-compact-scatter.ts</td>
-<td>compactScatter</td>
-<td>compute</td>
-<td>Scatters surviving IDs into the dense slots assigned by an exclusive flag scan.</td>
-<td>Needs binary keep flags and global exclusive offsets. Input order is preserved and the output count is last offset plus last flag.</td>
-<td>Build a stable list of visible buildings or active construction instances.</td>
-<td>Keep it away from raw flags with only workgroup-local offsets, which would produce overlapping writes.</td>
-<td><pre>if keep[i] then visibleIds[offset[i]] = i</pre></td>
-<td><a href="https://www.spatialvisualization.org/spatial-compute-shaders-geometry-pipelines/gpu-sorting-and-prefix-sums-for-spatial-data/implementing-a-workgroup-prefix-sum-for-stream-compaction/">Spatial Visualization</a><br>Implementing a Workgroup Prefix Sum for Stream Compaction, scatter · WGSL · No explicit license found</td>
-<td></td>
-<td>An atomic append works for an unordered list.</td>
-</tr>
-<tr class="struck">
-<td>🔴</td>
-<td>T0 – no user: only after a measured performance gap</td>
-<td>compute-indirect-instance-count.ts</td>
-<td>indirectInstanceCount</td>
-<td>compute</td>
-<td>Writes a GPU-generated instance count into a draw argument buffer.</td>
-<td>Uses an indirect storage buffer and the draw command&#x27;s layout. The three.js example generates a count from time; a culling pipeline supplies a bounded survivor count and a visible-ID indirection.</td>
-<td>Draw only the surviving tree instances without sending counts to the CPU.</td>
-<td>Keep it away from treating the count as a list of IDs or mixing indexed and nonindexed command layouts.</td>
-<td><pre>drawArgs.instanceCount = min(visibleCount,visibleIdsCapacity)</pre></td>
-<td><a href="https://raw.githubusercontent.com/mrdoob/three.js/r187/examples/webgpu_struct_drawindirect.html">three.js r187</a><br>examples/webgpu_struct_drawindirect.html, computeDrawBuffer · JavaScript / TSL · MIT</td>
-<td></td>
-<td>Toji&#x27;s WebGPU Bundle Culling sample combines an indirect draw with frustum tests.</td>
-</tr>
-<tr class="struck">
-<td>🔴</td>
-<td>T1 – three.js has it: TSL compute (three.js example webgpu_compute_birds)</td>
-<td>compute-boids-velocity-step.ts</td>
-<td>boidsVelocityStep</td>
-<td>compute</td>
-<td>Computes one agent&#x27;s next velocity from separation, alignment and cohesion forces.</td>
-<td>Uses current positions, velocities, radii, speed limits and an optional repeller. The example scans all birds; use a read snapshot when neighbors&#x27; velocities can be updated concurrently.</td>
-<td>Animate small flocks over rooftops or along the river.</td>
-<td>Keep it away from sidewalk routing, queueing or dense crowd collision avoidance.</td>
-<td><pre>outVelocity[i] = limit(v[i] + separation + alignment + cohesion)</pre></td>
-<td><a href="https://raw.githubusercontent.com/mrdoob/three.js/r187/examples/webgpu_compute_birds.html">three.js r187</a><br>examples/webgpu_compute_birds.html, computeVelocity · JavaScript / TSL · MIT</td>
-<td>Reynolds 1987 &quot;Flocks, Herds, and Schools: A Distributed Behavioral Model&quot;</td>
-<td>WebGPU Samples updateSprites.wgsl uses ping-pong buffers.</td>
-</tr>
-<tr class="struck">
-<td>🔴</td>
-<td>T1 – three.js has it: three/addons/gpgpu/BitonicSort.js</td>
-<td>compute-bitonic-compare-swap.ts</td>
-<td>bitonicCompareSwap</td>
-<td>compute</td>
-<td>Executes one bitonic sort stage by comparing and ordering disjoint element pairs.</td>
-<td>Takes a storage buffer and the current stage span and mode. Pad to the supported size and dispatch all required stages to sort the whole array.</td>
-<td>Order modest GPU-resident depth keys or tile indices.</td>
-<td>Keep it away from ordering a few values that already live on the CPU or huge streams that need a cheaper sort.</td>
-<td><pre>(a,b) = stagePair(invocation,span)
-(keys[a],keys[b]) = (min(keys[a],keys[b]),max(keys[a],keys[b]))</pre></td>
-<td><a href="https://raw.githubusercontent.com/mrdoob/three.js/r187/examples/jsm/gpgpu/BitonicSort.js">three.js r187</a><br>examples/jsm/gpgpu/BitonicSort.js, global swap stage · JavaScript / TSL · MIT</td>
-<td>Batcher 1968 &quot;Sorting Networks and Their Applications&quot;</td>
-<td>WebGPU Samples bitonicCompute.ts exposes the comparable WGSL stage.</td>
-</tr>
-<tr class="struck">
-<td>🔴</td>
-<td>T0 – no user: only after a measured performance gap</td>
-<td>compute-radix-digit-scatter.ts</td>
-<td>radixDigitScatter</td>
-<td>compute</td>
-<td>Reorders key and optional value records for one digit of a stable radix sort.</td>
-<td>Takes unsigned keys, block and local prefix offsets, and separate output buffers. A complete sort also needs histogram or local rank passes for each digit.</td>
-<td>Sort large GPU-resident cell keys to group agents spatially.</td>
-<td>Keep it away from arbitrary comparison functions or signed float keys without an order-preserving key conversion.</td>
-<td><pre>digit = extractDigit(key,shift)
-out[digitOffset + precedingBlockCount + localRank] = record</pre></td>
-<td><a href="https://raw.githubusercontent.com/kishimisu/WebGPU-Radix-Sort/main/src/shaders/radix_sort_reorder.js">WebGPU Radix Sort</a><br>src/shaders/radix_sort_reorder.js, radix_sort_reorder · WGSL embedded in JavaScript · MIT (package metadata)</td>
-<td>Ha, Krüger and Silva 2009 &quot;Fast 4-Way Parallel Radix Sorting on GPUs&quot;</td>
-<td>Satish, Harris and Garland&#x27;s GPU radix sorting work is an alternative reference.</td>
 </tr>
 </tbody>
 </table>
