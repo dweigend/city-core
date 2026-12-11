@@ -7,11 +7,14 @@
 table { border-collapse: collapse; }
 th, td { border: 1px solid #999; padding: 4px 8px; text-align: left; vertical-align: top; }
 pre { margin: 0; white-space: pre-wrap; }
+tr.struck td { color: #888; text-decoration: line-through; }
+tr.struck td:nth-child(2) { text-decoration: none; }
 </style>
 </head>
 <body>
 <h1>City Reference</h1>
 <p>All candidate functions and ideas for the private city-reference repository. One row per function. Add a new idea here as a new row with status 🔴. Functions that are built and checked (🟢) are also listed in <a href="index.html">index.html</a>, the list to search when you need a function.</p>
+<p>Triage: the step from city-core AGENTS.md that decides the row. Only T5 rows are ported. Struck rows are not built; their Triage cell names what replaces them.</p>
 <p>Status: 🔴 not created · 🟡 file exists, not checked · 🟢 file exists, type check passed</p>
 <p>Order: basics (random, noise, geometry) → structure (grid, graph) → ground (terrain, water) → growth and shape → GPU (deform, surface, outline, compute).</p>
 <p>218 functions: Random (19) · Noise (16) · Geometry (37) · Grid (17) · Graph (18) · Terrain (15) · Water (20) · Growth (22) · Shape (13) · Deform (vertex) (16) · Surface (fragment) (11) · Outline (6) · Compute (8)</p>
@@ -19,6 +22,7 @@ pre { margin: 0; white-space: pre-wrap; }
 <thead>
 <tr>
 <th>Status</th>
+<th>Triage</th>
 <th>File</th>
 <th>Function</th>
 <th>Runs on</th>
@@ -33,9 +37,10 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 </thead>
 <tbody>
-<tr><th colspan="12">Templates</th></tr>
+<tr><th colspan="13">Templates</th></tr>
 <tr>
 <td>🟢</td>
+<td>own</td>
 <td>template-cpu.ts</td>
 <td>templateCpu</td>
 <td>cpu</td>
@@ -50,6 +55,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🟢</td>
+<td>own</td>
 <td>template-tsl.ts</td>
 <td>templateTsl</td>
 <td>vertex</td>
@@ -62,9 +68,10 @@ pre { margin: 0; white-space: pre-wrap; }
 <td></td>
 <td></td>
 </tr>
-<tr><th colspan="12">Random</th></tr>
-<tr>
+<tr><th colspan="13">Random</th></tr>
+<tr class="struck">
 <td>🔴</td>
+<td>T0 – no user: covered by keyedSeed</td>
 <td>random-xxhash32.ts</td>
 <td>xxhash32</td>
 <td>cpu</td>
@@ -77,8 +84,9 @@ pre { margin: 0; white-space: pre-wrap; }
 <td></td>
 <td>MurmurHash3 x86_32</td>
 </tr>
-<tr>
+<tr class="struck">
 <td>🔴</td>
+<td>T0 – no user: covered by keyedSeed</td>
 <td>random-murmur3-fmix32.ts</td>
 <td>murmur3Fmix32</td>
 <td>cpu</td>
@@ -91,8 +99,9 @@ pre { margin: 0; white-space: pre-wrap; }
 <td></td>
 <td>PCG RXS-M-XS hash</td>
 </tr>
-<tr>
+<tr class="struck">
 <td>🔴</td>
+<td>T1 – three.js has it: TSL hash()</td>
 <td>random-pcg-hash.ts</td>
 <td>pcgHash</td>
 <td>compute</td>
@@ -105,8 +114,9 @@ pre { margin: 0; white-space: pre-wrap; }
 <td>Mark Jarzynski and Marc Olano 2020 &quot;Hash Functions for GPU Rendering&quot;</td>
 <td>Jarzynski and Olano pcg3d for multidimensional inputs</td>
 </tr>
-<tr>
+<tr class="struck">
 <td>🔴</td>
+<td>T0 – no user: covered by keyedSeed</td>
 <td>random-squirrel-noise-5.ts</td>
 <td>squirrelNoise5</td>
 <td>cpu</td>
@@ -121,6 +131,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>random-keyed-seed.ts</td>
 <td>keyedSeed</td>
 <td>cpu</td>
@@ -135,6 +146,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>random-mulberry32.ts</td>
 <td>mulberry32</td>
 <td>cpu</td>
@@ -147,8 +159,9 @@ pre { margin: 0; white-space: pre-wrap; }
 <td></td>
 <td>SplitMix32 for a one-word generator with a bijective output mix</td>
 </tr>
-<tr>
+<tr class="struck">
 <td>🔴</td>
+<td>T0 – no user: one PRNG is enough (mulberry32)</td>
 <td>random-sfc32.ts</td>
 <td>sfc32</td>
 <td>cpu</td>
@@ -161,8 +174,9 @@ pre { margin: 0; white-space: pre-wrap; }
 <td></td>
 <td>PractRand C++ reference, or xoshiro128**</td>
 </tr>
-<tr>
+<tr class="struck">
 <td>🔴</td>
+<td>T0 – no user: one PRNG is enough (mulberry32)</td>
 <td>random-xoshiro128-star-star.ts</td>
 <td>xoshiro128StarStar</td>
 <td>cpu</td>
@@ -175,8 +189,9 @@ pre { margin: 0; white-space: pre-wrap; }
 <td>David Blackman and Sebastiano Vigna 2021 &quot;Scrambled Linear Pseudorandom Number Generators&quot;</td>
 <td>sfc32, or pure-rand&#x27;s distinct xoroshiro128+ generator</td>
 </tr>
-<tr>
+<tr class="struck">
 <td>🔴</td>
+<td>T0 – no user: one PRNG is enough (mulberry32)</td>
 <td>random-splitmix32.ts</td>
 <td>splitmix32</td>
 <td>cpu</td>
@@ -189,8 +204,9 @@ pre { margin: 0; white-space: pre-wrap; }
 <td></td>
 <td>Marc B. Reynolds&#x27;s 32-bit Weyl-sequence mixers</td>
 </tr>
-<tr>
+<tr class="struck">
 <td>🔴</td>
+<td>T0 – no user: one PRNG is enough (mulberry32)</td>
 <td>random-splitmix64.ts</td>
 <td>splitmix64</td>
 <td>cpu</td>
@@ -203,8 +219,9 @@ pre { margin: 0; white-space: pre-wrap; }
 <td>Guy L. Steele Jr., Doug Lea and Christine H. Flood 2014 &quot;Fast Splittable Pseudorandom Number Generators&quot;</td>
 <td>OpenJDK SplittableRandom for the broader split API</td>
 </tr>
-<tr>
+<tr class="struck">
 <td>🔴</td>
+<td>T0 – no user: one PRNG is enough (mulberry32)</td>
 <td>random-philox-4x32.ts</td>
 <td>philox4x32</td>
 <td>cpu</td>
@@ -219,6 +236,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>random-fisher-yates-shuffle.ts</td>
 <td>fisherYatesShuffle</td>
 <td>cpu</td>
@@ -233,6 +251,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>random-weighted-choice.ts</td>
 <td>weightedChoice</td>
 <td>cpu</td>
@@ -245,8 +264,9 @@ pre { margin: 0; white-space: pre-wrap; }
 <td></td>
 <td>Prefix sums and binary search, or an alias table</td>
 </tr>
-<tr>
+<tr class="struck">
 <td>🔴</td>
+<td>T0 – no user: weightedChoice is enough</td>
 <td>random-build-alias-table.ts</td>
 <td>buildAliasTable</td>
 <td>cpu</td>
@@ -259,8 +279,9 @@ pre { margin: 0; white-space: pre-wrap; }
 <td>Michael D. Vose 1991 &quot;A Linear Algorithm for Generating Random Numbers with a Given Distribution&quot;</td>
 <td>Keith Schwarz&#x27;s Vose alias implementation</td>
 </tr>
-<tr>
+<tr class="struck">
 <td>🔴</td>
+<td>T0 – no user: weightedChoice is enough</td>
 <td>random-sample-alias-table.ts</td>
 <td>sampleAliasTable</td>
 <td>cpu</td>
@@ -273,8 +294,9 @@ pre { margin: 0; white-space: pre-wrap; }
 <td>Michael D. Vose 1991 &quot;A Linear Algorithm for Generating Random Numbers with a Given Distribution&quot;</td>
 <td>Direct weighted choice for small or changing lists</td>
 </tr>
-<tr>
+<tr class="struck">
 <td>🔴</td>
+<td>T0 – no user: no demo needs it</td>
 <td>random-gaussian-sample.ts</td>
 <td>gaussianSample</td>
 <td>cpu</td>
@@ -287,8 +309,9 @@ pre { margin: 0; white-space: pre-wrap; }
 <td>George Marsaglia and Thomas A. Bray 1964 &quot;A Convenient Method for Generating Normal Variables&quot;</td>
 <td>Box–Muller transform</td>
 </tr>
-<tr>
+<tr class="struck">
 <td>🔴</td>
+<td>T0 – no user: no demo needs it</td>
 <td>random-sample-disk.ts</td>
 <td>sampleDisk</td>
 <td>cpu</td>
@@ -301,8 +324,9 @@ pre { margin: 0; white-space: pre-wrap; }
 <td>Peter Shirley and Kenneth Chiu 1997 &quot;A Low Distortion Map Between Disk and Square&quot;</td>
 <td>Polar disk map with square-root radius</td>
 </tr>
-<tr>
+<tr class="struck">
 <td>🔴</td>
+<td>T0 – no user: no demo needs it</td>
 <td>random-sample-sphere.ts</td>
 <td>sampleSphere</td>
 <td>cpu</td>
@@ -317,6 +341,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>random-poisson-disk-2d.ts</td>
 <td>poissonDisk2d</td>
 <td>cpu</td>
@@ -329,9 +354,10 @@ pre { margin: 0; white-space: pre-wrap; }
 <td>Robert Bridson 2007 &quot;Fast Poisson Disk Sampling in Arbitrary Dimensions&quot;</td>
 <td>Dunbar and Humphreys&#x27;s scalloped sectors, or progressive multi-jittered sets for reusable ordered samples</td>
 </tr>
-<tr><th colspan="12">Noise</th></tr>
-<tr>
+<tr><th colspan="13">Noise</th></tr>
+<tr class="struck">
 <td>🔴</td>
+<td>T0 – no user: one CPU kernel is enough (simplex2d)</td>
 <td>noise-value-2d.ts</td>
 <td>value2d</td>
 <td>cpu</td>
@@ -344,8 +370,9 @@ pre { margin: 0; white-space: pre-wrap; }
 <td></td>
 <td>Inigo Quilez&#x27;s value noise examples</td>
 </tr>
-<tr>
+<tr class="struck">
 <td>🔴</td>
+<td>T0 – no user: one CPU kernel is enough (simplex2d)</td>
 <td>noise-perlin-2d.ts</td>
 <td>perlin2d</td>
 <td>cpu</td>
@@ -360,6 +387,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>noise-simplex-2d.ts</td>
 <td>simplex2d</td>
 <td>cpu</td>
@@ -372,8 +400,9 @@ pre { margin: 0; white-space: pre-wrap; }
 <td>Stefan Gustavson 2005 &quot;Simplex noise demystified&quot;</td>
 <td>FastNoise Lite simplex</td>
 </tr>
-<tr>
+<tr class="struck">
 <td>🔴</td>
+<td>T0 – no user: one CPU kernel is enough (simplex2d)</td>
 <td>noise-simplex-3d.ts</td>
 <td>simplex3d</td>
 <td>cpu</td>
@@ -386,8 +415,9 @@ pre { margin: 0; white-space: pre-wrap; }
 <td>Stefan Gustavson 2005 &quot;Simplex noise demystified&quot;</td>
 <td>OpenSimplex2 3D, or Ashima&#x27;s shader implementation</td>
 </tr>
-<tr>
+<tr class="struck">
 <td>🔴</td>
+<td>T0 – no user: one CPU kernel is enough (simplex2d)</td>
 <td>noise-simplex-4d.ts</td>
 <td>simplex4d</td>
 <td>cpu</td>
@@ -400,8 +430,9 @@ pre { margin: 0; white-space: pre-wrap; }
 <td>Stefan Gustavson 2005 &quot;Simplex noise demystified&quot;</td>
 <td>stegu/webgl-noise 4D simplex</td>
 </tr>
-<tr>
+<tr class="struck">
 <td>🔴</td>
+<td>T0 – no user: one CPU kernel is enough (simplex2d)</td>
 <td>noise-open-simplex2-3d.ts</td>
 <td>openSimplex23d</td>
 <td>cpu</td>
@@ -414,8 +445,9 @@ pre { margin: 0; white-space: pre-wrap; }
 <td></td>
 <td>OpenSimplex2S for a different visual character, or FastNoise Lite&#x27;s 3D OpenSimplex2</td>
 </tr>
-<tr>
+<tr class="struck">
 <td>🔴</td>
+<td>T1 – three.js has it: TSL mx_worley_noise_float on the GPU</td>
 <td>noise-cellular-2d.ts</td>
 <td>cellular2d</td>
 <td>cpu</td>
@@ -430,6 +462,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>noise-fbm-2d.ts</td>
 <td>fbm2d</td>
 <td>cpu</td>
@@ -442,8 +475,9 @@ pre { margin: 0; white-space: pre-wrap; }
 <td></td>
 <td>Inigo Quilez&#x27;s fBm examples</td>
 </tr>
-<tr>
+<tr class="struck">
 <td>🔴</td>
+<td>T2 – a few three.js/TSL lines: variant of fbm2d (abs and invert per octave)</td>
 <td>noise-ridged-multifractal-2d.ts</td>
 <td>ridgedMultifractal2d</td>
 <td>cpu</td>
@@ -458,6 +492,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>noise-domain-warp-2d.ts</td>
 <td>domainWarp2d</td>
 <td>cpu</td>
@@ -472,6 +507,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>noise-gradient-derivative-2d.ts</td>
 <td>gradientDerivative2d</td>
 <td>cpu</td>
@@ -484,8 +520,9 @@ pre { margin: 0; white-space: pre-wrap; }
 <td></td>
 <td>Gustavson and McEwan&#x27;s psrdnoise for periodic analytic derivatives</td>
 </tr>
-<tr>
+<tr class="struck">
 <td>🔴</td>
+<td>T1 – three.js has it: three/addons/tsl/math/curlNoise.js</td>
 <td>noise-curl-3d.ts</td>
 <td>curl3d</td>
 <td>compute</td>
@@ -498,8 +535,9 @@ pre { margin: 0; white-space: pre-wrap; }
 <td>Robert Bridson, Jim Hourihan and Marcus Nordenstam 2007 &quot;Curl-Noise for Procedural Fluid Flow&quot;</td>
 <td>Analytic curl using derivative-capable noise as the vector potential</td>
 </tr>
-<tr>
+<tr class="struck">
 <td>🔴</td>
+<td>T1 – three.js has it: TSL mx_noise_float</td>
 <td>noise-tileable-simplex-2d.ts</td>
 <td>tileableSimplex2d</td>
 <td>fragment</td>
@@ -512,8 +550,9 @@ pre { margin: 0; white-space: pre-wrap; }
 <td>Stefan Gustavson and Ian McEwan 2022 &quot;Tiling Simplex Noise and Flow Noise in Two and Three Dimensions&quot;</td>
 <td>stegu/webgl-noise periodic classic noise or 4D simplex on a torus</td>
 </tr>
-<tr>
+<tr class="struck">
 <td>🔴</td>
+<td>T1 – three.js has it: TSL mx_noise_float</td>
 <td>noise-shader-simplex-3d.ts</td>
 <td>shaderSimplex3d</td>
 <td>fragment</td>
@@ -526,8 +565,9 @@ pre { margin: 0; white-space: pre-wrap; }
 <td>Ian McEwan, David Sheets, Stefan Gustavson and Mark Richardson 2012 &quot;Efficient Computational Noise in GLSL&quot;</td>
 <td>LYGIA&#x27;s WGSL simplex noise</td>
 </tr>
-<tr>
+<tr class="struck">
 <td>🔴</td>
+<td>T1 – three.js has it: TSL mx_noise_float</td>
 <td>noise-shader-perlin-2d.ts</td>
 <td>shaderPerlin2d</td>
 <td>vertex</td>
@@ -540,8 +580,9 @@ pre { margin: 0; white-space: pre-wrap; }
 <td>Ken Perlin 2002 &quot;Improving Noise&quot;</td>
 <td>stegu/webgl-noise classicnoise2D.glsl or three.js MaterialX noise</td>
 </tr>
-<tr>
+<tr class="struck">
 <td>🔴</td>
+<td>T1 – three.js has it: TSL mx_noise_float</td>
 <td>noise-materialx-noise.ts</td>
 <td>materialxNoise</td>
 <td>fragment</td>
@@ -554,9 +595,10 @@ pre { margin: 0; white-space: pre-wrap; }
 <td></td>
 <td>MaterialX standard-library noise, or LYGIA cnoise</td>
 </tr>
-<tr><th colspan="12">Geometry</th></tr>
+<tr><th colspan="13">Geometry</th></tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>geometry-orient2d.ts</td>
 <td>orient2d</td>
 <td>cpu</td>
@@ -569,8 +611,9 @@ pre { margin: 0; white-space: pre-wrap; }
 <td>Shewchuk 1997 &quot;Adaptive Precision Floating-Point Arithmetic and Fast Robust Geometric Predicates&quot;</td>
 <td>Shewchuk&#x27;s predicates.c</td>
 </tr>
-<tr>
+<tr class="struck">
 <td>🔴</td>
+<td>T1 – three.js has it: ShapeUtils.area</td>
 <td>geometry-polygon-signed-area.ts</td>
 <td>polygonSignedArea</td>
 <td>cpu</td>
@@ -585,6 +628,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>geometry-polygon-centroid.ts</td>
 <td>polygonCentroid</td>
 <td>cpu</td>
@@ -599,6 +643,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>geometry-point-in-polygon.ts</td>
 <td>pointInPolygon</td>
 <td>cpu</td>
@@ -613,6 +658,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>geometry-intersect-segments.ts</td>
 <td>intersectSegments</td>
 <td>cpu</td>
@@ -627,6 +673,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>geometry-simplify-polyline.ts</td>
 <td>simplifyPolyline</td>
 <td>cpu</td>
@@ -639,8 +686,9 @@ pre { margin: 0; white-space: pre-wrap; }
 <td>Douglas and Peucker 1973 &quot;Algorithms for the Reduction of the Number of Points Required to Represent a Digitized Line or Its Caricature&quot;</td>
 <td>JTS DouglasPeuckerSimplifier</td>
 </tr>
-<tr>
+<tr class="struck">
 <td>🔴</td>
+<td>T1 – three.js has it: three/addons/math/ConvexHull.js</td>
 <td>geometry-convex-hull.ts</td>
 <td>convexHull</td>
 <td>cpu</td>
@@ -655,6 +703,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>geometry-minimum-area-rectangle.ts</td>
 <td>minimumAreaRectangle</td>
 <td>cpu</td>
@@ -669,6 +718,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>geometry-split-polygon-by-line.ts</td>
 <td>splitPolygonByLine</td>
 <td>cpu</td>
@@ -681,8 +731,9 @@ pre { margin: 0; white-space: pre-wrap; }
 <td></td>
 <td>JTS Polygonizer with noded boundary and cutter</td>
 </tr>
-<tr>
+<tr class="struck">
 <td>🔴</td>
+<td>T1 – three.js has it: ShapeUtils.triangulateShape (Earcut)</td>
 <td>geometry-bridge-polygon-holes.ts</td>
 <td>bridgePolygonHoles</td>
 <td>cpu</td>
@@ -695,8 +746,9 @@ pre { margin: 0; white-space: pre-wrap; }
 <td></td>
 <td>earcut.hpp eliminateHoles</td>
 </tr>
-<tr>
+<tr class="struck">
 <td>🔴</td>
+<td>T1 – three.js has it: ShapeUtils.triangulateShape (Earcut)</td>
 <td>geometry-clip-polygon-ears.ts</td>
 <td>clipPolygonEars</td>
 <td>cpu</td>
@@ -709,8 +761,9 @@ pre { margin: 0; white-space: pre-wrap; }
 <td></td>
 <td>earcut.hpp earcutLinked</td>
 </tr>
-<tr>
+<tr class="struck">
 <td>🔴</td>
+<td>T1 – three.js has it: ShapeUtils.triangulateShape (Earcut)</td>
 <td>geometry-earcut.ts</td>
 <td>earcut</td>
 <td>cpu</td>
@@ -725,6 +778,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>geometry-delaunay-triangulation.ts</td>
 <td>delaunayTriangulation</td>
 <td>cpu</td>
@@ -739,6 +793,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>geometry-legalize-delaunay-edge.ts</td>
 <td>legalizeDelaunayEdge</td>
 <td>cpu</td>
@@ -753,6 +808,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>geometry-insert-triangulation-constraint.ts</td>
 <td>insertTriangulationConstraint</td>
 <td>cpu</td>
@@ -767,6 +823,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>geometry-constrained-delaunay-triangulation.ts</td>
 <td>constrainedDelaunayTriangulation</td>
 <td>cpu</td>
@@ -781,6 +838,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>geometry-voronoi-cell.ts</td>
 <td>voronoiCell</td>
 <td>cpu</td>
@@ -795,6 +853,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>geometry-lloyd-relaxation-step.ts</td>
 <td>lloydRelaxationStep</td>
 <td>cpu</td>
@@ -809,6 +868,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>geometry-process-polygon-sweep-event.ts</td>
 <td>processPolygonSweepEvent</td>
 <td>cpu</td>
@@ -823,6 +883,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>geometry-assemble-polygon-rings.ts</td>
 <td>assemblePolygonRings</td>
 <td>cpu</td>
@@ -837,6 +898,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>geometry-polygon-boolean.ts</td>
 <td>polygonBoolean</td>
 <td>cpu</td>
@@ -851,6 +913,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>geometry-offset-polygon.ts</td>
 <td>offsetPolygon</td>
 <td>cpu</td>
@@ -865,6 +928,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>geometry-offset-polyline.ts</td>
 <td>offsetPolyline</td>
 <td>cpu</td>
@@ -879,6 +943,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>geometry-handle-skeleton-edge-event.ts</td>
 <td>handleSkeletonEdgeEvent</td>
 <td>cpu</td>
@@ -893,6 +958,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>geometry-handle-skeleton-split-event.ts</td>
 <td>handleSkeletonSplitEvent</td>
 <td>cpu</td>
@@ -907,6 +973,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>geometry-trace-skeleton-offset-contour.ts</td>
 <td>traceSkeletonOffsetContour</td>
 <td>cpu</td>
@@ -919,8 +986,9 @@ pre { margin: 0; white-space: pre-wrap; }
 <td></td>
 <td>CGAL construct_offset_contours for tracing all seeds</td>
 </tr>
-<tr>
+<tr class="struck">
 <td>🔴</td>
+<td>T0 – no user: duplicate of poissonDisk2d</td>
 <td>geometry-poisson-disk-sampling.ts</td>
 <td>poissonDiskSampling</td>
 <td>cpu</td>
@@ -935,6 +1003,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>geometry-search-rtree.ts</td>
 <td>searchRtree</td>
 <td>cpu</td>
@@ -949,6 +1018,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>geometry-build-packed-rtree.ts</td>
 <td>buildPackedRtree</td>
 <td>cpu</td>
@@ -963,6 +1033,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>geometry-query-point-radius.ts</td>
 <td>queryPointRadius</td>
 <td>cpu</td>
@@ -975,8 +1046,9 @@ pre { margin: 0; white-space: pre-wrap; }
 <td></td>
 <td>d3-quadtree visit with radius pruning</td>
 </tr>
-<tr>
+<tr class="struck">
 <td>🔴</td>
+<td>T0 – no user: no mesh truth on the CPU (A7); collision reads Space</td>
 <td>geometry-traverse-mesh-bvh.ts</td>
 <td>traverseMeshBvh</td>
 <td>cpu</td>
@@ -991,6 +1063,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>geometry-build-half-edge-adjacency.ts</td>
 <td>buildHalfEdgeAdjacency</td>
 <td>cpu</td>
@@ -1003,8 +1076,9 @@ pre { margin: 0; white-space: pre-wrap; }
 <td></td>
 <td>Delaunator halfedges for planar triangulations</td>
 </tr>
-<tr>
+<tr class="struck">
 <td>🔴</td>
+<td>T1 – three.js has it: Curve.getSpacedPoints</td>
 <td>geometry-resample-polyline.ts</td>
 <td>resamplePolyline</td>
 <td>cpu</td>
@@ -1017,8 +1091,9 @@ pre { margin: 0; white-space: pre-wrap; }
 <td></td>
 <td>three.js Curve.getSpacedPoints for smooth parametric curves</td>
 </tr>
-<tr>
+<tr class="struck">
 <td>🔴</td>
+<td>T1 – three.js has it: Curve.getUtoTmapping</td>
 <td>geometry-arc-length-to-parameter.ts</td>
 <td>arcLengthToParameter</td>
 <td>cpu</td>
@@ -1031,8 +1106,9 @@ pre { margin: 0; white-space: pre-wrap; }
 <td></td>
 <td>BOSL2 path_cut_points for polylines</td>
 </tr>
-<tr>
+<tr class="struck">
 <td>🔴</td>
+<td>T1 – three.js has it: CatmullRomCurve3</td>
 <td>geometry-evaluate-catmull-rom.ts</td>
 <td>evaluateCatmullRom</td>
 <td>cpu</td>
@@ -1045,8 +1121,9 @@ pre { margin: 0; white-space: pre-wrap; }
 <td>Yuksel, Schaefer and Keyser 2011 &quot;Parameterization and Applications of Catmull–Rom Curves&quot;</td>
 <td>three.js Interpolations.CatmullRom for uniform scalar interpolation</td>
 </tr>
-<tr>
+<tr class="struck">
 <td>🔴</td>
+<td>T1 – three.js has it: CubicBezierCurve3</td>
 <td>geometry-evaluate-cubic-bezier.ts</td>
 <td>evaluateCubicBezier</td>
 <td>cpu</td>
@@ -1059,8 +1136,9 @@ pre { margin: 0; white-space: pre-wrap; }
 <td></td>
 <td>De Casteljau evaluation</td>
 </tr>
-<tr>
+<tr class="struck">
 <td>🔴</td>
+<td>T1 – three.js has it: Curve.computeFrenetFrames</td>
 <td>geometry-parallel-transport-frames.ts</td>
 <td>parallelTransportFrames</td>
 <td>cpu</td>
@@ -1073,9 +1151,10 @@ pre { margin: 0; white-space: pre-wrap; }
 <td>Hanson and Ma 1995 &quot;Parallel Transport Approach to Curve Framing&quot;</td>
 <td>Wang et al. double reflection method</td>
 </tr>
-<tr><th colspan="12">Grid</th></tr>
+<tr><th colspan="13">Grid</th></tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>grid-point-to-square.ts</td>
 <td>pointToSquare</td>
 <td>cpu</td>
@@ -1090,6 +1169,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>grid-move-square.ts</td>
 <td>moveSquare</td>
 <td>cpu</td>
@@ -1104,6 +1184,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>grid-point-to-hex.ts</td>
 <td>pointToHex</td>
 <td>cpu</td>
@@ -1118,6 +1199,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>grid-hex-to-point.ts</td>
 <td>hexToPoint</td>
 <td>cpu</td>
@@ -1132,6 +1214,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>grid-move-hex.ts</td>
 <td>moveHex</td>
 <td>cpu</td>
@@ -1146,6 +1229,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>grid-pair-triangles.ts</td>
 <td>pairTriangles</td>
 <td>cpu</td>
@@ -1160,6 +1244,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>grid-subdivide-into-quads.ts</td>
 <td>subdivideIntoQuads</td>
 <td>cpu</td>
@@ -1174,6 +1259,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>grid-relax-grid.ts</td>
 <td>relaxGrid</td>
 <td>cpu</td>
@@ -1188,6 +1274,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>grid-map-square-corner-to-dual.ts</td>
 <td>mapSquareCornerToDual</td>
 <td>cpu</td>
@@ -1202,6 +1289,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>grid-select-corner-module.ts</td>
 <td>selectCornerModule</td>
 <td>cpu</td>
@@ -1216,6 +1304,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>grid-trace-contour-rings.ts</td>
 <td>traceContourRings</td>
 <td>cpu</td>
@@ -1230,6 +1319,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>grid-traverse-voxels.ts</td>
 <td>traverseVoxels</td>
 <td>cpu</td>
@@ -1244,6 +1334,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>grid-get-occupancy-bit.ts</td>
 <td>getOccupancyBit</td>
 <td>cpu</td>
@@ -1258,6 +1349,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>grid-set-occupancy-bit.ts</td>
 <td>setOccupancyBit</td>
 <td>cpu</td>
@@ -1272,6 +1364,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>grid-wfc-select-cell.ts</td>
 <td>wfcSelectCell</td>
 <td>cpu</td>
@@ -1286,6 +1379,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>grid-wfc-observe-cell.ts</td>
 <td>wfcObserveCell</td>
 <td>cpu</td>
@@ -1300,6 +1394,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>grid-wfc-propagate.ts</td>
 <td>wfcPropagate</td>
 <td>cpu</td>
@@ -1312,9 +1407,10 @@ pre { margin: 0; white-space: pre-wrap; }
 <td>Merrell 2007 &quot;Example-Based Model Synthesis&quot;</td>
 <td>kchapelier/wavefunctioncollapse Model.propagate and Merrell&#x27;s model synthesis constraint update.</td>
 </tr>
-<tr><th colspan="12">Graph</th></tr>
+<tr><th colspan="13">Graph</th></tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>graph-linked-neighbors.ts</td>
 <td>linkedNeighbors</td>
 <td>cpu</td>
@@ -1329,6 +1425,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>graph-a-star.ts</td>
 <td>aStar</td>
 <td>cpu</td>
@@ -1343,6 +1440,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>graph-dijkstra.ts</td>
 <td>dijkstra</td>
 <td>cpu</td>
@@ -1357,6 +1455,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>graph-bfs-flow-field.ts</td>
 <td>bfsFlowField</td>
 <td>cpu</td>
@@ -1371,6 +1470,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>graph-find-jump-point.ts</td>
 <td>findJumpPoint</td>
 <td>cpu</td>
@@ -1385,6 +1485,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>graph-select-cluster-portals.ts</td>
 <td>selectClusterPortals</td>
 <td>cpu</td>
@@ -1399,6 +1500,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>graph-refine-cluster-path.ts</td>
 <td>refineClusterPath</td>
 <td>cpu</td>
@@ -1413,6 +1515,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>graph-shortest-path-tree.ts</td>
 <td>shortestPathTree</td>
 <td>cpu</td>
@@ -1427,6 +1530,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>graph-grade-limited-edge-cost.ts</td>
 <td>gradeLimitedEdgeCost</td>
 <td>cpu</td>
@@ -1441,6 +1545,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>graph-kruskal-mst.ts</td>
 <td>kruskalMst</td>
 <td>cpu</td>
@@ -1455,6 +1560,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>graph-propose-road-successors.ts</td>
 <td>proposeRoadSuccessors</td>
 <td>cpu</td>
@@ -1469,6 +1575,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>graph-constrain-road-segment.ts</td>
 <td>constrainRoadSegment</td>
 <td>cpu</td>
@@ -1483,6 +1590,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>graph-trace-street-streamline.ts</td>
 <td>traceStreetStreamline</td>
 <td>cpu</td>
@@ -1497,6 +1605,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>graph-extract-planar-faces.ts</td>
 <td>extractPlanarFaces</td>
 <td>cpu</td>
@@ -1511,6 +1620,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>graph-rasterize-nav-triangle.ts</td>
 <td>rasterizeNavTriangle</td>
 <td>cpu</td>
@@ -1525,6 +1635,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>graph-partition-nav-regions.ts</td>
 <td>partitionNavRegions</td>
 <td>cpu</td>
@@ -1539,6 +1650,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>graph-trace-nav-contours.ts</td>
 <td>traceNavContours</td>
 <td>cpu</td>
@@ -1553,6 +1665,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>graph-edge-betweenness.ts</td>
 <td>edgeBetweenness</td>
 <td>cpu</td>
@@ -1565,9 +1678,10 @@ pre { margin: 0; white-space: pre-wrap; }
 <td>Brandes 2001 &quot;A Faster Algorithm for Betweenness Centrality&quot;</td>
 <td>NetworkX edge_betweenness_centrality. depthmapX angular segment analysis offers space-syntax choice and integration.</td>
 </tr>
-<tr><th colspan="12">Terrain</th></tr>
+<tr><th colspan="13">Terrain</th></tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>terrain-fbm-height.ts</td>
 <td>fbmHeight</td>
 <td>cpu</td>
@@ -1582,6 +1696,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>terrain-island-mask.ts</td>
 <td>islandMask</td>
 <td>cpu</td>
@@ -1596,6 +1711,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>terrain-valley-mask.ts</td>
 <td>valleyMask</td>
 <td>cpu</td>
@@ -1610,6 +1726,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>terrain-mapgen-elevation.ts</td>
 <td>mapgenElevation</td>
 <td>cpu</td>
@@ -1624,6 +1741,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>terrain-quantize-height.ts</td>
 <td>quantizeHeight</td>
 <td>cpu</td>
@@ -1638,6 +1756,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>terrain-terrace-height.ts</td>
 <td>terraceHeight</td>
 <td>cpu</td>
@@ -1652,6 +1771,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>terrain-slope-angle.ts</td>
 <td>slopeAngle</td>
 <td>cpu</td>
@@ -1666,6 +1786,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>terrain-slope-aspect.ts</td>
 <td>slopeAspect</td>
 <td>cpu</td>
@@ -1680,6 +1801,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>terrain-planform-curvature.ts</td>
 <td>planformCurvature</td>
 <td>cpu</td>
@@ -1694,6 +1816,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>terrain-heightfield-normal.ts</td>
 <td>heightfieldNormal</td>
 <td>vertex</td>
@@ -1708,6 +1831,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>terrain-sample-height-gradient.ts</td>
 <td>sampleHeightGradient</td>
 <td>cpu</td>
@@ -1722,6 +1846,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>terrain-droplet-sediment-capacity.ts</td>
 <td>dropletSedimentCapacity</td>
 <td>cpu</td>
@@ -1736,6 +1861,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>terrain-erode-droplet.ts</td>
 <td>erodeDroplet</td>
 <td>cpu</td>
@@ -1750,6 +1876,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>terrain-thermal-talus-transfer.ts</td>
 <td>thermalTalusTransfer</td>
 <td>cpu</td>
@@ -1764,6 +1891,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>terrain-stream-power-step.ts</td>
 <td>streamPowerStep</td>
 <td>cpu</td>
@@ -1776,9 +1904,10 @@ pre { margin: 0; white-space: pre-wrap; }
 <td>Cordonnier et al. 2016 &quot;Large Scale Terrain Generation from Tectonic Uplift and Fluvial Erosion&quot;</td>
 <td>Fastscapelib spl_eroder::erode supports implicit incision with other slope exponents and routing choices.</td>
 </tr>
-<tr><th colspan="12">Water</th></tr>
+<tr><th colspan="13">Water</th></tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>water-priority-flood-fill.ts</td>
 <td>priorityFloodFill</td>
 <td>cpu</td>
@@ -1793,6 +1922,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>water-planchon-darboux-fill.ts</td>
 <td>planchonDarbouxFill</td>
 <td>cpu</td>
@@ -1807,6 +1937,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>water-flat-drainage-mask.ts</td>
 <td>flatDrainageMask</td>
 <td>cpu</td>
@@ -1821,6 +1952,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>water-d8-flow-direction.ts</td>
 <td>d8FlowDirection</td>
 <td>cpu</td>
@@ -1835,6 +1967,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>water-d-infinity-flow-direction.ts</td>
 <td>dInfinityFlowDirection</td>
 <td>cpu</td>
@@ -1849,6 +1982,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>water-drainage-tree-order.ts</td>
 <td>drainageTreeOrder</td>
 <td>cpu</td>
@@ -1863,6 +1997,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>water-flow-accumulation.ts</td>
 <td>flowAccumulation</td>
 <td>cpu</td>
@@ -1877,6 +2012,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>water-watershed-labels.ts</td>
 <td>watershedLabels</td>
 <td>cpu</td>
@@ -1891,6 +2027,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>water-drainage-cell-index.ts</td>
 <td>drainageCellIndex</td>
 <td>cpu</td>
@@ -1905,6 +2042,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>water-height-above-drainage.ts</td>
 <td>heightAboveDrainage</td>
 <td>cpu</td>
@@ -1919,6 +2057,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>water-lake-water-level.ts</td>
 <td>lakeWaterLevel</td>
 <td>cpu</td>
@@ -1933,6 +2072,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>water-extract-streams.ts</td>
 <td>extractStreams</td>
 <td>cpu</td>
@@ -1947,6 +2087,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>water-strahler-stream-order.ts</td>
 <td>strahlerStreamOrder</td>
 <td>cpu</td>
@@ -1961,6 +2102,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>water-shreve-stream-magnitude.ts</td>
 <td>shreveStreamMagnitude</td>
 <td>cpu</td>
@@ -1975,6 +2117,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>water-river-width-from-flow.ts</td>
 <td>riverWidthFromFlow</td>
 <td>cpu</td>
@@ -1989,6 +2132,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>water-meander-migration-rate.ts</td>
 <td>meanderMigrationRate</td>
 <td>cpu</td>
@@ -2003,6 +2147,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>water-oxbow-cutoff.ts</td>
 <td>oxbowCutoff</td>
 <td>cpu</td>
@@ -2017,6 +2162,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5 – appearance only, never truth (A7)</td>
 <td>water-virtual-pipe-outflow.ts</td>
 <td>virtualPipeOutflow</td>
 <td>compute</td>
@@ -2031,6 +2177,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5 – appearance only, never truth (A7)</td>
 <td>water-virtual-pipe-water-update.ts</td>
 <td>virtualPipeWaterUpdate</td>
 <td>compute</td>
@@ -2045,6 +2192,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5 – appearance only, never truth (A7)</td>
 <td>water-advect-sediment.ts</td>
 <td>advectSediment</td>
 <td>compute</td>
@@ -2057,9 +2205,10 @@ pre { margin: 0; white-space: pre-wrap; }
 <td>Mei, Decaudin and Hu 2007 &quot;Fast Hydraulic Erosion Simulation and Visualization on GPU&quot;</td>
 <td>Use a conservative flux-form transport method if exact sediment conservation matters.</td>
 </tr>
-<tr><th colspan="12">Growth</th></tr>
+<tr><th colspan="13">Growth</th></tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>growth-rewrite-l-system.ts</td>
 <td>rewriteLSystem</td>
 <td>cpu</td>
@@ -2074,6 +2223,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>growth-match-l-system-context.ts</td>
 <td>matchLSystemContext</td>
 <td>cpu</td>
@@ -2088,6 +2238,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>growth-trace-turtle-segments.ts</td>
 <td>traceTurtleSegments</td>
 <td>cpu</td>
@@ -2102,6 +2253,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>growth-assign-attractors.ts</td>
 <td>assignAttractors</td>
 <td>cpu</td>
@@ -2116,6 +2268,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>growth-extend-colonized-branches.ts</td>
 <td>extendColonizedBranches</td>
 <td>cpu</td>
@@ -2130,6 +2283,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>growth-prune-reached-attractors.ts</td>
 <td>pruneReachedAttractors</td>
 <td>cpu</td>
@@ -2144,6 +2298,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>growth-compute-pipe-radii.ts</td>
 <td>computePipeRadii</td>
 <td>cpu</td>
@@ -2158,6 +2313,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>growth-step-dla-walkers.ts</td>
 <td>stepDlaWalkers</td>
 <td>cpu</td>
@@ -2172,6 +2328,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>growth-relax-differential-path.ts</td>
 <td>relaxDifferentialPath</td>
 <td>cpu</td>
@@ -2186,6 +2343,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>growth-split-growth-edges.ts</td>
 <td>splitGrowthEdges</td>
 <td>cpu</td>
@@ -2200,6 +2358,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>growth-step-life-like-grid.ts</td>
 <td>stepLifeLikeGrid</td>
 <td>cpu</td>
@@ -2214,6 +2373,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>growth-grow-urban-edge.ts</td>
 <td>growUrbanEdge</td>
 <td>cpu</td>
@@ -2228,6 +2388,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>growth-grow-near-transport.ts</td>
 <td>growNearTransport</td>
 <td>cpu</td>
@@ -2242,6 +2403,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>growth-steer-settlement-seeker.ts</td>
 <td>steerSettlementSeeker</td>
 <td>cpu</td>
@@ -2256,6 +2418,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>growth-build-voronoi-patches.ts</td>
 <td>buildVoronoiPatches</td>
 <td>cpu</td>
@@ -2270,6 +2433,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>growth-assign-ward-types.ts</td>
 <td>assignWardTypes</td>
 <td>cpu</td>
@@ -2284,6 +2448,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>growth-trace-ward-boundary.ts</td>
 <td>traceWardBoundary</td>
 <td>cpu</td>
@@ -2298,6 +2463,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>growth-sample-district-tensor.ts</td>
 <td>sampleDistrictTensor</td>
 <td>cpu</td>
@@ -2312,6 +2478,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>growth-fit-parcel-obb.ts</td>
 <td>fitParcelObb</td>
 <td>cpu</td>
@@ -2326,6 +2493,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>growth-split-parcel-by-obb.ts</td>
 <td>splitParcelByObb</td>
 <td>cpu</td>
@@ -2340,6 +2508,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>growth-merge-skeleton-faces-by-street.ts</td>
 <td>mergeSkeletonFacesByStreet</td>
 <td>cpu</td>
@@ -2354,6 +2523,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>growth-slice-frontage-strip.ts</td>
 <td>sliceFrontageStrip</td>
 <td>cpu</td>
@@ -2366,9 +2536,10 @@ pre { margin: 0; white-space: pre-wrap; }
 <td>Vanegas et al. 2012 &quot;Procedural Generation of Parcels in Urban Modeling&quot;</td>
 <td>For nearly rectangular blocks, the paper notes that the OBB method can produce similar lots.</td>
 </tr>
-<tr><th colspan="12">Shape</th></tr>
+<tr><th colspan="13">Shape</th></tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>shape-grow-footprint-wings.ts</td>
 <td>growFootprintWings</td>
 <td>cpu</td>
@@ -2383,6 +2554,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>shape-squarify-floor-plan.ts</td>
 <td>squarifyFloorPlan</td>
 <td>cpu</td>
@@ -2397,6 +2569,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>shape-score-floor-plan-access.ts</td>
 <td>scoreFloorPlanAccess</td>
 <td>cpu</td>
@@ -2411,6 +2584,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>shape-extrude-footprint.ts</td>
 <td>extrudeFootprint</td>
 <td>cpu</td>
@@ -2425,6 +2599,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>shape-dissolve-flat-wall-edges.ts</td>
 <td>dissolveFlatWallEdges</td>
 <td>cpu</td>
@@ -2439,6 +2614,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>shape-translate-scope.ts</td>
 <td>translateScope</td>
 <td>cpu</td>
@@ -2453,6 +2629,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>shape-split-axis.ts</td>
 <td>splitAxis</td>
 <td>cpu</td>
@@ -2467,6 +2644,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>shape-repeat-split-pattern.ts</td>
 <td>repeatSplitPattern</td>
 <td>cpu</td>
@@ -2481,6 +2659,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>shape-split-components-into-faces.ts</td>
 <td>splitComponentsIntoFaces</td>
 <td>cpu</td>
@@ -2495,6 +2674,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>shape-build-straight-skeleton.ts</td>
 <td>buildStraightSkeleton</td>
 <td>cpu</td>
@@ -2509,6 +2689,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>shape-lift-hip-roof-face.ts</td>
 <td>liftHipRoofFace</td>
 <td>cpu</td>
@@ -2523,6 +2704,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>shape-make-gable-roof-end.ts</td>
 <td>makeGableRoofEnd</td>
 <td>cpu</td>
@@ -2537,6 +2719,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>shape-divide-facade-into-bays.ts</td>
 <td>divideFacadeIntoBays</td>
 <td>cpu</td>
@@ -2549,9 +2732,10 @@ pre { margin: 0; white-space: pre-wrap; }
 <td>Wonka et al. 2003 &quot;Instant Architecture&quot;</td>
 <td>Wonka et al. give the split grammar background. https://erzherzog.cg.tuwien.ac.at/research/vr/instantarchitecture/instant_architecture.pdf</td>
 </tr>
-<tr><th colspan="12">Deform (vertex)</th></tr>
-<tr>
+<tr><th colspan="13">Deform (vertex)</th></tr>
+<tr class="struck">
 <td>🔴</td>
+<td>T2 – a few three.js/TSL lines: rotate positionLocal by an angle from its height</td>
 <td>deform-twist.ts</td>
 <td>twist</td>
 <td>vertex</td>
@@ -2564,8 +2748,9 @@ pre { margin: 0; white-space: pre-wrap; }
 <td>Barr 1984 &quot;Global and Local Deformations of Solid Primitives&quot;</td>
 <td>Barr&#x27;s deformation Jacobian supplies the corresponding normal transform.</td>
 </tr>
-<tr>
+<tr class="struck">
 <td>🔴</td>
+<td>T2 – a few three.js/TSL lines: scale positionLocal by its height</td>
 <td>deform-taper.ts</td>
 <td>taper</td>
 <td>vertex</td>
@@ -2578,8 +2763,9 @@ pre { margin: 0; white-space: pre-wrap; }
 <td>Barr 1984 &quot;Global and Local Deformations of Solid Primitives&quot;</td>
 <td>Barr&#x27;s deformation Jacobian supplies the corresponding normal transform.</td>
 </tr>
-<tr>
+<tr class="struck">
 <td>🔴</td>
+<td>T2 – a few three.js/TSL lines: few TSL lines; no demo needs it</td>
 <td>deform-bend.ts</td>
 <td>bend</td>
 <td>vertex</td>
@@ -2592,8 +2778,9 @@ pre { margin: 0; white-space: pre-wrap; }
 <td>Barr 1984 &quot;Global and Local Deformations of Solid Primitives&quot;</td>
 <td>Use a framed sweep for a general path.</td>
 </tr>
-<tr>
+<tr class="struck">
 <td>🔴</td>
+<td>T0 – no user: no demo needs it</td>
 <td>deform-free-form-lattice.ts</td>
 <td>freeFormLattice</td>
 <td>vertex</td>
@@ -2608,6 +2795,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>deform-box-morph-cell.ts</td>
 <td>boxMorphCell</td>
 <td>vertex</td>
@@ -2621,8 +2809,9 @@ out = trilinear(targetCorners, uvw)</pre></td>
 <td></td>
 <td>Use the Bernstein lattice for additional handles or split strongly curved cells.</td>
 </tr>
-<tr>
+<tr class="struck">
 <td>🔴</td>
+<td>T0 – no user: no demo needs it</td>
 <td>deform-ruled-loft.ts</td>
 <td>ruledLoft</td>
 <td>vertex</td>
@@ -2635,8 +2824,9 @@ out = trilinear(targetCorners, uvw)</pre></td>
 <td></td>
 <td>Rhino&#x27;s Straight loft and openNURBS CreateRuledSurface.</td>
 </tr>
-<tr>
+<tr class="struck">
 <td>🔴</td>
+<td>T1 – three.js has it: LatheGeometry</td>
 <td>deform-revolve-profile.ts</td>
 <td>revolveProfile</td>
 <td>vertex</td>
@@ -2650,8 +2840,9 @@ out = (radius(v) × sin(theta), height(v), radius(v) × cos(theta))</pre></td>
 <td></td>
 <td>Rhino Revolve.</td>
 </tr>
-<tr>
+<tr class="struck">
 <td>🔴</td>
+<td>T0 – no user: no demo needs it</td>
 <td>deform-coons-patch.ts</td>
 <td>coonsPatch</td>
 <td>vertex</td>
@@ -2664,8 +2855,9 @@ out = (radius(v) × sin(theta), height(v), radius(v) × cos(theta))</pre></td>
 <td>Coons 1967 &quot;Surfaces for Computer-Aided Design of Space Forms&quot;</td>
 <td>A bicubic Bézier patch offers interior control handles.</td>
 </tr>
-<tr>
+<tr class="struck">
 <td>🔴</td>
+<td>T1 – three.js has it: three/addons/curves/NURBSSurface.js</td>
 <td>deform-b-spline-patch.ts</td>
 <td>bSplinePatch</td>
 <td>vertex</td>
@@ -2678,8 +2870,9 @@ out = (radius(v) × sin(theta), height(v), radius(v) × cos(theta))</pre></td>
 <td></td>
 <td>A clamped single cubic span with equal weights is a bicubic Bézier patch.</td>
 </tr>
-<tr>
+<tr class="struck">
 <td>🔴</td>
+<td>T2 – a few three.js/TSL lines: cross product of two TSL derivatives</td>
 <td>deform-parametric-normal.ts</td>
 <td>parametricNormal</td>
 <td>vertex</td>
@@ -2692,8 +2885,9 @@ out = (radius(v) × sin(theta), height(v), radius(v) × cos(theta))</pre></td>
 <td></td>
 <td>three.js ParametricGeometry computes the same cross product from finite-difference tangents.</td>
 </tr>
-<tr>
+<tr class="struck">
 <td>🔴</td>
+<td>T1 – three.js has it: TubeGeometry / ExtrudeGeometry with extrudePath</td>
 <td>deform-sweep-profile.ts</td>
 <td>sweepProfile</td>
 <td>vertex</td>
@@ -2706,8 +2900,9 @@ out = (radius(v) × sin(theta), height(v), radius(v) × cos(theta))</pre></td>
 <td>Wang, Jüttler, Zheng and Liu 2008 &quot;Computation of Rotation Minimizing Frames&quot;</td>
 <td>Wang, Jüttler, Zheng and Liu’s double-reflection method computes rotation-minimizing frames. The original TubeGeometry uses its precomputed curve frames.</td>
 </tr>
-<tr>
+<tr class="struck">
 <td>🔴</td>
+<td>T1 – three.js has it: three.js example webgpu_instance_path</td>
 <td>deform-instance-path-offset.ts</td>
 <td>instancePathOffset</td>
 <td>vertex</td>
@@ -2722,6 +2917,7 @@ out = (radius(v) × sin(theta), height(v), radius(v) × cos(theta))</pre></td>
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>deform-wind-sway.ts</td>
 <td>windSway</td>
 <td>vertex</td>
@@ -2737,6 +2933,7 @@ out = normalize(shifted) × length(local)</pre></td>
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>deform-river-ribbon-meander.ts</td>
 <td>riverRibbonMeander</td>
 <td>vertex</td>
@@ -2751,6 +2948,7 @@ out = normalize(shifted) × length(local)</pre></td>
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>deform-growth-scale.ts</td>
 <td>growthScale</td>
 <td>vertex</td>
@@ -2763,8 +2961,9 @@ out = normalize(shifted) × length(local)</pre></td>
 <td></td>
 <td>The three.js TSL wiki documents the time uniform. The r187 webgpu_instance_path example demonstrates time-driven instance scale using a repeating pulse.</td>
 </tr>
-<tr>
+<tr class="struck">
 <td>🔴</td>
+<td>T1 – three.js has it: SpriteNodeMaterial</td>
 <td>deform-billboard.ts</td>
 <td>billboard</td>
 <td>vertex</td>
@@ -2777,9 +2976,10 @@ out = normalize(shifted) × length(local)</pre></td>
 <td></td>
 <td>Axis-locked tree cards preserve a vertical trunk.</td>
 </tr>
-<tr><th colspan="12">Surface (fragment)</th></tr>
-<tr>
+<tr><th colspan="13">Surface (fragment)</th></tr>
+<tr class="struck">
 <td>🔴</td>
+<td>T1 – three.js has it: MeshToonNodeMaterial</td>
 <td>surface-toon-bands.ts</td>
 <td>toonBands</td>
 <td>fragment</td>
@@ -2792,8 +2992,9 @@ out = normalize(shifted) × length(local)</pre></td>
 <td></td>
 <td>A procedural step ramp avoids a lookup texture.</td>
 </tr>
-<tr>
+<tr class="struck">
 <td>🔴</td>
+<td>T1 – three.js has it: TSL triplanarTexture</td>
 <td>surface-triplanar-sample.ts</td>
 <td>triplanarSample</td>
 <td>fragment</td>
@@ -2807,8 +3008,9 @@ out = weightedSum(texX(yz),texY(zx),texZ(xy),weights)</pre></td>
 <td></td>
 <td>LYGIA&#x27;s sampleTriplanar is useful when one direction vector serves as both lookup coordinate and blend direction.</td>
 </tr>
-<tr>
+<tr class="struck">
 <td>🔴</td>
+<td>T2 – a few three.js/TSL lines: a few TSL lines</td>
 <td>surface-rounded-box-sdf.ts</td>
 <td>roundedBoxSdf</td>
 <td>fragment</td>
@@ -2825,6 +3027,7 @@ out = length(max(q,0)) + min(max(q.x,q.y),0) - r</pre></td>
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>surface-brick-joints.ts</td>
 <td>brickJoints</td>
 <td>fragment</td>
@@ -2840,6 +3043,7 @@ out = mix(brickTone,mortarTone,jointMask(cell))</pre></td>
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>surface-terrain-contour.ts</td>
 <td>terrainContour</td>
 <td>fragment</td>
@@ -2852,8 +3056,9 @@ out = mix(brickTone,mortarTone,jointMask(cell))</pre></td>
 <td></td>
 <td>A symmetric periodic distance with smoothstep yields a centered antialiased contour.</td>
 </tr>
-<tr>
+<tr class="struck">
 <td>🔴</td>
+<td>T1 – three.js has it: MeshMatcapNodeMaterial</td>
 <td>surface-matcap-uv.ts</td>
 <td>matcapUv</td>
 <td>fragment</td>
@@ -2866,8 +3071,9 @@ out = mix(brickTone,mortarTone,jointMask(cell))</pre></td>
 <td></td>
 <td>MeshMatcapNodeMaterial combines this lookup with material color.</td>
 </tr>
-<tr>
+<tr class="struck">
 <td>🔴</td>
+<td>T0 – no user: no demo needs it</td>
 <td>surface-halftone-dots.ts</td>
 <td>halftoneDots</td>
 <td>fragment</td>
@@ -2881,8 +3087,9 @@ mask = length(cell - center) &lt; adjustedRadius</pre></td>
 <td></td>
 <td>The same library has diagonal and trigonometric variants.</td>
 </tr>
-<tr>
+<tr class="struck">
 <td>🔴</td>
+<td>T0 – no user: no demo needs it</td>
 <td>surface-screen-crosshatch.ts</td>
 <td>screenCrosshatch</td>
 <td>fragment</td>
@@ -2895,8 +3102,9 @@ mask = length(cell - center) &lt; adjustedRadius</pre></td>
 <td></td>
 <td>mattdesl&#x27;s glsl-crosshatch-filter is a small alternative.</td>
 </tr>
-<tr>
+<tr class="struck">
 <td>🔴</td>
+<td>T0 – no user: no demo needs it</td>
 <td>surface-tonal-art-map.ts</td>
 <td>tonalArtMap</td>
 <td>fragment</td>
@@ -2911,6 +3119,7 @@ mask = length(cell - center) &lt; adjustedRadius</pre></td>
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>surface-water-ripple-normal.ts</td>
 <td>waterRippleNormal</td>
 <td>fragment</td>
@@ -2926,6 +3135,7 @@ out = normalize((-slope.x,1,-slope.y))</pre></td>
 </tr>
 <tr>
 <td>🔴</td>
+<td>T5</td>
 <td>surface-interior-map.ts</td>
 <td>interiorMap</td>
 <td>fragment</td>
@@ -2939,9 +3149,10 @@ out = faceAndUV(hit)</pre></td>
 <td>van Dongen 2008 &quot;Interior Mapping: A New Technique for Rendering Realistic Buildings&quot;</td>
 <td>Andrew Gotow&#x27;s Interior Mapping Part 1 explains the ray-box approach.</td>
 </tr>
-<tr><th colspan="12">Outline</th></tr>
-<tr>
+<tr><th colspan="13">Outline</th></tr>
+<tr class="struck">
 <td>🔴</td>
+<td>T1 – three.js has it: TSL toonOutlinePass</td>
 <td>outline-inverted-hull.ts</td>
 <td>invertedHull</td>
 <td>fragment</td>
@@ -2954,8 +3165,9 @@ out = faceAndUV(hit)</pre></td>
 <td></td>
 <td>The r187 WebGL OutlineEffect uses the same shell principle.</td>
 </tr>
-<tr>
+<tr class="struck">
 <td>🔴</td>
+<td>T1 – three.js has it: three/addons/tsl/display/OutlineNode.js</td>
 <td>outline-object-id-edge.ts</td>
 <td>objectIdEdge</td>
 <td>fragment</td>
@@ -2968,8 +3180,9 @@ out = faceAndUV(hit)</pre></td>
 <td></td>
 <td>Use per-surface IDs for selected seams within one object.</td>
 </tr>
-<tr>
+<tr class="struck">
 <td>🔴</td>
+<td>T1 – three.js has it: three/addons/tsl/display/SobelOperatorNode.js</td>
 <td>outline-roberts-cross.ts</td>
 <td>robertsCross</td>
 <td>fragment</td>
@@ -2984,8 +3197,9 @@ g = sqrt(dot(a,a) + dot(b,b))</pre></td>
 <td></td>
 <td>Unity&#x27;s legacy RobertsCrossDepthNormals implements a related four-sample pass.</td>
 </tr>
-<tr>
+<tr class="struck">
 <td>🔴</td>
+<td>T1 – three.js has it: three/addons/tsl/display/OutlineNode.js</td>
 <td>outline-crease-depth-edge.ts</td>
 <td>creaseDepthEdge</td>
 <td>fragment</td>
@@ -2998,8 +3212,9 @@ g = sqrt(dot(a,a) + dot(b,b))</pre></td>
 <td></td>
 <td>Roystan&#x27;s depth threshold uses view angle to suppress false edges at grazing angles.</td>
 </tr>
-<tr>
+<tr class="struck">
 <td>🔴</td>
+<td>T1 – three.js has it: three/addons/tsl/display/SobelOperatorNode.js</td>
 <td>outline-sobel-depth-normal.ts</td>
 <td>sobelDepthNormal</td>
 <td>fragment</td>
@@ -3012,8 +3227,9 @@ g = sqrt(dot(a,a) + dot(b,b))</pre></td>
 <td></td>
 <td>Depth- and Normal-Based Sobel Outlines in URP Rendering in Practice gives a direct HLSL variant.</td>
 </tr>
-<tr>
+<tr class="struck">
 <td>🔴</td>
+<td>T0 – no user: no demo needs it</td>
 <td>outline-line-thickness.ts</td>
 <td>lineThickness</td>
 <td>fragment</td>
@@ -3026,9 +3242,10 @@ g = sqrt(dot(a,a) + dot(b,b))</pre></td>
 <td></td>
 <td>Jump-flood distance fields fit much wider outlines.</td>
 </tr>
-<tr><th colspan="12">Compute</th></tr>
-<tr>
+<tr><th colspan="13">Compute</th></tr>
+<tr class="struck">
 <td>🔴</td>
+<td>T1 – three.js has it: TSL compute (three.js example webgpu_compute_particles)</td>
 <td>compute-particle-step.ts</td>
 <td>particleStep</td>
 <td>compute</td>
@@ -3044,8 +3261,9 @@ resolveFloorBounce(i)</pre></td>
 <td></td>
 <td>The WebGPU Samples computeBoids demo uses a separate output buffer for neighbor-dependent updates.</td>
 </tr>
-<tr>
+<tr class="struck">
 <td>🔴</td>
+<td>T1 – three.js has it: Frustum.intersectsSphere; renderer culls</td>
 <td>compute-frustum-sphere-visible.ts</td>
 <td>frustumSphereVisible</td>
 <td>compute</td>
@@ -3058,8 +3276,9 @@ resolveFloorBounce(i)</pre></td>
 <td></td>
 <td>Compare with three.js Frustum.intersectsSphere for CPU verification.</td>
 </tr>
-<tr>
+<tr class="struck">
 <td>🔴</td>
+<td>T0 – no user: only after a measured performance gap</td>
 <td>compute-prefix-sum-block.ts</td>
 <td>prefixSumBlock</td>
 <td>compute</td>
@@ -3073,8 +3292,9 @@ blockTotal[group] = sum(tile)</pre></td>
 <td></td>
 <td>GPU Gems 3 Chapter 39 explains the Blelloch scan. GPUPrefixSums includes larger WGSL variants.</td>
 </tr>
-<tr>
+<tr class="struck">
 <td>🔴</td>
+<td>T0 – no user: only after a measured performance gap</td>
 <td>compute-compact-scatter.ts</td>
 <td>compactScatter</td>
 <td>compute</td>
@@ -3087,8 +3307,9 @@ blockTotal[group] = sum(tile)</pre></td>
 <td></td>
 <td>An atomic append works for an unordered list.</td>
 </tr>
-<tr>
+<tr class="struck">
 <td>🔴</td>
+<td>T0 – no user: only after a measured performance gap</td>
 <td>compute-indirect-instance-count.ts</td>
 <td>indirectInstanceCount</td>
 <td>compute</td>
@@ -3101,8 +3322,9 @@ blockTotal[group] = sum(tile)</pre></td>
 <td></td>
 <td>Toji&#x27;s WebGPU Bundle Culling sample combines an indirect draw with frustum tests.</td>
 </tr>
-<tr>
+<tr class="struck">
 <td>🔴</td>
+<td>T1 – three.js has it: TSL compute (three.js example webgpu_compute_birds)</td>
 <td>compute-boids-velocity-step.ts</td>
 <td>boidsVelocityStep</td>
 <td>compute</td>
@@ -3115,8 +3337,9 @@ blockTotal[group] = sum(tile)</pre></td>
 <td>Reynolds 1987 &quot;Flocks, Herds, and Schools: A Distributed Behavioral Model&quot;</td>
 <td>WebGPU Samples updateSprites.wgsl uses ping-pong buffers.</td>
 </tr>
-<tr>
+<tr class="struck">
 <td>🔴</td>
+<td>T1 – three.js has it: three/addons/gpgpu/BitonicSort.js</td>
 <td>compute-bitonic-compare-swap.ts</td>
 <td>bitonicCompareSwap</td>
 <td>compute</td>
@@ -3130,8 +3353,9 @@ blockTotal[group] = sum(tile)</pre></td>
 <td>Batcher 1968 &quot;Sorting Networks and Their Applications&quot;</td>
 <td>WebGPU Samples bitonicCompute.ts exposes the comparable WGSL stage.</td>
 </tr>
-<tr>
+<tr class="struck">
 <td>🔴</td>
+<td>T0 – no user: only after a measured performance gap</td>
 <td>compute-radix-digit-scatter.ts</td>
 <td>radixDigitScatter</td>
 <td>compute</td>

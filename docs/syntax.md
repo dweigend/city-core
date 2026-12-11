@@ -1,67 +1,66 @@
 # Library syntax
 
-The public syntax of the city-core library. Every module follows it.
+The public syntax of the city-core library follows three.js conventions. Every module follows it.
 
 ## Rules
 
-- **One entry:** `createScene()` creates an empty, runnable scene in one line. Framework-agnostic TypeScript; runs headless in Bun.
-- **Three verbs:**
-  - `load*` for single layers (`loadTerrain`, `loadGrid`, `loadSpace`, `loadCity`, `loadPaths`). Calling it twice returns the same layer.
-  - `add*` for instances and parts (`scene.addHouse()`, `house.add(kind, opts)`).
-  - `.set(patch)` for changes. Unknown keys or values out of range throw a `RangeError`.
-- **Zero config:** every call works without arguments and gives a visible result. Missing lower layers load themselves.
-- **One name, one unit:** meters and radians, no unit suffixes in keys, the same key with the same meaning everywhere.
-- **Handles:** every `load*` and `add*` returns a handle with `id`, `set`, `get`, `reroll`, `remove` and `variants`. Extra methods only where the kind needs them (`house.add`, `paths.connect`).
-- **Randomness:** `seed` is a number or `'random'` (resolved once to a number, readable as `scene.seed`). Child seeds come from `hash(parentSeed, kind, id)`, so adding an object never changes another one. `reroll()` and `variants(n)` explore variations.
+- **Classes with an options object:** `new CityScene({ seed })`, `new Terrain()`, `new House({ width })`, `new Roof()`. Every constructor works without arguments and gives a valid, visible result.
+- **Scene graph:** `scene.add(house)`, `house.add(roof)`, `remove`, `removeFromParent`, `traverse`. Missing lower layers are created automatically when content is added.
+- **No `load*` methods:** in three.js, `load` means reading a file. Procedural layers are added like any object: `scene.add(new Terrain())`.
+- **Values:** read directly (`house.width`), change with `setValues(patch)`. Unknown keys or values out of range throw a `RangeError`.
+- **One name, one unit:** meters and radians, Y-up, no unit suffixes in keys, the same key with the same meaning everywhere.
+- **References:** `name` or `key` for stable references set by the user; `id` is only a runtime number.
+- **Randomness:** `seed` is a number or `'random'` (resolved once to a number, readable as `scene.seed`). Child seeds come from `hash(parentSeed, kind, key)`, so adding an object never changes another one. `reroll()` and `variants(n)` explore variations.
 - **One clock:** `scene.tick(n)` advances in whole steps, independent of wall-clock time. `play()`, `pause()`, `reset()` pace it with `tickMs`. A scene always starts paused.
-- **Serializable:** `scene.toJSON()` holds only user inputs. `createScene(scene.toJSON())` rebuilds the identical scene.
-- **Rendering is separate:** `scene.mount(canvas)` draws; `scene.subscribe(fn)` reports changes to a host UI.
+- **Serializable:** `scene.toJSON()` holds only user inputs. `CityScene.fromJSON(json)` rebuilds the identical scene.
+- **Events:** `addEventListener('change', fn)` and `removeEventListener` report changes to a host UI.
+- **Rendering is separate:** domain classes never extend three.js classes. `new CityRenderer({ canvas })` owns the three.js scene and meshes; `renderer.render(scene, camera)` draws.
+- **Names:** classes PascalCase, methods and options camelCase, US English.
 
 ## Layers
 
 Each layer builds only on the layers above it in this list.
 
-1. **Scene** — seed, clock, list of layers.
-2. **Terrain** — `loadTerrain()`: heights, water, ground.
-3. **Grid** — `loadGrid()`: addresses (cells, edges, neighbours). Follows contours on terrain, flat 10 m squares otherwise.
-4. **Space** — `loadSpace()`: 3D cells and their occupancy.
-5. **Content** — all on top of space, side by side: `addHouse()`, `loadPaths()`, `loadCity()`; later `loadTrees()`, `loadMovement()`.
+1. **CityScene** — seed, clock, the tree of objects.
+2. **Terrain** — heights, water, ground.
+3. **Grid** — addresses (cells, edges, neighbors). Follows contours on terrain, flat 10 m squares otherwise.
+4. **Space** — 3D cells and their occupancy.
+5. **Content** — all on top of space, side by side: `House`, `Paths`, `City`; later trees and movement.
 
 ## Examples
 
 ### Create a city
 
 ```ts
-import { createScene } from '$lib';
+import { CityScene, City } from '$lib';
 
-const scene = createScene();
-const city = scene.loadCity();
-
-city.set({ denseHeight: 24, lowHeight: 7 });
+const scene = new CityScene();
+const city = new City({ denseHeight: 24, lowHeight: 7 });
+scene.add(city);
 scene.reroll();
 ```
 
 ### Let it grow
 
 ```ts
-const scene = createScene({ seed: 7 });
-scene.loadCity();
+const scene = new CityScene({ seed: 7 });
+scene.add(new City());
 
 scene.tick(3);
-scene.set({ tickMs: 1200 });
+scene.setValues({ tickMs: 1200 });
 scene.play();
 ```
 
 ### One house
 
 ```ts
-const scene = createScene({ seed: 'random' });
-const house = scene.addHouse();
+const scene = new CityScene({ seed: 'random' });
+const house = new House({ width: 12, height: 16, complexity: 0.75 });
+scene.add(house);
 
-house.set({ width: 12, height: 16, complexity: 0.75, align: { neighbors: false } });
-house.add('court');
-house.add('roof');
-house.add('asset', { id: 'porthole', anchor: 'facade' });
+house.add(new Court());
+house.add(new Roof());
+house.add(new Asset({ key: 'porthole', anchor: 'facade' }));
 
 house.reroll();
 const five = house.variants(5);
@@ -70,31 +69,41 @@ const five = house.variants(5);
 ### Grid and space
 
 ```ts
-const scene = createScene();
-scene.loadTerrain();
-const grid = scene.loadGrid();
-const space = scene.loadSpace();
+const scene = new CityScene();
+scene.add(new Terrain());
+scene.add(new Grid());
+const space = new Space({ denseHeight: 28, lowHeight: 9, refine: true });
+scene.add(space);
 
-space.set({ denseHeight: 28, lowHeight: 9, refine: true });
-scene.addHouse({ align: { grid: false }, rotate: 0.4 });
-scene.set({ view: 'iso', display: 'transparency' });
+scene.add(new House({ align: { grid: false }, rotation: 0.4 }));
 ```
 
 ### Paths and bridges
 
 ```ts
-const scene = createScene({ seed: 7 });
-scene.loadTerrain();
+const scene = new CityScene({ seed: 7 });
+scene.add(new Terrain());
 
-const a = scene.addHouse({ id: 'a', height: 12 });
-const b = scene.addHouse({ id: 'b', height: 16 });
+const a = new House({ name: 'a', height: 12 });
+const b = new House({ name: 'b', height: 16 });
+scene.add(a, b);
 
-const paths = scene.loadPaths();
-paths.set({ levels: ['ground', 'elevated'], maxGrade: 0.08, width: 2.4 });
+const paths = new Paths({ levels: ['ground', 'elevated'], maxGrade: 0.08, width: 2.4 });
+scene.add(paths);
 paths.connect(a, b, { kind: 'bridge' });
+```
+
+### Render and save
+
+```ts
+const renderer = new CityRenderer({ canvas });
+renderer.render(scene, camera);
+
+scene.addEventListener('change', () => renderer.render(scene, camera));
+const copy = CityScene.fromJSON(scene.toJSON());
 ```
 
 ## Open
 
-- House part kinds: `court`, `wing`, `floor`, `roof`, `frame`, `passage`, `asset`.
+- House part classes: `Court`, `Wing`, `Floor`, `Roof`, `Frame`, `Passage`, `Asset`.
 - Place of river, trees, movement, transit and underground in the syntax.

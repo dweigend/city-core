@@ -6,14 +6,14 @@ Every change follows the `port` skill: minimal code, the shared syntax, the codi
 
 ## Layout
 
-- `src/lib/sim/` — headless simulations. Data in, plain objects and typed arrays out. No three.js.
-- `src/lib/gpu/` — one renderer per kind: instancing plus TSL vertex shaders.
+- `src/lib/sim/` — headless simulations. Data in, plain objects and typed arrays out. three.js only from the allow-list (B2).
+- `src/lib/gpu/` — the renderer: owns the three.js scene and meshes, one instanced draw per kind, TSL shaders.
 - `src/lib/index.ts` — the only public entry point.
 - `src/routes/lab/<name>/` — one browser page per module; this is where it is verified.
 
 ## Architecture
 
-Layers, in dependency order: Scene → Terrain → Grid → Space → content (houses, paths, city, later trees and movement). Scene methods `load*`, `add*`, `tick` create things; every returned handle has `set`, `get`, `reroll`, `remove`, `variants` plus at most a few kind-specific methods.
+Layers, in dependency order: Scene → Terrain → Grid → Space → content (houses, paths, city, later trees and movement). The public syntax is in `docs/syntax.md`.
 
 1. **A1 Dependencies point down.** A house knows the grid; the grid never knows a house.
 2. **A2 One owner per thing.** Grid owns addresses, Space owns occupancy, Paths own connections.
@@ -24,6 +24,38 @@ Layers, in dependency order: Scene → Terrain → Grid → Space → content (h
 7. **A7 Truth on the CPU, appearance on the GPU.** Anything `tick`, `toJSON`, collision or pathfinding needs is computed on the CPU. The GPU never feeds back (no readback) and only computes what can be rebuilt from CPU data.
 8. **A8 Every parameter has a cadence.** Structure values rebuild CPU data and upload buffers; uniform values change a shader input live.
 9. **A9 Shapes work in a local frame.** A shape operates in the (u, v, w) ∈ [0, 1]³ frame of its cell or body, never in world coordinates.
+
+## Boundary to three.js
+
+1. **B1 Never rebuild what three.js has.** A port names its user and the gap in three.js.
+2. **B2 `sim/` imports from three.js only the allow-list:** `three/src/math`, curves (`extras/curves`, `Curve.computeFrenetFrames`), `ShapeUtils`, `Earcut`. Never `Object3D`, meshes, renderers or TSL.
+3. **B3 Domain classes never extend three.js classes.** Only the renderer owns `THREE.Scene` and meshes.
+4. **B4 No three.js randomness in the truth layer:** no `Math.random`, `MathUtils.seededRandom`, `generateUUID`, `SimplexNoise` or `ImprovedNoise`.
+5. **B5 Shaders: check TSL built-ins and `three/addons/tsl` first** (`hash`, `mx_*noise`, `triplanarTexture`, `toonOutlinePass`, `curlNoise`, `OutlineNode`, `SobelOperatorNode`), then write an own `Fn`.
+6. **B6 No generators from `three/addons/generators`.**
+7. **B7 Construction, `add`, `setValues`, `tick` and `toJSON` run in Bun without a canvas.**
+
+## Triage
+
+Every new feature passes these steps in order before any code is written. The first step that fits decides.
+
+- **T0 Need:** which demo or module needs it now? Without a user, do not build; add a 🔴 row to `docs/reference.html`.
+- **T1 three.js has it** (core, addons, TSL): use it directly.
+- **T2 A few three.js/TSL calls combine to it** (about 20 lines, no own state): write it inline where it is used, no module.
+- **T3 A city-core module almost does it:** extend that module, no new module.
+- **T4 city-reference (`../city-reference`) has a 🟢 function** (listed in `docs/index.html`): take it over.
+- **T5 A foreign library or paper has it:** port it to city-reference (`../city-reference`) first (one function per file, type check), then take it over. No npm dependency.
+- **T6 None of these:** design it yourself, only with David's OK.
+
+Skip a step only for a named reason: B4 (determinism, seed), B2 (headless, allow-list) or a measured performance gap. Every commit and report carries one line, for example `Triage: T2 – positionLocal.add(...) from TSL`.
+
+## city-reference
+
+Private study library with one TypeScript function per file, ported from other libraries and papers. It is triage steps T4 and T5.
+
+- Location: sibling folder `../city-reference` next to city-core; GitHub `dweigend/city-reference` (private).
+- Its function lists live here: `docs/index.html` (🟢 built and checked) and `docs/reference.html` (all candidates).
+- Never import from it; copy a function over and adapt it to these rules.
 
 ## Docs
 
