@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>City Reference</title>
+<style>
+table { border-collapse: collapse; }
+th, td { border: 1px solid #999; padding: 4px 8px; text-align: left; vertical-align: top; }
+</style>
+</head>
+<body>
+<h1>City Reference</h1>
+<p>Function list of the private city-reference repository. One row per function. Each file holds one function, ported to TypeScript and three.js (TSL for shaders), with no other dependencies.</p>
+<p>Status: 🔴 not created · 🟡 file exists, not checked · 🟢 file exists, type check passed</p>
+<table>
+<thead>
+<tr>
+<th>Status</th>
+<th>File</th>
+<th>Function</th>
+<th>Runs on</th>
+<th>What it does</th>
+<th>What it can do</th>
+<th>Use it for</th>
+<th>Do not use it for</th>
+<th>Example (pseudocode)</th>
+<th>Source</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>🟢</td>
+<td>template-cpu.ts</td>
+<td>templateCpu</td>
+<td>cpu</td>
+<td>Template for a CPU function. Scales every value of an array by one factor.</td>
+<td>Shows the required file layout: header block, <code>defaults</code>, one exported function on typed arrays.</td>
+<td>Copy it as the starting point of every new CPU file.</td>
+<td>Real work. It only demonstrates the layout.</td>
+<td><pre>heights = templateCpu(heights, scale: 2)</pre></td>
+<td>own</td>
+</tr>
+<tr>
+<td>🟢</td>
+<td>template-tsl.ts</td>
+<td>templateTsl</td>
+<td>vertex</td>
+<td>Template for a TSL shader function. Lifts a position by a height that grows with time.</td>
+<td>Shows the required file layout for shader code: header block, <code>defaults</code>, typed node inputs, one returned node.</td>
+<td>Copy it as the starting point of every new TSL file.</td>
+<td>Real work. It only demonstrates the layout.</td>
+<td><pre>material.position = templateTsl(localPosition, time, speed: 0.5)</pre></td>
+<td>own</td>
+</tr>
+</tbody>
+</table>
+</body>
+</html>
