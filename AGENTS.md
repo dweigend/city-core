@@ -10,6 +10,17 @@ Every change follows the `port` skill: minimal code, the shared syntax, the codi
 - `src/lib/gpu/` — the renderer: owns the three.js scene and meshes, one instanced draw per kind, TSL shaders.
 - `src/lib/index.ts` — the only public entry point.
 - `src/routes/lab/<name>/` — one browser page per module; this is where it is verified.
+- `experiments/` — local, git-ignored workspace for new modules (see Experiments first).
+
+## Experiments first
+
+Every new module is built in three stages, in this order:
+
+1. **Experiment:** build it in `experiments/<name>/` until it works and looks right. No rules apply there; quick and dirty is fine. Run it with `bunx vite experiments/<name>` (an `index.html` plus `.ts` files).
+2. **Radical refactor:** reduce it to the minimal code that keeps the same result, in the syntax and under all rules of this file.
+3. **Transfer:** only then write it into `src/` (with its lab page), as new code, never by copying the experiment.
+
+Nothing in `src/` imports from `experiments/`. The folder is never committed and may be deleted at any time.
 
 ## Architecture
 
