@@ -23,8 +23,8 @@ pre { margin: 0; white-space: pre-wrap; }
 <li><b>Truth on the CPU.</b> Functions that run on the GPU are appearance only and never feed back into simulation state (A7).</li>
 </ol>
 
-<h2>Already in three.js</h2>
-<p>Do not port these. Use the three.js function on the right.</p>
+<h2>Already in three.js or a few lines</h2>
+<p>Do not port these. T1: use the three.js function. T2: write the few lines where they are used. merge: part of the named candidate.</p>
 <table>
 <thead><tr><th>Function</th><th>Use instead</th><th>Triage</th></tr></thead>
 <tbody>
@@ -68,13 +68,61 @@ pre { margin: 0; white-space: pre-wrap; }
 <tr><td>frustumSphereVisible</td><td>Frustum.intersectsSphere; renderer culls</td><td>T1</td></tr>
 <tr><td>boidsVelocityStep</td><td>TSL compute (three.js example webgpu_compute_birds)</td><td>T1</td></tr>
 <tr><td>bitonicCompareSwap</td><td>three/addons/gpgpu/BitonicSort.js</td><td>T1</td></tr>
+<tr><td>fisherYatesShuffle</td><td>backward loop with a bounded integer draw from the seeded PRNG</td><td>T2</td></tr>
+<tr><td>weightedChoice</td><td>weight sum, one draw, cumulative scan</td><td>T2</td></tr>
+<tr><td>fbm2d</td><td>octave loop over simplex2d</td><td>T2</td></tr>
+<tr><td>domainWarp2d</td><td>two offset noise samples shift a third sample</td><td>T2</td></tr>
+<tr><td>polygonCentroid</td><td>one loop over edge cross products</td><td>T2</td></tr>
+<tr><td>pointToSquare</td><td>subtract origin, divide by cell size, floor</td><td>T2</td></tr>
+<tr><td>moveSquare</td><td>four fixed address offsets</td><td>T2</td></tr>
+<tr><td>mapSquareCornerToDual</td><td>fixed table of four corner offsets</td><td>T2</td></tr>
+<tr><td>selectCornerModule</td><td>shift and OR the corner flags into a table index</td><td>T2</td></tr>
+<tr><td>getOccupancyBit</td><td>word index and bit mask inside Space</td><td>T2</td></tr>
+<tr><td>setOccupancyBit</td><td>word index and bit mask inside Space</td><td>T2</td></tr>
+<tr><td>linkedNeighbors</td><td>loop over the edge ids stored in Paths</td><td>T2</td></tr>
+<tr><td>fbmHeight</td><td>parameter set of the fbm octave loop</td><td>T2</td></tr>
+<tr><td>islandMask</td><td>direct formula of normalized map coordinates</td><td>T2</td></tr>
+<tr><td>valleyMask</td><td>clamped linear falloff between two radii</td><td>T2</td></tr>
+<tr><td>quantizeHeight</td><td>divide, round, scale back</td><td>T2</td></tr>
+<tr><td>terraceHeight</td><td>interval search, clamped fraction, quadratic mix</td><td>T2</td></tr>
+<tr><td>slopeAngle</td><td>two weighted 3×3 differences and atan(hypot(dx, dz))</td><td>T2</td></tr>
+<tr><td>slopeAspect</td><td>atan2 of the same differences</td><td>T2</td></tr>
+<tr><td>heightfieldNormal</td><td>four height samples, two differences, normalize (TSL)</td><td>T2</td></tr>
+<tr><td>sampleHeightGradient</td><td>bilinear value and derivatives from four corners</td><td>T2</td></tr>
+<tr><td>d8FlowDirection</td><td>steepest of eight neighbors with a fixed tie rule</td><td>T2</td></tr>
+<tr><td>heightAboveDrainage</td><td>height difference to the routed channel cell</td><td>T2</td></tr>
+<tr><td>extractStreams</td><td>mask of accumulation above a threshold</td><td>T2</td></tr>
+<tr><td>riverWidthFromFlow</td><td>threshold, square root, scale</td><td>T2</td></tr>
+<tr><td>computePipeRadii</td><td>backward pass summing leaf counts, square root</td><td>T2</td></tr>
+<tr><td>splitGrowthEdges</td><td>insert midpoints on edges above a length</td><td>T2</td></tr>
+<tr><td>translateScope</td><td>Matrix4.makeTranslation and multiply</td><td>T2</td></tr>
+<tr><td>liftHipRoofFace</td><td>height = eave distance × tan(pitch)</td><td>T2</td></tr>
+<tr><td>makeGableRoofEnd</td><td>project the apex onto the eave line, three triangles</td><td>T2</td></tr>
+<tr><td>boxMorphCell</td><td>trilinear map from eight corners with TSL mix</td><td>T2</td></tr>
+<tr><td>windSway</td><td>height-weighted offset in TSL</td><td>T2</td></tr>
+<tr><td>riverRibbonMeander</td><td>sine sum along the river × bank mask in TSL</td><td>T2</td></tr>
+<tr><td>growthScale</td><td>smoothstep and mix around a pivot in TSL</td><td>T2</td></tr>
+<tr><td>brickJoints</td><td>row parity, fract, smoothed joint mask in TSL</td><td>T2</td></tr>
+<tr><td>terrainContour</td><td>fract of height and fwidth in TSL</td><td>T2</td></tr>
+<tr><td>waterRippleNormal</td><td>sum of analytic cosine slopes, normalize in TSL</td><td>T2</td></tr>
+<tr><td>delaunayTriangulation</td><td>part of constrainedDelaunayTriangulation (empty constraint list)</td><td>merge</td></tr>
+<tr><td>legalizeDelaunayEdge</td><td>part of constrainedDelaunayTriangulation</td><td>merge</td></tr>
+<tr><td>insertTriangulationConstraint</td><td>part of constrainedDelaunayTriangulation</td><td>merge</td></tr>
+<tr><td>processPolygonSweepEvent</td><td>part of polygonBoolean</td><td>merge</td></tr>
+<tr><td>assemblePolygonRings</td><td>part of polygonBoolean</td><td>merge</td></tr>
+<tr><td>handleSkeletonEdgeEvent</td><td>part of buildStraightSkeleton</td><td>merge</td></tr>
+<tr><td>handleSkeletonSplitEvent</td><td>part of buildStraightSkeleton</td><td>merge</td></tr>
+<tr><td>shreveStreamMagnitude</td><td>flowAccumulation with weight one at sources</td><td>merge</td></tr>
+<tr><td>fitParcelObb</td><td>same as minimumAreaRectangle</td><td>merge</td></tr>
+<tr><td>repeatSplitPattern</td><td>part of splitAxis</td><td>merge</td></tr>
+<tr><td>extrudeFootprint</td><td>ExtrudeGeometry(shape, { depth, bevelEnabled: false })</td><td>T1</td></tr>
 </tbody>
 </table>
 
 <h2>Candidates</h2>
 <p>Status: 🔴 not created · 🟡 file exists, not checked · 🟢 file exists, type check passed</p>
 <p>Order: basics (random, noise, geometry) → structure (grid, graph) → ground (terrain, water) → growth and shape → GPU (deform, surface).</p>
-<p>147 functions: Random (5) · Noise (4) · Geometry (25) · Grid (17) · Graph (18) · Terrain (15) · Water (20) · Growth (22) · Shape (13) · Deform (vertex) (4) · Surface (fragment) (4)</p>
+<p>99 functions: Random (3) · Noise (2) · Geometry (17) · Grid (11) · Graph (17) · Terrain (6) · Water (15) · Growth (19) · Shape (8) · Surface (fragment) (1)</p>
 <table>
 <thead>
 <tr>
@@ -159,36 +207,6 @@ pre { margin: 0; white-space: pre-wrap; }
 <tr>
 <td>🔴</td>
 <td>T5</td>
-<td>random-fisher-yates-shuffle.ts</td>
-<td>fisherYatesShuffle</td>
-<td>cpu</td>
-<td>Creates an unbiased permutation by swapping each remaining position with a uniformly chosen position in the remaining range.</td>
-<td>The d3 source shuffles a range in place using an injected random source. A pure port can shuffle a copy and use a bounded integer draw that avoids rounding bias.</td>
-<td>Randomize the visit order of equally eligible lots reproducibly.</td>
-<td>Do not use it for weighted selection or reshuffle each frame to decide which lot is built next.</td>
-<td><pre>visit order ← fisherYatesShuffle(lot IDs, stage seed)</pre></td>
-<td><a href="https://github.com/d3/d3-array/blob/main/src/shuffle.js">d3-array</a><br>shuffle.js · JavaScript · ISC</td>
-<td></td>
-<td>Apache Commons RNG ArraySampler</td>
-</tr>
-<tr>
-<td>🔴</td>
-<td>T5</td>
-<td>random-weighted-choice.ts</td>
-<td>weightedChoice</td>
-<td>cpu</td>
-<td>Chooses one index in proportion to its weight by locating a uniform draw in the cumulative weights.</td>
-<td>Needs finite nonnegative weights with a positive total and a uniform variate in [0, 1). A direct scan suits short or changing weight lists.</td>
-<td>Choose a roof family from the current district&#x27;s three or four style weights.</td>
-<td>Do not use repeated linear scans for millions of draws from a large, unchanged table.</td>
-<td><pre>roof index ← weightedChoice(roof weights, uniform draw)</pre></td>
-<td><a href="https://github.com/mmp/pbrt-v4/blob/master/src/pbrt/util/sampling.h#L31">PBRT v4</a><br>sampling.h · C++ · Apache-2.0</td>
-<td></td>
-<td>Prefix sums and binary search, or an alias table</td>
-</tr>
-<tr>
-<td>🔴</td>
-<td>T5</td>
 <td>random-poisson-disk-2d.ts</td>
 <td>poissonDisk2d</td>
 <td>cpu</td>
@@ -220,36 +238,6 @@ pre { margin: 0; white-space: pre-wrap; }
 <tr>
 <td>🔴</td>
 <td>T5</td>
-<td>noise-fbm-2d.ts</td>
-<td>fbm2d</td>
-<td>cpu</td>
-<td>Sums noise octaves at different frequencies and amplitudes.</td>
-<td>Takes an octave count, lacunarity, gain and a base-noise choice. FastNoise Lite advances the seed per octave and optionally weights later amplitudes by earlier values.</td>
-<td>Shape large hills with the first octaves and add modest detail on parkland with the higher ones.</td>
-<td>Do not run octaves finer than the terrain mesh can resolve when producing displacement.</td>
-<td><pre>height ← fbm2d(seed, XZ, octaves, lacunarity, gain)</pre></td>
-<td><a href="https://github.com/Auburn/FastNoiseLite/blob/master/C/FastNoiseLite.h#L785">FastNoise Lite</a><br>FastNoiseLite.h · C · MIT</td>
-<td></td>
-<td>Inigo Quilez&#x27;s fBm examples</td>
-</tr>
-<tr>
-<td>🔴</td>
-<td>T5</td>
-<td>noise-domain-warp-2d.ts</td>
-<td>domainWarp2d</td>
-<td>cpu</td>
-<td>Uses offset evaluations of a scalar noise field to displace both coordinates before sampling it again.</td>
-<td>The single-warp form takes a position, warp strength and an fBm field. Coordinate warping bends features without requiring a new noise basis.</td>
-<td>Break up straight bands in rock, soil or meadow density before sampling the final terrain mask.</td>
-<td>Do not warp already locked road or parcel coordinates and assume the original grid topology will be preserved.</td>
-<td><pre>soil mix ← domainWarp2d(XZ, strength, terrain field)</pre></td>
-<td><a href="https://iquilezles.org/articles/warp/">Inigo Quilez, domain warping article</a><br>Domain warping, first warped pattern · GLSL · No explicit code license found on the article</td>
-<td></td>
-<td>FastNoise Lite progressive or independent domain warp</td>
-</tr>
-<tr>
-<td>🔴</td>
-<td>T5</td>
 <td>noise-gradient-derivative-2d.ts</td>
 <td>gradientDerivative2d</td>
 <td>cpu</td>
@@ -277,21 +265,6 @@ pre { margin: 0; white-space: pre-wrap; }
 <td><a href="https://github.com/mourner/robust-predicates/blob/main/src/orient2d.js#L55">robust-predicates (Vladimir Agafonkin)</a><br>src/orient2d.js · JavaScript · Unlicense</td>
 <td>Shewchuk 1997 &quot;Adaptive Precision Floating-Point Arithmetic and Fast Robust Geometric Predicates&quot;</td>
 <td>Shewchuk&#x27;s predicates.c</td>
-</tr>
-<tr>
-<td>🔴</td>
-<td>T5</td>
-<td>geometry-polygon-centroid.ts</td>
-<td>polygonCentroid</td>
-<td>cpu</td>
-<td>Finds the area-weighted center of a planar ring.</td>
-<td>Handles concave simple rings with nonzero area. A centroid can lie outside a concave outline.</td>
-<td>Center a massing study on a parcel or a Lloyd site in a convex cell.</td>
-<td>Use an interior-point algorithm to place labels safely inside concave parcels or away from holes.</td>
-<td><pre>center = polygonCentroid(parcelRing)</pre></td>
-<td><a href="https://github.com/d3/d3-polygon/blob/main/src/centroid.js#L1">d3-polygon</a><br>src/centroid.js · JavaScript · ISC</td>
-<td></td>
-<td>JTS Centroid combines shells and holes</td>
 </tr>
 <tr>
 <td>🔴</td>
@@ -371,51 +344,6 @@ pre { margin: 0; white-space: pre-wrap; }
 <tr>
 <td>🔴</td>
 <td>T5</td>
-<td>geometry-delaunay-triangulation.ts</td>
-<td>delaunayTriangulation</td>
-<td>cpu</td>
-<td>Builds a two-dimensional triangulation by sorting sites around a seed triangle and adding them to the growing hull.</td>
-<td>Returns vertex indices, opposite half-edges, and a hull. The source skips near-duplicate sites and returns a hull-only result for collinear input. Edge legalization is a separate stage.</td>
-<td>Triangulate scattered terrain samples or build adjacency for Voronoi parcels.</td>
-<td>Use constrained triangulation where a shoreline or road edge must be present in the mesh.</td>
-<td><pre>mesh = delaunayTriangulation(sampleSites)</pre></td>
-<td><a href="https://github.com/mapbox/delaunator/blob/v5.0.1/index.js#L47">Delaunator (Mapbox)</a><br>index.js · JavaScript · ISC</td>
-<td></td>
-<td>CGAL Delaunay_triangulation_2</td>
-</tr>
-<tr>
-<td>🔴</td>
-<td>T5</td>
-<td>geometry-legalize-delaunay-edge.ts</td>
-<td>legalizeDelaunayEdge</td>
-<td>cpu</td>
-<td>Restores the local Delaunay property by testing and flipping adjacent triangle pairs.</td>
-<td>Updates triangle indices, opposite half-edges, and affected hull references. It expects Delaunator&#x27;s mesh layout, and its in-circle test uses ordinary floating-point arithmetic.</td>
-<td>Keep triangles well shaped as terrain sites are inserted.</td>
-<td>Use a constraint-aware repair when an edge must survive, and an adaptive in-circle predicate for near-cocircular stress cases.</td>
-<td><pre>nextBoundaryEdge = legalizeDelaunayEdge(mesh, newEdge)</pre></td>
-<td><a href="https://github.com/mapbox/delaunator/blob/v5.0.1/index.js#L261">Delaunator (Mapbox)</a><br>index.js · JavaScript · ISC</td>
-<td></td>
-<td>CGAL side_of_oriented_circle with exact predicates</td>
-</tr>
-<tr>
-<td>🔴</td>
-<td>T5</td>
-<td>geometry-insert-triangulation-constraint.ts</td>
-<td>insertTriangulationConstraint</td>
-<td>cpu</td>
-<td>Makes a segment between two existing sites an edge in a Delaunator triangulation.</td>
-<td>Flips crossed diagonals, protects the recovered edge, and repairs nearby triangles. Intersecting constraints or required segments passing through another site need to be split first.</td>
-<td>Preserve stream banks and road breaklines in a terrain patch.</td>
-<td>Use a planar intersection and noding step before inserting two roads that cross without a shared vertex.</td>
-<td><pre>mesh = insertTriangulationConstraint(mesh, bankStart, bankEnd)</pre></td>
-<td><a href="https://github.com/kninnug/constrainautor/blob/master/Constrainautor.ts#L85">Constrainautor (Marco Gunnink)</a><br>Constrainautor.ts · TypeScript · ISC</td>
-<td></td>
-<td>poly2tri edgeEventByEdge or CGAL Constrained_Delaunay_triangulation_2</td>
-</tr>
-<tr>
-<td>🔴</td>
-<td>T5</td>
 <td>geometry-constrained-delaunay-triangulation.ts</td>
 <td>constrainedDelaunayTriangulation</td>
 <td>cpu</td>
@@ -461,36 +389,6 @@ pre { margin: 0; white-space: pre-wrap; }
 <tr>
 <td>🔴</td>
 <td>T5</td>
-<td>geometry-process-polygon-sweep-event.ts</td>
-<td>processPolygonSweepEvent</td>
-<td>cpu</td>
-<td>Updates the active segments at one polygon clipping sweep event.</td>
-<td>Splits intersections, tracks segment neighbors, and schedules replacement events for the next sweep steps.</td>
-<td>Build the split linework consumed when land and water polygons are overlaid.</td>
-<td>Use a full clipping pass to retrieve polygons. One event produces sweep updates and segment fragments.</td>
-<td><pre>newEvents = processPolygonSweepEvent(activeSegments, event)</pre></td>
-<td><a href="https://github.com/mfogel/polygon-clipping/blob/main/src/sweep-line.js#L23">polygon-clipping (Mike Fogel)</a><br>src/sweep-line.js · JavaScript · MIT</td>
-<td>Martínez, Rueda and Feito 2009 &quot;A New Algorithm for Computing Boolean Operations on Polygons&quot;</td>
-<td>Clipper2 Clipper.Engine.cs</td>
-</tr>
-<tr>
-<td>🔴</td>
-<td>T5</td>
-<td>geometry-assemble-polygon-rings.ts</td>
-<td>assemblePolygonRings</td>
-<td>cpu</td>
-<td>Stitches selected clipping segments into closed output rings.</td>
-<td>Walks segment events, chooses continuations at intersections, and extracts loops. Shell and hole grouping is a subsequent step.</td>
-<td>Rebuild parcel, lake, and courtyard outlines after clipping.</td>
-<td>Use a polygonizer or a noding step for raw linework with crossings or dangling paths.</td>
-<td><pre>rings = assemblePolygonRings(resultSegments)</pre></td>
-<td><a href="https://github.com/mfogel/polygon-clipping/blob/main/src/geom-out.js#L7">polygon-clipping (Mike Fogel)</a><br>src/geom-out.js · JavaScript · MIT</td>
-<td></td>
-<td>JTS Polygonizer</td>
-</tr>
-<tr>
-<td>🔴</td>
-<td>T5</td>
 <td>geometry-polygon-boolean.ts</td>
 <td>polygonBoolean</td>
 <td>cpu</td>
@@ -532,36 +430,6 @@ pre { margin: 0; white-space: pre-wrap; }
 <td><a href="https://github.com/Turfjs/turf/blob/master/packages/turf-line-offset/index.ts#L74">Turf.js</a><br>packages/turf-line-offset/index.ts · TypeScript · MIT</td>
 <td></td>
 <td>Clipper2 ClipperOffset for buffered open paths</td>
-</tr>
-<tr>
-<td>🔴</td>
-<td>T5</td>
-<td>geometry-handle-skeleton-edge-event.ts</td>
-<td>handleSkeletonEdgeEvent</td>
-<td>cpu</td>
-<td>Updates a straight-skeleton wavefront when two neighboring vertices meet and their shared edge collapses.</td>
-<td>Consumes a validated edge event, updates the active wavefront and skeleton half-edges, and schedules affected candidates.</td>
-<td>Record ridge and valley junctions as eaves contract into a roof.</td>
-<td>Use the main event queue to order colliding events. A single event update cannot construct a whole roof.</td>
-<td><pre>state = handleSkeletonEdgeEvent(state, collapseEvent)</pre></td>
-<td><a href="https://github.com/CGAL/cgal/blob/main/Straight_skeleton_2/include/CGAL/Straight_skeleton_2/Straight_skeleton_builder_2_impl.h#L1051">CGAL Straight Skeleton and Polygon Offsetting</a><br>Straight_skeleton_2/include/CGAL/Straight_skeleton_2/Straight_skeleton_builder_2_impl.h · C++ · GPL-3.0-or-later OR commercial</td>
-<td>Aichholzer, Aurenhammer, Alberts and Gärtner 1995 &quot;A Novel Type of Skeleton for Polygons&quot;</td>
-<td>Felkel and Obdržálek&#x27;s wavefront algorithm</td>
-</tr>
-<tr>
-<td>🔴</td>
-<td>T5</td>
-<td>geometry-handle-skeleton-split-event.ts</td>
-<td>handleSkeletonSplitEvent</td>
-<td>cpu</td>
-<td>Updates a straight-skeleton wavefront when a reflex vertex hits the interior of a nonadjacent edge.</td>
-<td>Consumes a validated event and its opposite edge, reconnects the active contours and skeleton, and schedules affected candidates. Endpoint hits use CGAL&#x27;s separate pseudo-split handler.</td>
-<td>Preserve roof ridge topology for L-shaped buildings and courtyards.</td>
-<td>Use the pseudo-split handler for contact at the opposite edge&#x27;s endpoint.</td>
-<td><pre>state = handleSkeletonSplitEvent(state, splitEvent, oppositeEdge)</pre></td>
-<td><a href="https://github.com/CGAL/cgal/blob/main/Straight_skeleton_2/include/CGAL/Straight_skeleton_2/Straight_skeleton_builder_2_impl.h#L1154">CGAL Straight Skeleton and Polygon Offsetting</a><br>Straight_skeleton_2/include/CGAL/Straight_skeleton_2/Straight_skeleton_builder_2_impl.h · C++ · GPL-3.0-or-later OR commercial</td>
-<td></td>
-<td>CGAL HandlePseudoSplitEvent for endpoint contacts</td>
 </tr>
 <tr>
 <td>🔴</td>
@@ -639,36 +507,6 @@ pre { margin: 0; white-space: pre-wrap; }
 <td>Delaunator halfedges for planar triangulations</td>
 </tr>
 <tr><th colspan="13">Grid</th></tr>
-<tr>
-<td>🔴</td>
-<td>T5</td>
-<td>grid-point-to-square.ts</td>
-<td>pointToSquare</td>
-<td>cpu</td>
-<td>Finds the square-lattice cell containing a point in grid-local coordinates.</td>
-<td>Accepts a positive cell size per axis and optional bounds. Floors coordinates, including negative values.</td>
-<td>Snap a ground-plane mouse hit to the plot the player is pointing at.</td>
-<td>Avoid using it for rotated or irregular cells unless the point has first been mapped to a regular local lattice.</td>
-<td><pre>plot ← pointToSquare(localGroundHit, cellSize, cityBounds)</pre></td>
-<td><a href="https://github.com/BorisTheBrave/sylves/blob/main/src/Sylves/Grid/Square/SquareGrid.cs#L434">Sylves</a><br>src/Sylves/Grid/Square/SquareGrid.cs / FindCell · C# · MIT</td>
-<td></td>
-<td></td>
-</tr>
-<tr>
-<td>🔴</td>
-<td>T5</td>
-<td>grid-move-square.ts</td>
-<td>moveSquare</td>
-<td>cpu</td>
-<td>Returns the cell across one specified edge of a square cell.</td>
-<td>Supports four cardinal directions and returns the inverse direction. Optional bounds can reject a step.</td>
-<td>Check the four neighboring plots before extending a footpath.</td>
-<td>Avoid using it to infer diagonal connections or test whether the destination is walkable.</td>
-<td><pre>eastPlot ← moveSquare(plot, east, cityBounds)</pre></td>
-<td><a href="https://github.com/BorisTheBrave/sylves/blob/main/src/Sylves/Grid/Square/SquareGrid.cs#L226">Sylves</a><br>src/Sylves/Grid/Square/SquareGrid.cs / TryMove · C# · MIT</td>
-<td></td>
-<td>Red Blob Games, Grid Parts and Relationships.</td>
-</tr>
 <tr>
 <td>🔴</td>
 <td>T5</td>
@@ -762,36 +600,6 @@ pre { margin: 0; white-space: pre-wrap; }
 <tr>
 <td>🔴</td>
 <td>T5</td>
-<td>grid-map-square-corner-to-dual.ts</td>
-<td>mapSquareCornerToDual</td>
-<td>cpu</td>
-<td>Maps a square cell corner to the corresponding cell of the grid whose centers lie at the original vertices.</td>
-<td>Returns the dual cell and its inverse corner index. Supports a bounded rectangular grid and a fixed corner order.</td>
-<td>Make a path or grass edit at one corner update every plot that shares that corner.</td>
-<td>Avoid relying on square offsets to map corners of irregular quads or hexagons.</td>
-<td><pre>dualCell, inverseCorner ← mapSquareCornerToDual(plot, northeast, bounds)</pre></td>
-<td><a href="https://github.com/BorisTheBrave/sylves/blob/main/src/Sylves/Grid/Square/SquareGrid.cs#L128">Sylves</a><br>src/Sylves/Grid/Square/SquareGrid.cs / DualMapping.ToDualPair · C# · MIT</td>
-<td></td>
-<td>Red Blob Games, Grid Parts and Relationships. Sylves also provides dual mappings for mesh grids.</td>
-</tr>
-<tr>
-<td>🔴</td>
-<td>T5</td>
-<td>grid-select-corner-module.ts</td>
-<td>selectCornerModule</td>
-<td>cpu</td>
-<td>Packs occupied corner flags into a mask used to look up a tile or a set of building modules.</td>
-<td>The source uses four flags for square tiles and describes the same lookup on eight corners of a cubic cell. The asset table supplies corner order, orientations, and available variants.</td>
-<td>Select a shoreline tile from four corners or shortlist roof and facade modules from the eight corners of an extruded quad.</td>
-<td>Avoid selecting a final module from this mask alone when two matching candidates have different face connectors.</td>
-<td><pre>candidates ← selectCornerModule(cellCorners, modulesByMask)</pre></td>
-<td><a href="https://github.com/BorisTheBrave/sylves/blob/main/docs/articles/tutorials/marching_squares.md#getting-the-tile">Sylves</a><br>docs/articles/tutorials/marching_squares.md / GetTile and 3D grids · C# · MIT</td>
-<td></td>
-<td>Oskar Stålberg&#x27;s Organic Towns from Square Tiles talk and the Sylves Demos marching-cubes example.</td>
-</tr>
-<tr>
-<td>🔴</td>
-<td>T5</td>
 <td>grid-trace-contour-rings.ts</td>
 <td>traceContourRings</td>
 <td>cpu</td>
@@ -818,36 +626,6 @@ pre { margin: 0; white-space: pre-wrap; }
 <td><a href="https://www.eecs.yorku.ca/~amana/research/grid.pdf#page=3">Amanatides and Woo</a><br>grid.pdf / initialization and incremental traversal · C-style pseudocode · No code license stated</td>
 <td>Amanatides and Woo 1987 &quot;A Fast Voxel Traversal Algorithm for Ray Tracing&quot;</td>
 <td>MΛX&#x27;s Amanatides and Woo walkthrough has a bounded C++ implementation.</td>
-</tr>
-<tr>
-<td>🔴</td>
-<td>T5</td>
-<td>grid-get-occupancy-bit.ts</td>
-<td>getOccupancyBit</td>
-<td>cpu</td>
-<td>Tests the bit corresponding to a linear cell index.</td>
-<td>Uses one bit per cell in 32-bit words. The caller flattens voxel coordinates and supplies the logical bounds.</td>
-<td>Check if a voxel contains a building, tree, or reserved support cell before placement.</td>
-<td>Avoid using a single bit to look up which object occupies a cell or how many objects occupy it.</td>
-<td><pre>occupied ← getOccupancyBit(blockBits, cellIndex)</pre></td>
-<td><a href="https://github.com/dotnet/runtime/blob/main/src/libraries/System.Private.CoreLib/src/System/Collections/BitArray.cs#L388">.NET runtime</a><br>src/libraries/System.Private.CoreLib/src/System/Collections/BitArray.cs / Get · C# · MIT</td>
-<td></td>
-<td>FastBitSet.js has an equivalent membership operation.</td>
-</tr>
-<tr>
-<td>🔴</td>
-<td>T5</td>
-<td>grid-set-occupancy-bit.ts</td>
-<td>setOccupancyBit</td>
-<td>cpu</td>
-<td>Sets or clears the bit corresponding to a linear cell index.</td>
-<td>Updates one bit in a 32-bit word while preserving the other bits. A pure port can return the updated word for the caller to store.</td>
-<td>Reserve a voxel while placing a house and clear it when the house is removed.</td>
-<td>Avoid using a single bit for overlapping claims that must be removed independently.</td>
-<td><pre>newWord ← setOccupancyBit(blockBits, cellIndex, true)</pre></td>
-<td><a href="https://github.com/dotnet/runtime/blob/main/src/libraries/System.Private.CoreLib/src/System/Collections/BitArray.cs#L407">.NET runtime</a><br>src/libraries/System.Private.CoreLib/src/System/Collections/BitArray.cs / Set · C# · MIT</td>
-<td></td>
-<td>FastBitSet.js add and remove.</td>
 </tr>
 <tr>
 <td>🔴</td>
@@ -895,21 +673,6 @@ pre { margin: 0; white-space: pre-wrap; }
 <td>kchapelier/wavefunctioncollapse Model.propagate and Merrell&#x27;s model synthesis constraint update.</td>
 </tr>
 <tr><th colspan="13">Graph</th></tr>
-<tr>
-<td>🔴</td>
-<td>T5</td>
-<td>graph-linked-neighbors.ts</td>
-<td>linkedNeighbors</td>
-<td>cpu</td>
-<td>Enumerates the nodes and edges incident to a given graph node.</td>
-<td>Can follow outgoing links only or ignore edge direction. Parallel links stay distinct and a visitor can stop the traversal early.</td>
-<td>List all walkable street exits from a junction, preserving link IDs for parallel stairs and ramps.</td>
-<td>Avoid using it to establish geometric adjacency before the street intersections have been connected.</td>
-<td><pre>exits ← linkedNeighbors(streetGraph, junction, outgoingOnly)</pre></td>
-<td><a href="https://github.com/anvaka/ngraph.graph/blob/main/index.js#L483">ngraph.graph</a><br>index.js / forEachLinkedNode · JavaScript · BSD-3-Clause</td>
-<td></td>
-<td>Graphology&#x27;s neighbor and adjacency iterators.</td>
-</tr>
 <tr>
 <td>🔴</td>
 <td>T5</td>
@@ -1169,51 +932,6 @@ pre { margin: 0; white-space: pre-wrap; }
 <tr>
 <td>🔴</td>
 <td>T5</td>
-<td>terrain-fbm-height.ts</td>
-<td>fbmHeight</td>
-<td>cpu</td>
-<td>Sums seeded 2D simplex noise at progressively higher frequencies and normalizes by the sum of octave weights.</td>
-<td>The source uses five octaves with doubled frequency and halved amplitude. The same seed and coordinates reproduce the same sample.</td>
-<td>Generate the starting relief for a wide, low city basin.</td>
-<td>Avoid using the raw noise as a connected drainage network.</td>
-<td><pre>baseHeight ← relief × fbmHeight(x, z, seed)</pre></td>
-<td><a href="https://github.com/redblobgames/mapgen4/blob/main/painting.ts#L51-L65">Red Blob Games mapgen4</a><br>painting.ts · TypeScript · Apache-2.0</td>
-<td></td>
-<td>libnoise Perlin::GetValue uses gradient-coherent noise with configurable octave weights.</td>
-</tr>
-<tr>
-<td>🔴</td>
-<td>T5</td>
-<td>terrain-island-mask.ts</td>
-<td>islandMask</td>
-<td>cpu</td>
-<td>Computes the square distance falloff used by mapgen4 to raise the center and lower the edges of a map.</td>
-<td>Takes coordinates normalized to −1 through 1 and an island strength. It contributes a bias to a separate noise field.</td>
-<td>Leave open water around the edges of a tabletop island.</td>
-<td>Avoid applying the mask separately to adjoining chunks or assuming a strong noise field will always stay below sea level at every edge.</td>
-<td><pre>coastalHeight ← half of (noise + islandMask(normalizedX, normalizedZ, strength))</pre></td>
-<td><a href="https://github.com/redblobgames/mapgen4/blob/main/painting.ts#L67-L76">Red Blob Games mapgen4</a><br>painting.ts · TypeScript · Apache-2.0</td>
-<td></td>
-<td>Red Blob Games Making maps with noise functions describes square-bump and round distance masks.</td>
-</tr>
-<tr>
-<td>🔴</td>
-<td>T5</td>
-<td>terrain-valley-mask.ts</td>
-<td>valleyMask</td>
-<td>cpu</td>
-<td>Computes the radial falloff used by the mapgen4 elevation brush. Strength is full inside the inner radius and drops linearly to zero at the outer radius.</td>
-<td>Returns a point weight from distance and two brush radii. Stamps can be placed along a drawn route and used to blend toward a low target elevation.</td>
-<td>Paint a broad low corridor for a river and paths along its banks.</td>
-<td>Avoid using a single stamp to create a channel with a guaranteed downhill grade.</td>
-<td><pre>weight ← valleyMask(distance to brush center, innerRadius, outerRadius)</pre></td>
-<td><a href="https://github.com/redblobgames/mapgen4/blob/main/painting.ts#L105-L124">Red Blob Games mapgen4</a><br>painting.ts · TypeScript · Apache-2.0</td>
-<td></td>
-<td>Gain, Marais and Straub’s Terrain Sketching uses spine and boundary curves to define elongated landforms.</td>
-</tr>
-<tr>
-<td>🔴</td>
-<td>T5</td>
 <td>terrain-mapgen-elevation.ts</td>
 <td>mapgenElevation</td>
 <td>cpu</td>
@@ -1229,66 +947,6 @@ pre { margin: 0; white-space: pre-wrap; }
 <tr>
 <td>🔴</td>
 <td>T5</td>
-<td>terrain-quantize-height.ts</td>
-<td>quantizeHeight</td>
-<td>cpu</td>
-<td>Rounds a height to the nearest evenly spaced level.</td>
-<td>The source quantizes normalized height using a chosen number of intervals. A meter-based port can use a fixed step size.</td>
-<td>Give the visible landscape the tiered appearance of a cut cardstock model.</td>
-<td>Avoid quantizing the only copy of the heightfield before routing water because the new flats erase downhill gradients.</td>
-<td><pre>displayHeight ← quantizeHeight(height, 2 meters)</pre></td>
-<td><a href="https://www.redblobgames.com/maps/terrain-from-noise/#terraces">Red Blob Games Making maps with noise functions</a><br>Terraces section · JavaScript · Code license unspecified on the page</td>
-<td></td>
-<td>libnoise Terrace::GetValue produces sloped transitions between selected levels.</td>
-</tr>
-<tr>
-<td>🔴</td>
-<td>T5</td>
-<td>terrain-terrace-height.ts</td>
-<td>terraceHeight</td>
-<td>cpu</td>
-<td>Remaps a height between two neighboring control levels using a squared blend.</td>
-<td>Accepts sorted elevations and supports inverting the blend. It clamps beyond the outer control levels.</td>
-<td>Build unevenly spaced shelves between a waterfront and upland streets.</td>
-<td>Avoid assuming the curved shelves give perfectly level building pads or a precise height step.</td>
-<td><pre>height ← terraceHeight(rawHeight, [0, 3, 8, 15], inverted = false)</pre></td>
-<td><a href="https://github.com/qknight/libnoise/blob/master/src/module/terrace.cpp#L77-L120">libnoise</a><br>terrace.cpp · C++ · LGPL-2.1-or-later</td>
-<td></td>
-<td></td>
-</tr>
-<tr>
-<td>🔴</td>
-<td>T5</td>
-<td>terrain-slope-angle.ts</td>
-<td>slopeAngle</td>
-<td>cpu</td>
-<td>Estimates the steepest local slope from a weighted 3 by 3 height neighborhood.</td>
-<td>Uses height and horizontal cell spacing to return a slope angle in radians. Results depend on raster resolution.</td>
-<td>Flag steep cells when screening house pads and possible footpaths.</td>
-<td>Avoid using one cell’s slope as the grade of an entire path segment or building footprint.</td>
-<td><pre>gradeAngle ← slopeAngle(heightWindow, cellSpacing)</pre></td>
-<td><a href="https://github.com/r-barnes/richdem/blob/master/include/richdem/methods/terrain_attributes.hpp#L424-L443">RichDEM</a><br>methods/terrain_attributes.hpp · C++ · GPL-3.0</td>
-<td>Horn 1981 &quot;Hill Shading and the Reflectance Map&quot;</td>
-<td>Zevenbergen–Thorne uses another 3 by 3 derivative stencil.</td>
-</tr>
-<tr>
-<td>🔴</td>
-<td>T5</td>
-<td>terrain-slope-aspect.ts</td>
-<td>slopeAspect</td>
-<td>cpu</td>
-<td>Finds the compass direction of steepest descent from neighboring heights.</td>
-<td>Uses the Horn gradient. The source reports degrees clockwise from north, which a port can convert to radians.</td>
-<td>Orient hillside steps and choose which faces of a slope get sun-loving planting.</td>
-<td>Avoid assigning meaningful aspect to a level pad. Its downhill direction is undefined.</td>
-<td><pre>direction ← slopeAspect(heightWindow, cellSpacing)</pre></td>
-<td><a href="https://github.com/r-barnes/richdem/blob/master/include/richdem/methods/terrain_attributes.hpp#L446-L466">RichDEM</a><br>methods/terrain_attributes.hpp · C++ · GPL-3.0</td>
-<td>Horn 1981 &quot;Hill Shading and the Reflectance Map&quot;</td>
-<td>GDAL gdaldem aspect also implements Horn aspect.</td>
-</tr>
-<tr>
-<td>🔴</td>
-<td>T5</td>
 <td>terrain-planform-curvature.ts</td>
 <td>planformCurvature</td>
 <td>cpu</td>
@@ -1300,36 +958,6 @@ pre { margin: 0; white-space: pre-wrap; }
 <td><a href="https://github.com/r-barnes/richdem/blob/master/include/richdem/methods/terrain_attributes.hpp#L492-L510">RichDEM</a><br>methods/terrain_attributes.hpp · C++ · GPL-3.0</td>
 <td>Zevenbergen and Thorne 1987 &quot;Quantitative analysis of land surface topography&quot;</td>
 <td>Profile curvature measures curvature along the slope.</td>
-</tr>
-<tr>
-<td>🔴</td>
-<td>T5</td>
-<td>terrain-heightfield-normal.ts</td>
-<td>heightfieldNormal</td>
-<td>vertex</td>
-<td>Estimates a surface normal from opposing height-texture samples along each grid axis.</td>
-<td>Uses four samples and a world-scale factor for the texture spacing. The three.js example constructs a local Z-up vector for the normal transform.</td>
-<td>Light shader-displaced terrain without rebuilding normals on the CPU after each sculpt.</td>
-<td>Avoid using the result as a cliff-face normal on a mesh with vertical walls or overhangs.</td>
-<td><pre>normal ← normalize(heightfieldNormal(heightTexture, uv, gridScale))</pre></td>
-<td><a href="https://github.com/mrdoob/three.js/blob/dev/examples/webgl_gpgpu_water.html#L794-L804">three.js GPU water example</a><br>webgl_gpgpu_water.html · GLSL · MIT</td>
-<td></td>
-<td>Compute the same height derivatives on the CPU for a baked mesh.</td>
-</tr>
-<tr>
-<td>🔴</td>
-<td>T5</td>
-<td>terrain-sample-height-gradient.ts</td>
-<td>sampleHeightGradient</td>
-<td>cpu</td>
-<td>Bilinearly samples height and evaluates both local gradient components within a heightfield cell.</td>
-<td>Takes a fractional grid position and four corner samples. The caller must handle positions outside complete cells.</td>
-<td>Let erosion droplets follow slopes between grid nodes.</td>
-<td>Avoid treating bilinear gradients as continuous across cell edges or as a smoothed slope estimate for zoning.</td>
-<td><pre>(height, gradient) ← sampleHeightGradient(heightmap, dropletPosition)</pre></td>
-<td><a href="https://github.com/SebLague/Hydraulic-Erosion/blob/master/Assets/Scripts/Erosion.cs#L130-L153">Sebastian Lague Hydraulic Erosion</a><br>Erosion.cs · C# · MIT</td>
-<td>Beyer 2015 &quot;Implementation of a method for hydraulic erosion&quot;</td>
-<td>Use Horn derivatives for a broader cell-centered slope estimate.</td>
 </tr>
 <tr>
 <td>🔴</td>
@@ -1440,21 +1068,6 @@ pre { margin: 0; white-space: pre-wrap; }
 <tr>
 <td>🔴</td>
 <td>T5</td>
-<td>water-d8-flow-direction.ts</td>
-<td>d8FlowDirection</td>
-<td>cpu</td>
-<td>Chooses the steepest downhill neighbor among the eight neighbors of a grid cell.</td>
-<td>Divides elevation drop by cardinal or diagonal distance. Leaves special values for flats, pits and missing cells.</td>
-<td>Build one downstream receiver per cell for watershed and stream extraction.</td>
-<td>Avoid using D8 alone to cross flats or split flow across a broad slope.</td>
-<td><pre>receivers ← d8FlowDirection(routingHeights, cellWidth, cellLength)</pre></td>
-<td><a href="https://github.com/pysheds/pysheds/blob/master/pysheds/_sgrid.py#L15-L48">pysheds</a><br>_sgrid.py · Python · GPL-3.0</td>
-<td>O’Callaghan and Mark 1984 &quot;The extraction of drainage networks from digital elevation data&quot;</td>
-<td>D-infinity can split flow between two neighboring directions.</td>
-</tr>
-<tr>
-<td>🔴</td>
-<td>T5</td>
 <td>water-d-infinity-flow-direction.ts</td>
 <td>dInfinityFlowDirection</td>
 <td>cpu</td>
@@ -1530,21 +1143,6 @@ pre { margin: 0; white-space: pre-wrap; }
 <tr>
 <td>🔴</td>
 <td>T5</td>
-<td>water-height-above-drainage.ts</td>
-<td>heightAboveDrainage</td>
-<td>cpu</td>
-<td>Subtracts each cell’s routed reference channel elevation from its terrain elevation.</td>
-<td>Takes a raster of reference channel indices and a matching elevation grid. Cells with no reference retain a missing value.</td>
-<td>Tint connected low ground beside the river as a plausible floodplain or reserve it for meadows.</td>
-<td>Avoid using a HAND threshold as a calibrated flood-risk map or as a simulation of a levee breach.</td>
-<td><pre>heightAboveChannel ← heightAboveDrainage(terrainHeights, channelIndex)</pre></td>
-<td><a href="https://github.com/pysheds/pysheds/blob/master/pysheds/_sgrid.py#L1371-L1383">pysheds</a><br>_sgrid.py · Python · GPL-3.0</td>
-<td>Nobre et al. 2011 &quot;Height Above the Nearest Drainage – a hydrologically relevant new terrain model&quot;</td>
-<td>WhiteboxTools ElevationAboveStream computes a related height-above-channel raster.</td>
-</tr>
-<tr>
-<td>🔴</td>
-<td>T5</td>
 <td>water-lake-water-level.ts</td>
 <td>lakeWaterLevel</td>
 <td>cpu</td>
@@ -1560,21 +1158,6 @@ pre { margin: 0; white-space: pre-wrap; }
 <tr>
 <td>🔴</td>
 <td>T5</td>
-<td>water-extract-streams.ts</td>
-<td>extractStreams</td>
-<td>cpu</td>
-<td>Marks valid raster cells whose contributing area or flow proxy exceeds a threshold.</td>
-<td>Takes a flow-accumulation raster and a threshold in the same units. Returns a raster mask.</td>
-<td>Choose which channels appear in a map view at the scale of the model.</td>
-<td>Avoid assuming one threshold works across different resolutions or that the mask is already a vector centerline.</td>
-<td><pre>streamMask ← extractStreams(accumulation, minimumContributingArea)</pre></td>
-<td><a href="https://github.com/jblindsay/whitebox-tools/blob/master/whitebox-tools-app/src/tools/stream_network_analysis/extract_streams.rs#L243-L275">WhiteboxTools</a><br>stream_network_analysis/extract_streams.rs · Rust · MIT</td>
-<td></td>
-<td>TauDEM Stream Definition by Threshold offers equivalent raster classification.</td>
-</tr>
-<tr>
-<td>🔴</td>
-<td>T5</td>
 <td>water-strahler-stream-order.ts</td>
 <td>strahlerStreamOrder</td>
 <td>cpu</td>
@@ -1586,36 +1169,6 @@ pre { margin: 0; white-space: pre-wrap; }
 <td><a href="https://github.com/jblindsay/whitebox-tools/blob/master/whitebox-tools-app/src/tools/stream_network_analysis/strahler_order.rs#L285-L402">WhiteboxTools</a><br>stream_network_analysis/strahler_order.rs · Rust · MIT</td>
 <td>Strahler 1957 &quot;Quantitative analysis of watershed geomorphology&quot;</td>
 <td>pysheds has a separate D8 stream-order traversal.</td>
-</tr>
-<tr>
-<td>🔴</td>
-<td>T5</td>
-<td>water-shreve-stream-magnitude.ts</td>
-<td>shreveStreamMagnitude</td>
-<td>cpu</td>
-<td>Gives each source stream a magnitude of one and sums incoming magnitudes downstream.</td>
-<td>On a branching stream tree it counts upstream source channels. The result changes when the stream extraction threshold changes.</td>
-<td>Distinguish a river fed by many small creeks from one fed by only a few branches.</td>
-<td>Avoid substituting source counts for drainage area where source catchments differ in size.</td>
-<td><pre>magnitude ← shreveStreamMagnitude(d8Directions, streamMask)</pre></td>
-<td><a href="https://github.com/jblindsay/whitebox-tools/blob/master/whitebox-tools-app/src/tools/stream_network_analysis/shreve_magnitude.rs#L274-L382">WhiteboxTools</a><br>stream_network_analysis/shreve_magnitude.rs · Rust · MIT</td>
-<td>Shreve 1966 &quot;Statistical law of stream numbers&quot;</td>
-<td>Strahler order ranks confluences without counting every source.</td>
-</tr>
-<tr>
-<td>🔴</td>
-<td>T5</td>
-<td>water-river-width-from-flow.ts</td>
-<td>riverWidthFromFlow</td>
-<td>cpu</td>
-<td>Converts flow above a minimum into a rendered width using a square-root curve.</td>
-<td>Uses map spacing and a scale knob. mapgen4 divides the result by the local side length to get a texture-relative width.</td>
-<td>Make upstream creeks thinner than the downtown river while keeping widths easy to art-direct.</td>
-<td>Avoid extrapolating below the flow threshold or treating the resulting width as a measured bankfull width.</td>
-<td><pre>widthFraction ← riverWidthFromFlow(flow, minimumFlow, spacing, widthScale, sideLength)</pre></td>
-<td><a href="https://github.com/redblobgames/mapgen4/blob/main/geometry.ts#L94-L111">Red Blob Games mapgen4</a><br>geometry.ts · TypeScript · Apache-2.0</td>
-<td></td>
-<td>A calibrated hydraulic-geometry power law can use measured discharge when it is available.</td>
 </tr>
 <tr>
 <td>🔴</td>
@@ -1786,21 +1339,6 @@ pre { margin: 0; white-space: pre-wrap; }
 <tr>
 <td>🔴</td>
 <td>T5</td>
-<td>growth-compute-pipe-radii.ts</td>
-<td>computePipeRadii</td>
-<td>cpu</td>
-<td>Propagates branch thickness from terminal tips to the base of a tree.</td>
-<td>Counts descendant tips in reverse parent-before-child order. Radius scales with the square root of the tip count, so parent cross-sectional area equals the sum of child areas for equal tip radii.</td>
-<td>Give miniature trunks and roots a visual taper that follows their branch topology.</td>
-<td>Do not use it for cyclic networks or wind-load and structural calculations.</td>
-<td><pre>Four terminal tips of radius 2 imply a parent radius of 4.</pre></td>
-<td><a href="https://github.com/jakobrichert/space-colonization/blob/main/src/tree.c#L396-L425">Jakob Richert Space Colonization</a><br>src/tree.c · C · MIT</td>
-<td>Runions, Lane and Prusinkiewicz 2007 &quot;Modeling Trees with a Space Colonization Algorithm&quot;</td>
-<td>The Runions paper describes a generalized exponent. Shinozaki et al. 1964 describe the pipe model.</td>
-</tr>
-<tr>
-<td>🔴</td>
-<td>T5</td>
 <td>growth-step-dla-walkers.ts</td>
 <td>stepDlaWalkers</td>
 <td>cpu</td>
@@ -1827,21 +1365,6 @@ pre { margin: 0; white-space: pre-wrap; }
 <td><a href="https://github.com/jasonwebb/2d-differential-growth-experiments/blob/master/core/Path.js#L71-L92">Jason Webb 2D Differential Growth Experiments</a><br>core/Path.js · JavaScript · CC-BY-NC-SA-4.0</td>
 <td></td>
 <td>Anders Hoff describes a related approach in Shepherding Random Growth.</td>
-</tr>
-<tr>
-<td>🔴</td>
-<td>T5</td>
-<td>growth-split-growth-edges.ts</td>
-<td>splitGrowthEdges</td>
-<td>cpu</td>
-<td>Inserts midpoint nodes along an ordered path where adjacent nodes have moved too far apart.</td>
-<td>Takes an open or closed path and a distance threshold. In a closed path the closing edge is eligible for subdivision.</td>
-<td>Maintain useful sample spacing as a park border grows between relaxation rounds.</td>
-<td>Do not use midpoint insertion to repair self-intersections or to simplify a dense path.</td>
-<td><pre>For each edge at least 1 m long, insert its midpoint in path order.</pre></td>
-<td><a href="https://github.com/jasonwebb/2d-differential-growth-experiments/blob/master/core/Path.js#L197-L215">Jason Webb 2D Differential Growth Experiments</a><br>core/Path.js · JavaScript · CC-BY-NC-SA-4.0</td>
-<td></td>
-<td>Jason Webb’s Path.pruneNodes performs the complementary short-edge cleanup.</td>
 </tr>
 <tr>
 <td>🔴</td>
@@ -1966,21 +1489,6 @@ pre { margin: 0; white-space: pre-wrap; }
 <tr>
 <td>🔴</td>
 <td>T5</td>
-<td>growth-fit-parcel-obb.ts</td>
-<td>fitParcelObb</td>
-<td>cpu</td>
-<td>Fits the minimum-area oriented rectangle around a planar polygon.</td>
-<td>Uses the polygon’s convex hull and searches edge-aligned rectangles with rotating calipers. Point and line inputs are degenerate and have no usable parcel split axes.</td>
-<td>Get a stable long and short axis for splitting oblique city blocks into lots.</td>
-<td>Do not use it as the parcel polygon or confuse an enclosing rectangle with an inscribed buildable area.</td>
-<td><pre>Fit the block outline and read the rectangle’s center and shorter edge direction.</pre></td>
-<td><a href="https://github.com/locationtech/jts/blob/master/modules/core/src/main/java/org/locationtech/jts/algorithm/MinimumAreaRectangle.java#L84-L180">JTS Topology Suite</a><br>modules/core/src/main/java/org/locationtech/jts/algorithm/MinimumAreaRectangle.java · Java · EPL-2.0 OR EDL-1.0</td>
-<td>Vanegas et al. 2012 &quot;Procedural Generation of Parcels in Urban Modeling&quot;</td>
-<td>Vanegas et al. also discuss fitting boxes restricted to eligible parcel edge directions.</td>
-</tr>
-<tr>
-<td>🔴</td>
-<td>T5</td>
 <td>growth-split-parcel-by-obb.ts</td>
 <td>splitParcelByObb</td>
 <td>cpu</td>
@@ -2072,21 +1580,6 @@ pre { margin: 0; white-space: pre-wrap; }
 <tr>
 <td>🔴</td>
 <td>T5</td>
-<td>shape-extrude-footprint.ts</td>
-<td>extrudeFootprint</td>
-<td>cpu</td>
-<td>Extrudes a planar footprint into a building mass with a displaced top and perimeter sides.</td>
-<td>Takes a face region, extrusion depth and direction. Returns the new cap and walls as distinct groups. A closed standalone solid needs a base cap as well.</td>
-<td>Create simple building masses with roof and wall material slots from editable lot footprints.</td>
-<td>Do not use extrusion by itself to create setbacks, sloping roofs or terrain-following foundations.</td>
-<td><pre>Extrude the cottage footprint 6 m along world up and tag the side faces as walls.</pre></td>
-<td><a href="https://github.com/ranjian0/building_tools/blob/master/btools/utils/util_mesh.py#L324-L336">Blender Building Tools</a><br>btools/utils/util_mesh.py · Python · MIT</td>
-<td>Müller et al. 2006 &quot;Procedural Modeling of Buildings&quot;</td>
-<td>CityEngine documents per-face and world-up extrusion at https://doc.arcgis.com/en/cityengine/latest/cga/cga-extrude.htm.</td>
-</tr>
-<tr>
-<td>🔴</td>
-<td>T5</td>
 <td>shape-dissolve-flat-wall-edges.ts</td>
 <td>dissolveFlatWallEdges</td>
 <td>cpu</td>
@@ -2102,21 +1595,6 @@ pre { margin: 0; white-space: pre-wrap; }
 <tr>
 <td>🔴</td>
 <td>T5</td>
-<td>shape-translate-scope.ts</td>
-<td>translateScope</td>
-<td>cpu</td>
-<td>Translates the scope that positions a shape or grammar child.</td>
-<td>Takes a frame, coordinates and either an absolute position or a relative displacement. The source supports scope, pivot, object and world coordinates.</td>
-<td>Move a doorway recess 0.2 m along the facade normal or raise a roof detail with the local up axis.</td>
-<td>Do not use it to scale a detail, rotate its axes or resolve a collision with adjoining geometry.</td>
-<td><pre>Move the entrance frame outward by 0.2 m in facade-local coordinates.</pre></td>
-<td><a href="https://doc.arcgis.com/en/cityengine/latest/cga/cga-translate.htm">Esri ArcGIS CityEngine</a><br>cga-translate.htm · CGA · Esri documentation, no open implementation license stated</td>
-<td>Müller et al. 2006 &quot;Procedural Modeling of Buildings&quot;</td>
-<td>The CGA paper also describes local scope translation, rotation and scaling. https://www.peterwonka.net/Publications/pdfs/2006.SG.Mueller.ProceduralModelingOfBuildings.final.pdf</td>
-</tr>
-<tr>
-<td>🔴</td>
-<td>T5</td>
 <td>shape-split-axis.ts</td>
 <td>splitAxis</td>
 <td>cpu</td>
@@ -2128,21 +1606,6 @@ pre { margin: 0; white-space: pre-wrap; }
 <td><a href="https://doc.arcgis.com/en/cityengine/latest/cga/cga-split.htm">Esri ArcGIS CityEngine</a><br>cga-split.htm · CGA · Esri documentation, no open implementation license stated</td>
 <td>Müller et al. 2006 &quot;Procedural Modeling of Buildings&quot;</td>
 <td>Wonka et al. describe the earlier split grammar. Houdini Clip can implement the geometric half-space cuts.</td>
-</tr>
-<tr>
-<td>🔴</td>
-<td>T5</td>
-<td>shape-repeat-split-pattern.ts</td>
-<td>repeatSplitPattern</td>
-<td>cpu</td>
-<td>Repeats an ordered split pattern along a scope axis.</td>
-<td>With fixed sizes the last item can be truncated. With floating sizes their widths can be adjusted to fit full repetitions while preserving relative proportions.</td>
-<td>Fill an upper facade with a rhythm of window and pier bays between reserved end margins.</td>
-<td>Do not repeat a fixed-size door pattern where a truncated terminal door is unacceptable.</td>
-<td><pre>Repeat window 2 m and pier 1 m across the span, or mark both as floating for complete fitted repetitions.</pre></td>
-<td><a href="https://doc.arcgis.com/en/cityengine/latest/cga/cga-split.htm">Esri ArcGIS CityEngine</a><br>cga-split.htm · CGA · Esri documentation, no open implementation license stated</td>
-<td>Müller et al. 2006 &quot;Procedural Modeling of Buildings&quot;</td>
-<td>SideFX Labs Building Generator Utility also defines floor modules with target widths and heights. https://www.sidefx.com/docs/houdini/nodes/sop/labs--building_generator_utility-2.0.html</td>
 </tr>
 <tr>
 <td>🔴</td>
@@ -2177,36 +1640,6 @@ pre { margin: 0; white-space: pre-wrap; }
 <tr>
 <td>🔴</td>
 <td>T5</td>
-<td>shape-lift-hip-roof-face.ts</td>
-<td>liftHipRoofFace</td>
-<td>cpu</td>
-<td>Turns one straight-skeleton face into a sloping hip-roof panel.</td>
-<td>Takes a face polygon, its eave edge and a roof pitch. Each vertex rises by its perpendicular distance from the eave multiplied by the tangent of the pitch.</td>
-<td>Build simple sloping roof panels for detached houses and polygonal corners.</td>
-<td>Do not use it alone for gable ends, framing or drainage on curved surfaces.</td>
-<td><pre>Lift a skeleton face from its eave at 25 degrees and triangulate the lifted panel.</pre></td>
-<td><a href="https://github.com/Syomus/ProceduralToolkit/blob/master/Runtime/Buildings/ProceduralRoofs.cs#L51-L72">ProceduralToolkit</a><br>Runtime/Buildings/ProceduralRoofs.cs · C# · MIT</td>
-<td>Merrell, Schkufza and Koltun 2010 &quot;Computer-Generated Residential Building Layouts&quot;</td>
-<td>CityEngine roofHip is a higher-level operator with eaves and overhang controls.</td>
-</tr>
-<tr>
-<td>🔴</td>
-<td>T5</td>
-<td>shape-make-gable-roof-end.ts</td>
-<td>makeGableRoofEnd</td>
-<td>cpu</td>
-<td>Converts a triangular hip-roof face into a vertical gable and adjoining slope extensions.</td>
-<td>Takes a triangular skeleton face whose first edge is the eave. Projects the apex onto that edge at full apex height and connects the new point back to the original peak.</td>
-<td>Turn suitable end faces on small cottages into clean gabled silhouettes.</td>
-<td>Do not apply it to a roof face with several ridge vertices or assume every triangular face should become a gable.</td>
-<td><pre>Project the triangular hip apex over its eave, then emit the gable triangle and two slope triangles.</pre></td>
-<td><a href="https://github.com/Syomus/ProceduralToolkit/blob/master/Runtime/Buildings/ProceduralRoofs.cs#L75-L98">ProceduralToolkit</a><br>Runtime/Buildings/ProceduralRoofs.cs · C# · MIT</td>
-<td>Merrell, Schkufza and Koltun 2010 &quot;Computer-Generated Residential Building Layouts&quot;</td>
-<td>CityEngine roofGable can select a ridge orientation using an edge index at https://doc.arcgis.com/en/cityengine/latest/cga/cga-roof-gable.htm.</td>
-</tr>
-<tr>
-<td>🔴</td>
-<td>T5</td>
 <td>shape-divide-facade-into-bays.ts</td>
 <td>divideFacadeIntoBays</td>
 <td>cpu</td>
@@ -2219,117 +1652,7 @@ pre { margin: 0; white-space: pre-wrap; }
 <td>Wonka et al. 2003 &quot;Instant Architecture&quot;</td>
 <td>Wonka et al. give the split grammar background. https://erzherzog.cg.tuwien.ac.at/research/vr/instantarchitecture/instant_architecture.pdf</td>
 </tr>
-<tr><th colspan="13">Deform (vertex)</th></tr>
-<tr>
-<td>🔴</td>
-<td>T5</td>
-<td>deform-box-morph-cell.ts</td>
-<td>boxMorphCell</td>
-<td>vertex</td>
-<td>Maps a vertex from a reference box into a twisted box built over a surface cell.</td>
-<td>Takes a nondegenerate rest box and eight ordered target corners. Trilinear interpolation approximates the cell between corners.</td>
-<td>Fit repeating terrace or roof modules onto a curved canopy.</td>
-<td>Keep it away from rectangular glazing that must remain rigid and planar.</td>
-<td><pre>uvw = normalizeInRestBox(point)
-out = trilinear(targetCorners, uvw)</pre></td>
-<td><a href="https://raw.githubusercontent.com/modelab/grasshopper-primer/master/en/1-foundations/1-5/1_surface-geometry.md">Mode Lab Grasshopper Primer</a><br>en/1-foundations/1-5/1_surface-geometry.md, Box Morph exercise · Grasshopper component workflow · No explicit license found</td>
-<td></td>
-<td>Use the Bernstein lattice for additional handles or split strongly curved cells.</td>
-</tr>
-<tr>
-<td>🔴</td>
-<td>T5</td>
-<td>deform-wind-sway.ts</td>
-<td>windSway</td>
-<td>vertex</td>
-<td>Bends a plant toward the wind with a height-dependent weight and restores the original pivot radius.</td>
-<td>Takes a pivot-relative vertex, horizontal wind and bend scale. Tree bases stay anchored if their height is zero.</td>
-<td>Add gentle, varying sway to rows of trees and reeds along the river.</td>
-<td>Keep it away from branch collision, tree damage or physically simulated cloth.</td>
-<td><pre>shifted = local + wind × bendWeight(localHeight)
-out = normalize(shifted) × length(local)</pre></td>
-<td><a href="https://developer.nvidia.com/gpugems/gpugems3/part-iii-rendering/chapter-16-vegetation-procedural-animation-and-shading-crysis">GPU Gems 3 / Tiago Sousa</a><br>Chapter 16, section 16.3.2 and Listing 16-3 · HLSL · NVIDIA GPU Gems copyright terms</td>
-<td></td>
-<td>Crytek&#x27;s detail bending adds smaller branch and leaf motion.</td>
-</tr>
-<tr>
-<td>🔴</td>
-<td>T5</td>
-<td>deform-river-ribbon-meander.ts</td>
-<td>riverRibbonMeander</td>
-<td>vertex</td>
-<td>Adds a small traveling sideways motion to vertices on a river ribbon.</td>
-<td>Adapts the sum-of-sines wave formula to a lateral offset along path distance. A bank mask can lock both edges.</td>
-<td>Animate the central ribbon of a stylized stream under fixed bridge and bank geometry.</td>
-<td>Keep it away from changing the actual river course, bank collision or water level.</td>
-<td><pre>out = p + lateral × bankMaskAcrossWidth × waveAlongDistance(s,time)</pre></td>
-<td><a href="https://developer.nvidia.com/gpugems/gpugems/part-i-natural-effects/chapter-1-effective-water-simulation-physical-models">GPU Gems / Mark Finch</a><br>Chapter 1, section 1.2, sum of sines and its partial derivatives · Mathematical notation / shader pseudocode · NVIDIA GPU Gems copyright terms</td>
-<td></td>
-<td>GPU Gems&#x27; original sum-of-sines model displaces water height.</td>
-</tr>
-<tr>
-<td>🔴</td>
-<td>T5</td>
-<td>deform-growth-scale.ts</td>
-<td>growthScale</td>
-<td>vertex</td>
-<td>Scales a model about a fixed pivot as a time uniform advances through a growth interval.</td>
-<td>Uses smoothstep to ease from an initial to a final scale. Use positive duration and update bounds independently if the full-size mesh exceeds them.</td>
-<td>Ease newly planted saplings or placed model houses into view while their bases stay planted.</td>
-<td>Keep it away from growing branches, adding floors or changing construction topology.</td>
-<td><pre>out = pivot + (p - pivot) × mix(startScale,endScale,smoothstep(start,end,time))</pre></td>
-<td><a href="https://raw.githubusercontent.com/mrdoob/three.js/r187/src/nodes/math/MathNode.js">three.js r187</a><br>src/nodes/math/MathNode.js, smoothstep used to ease a vertex scale · JavaScript / TSL · MIT</td>
-<td></td>
-<td>The three.js TSL wiki documents the time uniform. The r187 webgpu_instance_path example demonstrates time-driven instance scale using a repeating pulse.</td>
-</tr>
 <tr><th colspan="13">Surface (fragment)</th></tr>
-<tr>
-<td>🔴</td>
-<td>T5</td>
-<td>surface-brick-joints.ts</td>
-<td>brickJoints</td>
-<td>fragment</td>
-<td>Colors bricks and mortar joints with staggered rows and optional variation in the joints.</td>
-<td>Takes position, brick size, row offset, joint width and blur, plus noise parameters for variation. Pattern axes follow the input coordinate system.</td>
-<td>Give walls and quay edges small relief cues using a cream mortar line.</td>
-<td>Keep it away from brick silhouettes or masonry meant to be individually selectable.</td>
-<td><pre>cell = stagger(position / brickSize,rowShift)
-out = mix(brickTone,mortarTone,jointMask(cell))</pre></td>
-<td><a href="https://raw.githubusercontent.com/boytchev/tsl-textures/main/src/bricks.js">tsl-textures / Pavel Boytchev</a><br>src/bricks.js, bricksRaw · JavaScript / TSL · MIT</td>
-<td></td>
-<td>LYGIA brickTile supplies a simpler staggered cell coordinate.</td>
-</tr>
-<tr>
-<td>🔴</td>
-<td>T5</td>
-<td>surface-terrain-contour.ts</td>
-<td>terrainContour</td>
-<td>fragment</td>
-<td>Marks height intervals with contours whose thickness is measured in screen pixels.</td>
-<td>Takes elevation, spacing, width and screen derivatives of elevation. Flat shelves at a contour level need explicit handling.</td>
-<td>Draw fine topographic rings on the sandbox terrain in survey mode.</td>
-<td>Keep it away from actual ridge and cliff extraction, which depends on slope and curvature.</td>
-<td><pre>mask = mod(height,spacing) &lt; widthPx × max(abs(ddx(height)),abs(ddy(height)))</pre></td>
-<td><a href="https://raw.githubusercontent.com/CesiumGS/cesium/main/packages/engine/Source/Shaders/Materials/ElevationContourMaterial.glsl">CesiumJS</a><br>packages/engine/Source/Shaders/Materials/ElevationContourMaterial.glsl, czm_getMaterial · GLSL · Apache-2.0</td>
-<td></td>
-<td>A symmetric periodic distance with smoothstep yields a centered antialiased contour.</td>
-</tr>
-<tr>
-<td>🔴</td>
-<td>T5</td>
-<td>surface-water-ripple-normal.ts</td>
-<td>waterRippleNormal</td>
-<td>fragment</td>
-<td>Builds a fine-ripple normal by summing the analytic slopes of directional waves.</td>
-<td>Takes planar position, time and wave directions, amplitudes and frequencies. The result can shade a flat mesh without displacing its outline.</td>
-<td>Give a canal subtle moving bands while leaving the banks fixed.</td>
-<td>Keep it away from foam, whitewater, shoreline wetness or flow simulation.</td>
-<td><pre>slope = Σ direction × amplitude × frequency × cos(phase)
-out = normalize((-slope.x,1,-slope.y))</pre></td>
-<td><a href="https://developer.nvidia.com/gpugems/gpugems/part-i-natural-effects/chapter-1-effective-water-simulation-physical-models">GPU Gems / Mark Finch</a><br>Chapter 1, section 1.2, sum of sines and its partial derivatives · Mathematical notation / shader pseudocode · NVIDIA GPU Gems copyright terms</td>
-<td></td>
-<td>LYGIA gerstnerWave includes derivatives for a wave with horizontal as well as vertical displacement.</td>
-</tr>
 <tr>
 <td>🔴</td>
 <td>T5</td>
