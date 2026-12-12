@@ -115,6 +115,25 @@ export function onEdge(point: Point, edge: Edge, epsilon: number = tolerance): b
 	return distance(point, mix(...edge, fraction)) <= epsilon;
 }
 
+/** Visits potential stops from an X-sorted vertex table within the side's bounds. */
+export function* interiorPoints(side: Edge, vertices: Ring, epsilon: number): Generator<Point> {
+	const { min, max } = bounds(side);
+
+	let low = 0;
+	let high = vertices.length;
+	while (low < high) {
+		const middle = (low + high) >>> 1;
+		if (vertices[middle][0] < min[0] - epsilon) low = middle + 1;
+		else high = middle;
+	}
+	for (let i = low; i < vertices.length && vertices[i][0] <= max[0] + epsilon; i++) {
+		const point = vertices[i];
+		if (point[1] < min[1] - epsilon || point[1] > max[1] + epsilon || side.includes(point))
+			continue;
+		if (onEdge(point, side, epsilon)) yield point;
+	}
+}
+
 /** Finds an isolated crossing. Collinear overlaps are handled by endpoint tests. */
 export function intersection(
 	first: Edge,

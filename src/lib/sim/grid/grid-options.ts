@@ -3,7 +3,7 @@
 import { validateNumber, validateString } from '../value-validation.ts';
 import type { GridOptions, GridValues } from './pattern-options.ts';
 import { tolerance } from './planar-geometry.ts';
-import { defaultPolygons, readPolygons } from './polygons-pattern.ts';
+import { readPolygons } from './polygons-pattern.ts';
 import { readPoint, readRegion } from './region-validation.ts';
 
 export type {
@@ -49,7 +49,7 @@ export const defaults = {
 	polar: { pattern: 'polar', rotation: 0, sectors: 16, origin: Object.freeze([0, 0] as const) },
 	quad: { pattern: 'quad', organic: 0, relaxSteps: 12 },
 	voronoi: { pattern: 'voronoi', organic: 0.7, relaxSteps: 2 },
-	polygons: { pattern: 'polygons', polygons: undefined },
+	polygons: { pattern: 'polygons', organic: 0.75, relaxSteps: 4, polygons: undefined },
 	minSectors: 3,
 	maxSectors: 64,
 	maxRelaxSteps: 20
@@ -62,7 +62,7 @@ export function readGridOptions(input: unknown, previous: GridOptions = {}): Gri
 	if (!isPattern(pattern)) throw new RangeError('Grid pattern must name a supported layout');
 	const allowed = {
 		name: '',
-		...(pattern !== 'polygons' && { cellSize: defaults.cellSize }),
+		cellSize: defaults.cellSize,
 		region: defaults.region,
 		...defaults[pattern]
 	};
@@ -82,11 +82,10 @@ export function readGridOptions(input: unknown, previous: GridOptions = {}): Gri
 /** Resolves only the active pattern's defaults for mesh generation and getters. */
 export function resolveGridValues(inputs: GridOptions): GridValues {
 	const region = inputs.region ?? defaults.region;
-	if (inputs.pattern === 'polygons') {
-		return { ...inputs, region, polygons: inputs.polygons ?? defaultPolygons(region) };
-	}
 	const common = { region, cellSize: defaults.cellSize };
 	switch (inputs.pattern) {
+		case 'polygons':
+			return { ...common, ...defaults.polygons, ...inputs };
 		case 'voronoi':
 			return { ...common, ...defaults.voronoi, ...inputs };
 		case 'quad':

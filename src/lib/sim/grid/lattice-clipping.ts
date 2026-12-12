@@ -2,7 +2,13 @@
 
 import { outline, type Pattern } from './border-chain.ts';
 import type { Cell } from './cell-frame.ts';
-import type { BandsValues, HexValues, SquareValues, TriangleValues } from './grid-options.ts';
+import type {
+	BandsValues,
+	CartesianValues,
+	HexValues,
+	SquareValues,
+	TriangleValues
+} from './grid-options.ts';
 import { bounds, type Edge, type Point, type Ring, tolerance } from './planar-geometry.ts';
 import type { PointPool } from './point-pool.ts';
 import { mergeSlivers } from './sliver-cleanup.ts';
@@ -25,23 +31,25 @@ export const latticeLimits = {
 
 /** Shares the same rotated basis between border negotiation and tile generation. */
 export function latticePattern(
-	{ pattern, cellSize, rotation }: SquareValues | TriangleValues | HexValues | BandsValues,
+	values: SquareValues | CartesianValues | TriangleValues | HexValues | BandsValues,
 	pool: PointPool,
 	lattice: Lattice
 ): Pattern {
+	const { pattern, cellSize, rotation } = values;
 	const cosine = Math.cos(rotation);
 	const sine = Math.sin(rotation);
 	const skewed = pattern === 'triangle' || pattern === 'hex';
 	const skew = skewed ? 0.5 : 0;
-	const height = skewed ? ROW_HEIGHT : 1;
+	const depth = pattern === 'cartesian' ? values.cellDepth : cellSize;
+	const height = skewed ? ROW_HEIGHT * depth : depth;
 	function local([x, z]: Point): Point {
-		const v = (cosine * z - sine * x) / (cellSize * height);
+		const v = (cosine * z - sine * x) / height;
 		return [(cosine * x + sine * z) / cellSize - skew * v, v];
 	}
 	function world([u, v]: Point): Point {
-		const x = u + skew * v;
+		const x = cellSize * (u + skew * v);
 		const z = height * v;
-		return pool.weld([cellSize * (cosine * x - sine * z), cellSize * (sine * x + cosine * z)]);
+		return pool.weld([cosine * x - sine * z, sine * x + cosine * z]);
 	}
 	return {
 		crossings: ([start, end]) => lattice.crossings([local(start), local(end)]),
@@ -50,7 +58,7 @@ export function latticePattern(
 			const shape = outline(loops, chains, 'final');
 			const tiles = lattice.tiles(shape.flat().map(local));
 			const cells = clipTiles(tiles, shape, pool, world);
-			return mergeSlivers(cells, cellSize ** 2 * lattice.area * latticeLimits.sliverFraction);
+			return mergeSlivers(cells, cellSize * depth * lattice.area * latticeLimits.sliverFraction);
 		}
 	};
 }

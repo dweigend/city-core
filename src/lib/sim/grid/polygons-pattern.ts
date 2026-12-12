@@ -8,8 +8,8 @@ import {
 	distance,
 	type Edge,
 	edges,
+	interiorPoints,
 	mix,
-	onEdge,
 	openRing,
 	overlaps,
 	type Point,
@@ -29,32 +29,19 @@ export function readPolygons(value: unknown): Shape {
 		throw new RangeError('Grid polygons must be a nonempty array of rings');
 	}
 	const polygons = Array.from(value, readRegion);
-	const parcels = polygons.map((ring) => {
+	const parcels = polygons.map((ring, index) => {
 		const shape = counterclockwise(ring);
-		return { shape, sides: edges(shape), box: bounds(shape) };
+		return { index, shape, sides: edges(shape), box: bounds(shape) };
 	});
+	parcels.sort((first, second) => first.box.min[0] - second.box.min[0]);
 	for (const [i, first] of parcels.entries()) {
-		for (let j = i + 1; j < parcels.length; j++) {
-			checkPair(first, parcels[j], i, j);
+		const limit = first.box.max[0] + tolerance;
+		for (let j = i + 1; j < parcels.length && parcels[j].box.min[0] <= limit; j++) {
+			const second = parcels[j];
+			checkPair(first, second, first.index, second.index);
 		}
 	}
 	return Object.freeze(polygons);
-}
-
-/** Fits four pentagons and a central diamond to the region's bounding box. */
-export function defaultPolygons(region: Ring): Shape {
-	const { min, max } = bounds(region);
-	const corners: Ring = [min, [max[0], min[1]], max, [min[0], max[1]]];
-	const middle = mix(min, max, 0.5);
-	const stops = edges(corners).map((edge) => mix(...edge, 0.5));
-	const diamond = stops.map((point) => mix(point, middle, 0.6));
-	const parcels = corners.map((corner, i) => {
-		const previous = (i + corners.length - 1) % corners.length;
-		return [corner, stops[i], diamond[i], diamond[previous], stops[previous]];
-	});
-	return Object.freeze(
-		[...parcels, diamond].map((ring) => Object.freeze(ring.map((point) => Object.freeze(point))))
-	);
 }
 
 /** Inserts opposite parcel corners on long sides so partial contacts get reciprocal twins. */
@@ -62,7 +49,7 @@ export function polygonsPattern(polygons: Shape, pool: PointPool): Pattern {
 	const rings = polygons.map((polygon) =>
 		counterclockwise(polygon).map((point) => pool.weld(point))
 	);
-	const vertices = [...new Set(rings.flat())];
+	const vertices = [...new Set(rings.flat())].sort((first, second) => first[0] - second[0]);
 	const tiles = rings.map((ring, index) => {
 		if (new Set(ring).size !== ring.length || area(ring) <= pool.epsilon ** 2) {
 			throw new RangeError(
@@ -112,9 +99,7 @@ function enters(side: Edge, parcel: Parcel): boolean {
 }
 
 function sideVertices(side: Edge, vertices: Ring, epsilon: number): Point[] {
-	const interior = vertices.filter(
-		(point) => !side.includes(point) && onEdge(point, side, epsilon)
-	);
+	const interior = [...interiorPoints(side, vertices, epsilon)];
 	return [
 		side[0],
 		...interior.sort((first, second) => parameter(first, side) - parameter(second, side))

@@ -1,6 +1,6 @@
 /** Explore two districts. Hover to see neighbors and click to pin a cell. */
 
-import { CityScene, Grid, type GridOptions, type Point, type Ring } from 'city-core';
+import { CityScene, Grid, type GridOptions, type Point } from 'city-core';
 import { createGridViewer } from 'grid-lab-viewer';
 
 type DistrictSettings = {
@@ -18,7 +18,6 @@ type DistrictSettings = {
 type DistrictConfig = {
 	readonly title: string;
 	readonly grid: Grid;
-	readonly polygons: Ring[];
 	readonly minSize: number;
 	readonly maxSize: number;
 	readonly cellDepth: number;
@@ -70,7 +69,6 @@ const { gui, setFrames, dispose } = await createGridViewer(harbor, oldTown);
 districtControls({
 	title: 'Old Town',
 	grid: oldTown,
-	polygons: parcels(-1),
 	minSize: 10,
 	maxSize: 28,
 	cellDepth: 12,
@@ -79,7 +77,6 @@ districtControls({
 districtControls({
 	title: 'Harbor',
 	grid: harbor,
-	polygons: parcels(1),
 	minSize: 8,
 	maxSize: 24,
 	cellDepth: 18,
@@ -96,7 +93,7 @@ setFrames(view.frames);
 export { dispose };
 
 function districtControls(config: DistrictConfig) {
-	const { title, grid, polygons, minSize, maxSize } = config;
+	const { title, grid, minSize, maxSize } = config;
 	const settings: DistrictSettings = {
 		pattern: grid.pattern,
 		cellSize: grid.cellSize ?? 12,
@@ -112,11 +109,11 @@ function districtControls(config: DistrictConfig) {
 	const controls = addControls(folder, settings, grid, minSize, maxSize, update);
 
 	function update() {
-		const active = options(settings, polygons);
+		const active = options(settings);
 		grid.setValues(active);
 		showControls(controls, active);
 	}
-	showControls(controls, options(settings, polygons));
+	showControls(controls, options(settings));
 }
 
 function addControls(
@@ -155,11 +152,10 @@ function showControls(controls: ReturnType<typeof addControls>, active: GridOpti
 	}
 }
 
-function options(settings: DistrictSettings, polygons: Ring[]): GridOptions {
+function options(settings: DistrictSettings): GridOptions {
 	const { pattern, cellSize, cellDepth, rotation, sectors, originX, originZ, organic, relaxSteps } =
 		settings;
-	if (pattern === 'polygons') return { pattern, polygons };
-	if (pattern === 'quad' || pattern === 'voronoi') {
+	if (pattern === 'quad' || pattern === 'voronoi' || pattern === 'polygons') {
 		return { pattern, cellSize, organic, relaxSteps };
 	}
 	if (pattern === 'cartesian') return { pattern, cellSize, cellDepth, rotation };
@@ -167,29 +163,4 @@ function options(settings: DistrictSettings, polygons: Ring[]): GridOptions {
 		return { pattern, cellSize, rotation, sectors, origin: [originX, originZ] };
 	}
 	return { pattern, cellSize, rotation };
-}
-
-// Measure inward from each coast. Grid clips the outer lots to the moving district.
-function parcels(side: -1 | 1): Ring[] {
-	const lots: Ring[] = [
-		// An L and its inset lot.
-		[[12, -37], [26, -37], [26, -19], [42, -19], [42, -5], [12, -5]],
-		[[26, -37], [42, -37], [42, -19], [26, -19]],
-		// A hexagon surrounded by four pentagons and two narrow lots.
-		[[17, 11], [27, 4], [37, 11], [37, 24], [27, 31], [17, 24]],
-		[[12, -5], [27, -5], [27, 4], [17, 11], [12, 11]],
-		[[27, -5], [42, -5], [42, 11], [37, 11], [27, 4]],
-		[[12, 24], [17, 24], [27, 31], [27, 40], [12, 40]],
-		[[27, 31], [37, 24], [42, 24], [42, 40], [27, 40]],
-		[[12, 11], [17, 11], [17, 24], [12, 24]],
-		[[37, 11], [42, 11], [42, 24], [37, 24]],
-		[[12, -60], [42, -60], [42, -37], [12, -37]],
-		[[12, 40], [42, 40], [42, 60], [12, 60]]
-	];
-	for (const [start, end] of [[0, 12], [42, 61], [61, 120]]) {
-		for (const z of [-60, -36, -12, 12, 36]) {
-			lots.push([[start, z], [end, z], [end, z + 24], [start, z + 24]]);
-		}
-	}
-	return lots.map((lot) => lot.map(([x, z]) => [side * (75 - x), z]));
 }

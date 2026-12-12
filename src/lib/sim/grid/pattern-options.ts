@@ -74,10 +74,14 @@ export type VoronoiOptions = CommonOptions & {
 	readonly relaxSteps?: number;
 };
 
-export type PolygonsOptions = Omit<CommonOptions, 'cellSize'> & {
-	/** Authored parcels clipped to the district. */
+export type PolygonsOptions = CommonOptions & {
+	/** Organic parcels with 10 m target spacing by default, or an authored override. */
 	readonly pattern: 'polygons';
-	/** Nonempty simple XZ rings in meters with disjoint interiors. Gaps are allowed. */
+	/** Seeded layout variation in [0, 1], default 0.75. */
+	readonly organic?: number;
+	/** Boundary-pinned smoothing passes, an integer in [0, 20], default 4. */
+	readonly relaxSteps?: number;
+	/** Override generation with nonempty simple XZ rings in meters with disjoint interiors. Gaps are allowed. */
 	readonly polygons?: readonly Ring[];
 };
 
@@ -103,7 +107,8 @@ export type ContourValues = Required<Omit<ContourOptions, 'name'>>;
 export type PolarValues = Required<Omit<PolarOptions, 'name'>>;
 export type QuadValues = Required<Omit<QuadOptions, 'name'>>;
 export type VoronoiValues = Required<Omit<VoronoiOptions, 'name'>>;
-export type PolygonsValues = Required<Omit<PolygonsOptions, 'name'>>;
+export type PolygonsValues = Required<Omit<PolygonsOptions, 'name' | 'polygons'>> &
+	Pick<PolygonsOptions, 'polygons'>;
 
 export type GridValues =
 	| SquareValues

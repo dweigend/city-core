@@ -1,40 +1,27 @@
 /** Owns district inputs and the root mesh shared by all grids in a district tree. */
 
 import { CityNode, type CityNodeJSON, defineKind } from '../city-node.ts';
-import { compileDistricts, deriveChildSeed, type GridSnapshot } from './district-mesh.ts';
-import {
-	type GridCell,
-	type GridMesh,
-	type GridPoint,
-	locateCell,
-	readCell,
-	sampleCell
-} from './grid-mesh.ts';
-import {
-	type GridOptions,
-	type GridPatch,
-	type GridValues,
-	readGridOptions,
-	resolveGridValues
-} from './grid-options.ts';
+import { cellIndex, compileDistricts, type GridSnapshot, plannedSeed } from './district-mesh.ts';
+import * as geometry from './grid-mesh.ts';
+import * as options from './grid-options.ts';
 import type { Point, Ring } from './planar-geometry.ts';
 
-export type GridJSON = CityNodeJSON & GridOptions & { readonly kind: 'Grid' };
+export type GridJSON = CityNodeJSON & options.GridOptions & { readonly kind: 'Grid' };
 
 /** A district with a flat 10 m square lattice by default. */
 export class Grid extends CityNode {
-	private inputs: GridOptions;
+	private inputs: options.GridOptions;
 	private snapshot?: GridSnapshot;
 	private prepared?: GridSnapshot;
 
 	/** Creates a detached grid. Invalid region or pattern inputs throw RangeError. */
-	constructor(options: GridOptions = {}) {
-		const { name, ...inputs } = readGridOptions(options);
+	constructor(input: options.GridOptions = {}) {
+		const { name, ...inputs } = options.readGridOptions(input);
 		super({ name }, KIND);
 		this.inputs = inputs;
 	}
 
-	get pattern(): GridValues['pattern'] {
+	get pattern(): options.GridValues['pattern'] {
 		return this.values.pattern;
 	}
 
@@ -42,9 +29,8 @@ export class Grid extends CityNode {
 		return this.values.region;
 	}
 
-	get cellSize(): number | undefined {
-		const values = this.values;
-		return 'cellSize' in values ? values.cellSize : undefined;
+	get cellSize(): number {
+		return this.values.cellSize;
 	}
 
 	get cellDepth(): number | undefined {
@@ -83,10 +69,8 @@ export class Grid extends CityNode {
 	}
 
 	/** One snapshot per root, rebuilt when an ancestor changes its effective seed. */
-	get mesh(): GridMesh {
-		const root = this.rootGrid;
-		if (root.snapshot?.seed !== root.seed) root.snapshot = root.compile();
-		return root.snapshot.mesh;
+	get mesh(): geometry.GridMesh {
+		return this.current.mesh;
 	}
 
 	/** Checks the prospective district layout before moving any child grids. */
@@ -113,35 +97,41 @@ export class Grid extends CityNode {
 	}
 
 	/** Validates the patch and resulting topology before emitting one subtree change. */
-	override setValues(patch: GridPatch): this {
-		const { name = this.name, ...inputs } = readGridOptions(patch, this.inputs);
+	override setValues(patch: options.GridPatch): this {
+		const { name = this.name, ...inputs } = options.readGridOptions(patch, this.inputs);
 		if (!Object.keys(patch).length) return this;
 		if (name && name !== this.name && this.parent?.children.some((node) => node.name === name)) {
 			throw new RangeError('name must be unique among siblings');
 		}
-		this.prepared = this.compile(new Set(), name, resolveGridValues(inputs));
+		this.prepared = this.compile(new Set(), name, options.resolveGridValues(inputs));
 		this.inputs = inputs;
 		if (name !== this.name) return super.setValues({ name });
 		this.emitChange();
 		return this;
 	}
 
+	/** Publishes a new variation only after its full district tree compiles. */
+	override reroll(): this {
+		this.prepared = this.compile(new Set(), this.name, this.values, this.rerollCount + 1);
+		return super.reroll();
+	}
+
 	/** Returns a district-qualified address, or undefined outside the root. */
 	cellAt(x: number, z: number): string | undefined {
 		const mesh = this.mesh;
-		return mesh.cellKeys[locateCell(mesh, x, z)];
+		return mesh.cellKeys[geometry.locateCell(mesh, x, z)];
 	}
 
 	/** Reads a ring and its neighbors. An unknown address throws RangeError. */
-	cell(key: string): GridCell {
-		const mesh = this.mesh;
-		return readCell(mesh, cellIndex(mesh, key));
+	cell(key: string): geometry.GridCell {
+		const snapshot = this.current;
+		return geometry.readCell(snapshot.mesh, cellIndex(snapshot, key));
 	}
 
 	/** Samples the local frame. Bounding rectangles can extend outside the ring. */
-	point(key: string, u: number, v: number): GridPoint {
-		const mesh = this.mesh;
-		return sampleCell(mesh, cellIndex(mesh, key), u, v);
+	point(key: string, u: number, v: number): geometry.GridPoint {
+		const snapshot = this.current;
+		return geometry.sampleCell(snapshot.mesh, cellIndex(snapshot, key), u, v);
 	}
 
 	/** Restores only Grid trees with validated pattern inputs. */
@@ -164,8 +154,8 @@ export class Grid extends CityNode {
 		super.emitChange(source);
 	}
 
-	private get values(): GridValues {
-		return resolveGridValues(this.inputs);
+	private get values(): options.GridValues {
+		return options.resolveGridValues(this.inputs);
 	}
 
 	private get rootGrid(): Grid {
@@ -174,37 +164,31 @@ export class Grid extends CityNode {
 		return root;
 	}
 
-	private plannedSeed(name: string): number {
-		if (!this.parent || name === this.name) return this.seed;
-		const key = name || this.parent.children.indexOf(this);
-		return deriveChildSeed(this.parent.seed, key, this.rerollCount);
+	private get current(): GridSnapshot {
+		const root = this.rootGrid;
+		if (root.snapshot?.seed !== root.seed) root.snapshot = root.compile();
+		return root.snapshot;
 	}
 
 	private compile(
 		incoming = new Set<Grid>(),
 		name = this.name,
-		values = this.values
+		values = this.values,
+		variation = this.rerollCount
 	): GridSnapshot {
 		const root = this.rootGrid;
-		const rootSeed = root.plannedSeed(root === this ? name : root.name);
+		const rootSeed = root === this ? plannedSeed(root, this.ownSeed, name, variation) : root.seed;
 		return compileDistricts(root, rootSeed, (node) => {
 			const children = node.children.filter(
 				(child): child is Grid => child instanceof Grid && !incoming.has(child)
 			);
-			const variation = node.rerollCount;
 			if (node === this) return { name, variation, values, children: [...children, ...incoming] };
-			return { name: node.name, variation, values: node.values, children };
+			return { name: node.name, variation: node.rerollCount, values: node.values, children };
 		});
 	}
 }
 
 const KIND = 'Grid';
-
-function cellIndex(mesh: GridMesh, key: string): number {
-	const index = mesh.cellKeys.indexOf(key);
-	if (index < 0) throw new RangeError(`Unknown cell key: ${key}`);
-	return index;
-}
 
 function fromGridJSON(name: string | undefined, json: Readonly<Record<string, unknown>>): Grid {
 	const { kind, variation, children, ...fields } = json;

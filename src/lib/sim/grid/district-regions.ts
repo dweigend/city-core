@@ -28,9 +28,9 @@ export function resolveBorders(districts: readonly District[], pool: PointPool):
 	const shapes = districts.map(({ values }) => weldRegion(values.region, pool));
 	const boundaries = shapes.map(edges);
 	const borders: Border[] = [];
-	for (const edge of partition(boundaries.flat(), pool)) {
+	for (const { edge, sources } of partition(boundaries.flat(), pool)) {
 		const sides = boundaries.map((source, i) =>
-			membership([shapes[i]], source, edge, pool.epsilon)
+			membership([shapes[i]], source, edge, pool.epsilon, sources)
 		);
 		const left = findOwner(districts, sides, 0);
 		const right = findOwner(districts, sides, 1);

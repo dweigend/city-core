@@ -3,7 +3,6 @@
 import { hashSeed } from '../seeded-random.ts';
 import { bandsPattern } from './bands-pattern.ts';
 import { negotiateBorders, type Pattern } from './border-chain.ts';
-import { cartesianPattern } from './cartesian-pattern.ts';
 import { frameCell } from './cell-frame.ts';
 import type { Grid } from './city-grid.ts';
 import { contourPattern } from './contour-pattern.ts';
@@ -16,11 +15,13 @@ import {
 import { buildMesh, type GridMesh } from './grid-mesh.ts';
 import type { GridValues } from './grid-options.ts';
 import { hexPattern } from './hex-pattern.ts';
+import { verifyBoundary } from './mesh-boundary.ts';
+import { organicPolygons } from './organic-polygons.ts';
 import { PointPool } from './point-pool.ts';
 import { polarPattern } from './polar-pattern.ts';
 import { polygonsPattern } from './polygons-pattern.ts';
 import { quadPattern } from './quad-pattern.ts';
-import { squarePattern } from './square-pattern.ts';
+import { rectangularPattern } from './rectangular-pattern.ts';
 import { trianglePattern } from './triangle-pattern.ts';
 import { voronoiPattern } from './voronoi-pattern.ts';
 
@@ -38,6 +39,9 @@ interface SeededDistrict extends District {
 export interface GridSnapshot {
 	/** Effective root seed at compilation, including scene and root rerolls. */
 	readonly seed: number;
+	/** Compiled addresses for constant-time cell and point queries. */
+	readonly indices: ReadonlyMap<string, number>;
+	/** Packed geometry shared by the tree. */
 	readonly mesh: GridMesh;
 }
 
@@ -62,15 +66,28 @@ export function compileDistricts(
 	}
 	const view = read(root);
 	visit(view, escapeName(view.name || ROOT_KEY), -1, rootSeed);
-	return { seed: rootSeed, mesh: deriveMesh(districts) };
+	const mesh = deriveMesh(districts);
+	const indices = new Map(mesh.cellKeys.map((key, index) => [key, index]));
+	if (indices.size !== mesh.cellKeys.length) throw new RangeError('Grid cell keys must be unique');
+	return { seed: rootSeed, mesh, indices };
+}
+
+/** Resolves an address in the same snapshot used for geometry. */
+export function cellIndex(snapshot: GridSnapshot, key: string): number {
+	const index = snapshot.indices.get(key);
+	if (index === undefined) throw new RangeError(`Unknown cell key: ${key}`);
+	return index;
+}
+
+/** Applies a proposed root name or variation to the original seed. */
+export function plannedSeed(root: Grid, ownSeed: number, name: string, variation: number): number {
+	if (!root.parent) return variation === 0 ? ownSeed : hashSeed(ownSeed, 'reroll', variation);
+	const key = name || root.parent.children.indexOf(root);
+	return deriveChildSeed(root.parent.seed, key, variation);
 }
 
 /** Includes local rerolls when planning a rename or a change of parent. */
-export function deriveChildSeed(
-	parentSeed: number,
-	key: string | number,
-	variation: number
-): number {
+function deriveChildSeed(parentSeed: number, key: string | number, variation: number): number {
 	const base = hashSeed(parentSeed, 'Grid', key);
 	return variation === 0 ? base : hashSeed(base, 'reroll', variation);
 }
@@ -93,10 +110,12 @@ function deriveMesh(districts: SeededDistrict[]): GridMesh {
 			.flatMap((cell) => frameCell(cell, pool.epsilon, values.pattern === 'polygons'))
 			.map((cell) => ({ ...cell, district, key: `${prefix}:${cell.key}` }));
 	});
-	return buildMesh(
+	const mesh = buildMesh(
 		cells,
 		districts.map(({ key }) => key)
 	);
+	verifyBoundary(mesh, districts, borders, chains, pool);
+	return mesh;
 }
 
 function createPattern(
@@ -107,17 +126,18 @@ function createPattern(
 ): Pattern {
 	switch (values.pattern) {
 		case 'polygons':
-			return polygonsPattern(values.polygons, pool);
+			return values.polygons
+				? polygonsPattern(values.polygons, pool)
+				: organicPolygons(values, seed, pool);
 		case 'voronoi':
 			return voronoiPattern(values, seed, loops, pool);
 		case 'square':
-			return squarePattern(values, pool);
+		case 'cartesian':
+			return rectangularPattern(values, pool);
 		case 'triangle':
 			return trianglePattern(values, pool);
 		case 'hex':
 			return hexPattern(values, pool);
-		case 'cartesian':
-			return cartesianPattern(values, pool);
 		case 'bands':
 			return bandsPattern(values, pool);
 		case 'contour':

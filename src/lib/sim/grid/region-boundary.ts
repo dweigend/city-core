@@ -21,7 +21,13 @@ import {
 } from './planar-geometry.ts';
 import type { PointPool } from './point-pool.ts';
 
+interface Part {
+	readonly edge: Edge;
+	readonly sources: Edge[];
+}
+
 interface Segment {
+	readonly source: Edge;
 	readonly edge: Edge;
 	readonly box: Bounds;
 	readonly stops: Set<Point>;
@@ -30,19 +36,23 @@ interface Segment {
 const FULL_TURN = 2 * Math.PI;
 
 /** Splits crossings and collinear overlaps, emitting each undirected segment once. */
-export function partition(source: readonly Edge[], pool: PointPool): Edge[] {
+export function partition(source: readonly Edge[], pool: PointPool): Part[] {
 	const segments: Segment[] = [];
-	for (const [start, end] of source) {
+	for (const side of source) {
+		const [start, end] = side;
 		const edge: Edge = [pool.weld(start), pool.weld(end)];
-		if (edge[0] !== edge[1]) segments.push({ edge, box: bounds(edge), stops: new Set(edge) });
+		if (edge[0] !== edge[1])
+			segments.push({ source: side, edge, box: bounds(edge), stops: new Set(edge) });
 	}
-	const parts = new Map<string, Edge>();
-	for (const [i, segment] of segments.entries()) {
-		for (let j = i + 1; j < segments.length; j++) {
-			splitAtContact(segment, segments[j], pool);
+	const parts = new Map<string, Part>();
+	const sorted = [...segments].sort((first, second) => first.box.min[0] - second.box.min[0]);
+	for (const [i, segment] of sorted.entries()) {
+		const limit = segment.box.max[0] + pool.epsilon;
+		for (let j = i + 1; j < sorted.length && sorted[j].box.min[0] <= limit; j++) {
+			splitAtContact(segment, sorted[j], pool);
 		}
-		appendSegments(segment, parts);
 	}
+	for (const segment of segments) appendSegments(segment, parts);
 	return [...parts.values()];
 }
 
@@ -51,10 +61,13 @@ export function membership(
 	shape: Shape,
 	source: readonly Edge[],
 	edge: Edge,
-	epsilon: number
+	epsilon: number,
+	sources?: readonly Edge[]
 ): readonly [left: boolean, right: boolean] {
 	const middle = mix(...edge, 0.5);
-	const boundary = source.find((side) => onEdge(middle, side, epsilon));
+	const boundary = sources
+		? sources.find((side) => source.includes(side))
+		: source.find((side) => edge.every((point) => onEdge(point, side, epsilon)));
 	if (boundary) {
 		const aligned = dot(subtract(edge[1], edge[0]), subtract(boundary[1], boundary[0])) > 0;
 		return [aligned, !aligned];
@@ -94,12 +107,14 @@ export function groupComponents(shape: Shape): Shape[] {
 	return groups;
 }
 
-function appendSegments(segment: Segment, parts: Map<string, Edge>): void {
+function appendSegments(segment: Segment, parts: Map<string, Part>): void {
 	const along = (point: Point) => parameter(point, segment.edge);
 	const stops = [...segment.stops].sort((first, second) => along(first) - along(second));
 	for (let j = 1; j < stops.length; j++) {
 		const edge: Edge = [stops[j - 1], stops[j]];
-		if (!parts.has(edgeKey([edge[1], edge[0]]))) parts.set(edgeKey(edge), edge);
+		const part = parts.get(edgeKey(edge)) ?? parts.get(edgeKey([edge[1], edge[0]]));
+		if (part) part.sources.push(segment.source);
+		else parts.set(edgeKey(edge), { edge, sources: [segment.source] });
 	}
 }
 

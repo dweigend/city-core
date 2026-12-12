@@ -2,7 +2,7 @@
 
 Canonical design lock for the adaptive `Grid` layer in `city-core`. Follows `AGENTS.md` (A1–A9, B1–B7) and `docs/syntax.md` (Y-up, meters, radians, inputs-only `toJSON`, no `load*`).
 
-All ten planar patterns are implemented. In [/lab/grid](/lab/grid), choose `square`, `quad`, `triangle`, `hex`, `voronoi`, `polygons`, `cartesian`, `bands`, `contour` or `polar` independently for Old Town and Harbor, with context-sensitive `lil-gui` controls (`cellSize`, `cellDepth`, `rotation`, `sectors`, `origin`, `organic`, `relaxSteps`, `reroll`). Move the shared border to inspect seam stops, reciprocal twins and cell convexity live.
+All ten planar patterns are implemented. In [/lab/grid](/lab/grid), choose `square`, `quad`, `triangle`, `hex`, `voronoi`, `polygons`, `cartesian`, `bands`, `contour` or `polar` independently for Old Town and Harbor, with context-sensitive `lil-gui` controls (`cellSize`, `cellDepth`, `rotation`, `sectors`, `origin`, `organic`, `relaxSteps`). The **Reroll** button calls `grid.reroll()` for seeded layouts. It is separate from `GridOptions`. Move the shared border to inspect seam stops, reciprocal twins and cell convexity live.
 
 ## 1. Core Data Model (Planar Cell Complex)
 
@@ -11,11 +11,19 @@ Every grid — regardless of shape, scale, or composition — compiles to one pl
 - **Vertices:** `key -> { x, y, z }` — shared corners exist once across all incident cells and seams.
 - **Cells:** `key -> vertexKeys[]` — closed CCW n-gon rings viewed from `+Y` (`n >= 3`: triangles, quads, pentagons, hexagons, Voronoi, organic, concave, and seam-subdivided polygons).
 - **Half-Edges (derived):** each ring side `(cellKey, sideIndex)` maps to an undirected canonical corner pair:
-  - `1` owner = outer or shore boundary edge
+  - `1` owner = outer boundary or exposed side of an authored gap
   - `2` owners in opposite directions = reciprocal neighbors (twin)
   - `> 2` owners, same-direction sharing, T-contacts, or overlapping interiors = invalid (atomic reject)
 
 Because a seam between two differently subdivided grids inserts vertices along a shared edge, a square cell naturally becomes a 5- or 6-gon. Supporting general n-gons from day one eliminates special cases for both seams and upper layers.
+
+### Seam and snapshot validation
+
+Each partitioned segment retains its source edges. Coincidence requires coverage of the entire segment. Both districts use the same welded chain, including crossings too close together to support a separate block. These crossings return to the cell rings after smoothing.
+
+For districts with holes, the triangulator splits Earcut bridges at collinear boundary vertices and checks every required side before refinement. Interior refinement skips thin triangle pairs and allows at most 24 bisection passes per component, with a limit of 20,000 triangles.
+
+Before publishing a snapshot, Grid checks for T-junctions and matches open edges against the negotiated perimeter and authored gaps. The snapshot includes a cell-key index for `cell()` and `point()`. Both `setValues()` and `reroll()` compile the proposed district tree before changing inputs or notifying listeners.
 
 ## 2. Five Orthogonal Axes
 
@@ -24,10 +32,16 @@ Instead of one flat list of overlapping presets, a `Grid` separates five orthogo
 | Axis | Role | Values / Contract |
 | --- | --- | --- |
 | `level` | Scale tier | `'coarse'` (building blocks / parcels, built first) · `'fine'` (sub-cells inside a coarse parent cell, later) |
-| `pattern` | Cell topology | `'square'` (default, 10 m) · `'quad'` (organic, `organic`, `relaxSteps`) · `'triangle'` · `'hex'` · `'voronoi'` (`organic`, `relaxSteps`) · `'polygons'` (authored n-gons) · `'cartesian'` (`cellDepth`, defaults to `cellSize`) · `'bands'` (staggered 3-cell cycle) · `'contour'` (planar sinusoidal chart) · `'polar'` (concentric rings, `sectors` in `[3, 64]`, `origin`) |
+| `pattern` | Cell topology | `'square'` (default, 10 m) · `'quad'` (flexible, `organic`, `relaxSteps`) · `'triangle'` · `'hex'` · `'voronoi'` (`organic`, `relaxSteps`) · `'polygons'` (organic parcels or authored rings) · `'cartesian'` (`cellDepth`, defaults to `cellSize`) · `'bands'` (3-band 0.7 / 1.3 / 1.0 cycle) · `'contour'` (planar sinusoidal chart) · `'polar'` (concentric rings, `sectors` in `[3, 64]`, `origin`) |
 | `scope` | Spatial extent | Scene default bounds · `region` polygon (district/area) · `parentCell` (turns a grid into a fine subgrid) |
 | `adapt` | Environment conformance | `terrain: 'none' \| 'height' \| 'contour'` (Stage 5 terrain-tangent orientation, distinct from planar `pattern: 'contour'`) · `shore: 'none' \| 'clip' \| 'morph'` · `jitter` (seeded via A6) |
 | `seams` | Multi-grid joining | Composite grids stitch opposing boundary chains via `t in [0, 1]` interval union, inserting shared corners into both rings with zero T-junctions |
+
+### Polygon districts
+
+`new Grid({ pattern: 'polygons' })` generates parcels with a target `cellSize` of 10 m. Seeded variation (`organic`, 0–1, default 0.75) and boundary-pinned smoothing (`relaxSteps`, 0–20 whole passes, default 4) shape the blocks. Short links split selected four-way junctions, giving neighboring parcels a mix of four, five, six and seven true corners. Additional collinear stops join the neighboring district without changing the parcel layout.
+
+Supply `polygons: readonly Ring[]` to override generation. Authored rings may be concave and must have disjoint interiors. The district clips them and preserves gaps. Only explicit inputs appear in `toJSON()`.
 
 ## 3. Public Syntax (`docs/syntax.md` style)
 
@@ -77,6 +91,6 @@ Build strictly step by step (`experiments/<name>/` -> radical refactor -> `src/l
 1. **Stage 1 — Coarse Topology Core:** shared vertex table, CCW n-gon cell rings, derived half-edge incidence (`neighbors`, `boundary`, validation), plus `'square'` (10 m default) and `'polygons'` (3/4/5/6-gon & concave proof).
 2. **Stage 2 — Seam System:** pure `t in [0, 1]` interval-stitching function joining differently subdivided sub-grids cleanly without T-junctions.
 3. **Stage 3 — Adaptive n-Gon Volumes:** `House` unfolding directly from any `cellRing` (triangle, quad, pentagon, hexagon, seam-subdivided cell) with live re-derivation on `grid.setValues()`.
-4. **Stage 4 — Additional Patterns (complete):** all ten planar patterns are implemented and verified in `/lab/grid`: `'square'`, `'polygons'`, `'quad'` (organic, via `city-reference`), `'triangle'`, `'hex'`, `'voronoi'`, `'cartesian'` (`cellDepth`), `'bands'`, `'contour'` (planar sinusoidal chart), and `'polar'` (`sectors`, `origin`).
+4. **Stage 4 — Additional Patterns (complete):** all ten planar patterns are implemented and verified in `/lab/grid`: `'square'`, `'polygons'`, `'quad'` (flexible, `organic`, `relaxSteps`), `'triangle'`, `'hex'`, `'voronoi'`, `'cartesian'` (`cellDepth`), `'bands'`, `'contour'` (planar sinusoidal chart), and `'polar'` (`sectors`, `origin`).
 5. **Stage 5 — Terrain & River Adaptation:** once `Terrain` exists, per-vertex elevation sampling, terrain-tangent orientation (`adapt.terrain: 'contour'`, distinct from planar `pattern: 'contour'`), damped `shore-morph`, and shared-edge `shore-clip`.
 6. **Stage 6 — Fine Subgrid:** `level: 'fine'` / `scope: parentCell` subdividing coarse cells (corner quads / strips) using the same complex and seam primitives.

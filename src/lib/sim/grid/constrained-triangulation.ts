@@ -1,7 +1,16 @@
 /** Triangulates polygons with holes and restores collinear border stops omitted by Earcut. */
 
 import { Earcut } from 'three/src/extras/Earcut.js';
-import { cornerIndices, type Point, type Shape, turn } from './planar-geometry.ts';
+import {
+	cornerIndices,
+	type Edge,
+	interiorPoints,
+	type Point,
+	parameter,
+	type Ring,
+	type Shape,
+	turn
+} from './planar-geometry.ts';
 
 /** Counterclockwise vertex indices in the component's point table. */
 export type Triangle = readonly [number, number, number];
@@ -43,7 +52,7 @@ export function triangulate(shape: Shape, epsilon: number): Triangulation {
 		if (winding > 0) triangles.push([first, second, third]);
 		if (winding < 0) triangles.push([second, first, third]);
 	}
-	restoreBoundary(shape, triangles);
+	restoreBoundary(shape, points, triangles, epsilon);
 	return { points, triangles };
 }
 
@@ -79,61 +88,59 @@ export function splitTriangle(
 	];
 }
 
-function restoreBoundary(shape: Shape, triangles: Triangle[]): void {
-	const used = new Set(triangles.flat());
-	const boundary = new Map<string, TriangleSide>();
-	for (const [key, sides] of incidence(triangles)) {
-		if (sides.length === 1) boundary.set(key, sides[0]);
-	}
+// A hole bridge can span vertices already used on a different triangle.
+function restoreBoundary(shape: Shape, points: Ring, triangles: Triangle[], epsilon: number): void {
+	const required = new Set<string>();
 	let offset = 0;
 	for (const ring of shape) {
-		const vertices = ring.map((_, i) => offset + i);
-		restoreRing(vertices, used, boundary, triangles);
+		for (let i = 0; i < ring.length; i++) {
+			required.add(pairKey(offset + i, offset + ((i + 1) % ring.length)));
+		}
 		offset += ring.length;
 	}
-}
-
-function restoreRing(
-	vertices: number[],
-	used: Set<number>,
-	boundary: Map<string, TriangleSide>,
-	triangles: Triangle[]
-): void {
-	const first = vertices.findIndex((vertex) => used.has(vertex));
-	if (first < 0) throw new RangeError('Grid region must have a triangulable boundary');
-	let start = vertices[first];
-	let stops: number[] = [];
-	for (let i = 1; i <= vertices.length; i++) {
-		const end = vertices[(first + i) % vertices.length];
-		if (!used.has(end)) {
-			stops.push(end);
-			continue;
-		}
-		if (stops.length) insertStops(boundary, triangles, start, end, stops);
-		start = end;
-		stops = [];
+	const boundary = new Map<string, TriangleSide>();
+	const owners = incidence(triangles);
+	for (const [key, sides] of owners) {
+		if (sides.length === 1 && !required.has(key)) boundary.set(key, sides[0]);
 	}
+	if (boundary.size) splitBridges(points, triangles, boundary, epsilon);
+	verifyIncidence(required, boundary.size ? incidence(triangles) : owners);
 }
 
-function insertStops(
-	boundary: Map<string, TriangleSide>,
+function verifyIncidence(required: Set<string>, owners: Map<string, TriangleSide[]>): void {
+	for (const [key, sides] of owners) {
+		const count = required.delete(key) ? 1 : 2;
+		if (sides.length !== count || (count === 2 && sides[0].start !== sides[1].end))
+			throw new RangeError('Grid triangulation has invalid incidence');
+	}
+	if (required.size) throw new RangeError('Triangulation must preserve the district boundary');
+}
+
+function splitBridges(
+	points: Ring,
 	triangles: Triangle[],
-	start: number,
-	end: number,
-	stops: number[]
+	boundary: Map<string, TriangleSide>,
+	epsilon: number
 ): void {
-	const side = boundary.get(pairKey(start, end));
-	if (!side) throw new RangeError('Triangulation must preserve the district boundary');
-	if (side.start === end) stops.reverse();
-	let remaining = side;
-	for (const vertex of stops) {
-		const [first, second] = splitTriangle(remaining, vertex);
-		triangles[remaining.face] = first;
-		const face = triangles.push(second) - 1;
-		// Adjacent boundary edges can also need stops. Keep their owning faces current.
-		updateAdjacent(boundary, remaining, face, vertex);
-		remaining = { ...remaining, face, start: vertex };
-	}
+	const indices = new Map(points.map((point, index) => [point, index]));
+	const sorted = [...indices.keys()].sort((first, second) => first[0] - second[0]);
+	boundary.forEach((side) => {
+		const edge: Edge = [points[side.start], points[side.end]];
+		const stops = [...interiorPoints(edge, sorted, epsilon)];
+		stops.sort((first, second) => parameter(first, edge) - parameter(second, edge));
+
+		let remaining = side;
+		for (const point of stops) {
+			const vertex = indices.get(point);
+			if (vertex === undefined) throw new RangeError('Grid boundary vertex must have an index');
+			const [first, second] = splitTriangle(remaining, vertex);
+			triangles[remaining.face] = first;
+			const face = triangles.push(second) - 1;
+			// Adjacent boundary edges can also need stops. Keep their owning faces current.
+			updateAdjacent(boundary, remaining, face, vertex);
+			remaining = { ...remaining, face, start: vertex };
+		}
+	});
 }
 
 function updateAdjacent(

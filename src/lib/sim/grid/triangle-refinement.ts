@@ -16,6 +16,8 @@ interface Candidate {
 }
 
 const MAX_TRIANGLES = 20000;
+const REFINEMENT_PASSES = 24;
+const MINIMUM_ALTITUDE_RATIO = 0.1;
 const FLIP_PASSES = 12;
 const MINIMUM_GAIN = 1e-6;
 const MINIMUM_SPACING_RATIO = 0.55;
@@ -33,29 +35,37 @@ export function refineTriangles(shape: Shape, spacing: number, epsilon: number):
 			)
 		)
 	);
-	while (triangles.length <= MAX_TRIANGLES) {
-		improveAngles(points, triangles);
-		const candidates = longEdges(points, triangles, spacing, local);
-		if (!candidates.length) return { points, triangles };
+	if (triangles.length > MAX_TRIANGLES)
+		throw new RangeError('Increase cellSize for this quad district');
+	for (let pass = 0; pass < REFINEMENT_PASSES; pass++) {
+		const owners = improveAngles(points, triangles);
+		const candidates = longEdges(points, owners, spacing, local);
+		if (!candidates.length) break;
 		triangles = bisectEdges(points, triangles, candidates);
 	}
-	throw new RangeError('Increase cellSize for this quad district');
+	return { points, triangles };
 }
 
 function longEdges(
 	points: Ring,
-	triangles: Triangle[],
+	owners: Iterable<TriangleSide[]>,
 	spacing: number,
 	local: number[]
 ): Candidate[] {
 	const candidates: Candidate[] = [];
-	for (const sides of incidence(triangles).values()) {
+	for (const sides of owners) {
 		if (sides.length !== 2) continue;
 		const { start, end } = sides[0];
 		const length = distance(points[start], points[end]);
 		const boundarySize = Math.min(spacing, local[start] ?? spacing, local[end] ?? spacing);
 		const limit = Math.max(spacing * MINIMUM_SPACING_RATIO, boundarySize);
-		if (length > limit) candidates.push({ sides, length });
+		if (length <= limit) continue;
+		// A fixed long border would otherwise force bisection toward it indefinitely.
+		const altitude = (side: TriangleSide) =>
+			Math.abs(turn(points[start], points[end], points[side.opposite])) / length;
+		if (sides.every((side) => altitude(side) > limit * MINIMUM_ALTITUDE_RATIO)) {
+			candidates.push({ sides, length });
+		}
 	}
 	return candidates.sort((first, second) => second.length - first.length);
 }
@@ -64,6 +74,8 @@ function bisectEdges(points: Point[], triangles: Triangle[], candidates: Candida
 	const splits = new Map<number, Triangle[]>();
 	for (const { sides } of candidates) {
 		if (sides.some(({ face }) => splits.has(face))) continue;
+		if (triangles.length + splits.size + 2 > MAX_TRIANGLES)
+			throw new RangeError('Increase cellSize for this quad district');
 		const { start, end } = sides[0];
 		const vertex = points.push(mix(points[start], points[end], 0.5)) - 1;
 		for (const side of sides) splits.set(side.face, splitTriangle(side, vertex));
@@ -71,15 +83,21 @@ function bisectEdges(points: Point[], triangles: Triangle[], candidates: Candida
 	return triangles.flatMap((triangle, i) => splits.get(i) ?? [triangle]);
 }
 
-function improveAngles(points: Ring, triangles: Triangle[]): void {
+function improveAngles(points: Ring, triangles: Triangle[]): Iterable<TriangleSide[]> {
 	for (let pass = 0; pass < FLIP_PASSES; pass++) {
-		if (!flipDiagonals(points, triangles)) return;
+		const owners = incidence(triangles);
+		if (!flipDiagonals(points, triangles, owners.values())) return owners.values();
 	}
+	return incidence(triangles).values();
 }
 
-function flipDiagonals(points: Ring, triangles: Triangle[]): boolean {
+function flipDiagonals(
+	points: Ring,
+	triangles: Triangle[],
+	owners: Iterable<TriangleSide[]>
+): boolean {
 	const changed = new Set<number>();
-	for (const [left, right] of incidence(triangles).values()) {
+	for (const [left, right] of owners) {
 		if (!right || changed.has(left.face) || changed.has(right.face)) continue;
 		const first: Triangle = [left.opposite, left.start, right.opposite];
 		const second: Triangle = [right.opposite, left.end, left.opposite];

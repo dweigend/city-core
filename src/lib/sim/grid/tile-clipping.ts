@@ -79,9 +79,9 @@ function clipTile(tile: Ring, shape: Shape, nearby: Edge[], pool: PointPool): Ri
 	}
 	const sides = edges(tile);
 	const boundary: Edge[] = [];
-	for (const edge of partition([...sides, ...nearby], pool)) {
-		const [shapeLeft, shapeRight] = membership(shape, nearby, edge, pool.epsilon);
-		const [tileLeft, tileRight] = membership([tile], sides, edge, pool.epsilon);
+	for (const { edge, sources } of partition([...sides, ...nearby], pool)) {
+		const [shapeLeft, shapeRight] = membership(shape, nearby, edge, pool.epsilon, sources);
+		const [tileLeft, tileRight] = membership([tile], sides, edge, pool.epsilon, sources);
 		const left = shapeLeft && tileLeft;
 		const right = shapeRight && tileRight;
 		if (left !== right) boundary.push(left ? edge : [edge[1], edge[0]]);
