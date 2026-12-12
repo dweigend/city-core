@@ -2,20 +2,12 @@
 
 import { outline, type Pattern } from './border-chain.ts';
 import type { Cell } from './cell-frame.ts';
-import { triangulate } from './constrained-triangulation.ts';
 import type { HexValues, SquareValues, TriangleValues } from './grid-options.ts';
-import {
-	bounds,
-	type Edge,
-	edges,
-	overlaps,
-	type Point,
-	type Ring,
-	type Shape
-} from './planar-geometry.ts';
+import { bounds, type Edge, type Point, type Ring, tolerance } from './planar-geometry.ts';
 import type { PointPool } from './point-pool.ts';
-import { groupComponents, membership, partition, trace } from './region-boundary.ts';
 import { mergeSlivers } from './sliver-cleanup.ts';
+
+import { clipTiles } from './tile-clipping.ts';
 
 interface Lattice {
 	/** Area of an uncut tile in units of cellSize squared. */
@@ -51,7 +43,7 @@ export function latticePattern(
 			if (!loops.length) return [];
 			const shape = outline(loops, chains, 'final');
 			const tiles = lattice.tiles(shape.flat().map(local));
-			const cells = clipTiles(tiles, shape, world, pool);
+			const cells = clipTiles(tiles, shape, pool, world);
 			return mergeSlivers(cells, cellSize ** 2 * lattice.area * SLIVER_FRACTION);
 		}
 	};
@@ -59,6 +51,7 @@ export function latticePattern(
 
 /** Visits the integer lines strictly between the two projections of a border. */
 export function lineCrossings(start: number, end: number): number[] {
+	if (Math.abs(end - start) <= tolerance) return [];
 	const first = Math.floor(Math.min(start, end));
 	const last = Math.ceil(Math.max(start, end));
 	checkLattice([first, last], last - first);
@@ -82,49 +75,8 @@ const MAX_TILES = 20000;
 const SLIVER_FRACTION = 0.25;
 const ROW_HEIGHT = Math.sqrt(3) / 2;
 
-function clipTiles(
-	tiles: Iterable<Cell>,
-	shape: Shape,
-	world: (point: Point) => Point,
-	pool: PointPool
-): Cell[] {
-	const border = shape.flatMap(edges).map((edge) => ({ edge, box: bounds(edge) }));
-	const cells: Cell[] = [];
-	for (const tile of tiles) {
-		const ring = tile.ring.map(world);
-		const box = bounds(ring);
-		const nearby = border
-			.filter((side) => overlaps(box, side.box, pool.epsilon))
-			.map((side) => side.edge);
-		const pieces = clipTile(ring, shape, nearby, pool);
-		for (const [i, piece] of pieces.entries()) cells.push({ key: `${tile.key}/${i}`, ring: piece });
-	}
-	return cells;
-}
-
 function checkLattice(indices: number[], count: number): void {
 	if (!indices.every(Number.isSafeInteger))
 		throw new RangeError('Grid lattice must fit safe integer coordinates');
 	if (count > MAX_TILES) throw new RangeError('Increase cellSize for this lattice');
-}
-
-function clipTile(tile: Ring, shape: Shape, nearby: Edge[], pool: PointPool): Ring[] {
-	if (!nearby.length) {
-		const [inside] = membership(shape, [], [tile[0], tile[2]], pool.epsilon);
-		return inside ? [tile] : [];
-	}
-	const sides = edges(tile);
-	const boundary: Edge[] = [];
-	for (const edge of partition([...sides, ...nearby], pool)) {
-		const [shapeLeft, shapeRight] = membership(shape, nearby, edge, pool.epsilon);
-		const [tileLeft, tileRight] = membership([tile], sides, edge, pool.epsilon);
-		const left = shapeLeft && tileLeft;
-		const right = shapeRight && tileRight;
-		if (left !== right) boundary.push(left ? edge : [edge[1], edge[0]]);
-	}
-	return groupComponents(trace(boundary)).flatMap((component) => {
-		if (component.length === 1) return [component[0]];
-		const { points, triangles } = triangulate(component, pool.epsilon);
-		return triangles.map((triangle) => triangle.map((vertex) => points[vertex]));
-	});
 }

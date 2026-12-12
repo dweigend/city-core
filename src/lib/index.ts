@@ -22,9 +22,12 @@ export {
 	type HexOptions,
 	locateCell,
 	type Point,
+	type PolygonsOptions,
 	type QuadOptions,
+	type Ring,
 	type SquareOptions,
-	type TriangleOptions
+	type TriangleOptions,
+	type VoronoiOptions
 } from './sim/grid/index.ts';
 export { hashSeed, resolveSeed, rng } from './sim/seeded-random.ts';
 export type { ValueRule, ValueSchema } from './sim/value-validation.ts';

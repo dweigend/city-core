@@ -1,8 +1,7 @@
 /** Owns district inputs and the root mesh shared by all grids in a district tree. */
 
 import { CityNode, type CityNodeJSON, defineKind } from '../city-node.ts';
-import { hashSeed } from '../seeded-random.ts';
-import { compileDistricts, type GridSnapshot } from './district-mesh.ts';
+import { compileDistricts, deriveChildSeed, type GridSnapshot } from './district-mesh.ts';
 import {
 	type GridCell,
 	type GridMesh,
@@ -43,23 +42,29 @@ export class Grid extends CityNode {
 		return this.values.region;
 	}
 
-	get cellSize(): number {
-		return this.values.cellSize;
+	get cellSize(): number | undefined {
+		const values = this.values;
+		return 'cellSize' in values ? values.cellSize : undefined;
 	}
 
 	get rotation(): number | undefined {
 		const values = this.values;
-		return values.pattern === 'quad' ? undefined : values.rotation;
+		return 'rotation' in values ? values.rotation : undefined;
 	}
 
 	get organic(): number | undefined {
 		const values = this.values;
-		return values.pattern === 'quad' ? values.organic : undefined;
+		return 'organic' in values ? values.organic : undefined;
 	}
 
 	get relaxSteps(): number | undefined {
 		const values = this.values;
-		return values.pattern === 'quad' ? values.relaxSteps : undefined;
+		return 'relaxSteps' in values ? values.relaxSteps : undefined;
+	}
+
+	get polygons(): readonly Ring[] | undefined {
+		const values = this.values;
+		return 'polygons' in values ? values.polygons : undefined;
 	}
 
 	/** One snapshot per root, rebuilt when an ancestor changes its effective seed. */
@@ -118,10 +123,15 @@ export class Grid extends CityNode {
 		return readCell(mesh, cellIndex(mesh, key));
 	}
 
-	/** Samples the local frame. For five or more corners its rectangle can extend outside the ring. */
+	/** Samples the local frame. Bounding rectangles can extend outside the ring. */
 	point(key: string, u: number, v: number): GridPoint {
 		const mesh = this.mesh;
 		return sampleCell(mesh, cellIndex(mesh, key), u, v);
+	}
+
+	/** Restores only Grid trees with validated pattern inputs. */
+	static override fromJSON(json: unknown): Grid {
+		return CityNode.restore(json, KIND) as Grid;
 	}
 
 	/** Stores authored inputs and the CityNode subtree, excluding inferred values and geometry. */
@@ -149,15 +159,23 @@ export class Grid extends CityNode {
 		return root;
 	}
 
+	private plannedSeed(name: string): number {
+		if (!this.parent || name === this.name) return this.seed;
+		const key = name || this.parent.children.indexOf(this);
+		return deriveChildSeed(this.parent.seed, key, this.rerollCount);
+	}
+
 	private compile(
 		incoming = new Set<Grid>(),
 		name = this.name,
 		values = this.values
 	): GridSnapshot {
 		const root = this.rootGrid;
-		const rootSeed = plannedRootSeed(root, root === this ? name : root.name, root.rerollCount);
+		const rootSeed = root.plannedSeed(root === this ? name : root.name);
 		return compileDistricts(root, rootSeed, (node) => {
-			const children = gridChildren(node).filter((child) => !incoming.has(child));
+			const children = node.children.filter(
+				(child): child is Grid => child instanceof Grid && !incoming.has(child)
+			);
 			const variation = node.rerollCount;
 			if (node === this) return { name, variation, values, children: [...children, ...incoming] };
 			return { name: node.name, variation, values: node.values, children };
@@ -166,17 +184,6 @@ export class Grid extends CityNode {
 }
 
 const KIND = 'Grid';
-
-function gridChildren(node: Grid): Grid[] {
-	return node.children.filter((child): child is Grid => child instanceof Grid);
-}
-
-function plannedRootSeed(root: Grid, name: string, variation: number): number {
-	const parent = root.parent;
-	if (!parent || name === root.name) return root.seed;
-	const base = hashSeed(parent.seed, root.kind, name || parent.children.indexOf(root));
-	return variation === 0 ? base : hashSeed(base, 'reroll', variation);
-}
 
 function cellIndex(mesh: GridMesh, key: string): number {
 	const index = mesh.cellKeys.indexOf(key);

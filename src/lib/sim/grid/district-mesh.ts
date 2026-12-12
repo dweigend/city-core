@@ -9,9 +9,12 @@ import { buildMesh, type GridMesh } from './grid-mesh.ts';
 import type { GridValues } from './grid-options.ts';
 import { hexPattern } from './hex-pattern.ts';
 import { PointPool } from './point-pool.ts';
+import { polygonsPattern } from './polygons-pattern.ts';
 import { quadPattern } from './quad-pattern.ts';
 import { squarePattern } from './square-pattern.ts';
 import { trianglePattern } from './triangle-pattern.ts';
+
+import { voronoiPattern } from './voronoi-pattern.ts';
 
 interface DistrictView {
 	readonly name: string;
@@ -54,19 +57,26 @@ export function compileDistricts(
 	return { seed: rootSeed, mesh: deriveMesh(districts) };
 }
 
-const DISTRICT_CAPACITY = 2 ** 16;
-const ROOT_KEY = 'city';
-
-function deriveChildSeed(parentSeed: number, key: string | number, variation: number): number {
+/** Includes local rerolls when planning a rename or a change of parent. */
+export function deriveChildSeed(
+	parentSeed: number,
+	key: string | number,
+	variation: number
+): number {
 	const base = hashSeed(parentSeed, 'Grid', key);
 	return variation === 0 ? base : hashSeed(base, 'reroll', variation);
 }
+
+const DISTRICT_CAPACITY = 2 ** 16;
+const ROOT_KEY = 'city';
 
 function deriveMesh(districts: SeededDistrict[]): GridMesh {
 	const pool = new PointPool(districts[0].values.region);
 	const borders = resolveBorders(districts, pool);
 	const loops = traceDistricts(borders, districts.length);
-	const patterns = districts.map(({ seed, values }) => {
+	const patterns = districts.map(({ seed, values }, index) => {
+		if (values.pattern === 'polygons') return polygonsPattern(values.polygons, pool);
+		if (values.pattern === 'voronoi') return voronoiPattern(values, seed, loops[index], pool);
 		if (values.pattern === 'square') return squarePattern(values, pool);
 		if (values.pattern === 'triangle') return trianglePattern(values, pool);
 		if (values.pattern === 'hex') return hexPattern(values, pool);
@@ -74,10 +84,10 @@ function deriveMesh(districts: SeededDistrict[]): GridMesh {
 	});
 	const chains = negotiateBorders(borders, patterns, pool);
 	const cells = patterns.flatMap((pattern, district) => {
-		const prefix = districts[district].key;
+		const { key: prefix, values } = districts[district];
 		return pattern
 			.fill(loops[district], chains)
-			.flatMap((cell) => frameCell(cell, pool.epsilon))
+			.flatMap((cell) => frameCell(cell, pool.epsilon, values.pattern === 'polygons'))
 			.map((cell) => ({ ...cell, district, key: `${prefix}:${cell.key}` }));
 	});
 	return buildMesh(

@@ -1,4 +1,4 @@
-/** Decomposes clipped polygons into convex local frames while preserving every seam stop. */
+/** Builds local frames for clipped polygons while preserving every seam stop. */
 
 import {
 	area,
@@ -35,15 +35,22 @@ interface Cut {
 	readonly smallerArea: number;
 }
 
-/** Keeps each convex ring whole and cuts concavities along interior diagonals. */
-export function frameCell({ key, ring }: Cell, epsilon: number): FramedCell[] {
+/** Keeps authored concavities intact and splits procedural ones along diagonals. */
+export function frameCell(
+	{ key, ring }: Cell,
+	epsilon: number,
+	preserveConcave = false
+): FramedCell[] {
 	const corners = cornerIndices(ring, epsilon);
 	if (corners.length < 3) throw new RangeError('Grid cell must have at least three true corners');
 	const shape = corners.map((index) => ring[index]);
-	if (convex(shape)) {
+	const isConvex = convex(shape);
+	if (isConvex || preserveConcave) {
 		const [first, second, third, fourth = third] = shape;
 		const frame: FramedCell['frame'] =
-			shape.length <= 4 ? [first, second, third, fourth] : boundingFrame(shape, epsilon);
+			isConvex && shape.length <= 4
+				? [first, second, third, fourth]
+				: boundingFrame(shape, epsilon);
 		return [{ key, ring, frame }];
 	}
 	const cut = chooseCut(ring, corners, epsilon);

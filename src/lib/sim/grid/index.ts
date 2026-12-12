@@ -6,8 +6,10 @@ export type {
 	GridOptions,
 	GridPatch,
 	HexOptions,
+	PolygonsOptions,
 	QuadOptions,
 	SquareOptions,
-	TriangleOptions
+	TriangleOptions,
+	VoronoiOptions
 } from './grid-options.ts';
-export type { Point } from './planar-geometry.ts';
+export type { Point, Ring } from './planar-geometry.ts';
