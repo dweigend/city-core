@@ -1,0 +1,131 @@
+/** Frames the grid in the split viewport and projects pointer events onto its ground plane. */
+
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import * as THREE from 'three/webgpu';
+import { type GridMesh, locateCell } from '#lib';
+
+interface GridCamera {
+	/** Orthographic camera fitted once to the initial district bounds. */
+	readonly camera: THREE.OrthographicCamera;
+	/** Advances damped orbit navigation before rendering. */
+	update(): void;
+	/** Disconnects the resize observer and canvas controls. */
+	dispose(): void;
+}
+
+interface PickTarget {
+	/** Current snapshot backing the drawing. */
+	snapshot(): GridMesh;
+	/** Displays the hovered and pinned cell indices, using -1 for no hit. */
+	highlight(hover: number, selection: number): void;
+}
+
+interface GridPicker {
+	/** Clears both cell indices after a structural edit. */
+	reset(): void;
+	/** Removes all pointer listeners from the canvas. */
+	dispose(): void;
+}
+
+/** Space reserved for the control panel in CSS pixels. */
+export const panelWidth = 218;
+
+/** Mounts orbit controls on the renderer canvas. Splitter resizes preserve camera navigation. */
+export function mountCamera(
+	container: HTMLElement,
+	renderer: THREE.WebGPURenderer,
+	mesh: GridMesh
+): GridCamera {
+	const bounds = new THREE.Box3().setFromArray(mesh.position);
+	const span = bounds.getSize(new THREE.Vector3());
+	const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 5000);
+	const controls = new OrbitControls(camera, renderer.domElement);
+	controls.maxPolarAngle = Math.PI / 2 - fit.polarMargin;
+	controls.enableDamping = true;
+	controls.zoomToCursor = true;
+	bounds.getCenter(controls.target);
+	camera.position.set(0, span.length(), span.length() * fit.slope).add(controls.target);
+	controls.update();
+
+	const resize = () => resizeViewport(container, renderer, camera, span);
+	const observer = new ResizeObserver(resize);
+	observer.observe(container);
+	resize();
+	function dispose(): void {
+		observer.disconnect();
+		controls.dispose();
+	}
+	return { camera, update: () => controls.update(), dispose };
+}
+
+/** Binds click-to-pin and hover to the canvas. Drag gestures belong to OrbitControls. */
+export function mountPicker(
+	canvas: HTMLCanvasElement,
+	camera: THREE.Camera,
+	target: PickTarget
+): GridPicker {
+	const events = new AbortController();
+	const options = { signal: events.signal };
+	const down = new THREE.Vector2();
+	const pick = groundPicker(canvas, camera, target.snapshot);
+	let hover = -1;
+	let selection = -1;
+	function move(cell: number): void {
+		if (cell === hover) return;
+		hover = cell;
+		target.highlight(hover, selection);
+	}
+	function select(event: PointerEvent): void {
+		if (event.button !== 0) return;
+		if (Math.hypot(event.clientX - down.x, event.clientY - down.y) > clickRadius) return;
+		const cell = pick(event);
+		selection = cell === selection ? -1 : cell;
+		target.highlight(hover, selection);
+	}
+	function reset(): void {
+		hover = selection = -1;
+		target.highlight(hover, selection);
+	}
+	const press = (event: PointerEvent) => down.set(event.clientX, event.clientY);
+	const drag = (event: PointerEvent) => move(event.buttons ? -1 : pick(event));
+	canvas.addEventListener('pointerdown', press, options);
+	canvas.addEventListener('pointermove', drag, options);
+	canvas.addEventListener('pointerleave', () => move(-1), options);
+	canvas.addEventListener('pointerup', select, options);
+	return { reset, dispose: () => events.abort() };
+}
+
+const fit = { margin: 1.12, slope: 0.18, polarMargin: 0.08 };
+const clickRadius = 4;
+
+function groundPicker(canvas: HTMLCanvasElement, camera: THREE.Camera, snapshot: () => GridMesh) {
+	const pointer = new THREE.Vector2();
+	const ray = new THREE.Raycaster();
+	const ground = new THREE.Plane(new THREE.Vector3(0, 1, 0));
+	const point = new THREE.Vector3();
+	return (event: PointerEvent): number => {
+		pointer.x = (2 * event.offsetX) / canvas.clientWidth - 1;
+		pointer.y = 1 - (2 * event.offsetY) / canvas.clientHeight;
+		ray.setFromCamera(pointer, camera);
+		if (!ray.ray.intersectPlane(ground, point)) return -1;
+		return locateCell(snapshot(), point.x, point.z);
+	};
+}
+
+function resizeViewport(
+	container: HTMLElement,
+	renderer: THREE.WebGPURenderer,
+	camera: THREE.OrthographicCamera,
+	span: THREE.Vector3
+): void {
+	const width = Math.max(1, container.clientWidth);
+	const height = Math.max(1, container.clientHeight);
+	const reserved = Math.min(panelWidth, width / 3);
+	const scale = fit.margin * Math.max(span.x / (width - reserved), span.z / height);
+	camera.left = ((reserved - width) * scale) / 2;
+	camera.right = ((reserved + width) * scale) / 2;
+	camera.top = (height * scale) / 2;
+	camera.bottom = -camera.top;
+	camera.updateProjectionMatrix();
+	renderer.setSize(width, height);
+}

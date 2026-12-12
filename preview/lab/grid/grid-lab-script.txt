@@ -1,0 +1,56 @@
+/** Explore two districts. Hover to see neighbors and click to pin a cell. */
+
+import { CityScene, Grid } from 'city-core';
+import { createGridViewer } from 'grid-lab-viewer';
+
+const scene = new CityScene({ seed: 42 });
+const port = { cellSize: 12, rotation: 0.4 };
+const town = { cellSize: 18, organic: 0.85, relaxSteps: 12 };
+const border = { x: 6, z: -16 };
+const view = { frames: false };
+
+const west = [-72, -52] as const;
+const east = [6, -45] as const;
+const north = [2, 50] as const;
+const corner = [-69, 49] as const;
+const townRegion = () => [west, east, [border.x, border.z], north, corner] as const;
+
+// The harbor fills the remaining land, so one patch moves both sides of the seam.
+const harbor = new Grid({
+	name: 'harbor',
+	pattern: 'square',
+	region: [west, east, [71, -54], [73, 50], north, corner],
+	...port
+});
+const oldTown = new Grid({
+	name: 'old-town',
+	pattern: 'quad',
+	region: townRegion(),
+	...town
+});
+scene.add(harbor);
+harbor.add(oldTown);
+
+const quadKey = `${harbor.name}/${oldTown.name}`;
+const { gui, setFrames, dispose } = await createGridViewer(harbor, quadKey);
+const updateTown = () => oldTown.setValues(town);
+const updateHarbor = () => harbor.setValues(port);
+const moveBorder = () => oldTown.setValues({ region: townRegion() });
+
+const quad = gui.addFolder('Old Town · Quad');
+quad.add(town, 'cellSize', 10, 28, 1).name('Cell size').onChange(updateTown);
+quad.add(town, 'organic', 0, 1, 0.01).name('Organic').onChange(updateTown);
+quad.add(town, 'relaxSteps', 0, 20, 1).name('Relax steps').onChange(updateTown);
+quad.add({ reroll: () => oldTown.reroll() }, 'reroll').name('Reroll');
+
+const square = gui.addFolder('Harbor · Square');
+square.add(port, 'cellSize', 8, 24, 1).name('Cell size').onChange(updateHarbor);
+square.add(port, 'rotation', -1.2, 1.2, 0.01).name('Rotation').onChange(updateHarbor);
+
+const seam = gui.addFolder('Shared border');
+seam.add(border, 'x', -32, 36, 1).name('Border X').onChange(moveBorder);
+seam.add(border, 'z', -38, 42, 1).name('Border Z').onChange(moveBorder);
+gui.add(view, 'frames').name('Local (u, v) frames').onChange(setFrames);
+setFrames(view.frames);
+
+export { dispose };

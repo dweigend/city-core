@@ -20,7 +20,7 @@ city-core/
 │   ├── script-imports.ts      TypeScript transpiler and per-run virtual module bindings
 │   ├── script-runner.ts       Script runner and cleanup queue
 │   ├── default-scene-script.txt Default playground script
-│   ├── lab/<name>/   One focused verification page per core module
+│   ├── lab/grid/     Grid verification page, editable script and WebGPU inspection viewer
 │   ├── app.html      HTML shell for the preview app
 │   └── app.d.ts      SvelteKit app types
 ├── static/           Static files served only by the preview app (e.g. favicon.svg)
@@ -51,6 +51,8 @@ city-core/
 Every demo under `preview/` and `preview/lab/<name>/`, and every experiment under `experiments/<name>/`, must mount `preview/playground-shell.ts`. The shell provides the CodeMirror TypeScript editor on the left and the live WebGPU viewport on the right. Bespoke HTML layouts, custom HUDs, and per-experiment UIs are prohibited. The shell mounts `#viewport` for `createCityTemplate()` from the `city-template` script module. This element hosts the canvas, stats, and `lil-gui` panel for each run. Define scene controls in the editable script using `lil-gui`.
 
 Editable scripts may import the virtual modules `'city-core'`, `'city-template'`, `'three'`, `'three/webgpu'`, `'three/tsl'`, `'three/addons/controls/OrbitControls.js'`, `'three/addons/libs/stats.module.js'`, and `'three/addons/libs/lil-gui.module.min.js'` (plus per-run `'city-frames'` prepended automatically for `requestAnimationFrame` cleanup), and must `export { dispose }` so re-runs tear down WebGPU and animation loops cleanly. Preview Svelte components use Svelte 5 runes (`runes: true` in `vite.config.ts`).
+
+The Grid lab at `/lab/grid` binds `grid-lab-viewer` for its editable `grid-lab-script.txt`. The script owns the CityScene, districts and controls. The viewer mounts into the shell’s `#viewport` and owns its orthographic camera, picking, mesh diagnostics and WebGPU layers. Structural edits replace the drawing. Hover and selection update TSL uniforms. The exported disposer releases the viewer before each rerun.
 
 ### `static/` — Static preview assets
 - **Belongs here:** static files served directly by SvelteKit for the preview app (such as `favicon.svg`).
