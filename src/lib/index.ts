@@ -1,4 +1,4 @@
-// Public entry point for the headless simulation, rendering, and seeded randomness.
+/** Public entry point for the headless simulation, rendering, and seeded randomness. */
 
 export type { CityRendererOptions, RenderStats } from './gpu/city-renderer.ts';
 export { CityRenderer } from './gpu/city-renderer.ts';

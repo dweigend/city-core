@@ -1,18 +1,22 @@
-// Owns the headless scene seed and clock, with serialization for scene inputs.
+/** Owns the headless scene seed and clock, with serialization for scene inputs. */
 
-import { CityNode, type CityNodeJSON, type CityNodeOptions } from './city-node.ts';
+import { CityNode, type CityNodeJSON, type CityNodeOptions, defineKind } from './city-node.ts';
 import { hashSeed, resolveSeed, defaults as rngDefaults } from './seeded-random.ts';
 import { type ValueSchema, validateNumber } from './value-validation.ts';
 
 export interface CitySceneOptions extends CityNodeOptions {
+	/** Unsigned 32-bit seed. "random" draws once when applied. */
 	readonly seed?: number | 'random';
+	/** Playback interval in milliseconds, in [16, 60000]. */
 	readonly tickMs?: number;
 }
 
 export interface CitySceneJSON extends CityNodeJSON {
 	readonly kind: 'CityScene';
+	/** Resolved seed, including any scene rerolls. */
 	readonly seed: number;
 	readonly tickMs: number;
+	/** Always present, even for an empty scene. */
 	readonly children: readonly CityNodeJSON[];
 }
 
@@ -24,19 +28,15 @@ export const defaults = {
 	name: ''
 } as const;
 
-const SCENE_SCHEMA = {
-	name: { type: 'string' },
-	seed: { type: 'seed' },
-	tickMs: { type: 'number', min: defaults.minTickMs, max: defaults.maxTickMs }
-} as const satisfies ValueSchema;
-
+/** Root of a deterministic simulation with optional wall-clock playback. */
 export class CityScene extends CityNode {
 	private tickInterval: number;
 	private stepCount = 0;
 	private timer: ReturnType<typeof setInterval> | null = null;
 
+	/** Creates a paused scene at step zero. Invalid inputs throw RangeError. */
 	constructor(options: CitySceneOptions = {}) {
-		super({ name: options.name }, 'CityScene');
+		super(options, KIND);
 		this.ownSeed = resolveSeed(options.seed);
 		this.tickInterval =
 			options.tickMs === undefined
@@ -52,6 +52,7 @@ export class CityScene extends CityNode {
 		return this.tickInterval;
 	}
 
+	/** Whole ticks elapsed since construction or reset. */
 	get step(): number {
 		return this.stepCount;
 	}
@@ -60,7 +61,8 @@ export class CityScene extends CityNode {
 		return this.timer !== null;
 	}
 
-	tick(count = 1): this {
+	/** Advances by a positive integer number of steps, even while paused. */
+	tick(count: number = 1): this {
 		if (!Number.isInteger(count) || count < 1) {
 			throw new RangeError('tick count must be a positive integer');
 		}
@@ -69,6 +71,7 @@ export class CityScene extends CityNode {
 		return this;
 	}
 
+	/** Starts playback once at the configured interval. */
 	play(): this {
 		if (this.playing) return this;
 		this.startTimer();
@@ -76,6 +79,7 @@ export class CityScene extends CityNode {
 		return this;
 	}
 
+	/** Stops playback at the current step. */
 	pause(): this {
 		if (!this.playing) return this;
 		this.stopTimer();
@@ -83,6 +87,7 @@ export class CityScene extends CityNode {
 		return this;
 	}
 
+	/** Stops playback and returns the clock to step zero. */
 	reset(): this {
 		this.stopTimer();
 		this.stepCount = 0;
@@ -90,26 +95,30 @@ export class CityScene extends CityNode {
 		return this;
 	}
 
+	/** Replaces the root seed while preserving the clock and subtree. */
 	override reroll(): this {
-		this.ownSeed = hashSeed(this.ownSeed, 'CityScene', 'reroll');
+		this.ownSeed = hashSeed(this.ownSeed, KIND, 'reroll');
 		this.emitChange();
 		return this;
 	}
 
+	/** Saves the resolved seed and scene inputs, excluding clock progress. */
 	override toJSON(): CitySceneJSON {
+		const inputs = super.toJSON();
 		return {
-			kind: 'CityScene',
+			...inputs,
+			kind: KIND,
 			seed: this.seed,
 			tickMs: this.tickMs,
-			children: this.children.map((child) => child.toJSON()),
-			...(this.name && { name: this.name })
+			children: inputs.children ?? []
 		};
 	}
 
-	static override fromJSON(json: CitySceneJSON): CityScene {
-		if (json?.kind !== 'CityScene') throw new RangeError('Invalid CityScene JSON');
-		const scene = new CityScene({ seed: json.seed, tickMs: json.tickMs, name: json.name });
-		return scene.addJSONChildren(json.children);
+	/** Restores a paused scene. Missing scene fields or malformed descendants throw RangeError. */
+	static override fromJSON(json: unknown): CityScene {
+		const scene = CityNode.restore(json, KIND);
+		if (!(scene instanceof CityScene)) throw new RangeError('kind must resolve to CityScene');
+		return scene;
 	}
 
 	protected override valueSchema(): ValueSchema {
@@ -117,12 +126,12 @@ export class CityScene extends CityNode {
 	}
 
 	protected override applyValue(key: string, value: unknown): void {
-		if (key === 'seed') {
-			this.ownSeed = value as number;
+		if (key === 'seed' && typeof value === 'number') {
+			this.ownSeed = value;
 			return;
 		}
-		if (key === 'tickMs') {
-			this.tickInterval = value as number;
+		if (key === 'tickMs' && typeof value === 'number') {
+			this.tickInterval = value;
 			if (this.playing) this.startTimer();
 			return;
 		}
@@ -140,3 +149,23 @@ export class CityScene extends CityNode {
 		this.timer = null;
 	}
 }
+
+const KIND = 'CityScene';
+const SCENE_SCHEMA = {
+	name: { type: 'string' },
+	seed: { type: 'seed' },
+	tickMs: { type: 'number', min: defaults.minTickMs, max: defaults.maxTickMs }
+} as const satisfies ValueSchema;
+
+function fromSceneJSON(
+	name: string | undefined,
+	json: Readonly<Record<string, unknown>>
+): CityScene {
+	const { seed, tickMs, children } = json;
+	if (typeof seed !== 'number') throw new RangeError('seed must be a resolved number');
+	if (typeof tickMs !== 'number') throw new RangeError('tickMs must be a number');
+	if (!Array.isArray(children)) throw new RangeError('children must be an array');
+	return new CityScene({ name, seed, tickMs });
+}
+
+defineKind(KIND, fromSceneJSON);

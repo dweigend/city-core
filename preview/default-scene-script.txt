@@ -1,4 +1,4 @@
-// Explore a CityScene with the shared viewport and controls.
+/** Explore a CityScene with the shared viewport and controls. */
 
 import type { CityScene } from 'city-core';
 import { createCityTemplate } from 'city-template';

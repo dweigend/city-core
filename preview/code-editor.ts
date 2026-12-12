@@ -1,14 +1,15 @@
-// Mounts the TypeScript editor and binds its run and change callbacks.
+/** Mounts the TypeScript editor and binds its run and change callbacks. */
 
 import { javascript } from '@codemirror/lang-javascript';
 import { oneDark } from '@codemirror/theme-one-dark';
 import { basicSetup, EditorView } from 'codemirror';
 
+/** Mounts CodeMirror in parent. The caller destroys the view to release its DOM and handlers. */
 export function createCodeEditor(
 	parent: HTMLElement,
 	source: string,
-	onRun: () => void,
-	onEdit: () => void
+	onRun: (view: EditorView) => void,
+	onEdit: (view: EditorView) => void
 ): EditorView {
 	return new EditorView({
 		doc: source,
@@ -25,14 +26,14 @@ export function createCodeEditor(
 				}
 			}),
 			EditorView.updateListener.of((update) => {
-				if (update.docChanged) onEdit();
+				if (update.docChanged) onEdit(update.view);
 			}),
 			EditorView.domEventHandlers({
-				keydown(event) {
+				keydown(event, view) {
 					const runShortcut = (event.metaKey || event.ctrlKey) && event.key === 'Enter';
 					if (!runShortcut) return false;
 					event.preventDefault();
-					onRun();
+					onRun(view);
 					return true;
 				}
 			})

@@ -1,5 +1,6 @@
-// Mounts the shared split-view layout and connects its editor, toolbar, and runner.
+/** Mounts the shared split-view layout and connects its editor, toolbar, and runner. */
 
+import type { EditorView } from 'codemirror';
 import { createCodeEditor } from './code-editor.ts';
 import {
 	createPlaygroundRunner,
@@ -8,10 +9,14 @@ import {
 } from './script-runner.ts';
 import './playground-shell.css';
 
-interface PlaygroundOptions {
+export interface PlaygroundOptions {
+	/** Initial TypeScript source, run immediately after mounting. */
 	readonly script: string;
+	/** Editor tab label, defaulting to script.ts. */
 	readonly filename?: string;
+	/** Optional document title applied on mount. */
 	readonly title?: string;
+	/** Additional virtual imports available to the script. */
 	readonly extraModules?: PlaygroundModules;
 }
 
@@ -20,15 +25,15 @@ const defaults = {
 	editorWidth: { min: 22, initial: 48, max: 75 }
 } as const;
 
+/** Appends the editor and viewport to target. The returned function stops runs and removes both. */
 export function mountPlaygroundShell(target: HTMLElement, options: PlaygroundOptions): () => void {
 	const shell = createLayout();
 	const pane = requiredElement(shell, '.editor-pane');
 	const splitter = requiredElement(shell, '.splitter');
 	const errorBar = requiredElement(shell, '.error-bar');
 	const runner = createPlaygroundRunner(requiredElement(shell, '#viewport'), options.extraModules);
-	const { run, scheduleRun, cancelRun } = createDebouncedRun(runner, readCode, errorBar);
+	const { run, scheduleRun, cancelRun } = createDebouncedRun(runner, errorBar);
 
-	bindToolbar(shell, pane, splitter, options.filename ?? 'script.ts', () => void run());
 	bindSplitter(shell, pane, splitter);
 	if (options.title !== undefined) document.title = options.title;
 	target.append(shell);
@@ -36,13 +41,11 @@ export function mountPlaygroundShell(target: HTMLElement, options: PlaygroundOpt
 	const editor = createCodeEditor(
 		requiredElement(shell, '.editor-host'),
 		options.script,
-		() => void run(),
+		run,
 		scheduleRun
 	);
-	function readCode(): string {
-		return editor.state.doc.toString();
-	}
-	void run();
+	bindToolbar(shell, pane, splitter, options.filename ?? 'script.ts', () => void run(editor));
+	void run(editor);
 	return () => {
 		cancelRun();
 		runner.stop();
@@ -123,26 +126,22 @@ function bindSplitter(shell: HTMLElement, pane: HTMLElement, splitter: HTMLEleme
 	splitter.onlostpointercapture = () => shell.classList.remove('dragging');
 }
 
-function createDebouncedRun(
-	runner: PlaygroundRunner,
-	readCode: () => string,
-	errorBar: HTMLElement
-) {
+function createDebouncedRun(runner: PlaygroundRunner, errorBar: HTMLElement) {
 	let timer: ReturnType<typeof setTimeout>;
 	let revision = 0;
 
-	async function run(): Promise<void> {
+	async function run(editor: EditorView): Promise<void> {
 		clearTimeout(timer);
 		const current = ++revision;
-		const error = await runner.run(readCode());
+		const error = await runner.run(editor.state.doc.toString());
 		if (current !== revision) return;
 		errorBar.textContent = error;
 		errorBar.hidden = error === null;
 	}
 
-	function scheduleRun(): void {
+	function scheduleRun(editor: EditorView): void {
 		clearTimeout(timer);
-		timer = setTimeout(() => void run(), defaults.debounceMs);
+		timer = setTimeout(() => void run(editor), defaults.debounceMs);
 	}
 
 	function cancelRun(): void {

@@ -1,4 +1,4 @@
-// FNV-1a derives seed keys and Mulberry32 generates deterministic random values.
+/** FNV-1a derives seed keys and Mulberry32 generates deterministic random values. */
 
 export const defaults = { seed: 1 } as const;
 
@@ -8,8 +8,11 @@ const GOLDEN_INCREMENT = 0x6d2b79f5;
 const UINT32_RANGE = 0x100000000;
 const MAX_SEED = UINT32_RANGE - 1;
 const BYTE_MASK = 0xff;
+// UTF-8 never emits 0xff, so adjacent key parts cannot share a byte boundary.
 const STRING_SEPARATOR = 0xff;
+const encoder = new TextEncoder();
 
+/** Resolves an unsigned 32-bit seed, drawing from crypto once for 'random'. */
 export function resolveSeed(seed?: unknown): number {
 	if (seed === undefined) return defaults.seed;
 	if (seed === 'random') {
@@ -23,6 +26,7 @@ export function resolveSeed(seed?: unknown): number {
 	return seed >>> 0;
 }
 
+/** Derives a 32-bit child seed from a parent seed, kind and stable key. */
 export function hashSeed(parentSeed: number, kind: string, key: string | number): number {
 	let hash = mixUint32(HASH_START, parentSeed);
 	hash = mixString(hash, kind);
@@ -30,6 +34,7 @@ export function hashSeed(parentSeed: number, kind: string, key: string | number)
 	return mulberryStep((hash + GOLDEN_INCREMENT) | 0);
 }
 
+/** Creates a repeatable stream of samples in [0, 1), optionally scoped to a key. */
 export function rng(seed: number, key?: string | number): () => number {
 	let state = key === undefined ? seed >>> 0 : hashSeed(seed, 'rng', key);
 	return () => {
@@ -51,9 +56,7 @@ function mixUint32(hash: number, value: number): number {
 
 function mixString(hash: number, text: string): number {
 	let mixed = hash;
-	for (let i = 0; i < text.length; i++) {
-		mixed = mixByte(mixed, text.charCodeAt(i));
-	}
+	for (const byte of encoder.encode(text)) mixed = mixByte(mixed, byte);
 	return mixByte(mixed, STRING_SEPARATOR);
 }
 

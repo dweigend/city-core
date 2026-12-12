@@ -1,29 +1,33 @@
-// Owns the three.js scene and updates its instance buffers from CityScene changes.
+/** Owns the three.js scene and updates its instance buffers from CityScene changes. */
 
 import * as THREE from 'three/webgpu';
 import type { ChangeListener } from '../sim/city-node.ts';
 import type { CityScene } from '../sim/city-scene.ts';
-import { rng } from '../sim/seeded-random.ts';
 import {
 	buildBoxes,
 	buildGround,
 	buildLights,
 	type Disposable,
-	finishInstances,
 	defaults as stageDefaults,
-	writeInstance
+	syncBlocks
 } from './renderer-stage.ts';
 
 export interface CityRendererOptions {
+	/** Caller-owned canvas. If omitted, the renderer creates one. */
 	readonly canvas?: HTMLCanvasElement;
+	/** Initial sizing reference and mount target for a created canvas. */
 	readonly container?: HTMLElement;
+	/** Enables multisampling at construction. Defaults to true. */
 	readonly antialias?: boolean;
+	/** Device pixels per CSS pixel. Automatic selection is capped at two. */
 	readonly pixelRatio?: number;
 }
 
 export interface RenderStats {
-	drawCalls: number;
-	frameMs: number;
+	/** Draw calls submitted in the last frame. */
+	readonly drawCalls: number;
+	/** CPU milliseconds spent synchronizing and submitting the frame, excluding GPU completion. */
+	readonly frameMs: number;
 }
 
 export const defaults = {
@@ -33,30 +37,18 @@ export const defaults = {
 	exposure: 1.05,
 	fogNear: 70,
 	fogFar: 180,
-	blocks: {
-		capacity: 64,
-		initialCount: 5,
-		perStep: 2,
-		growthSteps: 12,
-		growthPerStep: 0.05,
-		spacing: 1.55,
-		rotationSpread: 0.5,
-		center: { footprint: 1.6, footprintSpread: 0.7, height: 2.4, heightSpread: 2.2 },
-		outer: { footprint: 0.75, footprintSpread: 0.85, height: 0.7, heightSpread: 2.6 }
-	}
+	blocks: stageDefaults.layout
 } as const;
 
-const GOLDEN_ANGLE = 2.399963229728653;
-
+/** Owns the three.js backend, stage resources and one scene subscription. */
 export class CityRenderer {
 	readonly renderer: THREE.WebGPURenderer;
 	readonly threeScene: THREE.Scene;
 	readonly domElement: HTMLCanvasElement;
-	readonly stats: RenderStats = { drawCalls: 0, frameMs: 0 };
 
+	private lastFrame: RenderStats = Object.freeze({ drawCalls: 0, frameMs: 0 });
 	private readonly blocks = buildBoxes(defaults.blocks.capacity);
 	private readonly disposables: Disposable[] = [];
-	private readonly transform = new THREE.Object3D();
 	private ownedContainer?: HTMLElement;
 	private disposal?: Promise<void>;
 	private watched: CityScene | null = null;
@@ -65,6 +57,7 @@ export class CityRenderer {
 		this.dirty = true;
 	};
 
+	/** Allocates the stage and mounts a generated canvas when given a container. */
 	constructor(options: CityRendererOptions = {}) {
 		this.renderer = this.configureRenderer(options);
 		this.domElement = this.renderer.domElement;
@@ -72,31 +65,44 @@ export class CityRenderer {
 		this.threeScene = this.buildScene();
 	}
 
-	async init(): Promise<void> {
-		await this.renderer.init();
+	/** Immutable snapshot, initially zero until the first render. */
+	get stats(): Readonly<RenderStats> {
+		return this.lastFrame;
 	}
 
+	/** Null before initialization and from the start of disposal. */
 	get backend(): 'webgpu' | 'webgl2' | null {
 		if (!this.renderer.initialized || this.disposal) return null;
 		return this.renderer.backend instanceof THREE.WebGPUBackend ? 'webgpu' : 'webgl2';
 	}
 
+	/** Initializes WebGPU or its WebGL2 fallback before the first render. */
+	async init(): Promise<void> {
+		await this.renderer.init();
+	}
+
+	/** Resizes the drawing surface in CSS pixels, clamped to at least one per axis. */
 	setSize(width: number, height: number): void {
 		this.renderer.setSize(Math.max(1, Math.floor(width)), Math.max(1, Math.floor(height)));
 	}
 
+	/** Uses the live camera each frame. A8 instance uploads follow scene changes only. */
 	render(scene: CityScene, camera: THREE.Camera): void {
 		const start = performance.now();
 		this.syncScene(scene);
 		this.renderer.info.reset();
 		this.renderer.render(this.threeScene, camera);
-		this.stats.drawCalls = this.renderer.info.render.drawCalls;
-		this.stats.frameMs = performance.now() - start;
+		this.lastFrame = Object.freeze({
+			drawCalls: this.renderer.info.render.drawCalls,
+			frameMs: performance.now() - start
+		});
 	}
 
+	/** Idempotently releases listeners, shadows, buffers, backend and the mounted canvas. */
 	dispose(): Promise<void> {
 		if (this.disposal) return this.disposal;
 		this.watched?.removeEventListener('change', this.markDirty);
+		this.watched = null;
 		this.blocks.dispose();
 		for (const item of this.disposables) item.dispose();
 		this.disposables.length = 0;
@@ -130,7 +136,7 @@ export class CityRenderer {
 			container.appendChild(this.domElement);
 			this.ownedContainer = container;
 		}
-		this.setSize(
+		this.renderer.setSize(
 			container.clientWidth || defaults.canvasWidth,
 			container.clientHeight || defaults.canvasHeight
 		);
@@ -141,9 +147,15 @@ export class CityRenderer {
 		const background = stageDefaults.background;
 		scene.background = new THREE.Color(background);
 		scene.fog = new THREE.Fog(background, defaults.fogNear, defaults.fogFar);
+		const lights = buildLights();
 		const ground = buildGround();
-		scene.add(buildLights(), ground.group, this.blocks);
-		this.disposables.push(...ground.disposables, this.blocks.geometry, this.blocks.material);
+		scene.add(lights.group, ground.group, this.blocks);
+		this.disposables.push(
+			...lights.disposables,
+			...ground.disposables,
+			this.blocks.geometry,
+			this.blocks.material
+		);
 		return scene;
 	}
 
@@ -156,39 +168,7 @@ export class CityRenderer {
 		}
 		// Change events keep static instance buffers off the per-frame path.
 		if (!this.dirty) return;
-		this.syncBlocks(scene);
+		syncBlocks(this.blocks, scene);
 		this.dirty = false;
 	}
-
-	private syncBlocks(scene: CityScene): void {
-		const { capacity, initialCount, perStep, growthSteps, growthPerStep, spacing } =
-			defaults.blocks;
-		// Placeholder blocks illustrate the clock until the scene has its own children.
-		const count =
-			scene.children.length > 0 ? 0 : Math.min(capacity, initialCount + scene.step * perStep);
-		const nextRandom = rng(scene.seed);
-		const angleOffset = nextRandom() * Math.PI * 2;
-		const growth = 1 + Math.min(scene.step, growthSteps) * growthPerStep;
-
-		for (let i = 0; i < count; i++) {
-			const radius = spacing * Math.sqrt(i);
-			const angle = angleOffset + i * GOLDEN_ANGLE;
-			const size = blockSize(i === 0, nextRandom);
-			const height = size.height * growth;
-			this.transform.position.set(Math.cos(angle) * radius, height / 2, Math.sin(angle) * radius);
-			this.transform.rotation.set(0, (nextRandom() - 0.5) * defaults.blocks.rotationSpread, 0);
-			this.transform.scale.set(size.width, height, size.depth);
-			writeInstance(this.blocks, i, this.transform, nextRandom);
-		}
-		finishInstances(this.blocks, count);
-	}
-}
-
-function blockSize(isCenter: boolean, nextRandom: () => number) {
-	const size = isCenter ? defaults.blocks.center : defaults.blocks.outer;
-	return {
-		width: size.footprint + nextRandom() * size.footprintSpread,
-		depth: size.footprint + nextRandom() * size.footprintSpread,
-		height: size.height + nextRandom() * size.heightSpread
-	};
 }

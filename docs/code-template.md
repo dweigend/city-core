@@ -144,10 +144,12 @@ const DISTRICT_SCHEMA: ValueSchema = {
 	density: DENSITY_RULE
 };
 
-function fromDistrictJSON(json: CityNodeJSON): CityDistrict {
-	const rawDensity = 'density' in json ? json.density : undefined;
-	const density = validateNumber('density', rawDensity, DENSITY_RULE);
-	return new CityDistrict({ name: json.name, density });
+function fromDistrictJSON(
+	name: string | undefined,
+	json: Readonly<Record<string, unknown>>
+): CityDistrict {
+	const density = validateNumber('density', json.density, DENSITY_RULE);
+	return new CityDistrict({ name, density });
 }
 
 defineKind(KIND, fromDistrictJSON);

@@ -17,7 +17,8 @@ city-core/
 │   ├── playground-shell.css   Shared playground styles
 │   ├── viewport-template.ts   Renderer, camera, controls, GUI, and frame loop for scene scripts
 │   ├── code-editor.ts         CodeMirror TypeScript editor
-│   ├── script-runner.ts       Script runner
+│   ├── script-imports.ts      TypeScript transpiler and per-run virtual module bindings
+│   ├── script-runner.ts       Script runner and cleanup queue
 │   ├── default-scene-script.txt Default playground script
 │   ├── lab/<name>/   One focused verification page per core module
 │   ├── app.html      HTML shell for the preview app
@@ -30,7 +31,7 @@ city-core/
 ## Folder rules
 
 ### `src/lib/sim/` — Headless simulations
-- **Belongs here:** domain classes (`CityScene` in `city-scene.ts`, `CityNode` in `city-node.ts`, later `Terrain`, `Grid`, `Space`, `House`, ...), pure simulation functions, input validation (`value-validation.ts`), deterministic seeded random/hashing (`seeded-random.ts`), plain data structures and typed arrays.
+- **Belongs here:** domain classes (`CityScene` in `city-scene.ts`, `CityNode` in `city-node.ts`, later `Terrain`, `Grid`, `Space`, `House`, ...), JSON boundary validation (`node-json.ts`), pure simulation functions, input validation (`value-validation.ts`), deterministic seeded random/hashing (`seeded-random.ts`), plain data structures and typed arrays.
 - **Must NOT go here:** `Object3D`, meshes, renderers, lights, cameras, TSL, `three/addons/*`, `three/webgpu`, `three/tsl`, browser globals (`window`, `document`, `navigator`, `requestAnimationFrame`), `Math.random()`, Svelte files, or imports from `src/lib/gpu/`, `preview/`, or `experiments/`.
 - **Allowed three.js imports (B2):** `three/src/math`, `extras/curves`, `Curve.computeFrenetFrames`, `ShapeUtils`, `Earcut`.
 
@@ -43,12 +44,12 @@ city-core/
 - **Must NOT go here:** implementation logic, side effects, or preview-only helpers.
 
 ### `preview/` — Preview & playground app
-- **Belongs here:** the SvelteKit preview routes (`+layout.svelte`, `+page.svelte`, `lab/<name>/`), shared split-view shell (`playground-shell.ts`, `playground-shell.css`), CodeMirror editor (`code-editor.ts`), viewport template (`viewport-template.ts`), script runner and editable scene scripts (`script-runner.ts`, `default-scene-script.txt`), `app.html`, `app.d.ts`, `OrbitControls`, `Stats`, and `lil-gui` wiring. Imports the library strictly through `#lib` (`src/lib/index.ts`).
+- **Belongs here:** the SvelteKit preview routes (`+layout.svelte`, `+page.svelte`, `lab/<name>/`), shared split-view shell (`playground-shell.ts`, `playground-shell.css`), CodeMirror editor (`code-editor.ts`), viewport template (`viewport-template.ts`), script compiler/runner and editable scene scripts (`script-imports.ts`, `script-runner.ts`, `default-scene-script.txt`), `app.html`, `app.d.ts`, `OrbitControls`, `Stats`, and `lil-gui` wiring. Imports the library strictly through `#lib` (`src/lib/index.ts`).
 - **Must NOT go here:** reusable core simulation or rendering logic (move it to `src/lib/`), or imports from `experiments/`.
 
 Every demo under `preview/` and `preview/lab/<name>/`, and every experiment under `experiments/<name>/`, must mount `preview/playground-shell.ts`. The shell provides the CodeMirror TypeScript editor on the left and the live WebGPU viewport on the right. Bespoke HTML layouts, custom HUDs, and per-experiment UIs are prohibited. The shell mounts `#viewport` for `createCityTemplate()` from the `city-template` script module. This element hosts the canvas, stats, and `lil-gui` panel for each run. Define scene controls in the editable script using `lil-gui`.
 
-Editable scripts may import the virtual modules `'city-core'`, `'city-template'`, `'three/webgpu'`, and `'three/tsl'`, and must `export { dispose }` so re-runs tear down WebGPU and animation loops cleanly. Preview Svelte components use Svelte 5 runes (`runes: true` in `vite.config.ts`).
+Editable scripts may import the virtual modules `'city-core'`, `'city-template'`, `'three'`, `'three/webgpu'`, `'three/tsl'`, `'three/addons/controls/OrbitControls.js'`, `'three/addons/libs/stats.module.js'`, and `'three/addons/libs/lil-gui.module.min.js'` (plus per-run `'city-frames'` prepended automatically for `requestAnimationFrame` cleanup), and must `export { dispose }` so re-runs tear down WebGPU and animation loops cleanly. Preview Svelte components use Svelte 5 runes (`runes: true` in `vite.config.ts`).
 
 ### `static/` — Static preview assets
 - **Belongs here:** static files served directly by SvelteKit for the preview app (such as `favicon.svg`).
