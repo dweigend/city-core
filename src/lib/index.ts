@@ -11,5 +11,18 @@ export type {
 export { CityNode } from './sim/city-node.ts';
 export type { CitySceneJSON, CitySceneOptions } from './sim/city-scene.ts';
 export { CityScene } from './sim/city-scene.ts';
+export {
+	Grid,
+	type GridCell,
+	type GridJSON,
+	type GridMesh,
+	type GridOptions,
+	type GridPatch,
+	type GridPoint,
+	locateCell,
+	type Point,
+	type QuadOptions,
+	type SquareOptions
+} from './sim/grid/index.ts';
 export { hashSeed, resolveSeed, rng } from './sim/seeded-random.ts';
 export type { ValueRule, ValueSchema } from './sim/value-validation.ts';

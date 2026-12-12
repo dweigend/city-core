@@ -31,9 +31,10 @@ city-core/
 ## Folder rules
 
 ### `src/lib/sim/` — Headless simulations
-- **Belongs here:** domain classes (`CityScene` in `city-scene.ts`, `CityNode` in `city-node.ts`, later `Terrain`, `Grid`, `Space`, `House`, ...), JSON boundary validation (`node-json.ts`), pure simulation functions, input validation (`value-validation.ts`), deterministic seeded random/hashing (`seeded-random.ts`), plain data structures and typed arrays.
+- **Belongs here:** domain classes (`CityScene` in `city-scene.ts`, `CityNode` in `city-node.ts`, `Grid` in `grid/city-grid.ts`, later `Terrain`, `Space`, `House`, ...), JSON boundary validation (`node-json.ts`), pure simulation functions, input validation (`value-validation.ts`), deterministic seeded random/hashing (`seeded-random.ts`), plain data structures and typed arrays.
 - **Must NOT go here:** `Object3D`, meshes, renderers, lights, cameras, TSL, `three/addons/*`, `three/webgpu`, `three/tsl`, browser globals (`window`, `document`, `navigator`, `requestAnimationFrame`), `Math.random()`, Svelte files, or imports from `src/lib/gpu/`, `preview/`, or `experiments/`.
 - **Allowed three.js imports (B2):** `three/src/math`, `extras/curves`, `Curve.computeFrenetFrames`, `ShapeUtils`, `Earcut`.
+- **`grid/`** owns adaptive square and quad districts, shared borders, planar geometry, constrained triangulation, local cell frames and spatial queries. The root `Grid` caches one `GridMesh` of typed arrays for its district tree. Only authored inputs and node metadata are serialized. `grid/index.ts` collects the grid API for the public entry point.
 
 ### `src/lib/gpu/` — Renderer & shaders
 - **Belongs here:** `CityRenderer`, three.js `Scene`/meshes/lights/buffers, one `InstancedMesh` per kind, TSL shader nodes. Reads data from `sim/` and draws it.

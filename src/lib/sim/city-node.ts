@@ -163,6 +163,10 @@ export class CityNode {
 		return node.add(...Array.from(children, CityNode.fromJSON));
 	}
 
+	protected get rerollCount(): number {
+		return this.variation;
+	}
+
 	protected valueSchema(): ValueSchema {
 		return NODE_SCHEMA;
 	}
