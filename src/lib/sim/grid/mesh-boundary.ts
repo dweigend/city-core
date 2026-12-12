@@ -1,7 +1,7 @@
 /** Verifies the exposed edges of a stitched mesh against borders and authored gaps. */
 
-import { type Chains, getChain } from './border-chain.ts';
-import type { Border, District } from './district-regions.ts';
+import type { BorderChain } from './border-chain.ts';
+import type { District } from './district-regions.ts';
 import type { GridMesh } from './grid-mesh.ts';
 import {
 	area,
@@ -29,8 +29,7 @@ const FLOAT32_EPSILON = 2 ** -23;
 export function verifyBoundary(
 	mesh: GridMesh,
 	districts: readonly District[],
-	borders: readonly Border[],
-	chains: Chains,
+	borders: readonly BorderChain[],
 	pool: PointPool
 ): void {
 	const parcels = districts.map(({ values }) => {
@@ -41,7 +40,7 @@ export function verifyBoundary(
 			return { ring, sides: edges(ring) };
 		});
 	});
-	const expected = exposedBorders(borders, chains, parcels, pool.epsilon);
+	const expected = exposedBorders(borders, parcels, pool.epsilon);
 	const points = mesh.vertexKeys.map(
 		(_, i): Point => [mesh.position[3 * i], mesh.position[3 * i + 2]]
 	);
@@ -62,14 +61,12 @@ export function verifyBoundary(
 }
 
 function exposedBorders(
-	borders: readonly Border[],
-	chains: Chains,
+	borders: readonly BorderChain[],
 	parcels: (Parcel[] | undefined)[],
 	epsilon: number
 ): Set<string> {
 	const expected = new Set<string>();
-	borders.forEach(({ edge, left, right }) => {
-		const chain = getChain(chains, edge).final;
+	borders.forEach(({ stops: chain, left, right }) => {
 		for (let i = 1; i < chain.length; i++) {
 			const side: Edge = [chain[i - 1], chain[i]];
 			const reverse: Edge = [side[1], side[0]];

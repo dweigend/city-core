@@ -41,20 +41,27 @@ export async function createGridViewer(grid: Grid, child: Grid): Promise<GridVie
 	const panel = mountPanels(container, initial.metrics);
 	const target = { scene, panel, inspect, camera: orbit.camera, canvas: renderer.domElement };
 	const view = mountDrawing(target, grid, initial);
-	let disposal: Promise<void> | undefined;
-
-	function dispose(): Promise<void> {
-		if (disposal) return disposal;
+	const dispose = releaseOnce(async () => {
+		await renderer.setAnimationLoop(null);
 		view.dispose();
 		orbit.dispose();
 		panel.dispose();
 		renderer.domElement.remove();
-		disposal = renderer.dispose();
-		return disposal;
-	}
+		await renderer.dispose();
+	});
 
 	await startFrames(renderer, scene, orbit, panel, dispose);
 	return { gui: panel.gui, setFrames: view.setFrames, dispose };
+}
+
+// Imported editor modules keep their exported disposer even after the blob URL is revoked.
+function releaseOnce(release: (() => Promise<void>) | undefined): () => Promise<void> {
+	let disposal: Promise<void> | undefined;
+	return () => {
+		disposal ??= release?.() ?? Promise.resolve();
+		release = undefined;
+		return disposal;
+	};
 }
 
 function startFrames(

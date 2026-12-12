@@ -1,6 +1,7 @@
 /** Explore two districts. Hover to see neighbors and click to pin a cell. */
 
 import { CityScene, Grid, type GridOptions, type Point } from 'city-core';
+import type { GUI } from 'three/addons/libs/lil-gui.module.min.js';
 import { createGridViewer } from 'grid-lab-viewer';
 
 type DistrictSettings = {
@@ -24,7 +25,6 @@ type DistrictConfig = {
 	readonly origin: Point;
 };
 
-const scene = new CityScene({ seed: 42 });
 const patterns: readonly Grid['pattern'][] = [
 	'square',
 	'quad',
@@ -37,62 +37,73 @@ const patterns: readonly Grid['pattern'][] = [
 	'contour',
 	'polar'
 ];
-const border = { x: 6, z: -16 };
-const view = { frames: false };
 
-const west = [-72, -52] as const;
-const east = [6, -45] as const;
-const north = [2, 50] as const;
-const corner = [-69, 49] as const;
-const townRegion = () => [west, east, [border.x, border.z], north, corner] as const;
-
-// The harbor fills the remaining land, so one patch moves both sides of the seam.
-const harbor = new Grid({
-	name: 'harbor',
-	pattern: 'square',
-	region: [west, east, [71, -54], [73, 50], north, corner],
-	cellSize: 12,
-	rotation: 0.4
-});
-const oldTown = new Grid({
-	name: 'old-town',
-	pattern: 'quad',
-	region: townRegion(),
-	cellSize: 18,
-	organic: 0.85,
-	relaxSteps: 12
-});
-scene.add(harbor);
-harbor.add(oldTown);
-
-const { gui, setFrames, dispose } = await createGridViewer(harbor, oldTown);
-districtControls({
-	title: 'Old Town',
-	grid: oldTown,
-	minSize: 10,
-	maxSize: 28,
-	cellDepth: 12,
-	origin: [-40, 0]
-});
-districtControls({
-	title: 'Harbor',
-	grid: harbor,
-	minSize: 8,
-	maxSize: 24,
-	cellDepth: 18,
-	origin: [35, 0]
-});
-
-const moveBorder = () => oldTown.setValues({ region: townRegion() });
-const seam = gui.addFolder('Shared border');
-seam.add(border, 'x', -32, 36, 1).name('Border X').onChange(moveBorder);
-seam.add(border, 'z', -38, 42, 1).name('Border Z').onChange(moveBorder);
-gui.add(view, 'frames').name('Local (u, v) frames').onChange(setFrames);
-setFrames(view.frames);
-
+const dispose = await mount();
 export { dispose };
 
-function districtControls(config: DistrictConfig) {
+async function mount(): Promise<() => Promise<void>> {
+	const { harbor, oldTown, border, townRegion } = createDistricts();
+	const { gui, setFrames, dispose } = await createGridViewer(harbor, oldTown);
+	addControlsForDistricts(gui, oldTown, harbor);
+	const moveBorder = () => oldTown.setValues({ region: townRegion() });
+	const seam = gui.addFolder('Shared border');
+	seam.add(border, 'x', -32, 36, 1).name('Border X').onChange(moveBorder);
+	seam.add(border, 'z', -38, 42, 1).name('Border Z').onChange(moveBorder);
+	gui.add({ frames: false }, 'frames').name('Local (u, v) frames').onChange(setFrames);
+	return dispose;
+}
+
+function createDistricts() {
+	const scene = new CityScene({ seed: 42 });
+	const border = { x: 6, z: -16 };
+
+	const west = [-72, -52] as const;
+	const east = [6, -45] as const;
+	const north = [2, 50] as const;
+	const corner = [-69, 49] as const;
+	const townRegion = () => [west, east, [border.x, border.z], north, corner] as const;
+
+	// The harbor fills the remaining land, so one patch moves both sides of the seam.
+	const harbor = new Grid({
+		name: 'harbor',
+		pattern: 'square',
+		region: [west, east, [71, -54], [73, 50], north, corner],
+		cellSize: 12,
+		rotation: 0.4
+	});
+	const oldTown = new Grid({
+		name: 'old-town',
+		pattern: 'quad',
+		region: townRegion(),
+		cellSize: 18,
+		organic: 0.85,
+		relaxSteps: 12
+	});
+	scene.add(harbor);
+	harbor.add(oldTown);
+	return { harbor, oldTown, border, townRegion };
+}
+
+function addControlsForDistricts(gui: GUI, oldTown: Grid, harbor: Grid) {
+	districtControls(gui, {
+		title: 'Old Town',
+		grid: oldTown,
+		minSize: 10,
+		maxSize: 28,
+		cellDepth: 12,
+		origin: [-40, 0]
+	});
+	districtControls(gui, {
+		title: 'Harbor',
+		grid: harbor,
+		minSize: 8,
+		maxSize: 24,
+		cellDepth: 18,
+		origin: [35, 0]
+	});
+}
+
+function districtControls(gui: GUI, config: DistrictConfig) {
 	const { title, grid, minSize, maxSize } = config;
 	const settings: DistrictSettings = {
 		pattern: grid.pattern,
@@ -117,7 +128,7 @@ function districtControls(config: DistrictConfig) {
 }
 
 function addControls(
-	folder: typeof gui,
+	folder: GUI,
 	settings: DistrictSettings,
 	grid: Grid,
 	minSize: number,

@@ -1,6 +1,6 @@
 /** Validates authored parcels and joins their shared sides before district clipping. */
 
-import type { Pattern } from './border-chain.ts';
+import type { Cell } from './cell-frame.ts';
 import {
 	area,
 	type Bounds,
@@ -21,7 +21,7 @@ import {
 import type { PointPool } from './point-pool.ts';
 import { membership } from './region-boundary.ts';
 import { readRegion } from './region-validation.ts';
-import { edgeStops, tilePattern } from './tile-clipping.ts';
+import { clipTiles, edgeStops } from './tile-clipping.ts';
 
 /** Preserves winding and optional closure in the serialized input. */
 export function readPolygons(value: unknown): Shape {
@@ -45,7 +45,7 @@ export function readPolygons(value: unknown): Shape {
 }
 
 /** Inserts opposite parcel corners on long sides so partial contacts get reciprocal twins. */
-export function polygonsPattern(polygons: Shape, pool: PointPool): Pattern {
+export function polygonsPattern(polygons: Shape, pool: PointPool, shape: Shape): Cell[] {
 	const rings = polygons.map((polygon) =>
 		counterclockwise(polygon).map((point) => pool.weld(point))
 	);
@@ -60,7 +60,7 @@ export function polygonsPattern(polygons: Shape, pool: PointPool): Pattern {
 		const joined = sides.flatMap((side) => sideVertices(side, vertices, pool.epsilon));
 		return { key: `polygon/${index}`, ring: joined };
 	});
-	return tilePattern(tiles, pool);
+	return clipTiles(tiles, shape, pool);
 }
 
 interface Parcel {

@@ -1,9 +1,8 @@
 /** Generates concentric polar rings and radial spokes around a configurable origin. */
 
-import { outline, type Pattern } from './border-chain.ts';
 import type { Cell } from './cell-frame.ts';
 import type { PolarValues } from './grid-options.ts';
-import { checkLattice, latticeLimits } from './lattice-clipping.ts';
+import { checkLattice } from './lattice-clipping.ts';
 import {
 	type Bounds,
 	bounds,
@@ -19,37 +18,21 @@ import {
 	type Shape
 } from './planar-geometry.ts';
 import type { PointPool } from './point-pool.ts';
-import { mergeSlivers } from './sliver-cleanup.ts';
-import { clipTiles, edgeStops } from './tile-clipping.ts';
+import { clipTiles } from './tile-clipping.ts';
 
-/** Clips concentric polar triangles (ring 0) and ring-sector quads to negotiated borders. */
+/** Clips concentric polar triangles (ring 0) and ring-sector quads to district borders. */
 export function polarPattern(
 	{ cellSize, rotation, sectors, origin }: PolarValues,
-	pool: PointPool
-): Pattern {
+	pool: PointPool,
+	shape: Shape
+): Cell[] {
 	const pad = 2 * pool.epsilon;
 	const corner = (ring: number, sector: number): Point =>
 		polarPoint(origin, cellSize, rotation, sectors, ring, sector);
-	const roundedCorner = (ring: number, sector: number): Point => froundPoint(corner(ring, sector));
-	const innerArea = 0.5 * (INNER_RADIUS_FACTOR * cellSize) ** 2 * Math.sin(FULL_TURN / sectors);
-	const minimumArea = Math.min(innerArea, cellSize ** 2) * latticeLimits.sliverFraction;
-	return {
-		crossings: (edge) =>
-			polarCrossings(edge, origin, cellSize, sectors, pad, roundedCorner, pool.epsilon),
-		fill(loops, chains) {
-			if (!loops.length) return [];
-			const shape = outline(loops, chains, 'final');
-			const [minRadius, maxRadius] = shapeRadiusRange(origin, shape);
-			const [first, last] = ringRange(minRadius, maxRadius, cellSize, sectors, pad);
-			const shapeBox = bounds(shape.flat());
-			const cells = clipTiles(
-				tiles(first, last, sectors, shapeBox, corner, pool.epsilon),
-				shape,
-				pool
-			);
-			return mergeSlivers(cells, minimumArea);
-		}
-	};
+	const [minRadius, maxRadius] = shapeRadiusRange(origin, shape);
+	const [first, last] = ringRange(minRadius, maxRadius, cellSize, sectors, pad);
+	const shapeBox = bounds(shape.flat());
+	return clipTiles(tiles(first, last, sectors, shapeBox, corner, pool.epsilon), shape, pool);
 }
 
 const FULL_TURN = 2 * Math.PI;
@@ -81,41 +64,6 @@ function polarRing(
 	const outerEnd = corner(ring + 1, sector + 1);
 	if (ring === 0) return [start, outerStart, outerEnd];
 	return [start, outerStart, outerEnd, corner(ring, sector + 1)];
-}
-
-function polarCrossings(
-	edge: Edge,
-	origin: Point,
-	cellSize: number,
-	sectors: number,
-	pad: number,
-	corner: (ring: number, sector: number) => Point,
-	epsilon: number
-): number[] {
-	const [minRadius, maxRadius] = edgeRadiusRange(origin, edge);
-	const [first, last] = ringRange(minRadius, maxRadius, cellSize, sectors, pad);
-	const edgeBox = bounds(edge);
-	const stops: number[] = [];
-	for (let ring = first; ring <= last; ring++) {
-		collectRingStops(edge, edgeBox, ring, sectors, corner, epsilon, stops);
-	}
-	return stops;
-}
-
-function collectRingStops(
-	edge: Edge,
-	edgeBox: Bounds,
-	ring: number,
-	sectors: number,
-	corner: (ring: number, sector: number) => Point,
-	epsilon: number,
-	stops: number[]
-): void {
-	for (let sector = 0; sector < sectors; sector++) {
-		const tileRing = polarRing(corner, ring, sector);
-		if (!overlaps(bounds(tileRing), edgeBox, epsilon)) continue;
-		stops.push(...edgeStops(edge, edges(tileRing), epsilon));
-	}
 }
 
 function* tiles(
@@ -162,12 +110,6 @@ function ringRange(
 	return [first, last];
 }
 
-function edgeRadiusRange(origin: Point, edge: Edge): readonly [number, number] {
-	const minRadius = segmentDistance(origin, edge);
-	const maxRadius = Math.max(distance(origin, edge[0]), distance(origin, edge[1]));
-	return [minRadius, maxRadius];
-}
-
 function shapeRadiusRange(origin: Point, shape: Shape): readonly [number, number] {
 	let inside = false;
 	let minRadius = Infinity;
@@ -185,8 +127,4 @@ function shapeRadiusRange(origin: Point, shape: Shape): readonly [number, number
 function segmentDistance(origin: Point, edge: Edge): number {
 	const fraction = Math.min(1, Math.max(0, parameter(origin, edge)));
 	return distance(origin, mix(...edge, fraction));
-}
-
-function froundPoint([x, z]: Point): Point {
-	return [Math.fround(x), Math.fround(z)];
 }

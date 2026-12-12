@@ -2,8 +2,8 @@
 
 import { hashSeed } from '../seeded-random.ts';
 import { bandsPattern } from './bands-pattern.ts';
-import { negotiateBorders, type Pattern } from './border-chain.ts';
-import { frameCell } from './cell-frame.ts';
+import { negotiateBorders } from './border-chain.ts';
+import { type Cell, frameCell } from './cell-frame.ts';
 import type { Grid } from './city-grid.ts';
 import { contourPattern } from './contour-pattern.ts';
 import {
@@ -17,6 +17,7 @@ import type { GridValues } from './grid-options.ts';
 import { hexPattern } from './hex-pattern.ts';
 import { verifyBoundary } from './mesh-boundary.ts';
 import { organicPolygons } from './organic-polygons.ts';
+import type { Shape } from './planar-geometry.ts';
 import { PointPool } from './point-pool.ts';
 import { polarPattern } from './polar-pattern.ts';
 import { polygonsPattern } from './polygons-pattern.ts';
@@ -99,53 +100,54 @@ function deriveMesh(districts: SeededDistrict[]): GridMesh {
 	const pool = new PointPool(districts[0].values.region);
 	const borders = resolveBorders(districts, pool);
 	const loops = traceDistricts(borders, districts.length);
-	const patterns = districts.map(({ seed, values }, index) =>
-		createPattern(values, seed, loops[index], pool)
-	);
-	const chains = negotiateBorders(borders, patterns, pool);
-	const cells = patterns.flatMap((pattern, district) => {
-		const { key: prefix, values } = districts[district];
-		return pattern
-			.fill(loops[district], chains)
-			.flatMap((cell) => frameCell(cell, pool.epsilon, values.pattern === 'polygons'))
-			.map((cell) => ({ ...cell, district, key: `${prefix}:${cell.key}` }));
+	const filled = districts.map(({ seed, values }, i) => fillDistrict(values, seed, loops[i], pool));
+	const { chains, groups } = negotiateBorders(borders, districts, filled, pool.epsilon);
+	const cells = groups.flatMap((group, district) => {
+		const { key: prefix } = districts[district];
+		return group.map((cell) => ({
+			...frameCell(cell, pool.epsilon),
+			district,
+			key: `${prefix}:${cell.key}`
+		}));
 	});
 	const mesh = buildMesh(
 		cells,
 		districts.map(({ key }) => key)
 	);
-	verifyBoundary(mesh, districts, borders, chains, pool);
+	verifyBoundary(mesh, districts, chains, pool);
 	return mesh;
 }
 
-function createPattern(
+function fillDistrict(
 	values: GridValues,
 	seed: number,
 	loops: DistrictLoops,
 	pool: PointPool
-): Pattern {
+): Cell[] {
+	if (!loops.length) return [];
+	const shape: Shape = loops.map((loop) => loop.map(([start]) => start));
 	switch (values.pattern) {
 		case 'polygons':
 			return values.polygons
-				? polygonsPattern(values.polygons, pool)
-				: organicPolygons(values, seed, pool);
+				? polygonsPattern(values.polygons, pool, shape)
+				: organicPolygons(values, seed, pool, shape);
 		case 'voronoi':
-			return voronoiPattern(values, seed, loops, pool);
+			return voronoiPattern(values, seed, pool, shape);
 		case 'square':
 		case 'cartesian':
-			return rectangularPattern(values, pool);
+			return rectangularPattern(values, pool, shape);
 		case 'triangle':
-			return trianglePattern(values, pool);
+			return trianglePattern(values, pool, shape);
 		case 'hex':
-			return hexPattern(values, pool);
+			return hexPattern(values, pool, shape);
 		case 'bands':
-			return bandsPattern(values, pool);
+			return bandsPattern(values, pool, shape);
 		case 'contour':
-			return contourPattern(values, pool);
+			return contourPattern(values, pool, shape);
 		case 'polar':
-			return polarPattern(values, pool);
+			return polarPattern(values, pool, shape);
 		case 'quad':
-			return quadPattern(values, seed, pool);
+			return quadPattern(values, seed, pool, shape);
 	}
 }
 

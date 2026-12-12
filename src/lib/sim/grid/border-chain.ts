@@ -1,152 +1,198 @@
-/** Negotiates a single ordered subdivision for the two owners of each district border. */
+/** Fits clipped cells to their borders before stitching the two sides of each seam. */
 
-import type { Cell } from './cell-frame.ts';
-import type { Border, DistrictLoops } from './district-regions.ts';
+import { type Cell, convexParts } from './cell-frame.ts';
+import type { Border, District } from './district-regions.ts';
+import type { GridValues } from './grid-options.ts';
 import {
 	distance,
 	type Edge,
-	edgeKey,
 	edges,
-	mix,
+	interiorPoints,
 	type Point,
 	parameter,
-	type Ring
+	type Ring,
+	turn
 } from './planar-geometry.ts';
-import type { PointPool } from './point-pool.ts';
+import { type Face, indexCell, snapVertex, spacing } from './vertex-snap.ts';
 
-export interface Pattern {
-	/** Maximum coarse border spacing in meters for a flexible district. */
-	readonly spacing?: number;
-	/** Interior lattice crossings as fractions along the directed edge. */
-	crossings?(edge: Edge): number[];
-	/** Generates the district's cells after both sides agree on their stops. */
-	fill(loops: DistrictLoops, chains: Chains): Cell[];
+export interface BorderChain extends Border {
+	/** Ordered contacts, including both fixed endpoints. */
+	readonly stops: Ring;
 }
 
-interface Stops {
-	/** Shared lattice crossings and flexible spacing stops. */
-	readonly coarse: Ring;
-	/** Includes a midpoint per interval if either side is flexible. */
-	readonly final: Ring;
+interface NegotiatedBorders {
+	readonly chains: readonly BorderChain[];
+	readonly groups: readonly (readonly Cell[])[];
 }
 
-export type Chains = ReadonlyMap<string, Stops>;
+const SNAP_SHARE = 0.4;
+const INTERIOR_SHARE = 0.5;
 
-// Leave room for a pinned midpoint and for the smaller faces formed by subdivision.
-const MIN_BLOCK_WELDS = 16;
-const MAX_SEGMENTS = 20000;
-
-/** Stores both directions so adjacent districts share identical point objects. */
+/** Moves each contact together with its incident cells, then inserts any unmatched stops. */
 export function negotiateBorders(
 	borders: readonly Border[],
-	patterns: readonly Pattern[],
-	pool: PointPool
-): Chains {
-	const chains = new Map<string, Stops>();
-	for (const { edge, left, right } of borders) {
-		const owners = [patterns[left], patterns[right]].filter(Boolean);
-		const spacing = Math.min(...owners.map((owner) => owner.spacing ?? Infinity));
-		const crossings = owners.flatMap((owner) => owner.crossings?.(edge) ?? []);
-		const stops = splitIntervals(edge, crossings, spacing, pool);
-		const { coarse, final } = Number.isFinite(spacing)
-			? flexibleStops(edge, stops, pool)
-			: { coarse: stops, final: stops };
-		chains.set(edgeKey(edge), { coarse, final });
-		chains.set(edgeKey([edge[1], edge[0]]), {
-			coarse: [...coarse].reverse(),
-			final: [...final].reverse()
-		});
+	districts: readonly District[],
+	filled: readonly (readonly Cell[])[],
+	epsilon: number
+): NegotiatedBorders {
+	const faces = filled.map((cells) => cells.map(workingFace));
+	const { incident, fixed } = indexCells(borders, districts, faces);
+	const sorted = [...incident.keys()].sort(byX);
+	const contacts = borders.map((border) => {
+		const { edge } = border;
+		return { ...border, stops: [edge[0], ...between(edge, sorted, epsilon), edge[1]] };
+	});
+	const boundary = new Set(contacts.flatMap((chain) => chain.stops));
+	const tiles = districts
+		.map(({ values }, i) => ({ values, i }))
+		.filter(({ values }) => fitsTiles(values));
+	for (const { values, i } of tiles) {
+		fitCorners(faces[i], fixed, boundary, incident, epsilon);
+		faces[i] = faces[i].flatMap((cell) => partitionCorner(cell, fixed, incident, epsilon));
+		fitInterior(faces[i], values, boundary, incident, epsilon);
 	}
-	return chains;
+	const chains = alignStops(contacts, districts, fixed, incident, epsilon);
+	// Removing short boundary intervals can free the last vertex of a clipped strip.
+	for (const { values, i } of tiles) fitInterior(faces[i], values, boundary, incident, epsilon);
+	const stops = [...new Set(chains.flatMap((chain) => chain.stops))].sort(byX);
+	const groups = faces.map((cells) =>
+		cells.filter((cell) => cell.ring.length).map((cell) => stitch(cell, boundary, stops, epsilon))
+	);
+	return { chains, groups };
 }
 
-/** Looks up the stops for an oriented border. */
-export function getChain(chains: Chains, edge: Edge): Stops {
-	const stops = chains.get(edgeKey(edge));
-	if (!stops) throw new RangeError('Grid border must have a negotiated chain');
-	return stops;
+function workingFace({ key, ring }: Cell): Face {
+	return { key, ring };
 }
 
-/** Joins chains into open rings without repeating their shared endpoints. */
-export function outline(loops: DistrictLoops, chains: Chains, phase: keyof Stops): Point[][] {
-	return loops.map((loop) => loop.flatMap((edge) => getChain(chains, edge)[phase].slice(0, -1)));
+function fitsTiles(values: GridValues): boolean {
+	return values.pattern !== 'quad' && values.pattern !== 'polygons';
 }
 
-/** Pins the selected block vertices and restores intervening seam stops after smoothing. */
-export function blockBoundary(
-	loops: DistrictLoops,
-	chains: Chains,
-	sample: (edge: Edge, stops: Stops) => Ring
-): {
-	readonly boundary: Chains;
-	expand(ring: Ring): Point[];
-} {
-	const boundary = new Map<string, Stops>();
-	const extra = new Map<string, Ring>();
-	loops.flat().forEach((edge) => {
-		const chain = getChain(chains, edge);
-		const final = sample(edge, chain);
-		const coarse = final.filter((_, i) => i % 2 === 0);
-		boundary.set(edgeKey(edge), { coarse, final });
-		let start = 0;
-		for (const point of final.slice(1)) {
-			const end = chain.final.indexOf(point, start + 1);
-			if (end < 0) throw new RangeError('Grid block vertices must follow the negotiated chain');
-			if (end > start + 1)
-				extra.set(edgeKey([chain.final[start], point]), chain.final.slice(start, end));
-			start = end;
+function indexCells(borders: readonly Border[], districts: readonly District[], groups: Face[][]) {
+	const incident = new Map<Point, Set<Face>>();
+	const fixed = new Set(borders.flatMap(({ edge }) => edge));
+	groups.forEach((cells, i) => {
+		const { values } = districts[i];
+		for (const cell of cells) indexCell(incident, cell);
+		if (values.pattern === 'polygons' && values.polygons) {
+			for (const point of cells.flatMap((cell) => cell.ring)) fixed.add(point);
 		}
 	});
-	return {
-		boundary,
-		expand: (ring: Ring) => edges(ring).flatMap((side) => extra.get(edgeKey(side)) ?? [side[0]])
-	};
+	return { incident, fixed };
 }
 
-function splitIntervals(
-	edge: Edge,
-	crossings: number[],
-	spacing: number,
-	pool: PointPool
-): Point[] {
-	const length = distance(...edge);
-	const points = new Set([edge[0]]);
-	let previous = 0;
-	for (const stop of crossings.sort((first, second) => first - second).concat(1)) {
-		if (stop <= previous || stop > 1) continue;
-		const interval = (stop - previous) * length;
-		const count = Math.max(1, Math.ceil((interval - pool.epsilon) / spacing));
-		if (count > MAX_SEGMENTS) throw new RangeError('Increase cellSize for this quad border');
-		for (let i = 1; i <= count; i++) {
-			const fraction = previous + ((stop - previous) * i) / count;
-			const point = stop === 1 && i === count ? edge[1] : pool.weld(mix(...edge, fraction));
-			points.add(point);
+// Pull a lattice contact onto a reentrant district corner before fitting its neighboring cells.
+function fitCorners(
+	cells: Face[],
+	fixed: Set<Point>,
+	boundary: Set<Point>,
+	incident: Map<Point, Set<Face>>,
+	epsilon: number
+): void {
+	for (const cell of cells) {
+		cell.ring.forEach((corner, i, ring) => {
+			if (!fixed.has(corner)) return;
+			const previous = ring[(i + ring.length - 1) % ring.length];
+			const next = ring[(i + 1) % ring.length];
+			if (turn(previous, corner, next) >= 0) return;
+			const candidates = [previous, next].sort(
+				(first, second) => distance(first, corner) - distance(second, corner)
+			);
+			candidates.some(
+				(point) =>
+					boundary.has(point) && !fixed.has(point) && snapVertex(point, corner, incident, epsilon)
+			);
+		});
+	}
+}
+
+function partitionCorner(
+	cell: Face,
+	fixed: Set<Point>,
+	incident: Map<Point, Set<Face>>,
+	epsilon: number
+): Face[] {
+	if (!cell.ring.some((point) => fixed.has(point))) return [cell];
+	const pieces = convexParts(cell, epsilon);
+	if (pieces.length === 1) return [cell];
+	for (const point of cell.ring) incident.get(point)?.delete(cell);
+	const faces = pieces.map(workingFace);
+	for (const face of faces) indexCell(incident, face);
+	return faces;
+}
+
+function fitInterior(
+	cells: Face[],
+	values: GridValues,
+	boundary: Set<Point>,
+	incident: Map<Point, Set<Face>>,
+	epsilon: number
+): void {
+	const candidates: Edge[] = [];
+	cells.forEach((cell) => {
+		for (const edge of edges(cell.ring)) {
+			if (boundary.has(edge[0]) || !boundary.has(edge[1])) continue;
+			if (distance(...edge) < spacing(values, edge) * INTERIOR_SHARE) candidates.push(edge);
 		}
-		previous = stop;
-	}
-	return [...points].sort((first, second) => parameter(first, edge) - parameter(second, edge));
+	});
+	for (const [start, end] of candidates.sort(shortestFirst))
+		snapVertex(start, end, incident, epsilon);
 }
 
-// Keep close lattice contacts on the final seam without forcing a tiny quad between them.
-function flexibleStops(edge: Edge, stops: Ring, pool: PointPool): Stops {
-	const minimum = MIN_BLOCK_WELDS * pool.epsilon;
-	const coarse = [edge[0]];
-	const final = new Set(stops);
-	for (const point of stops) {
-		const previous = coarse[coarse.length - 1];
-		if (
-			point !== edge[1] &&
-			(distance(previous, point) < minimum || distance(point, edge[1]) < minimum)
-		)
-			continue;
-		const middle = pool.weld(mix(previous, point, 0.5));
-		if (middle === previous || middle === point)
-			throw new RangeError('Grid border spacing must allow distinct midpoints');
-		coarse.push(point);
-		final.add(middle);
+// Removing a stop on one side of a corner can unlock the other side.
+function alignStops(
+	chains: readonly BorderChain[],
+	districts: readonly District[],
+	fixed: Set<Point>,
+	incident: Map<Point, Set<Face>>,
+	epsilon: number
+): BorderChain[] {
+	const limits = new Map<BorderChain, number>();
+	for (const chain of chains) {
+		const owners = [districts[chain.left], districts[chain.right]].filter(Boolean);
+		const sizes = owners.map(({ values }) => spacing(values, chain.edge));
+		limits.set(chain, Math.min(...sizes) * SNAP_SHARE);
 	}
-	return {
-		coarse,
-		final: [...final].sort((first, second) => parameter(first, edge) - parameter(second, edge))
-	};
+	const active = (point: Point) => fixed.has(point) || incident.has(point);
+	let changed: boolean;
+	do {
+		changed = false;
+		const pairs = [...limits].flatMap(([chain, limit]) =>
+			edges(chain.stops.filter(active))
+				.slice(0, -1)
+				.filter((pair) => distance(...pair) < limit)
+		);
+		pairs.sort(shortestFirst).forEach(([start, end]) => {
+			if (!active(start) || !active(end)) return;
+			const snapped =
+				(!fixed.has(start) && snapVertex(start, end, incident, epsilon)) ||
+				(!fixed.has(end) && snapVertex(end, start, incident, epsilon));
+			if (snapped) changed = true;
+		});
+	} while (changed);
+	return chains.map((chain) => ({ ...chain, stops: chain.stops.filter(active) }));
+}
+
+function stitch(cell: Face, boundary: Set<Point>, stops: Ring, epsilon: number): Cell {
+	if (!cell.ring.some((point) => boundary.has(point))) return { ...cell };
+	const ring = edges(cell.ring).flatMap((side) => {
+		if (!side.every((point) => boundary.has(point))) return [side[0]];
+		return [side[0], ...between(side, stops, epsilon)];
+	});
+	return { key: cell.key, ring };
+}
+
+function between(edge: Edge, sorted: Ring, epsilon: number): Point[] {
+	return [...interiorPoints(edge, sorted, epsilon)].sort(
+		(first, second) => parameter(first, edge) - parameter(second, edge)
+	);
+}
+
+function shortestFirst(first: Edge, second: Edge): number {
+	return distance(...first) - distance(...second);
+}
+
+function byX(first: Point, second: Point): number {
+	return first[0] - second[0];
 }

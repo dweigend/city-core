@@ -1,6 +1,5 @@
 /** Clips lattice tiles, authored parcels and Voronoi cells to the same district boundary. */
 
-import { outline, type Pattern } from './border-chain.ts';
 import type { Cell } from './cell-frame.ts';
 import { triangulate } from './constrained-triangulation.ts';
 import {
@@ -17,20 +16,6 @@ import {
 } from './planar-geometry.ts';
 import type { PointPool } from './point-pool.ts';
 import { groupComponents, membership, partition, trace } from './region-boundary.ts';
-import { mergeSlivers } from './sliver-cleanup.ts';
-
-/** Negotiates finite tile edges, including endpoints along coincident district borders. */
-export function tilePattern(tiles: Cell[], pool: PointPool, minimumArea = 0): Pattern {
-	const sides = tiles.flatMap(({ ring }) => edges(ring));
-	return {
-		crossings: (edge) => edgeStops(edge, sides, pool.epsilon),
-		fill(loops, chains) {
-			if (!loops.length) return [];
-			const cells = clipTiles(tiles, outline(loops, chains, 'final'), pool);
-			return minimumArea ? mergeSlivers(cells, minimumArea) : cells;
-		}
-	};
-}
 
 /** Finds interior contacts as fractions of a directed segment. */
 export function edgeStops(edge: Edge, sides: readonly Edge[], epsilon: number): number[] {

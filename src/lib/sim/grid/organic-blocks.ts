@@ -1,16 +1,16 @@
 /** Builds organic quads from paired triangles, pinned boundary midpoints and relaxed interiors. */
 
 import { rng } from '../seeded-random.ts';
-import { type Chains, getChain, outline } from './border-chain.ts';
 import type { Cell } from './cell-frame.ts';
 import { incidence, pairKey, type Triangle } from './constrained-triangulation.ts';
-import type { DistrictLoops } from './district-regions.ts';
 import type { QuadValues } from './grid-options.ts';
 import {
 	center,
 	convex,
+	distance,
 	type Edge,
 	edgeKey,
+	edges,
 	mix,
 	type Point,
 	type Ring,
@@ -33,6 +33,7 @@ interface Subdivision {
 	readonly pinned: Set<number>;
 }
 
+const MAX_BLOCKS = 20000;
 const TRIANGLE_SPACING = 1.65;
 const MINIMUM_PAIR_QUALITY = 0.18;
 const ORGANIC_WEIGHT = 1.25;
@@ -41,15 +42,26 @@ type BlockSettings = Pick<QuadValues, 'cellSize' | 'organic' | 'relaxSteps'>;
 
 /** Generates pinned blocks with component-local keys independent of the consuming pattern. */
 export function organicBlocks(
-	loops: DistrictLoops,
-	chains: Chains,
+	shape: Shape,
 	values: BlockSettings,
 	seed: number,
-	pool: PointPool
+	pool: PointPool,
+	rounding: 'ceil' | 'round'
 ): Cell[] {
-	const shape = outline(loops, chains, 'coarse');
-	const boundary = pinnedMidpoints(loops, chains);
-	return groupComponents(shape).flatMap((component, index) =>
+	const boundary = new Set<string>();
+	const coarse = shape.map((ring) =>
+		edges(ring).flatMap((edge) => {
+			const count = Math.max(1, Math[rounding](distance(...edge) / values.cellSize));
+			if (count > MAX_BLOCKS) throw new RangeError('Increase cellSize for this block border');
+			const stops = Array.from({ length: count }, (_, i) => pool.weld(mix(...edge, i / count)));
+			stops.forEach((start, i) => {
+				const end = stops[i + 1] ?? edge[1];
+				boundary.add(edgeKey([start, end])).add(edgeKey([end, start]));
+			});
+			return stops;
+		})
+	);
+	return groupComponents(coarse).flatMap((component, index) =>
 		fillComponent(component, index, boundary, values, seed, pool)
 	);
 }
@@ -57,7 +69,7 @@ export function organicBlocks(
 function fillComponent(
 	component: Shape,
 	index: number,
-	boundary: ReadonlyMap<string, Point>,
+	boundary: ReadonlySet<string>,
 	values: BlockSettings,
 	seed: number,
 	pool: PointPool
@@ -108,26 +120,13 @@ function pairTriangles(
 	return faces.concat(triangles.filter((_, i) => !used.has(i)));
 }
 
-function pinnedMidpoints(loops: DistrictLoops, chains: Chains): Map<string, Point> {
-	const boundary = new Map<string, Point>();
-	for (const edge of loops.flat()) {
-		const { coarse, final } = getChain(chains, edge);
-		for (let i = 1; i < coarse.length; i++) {
-			const midpoint = final[2 * i - 1];
-			boundary.set(edgeKey([coarse[i - 1], coarse[i]]), midpoint);
-			boundary.set(edgeKey([coarse[i], coarse[i - 1]]), midpoint);
-		}
-	}
-	return boundary;
-}
-
 function subdivide(
 	points: Point[],
 	faces: (readonly number[])[],
-	boundary: ReadonlyMap<string, Point>,
+	boundary: ReadonlySet<string>,
 	count: number
 ): Subdivision {
-	const pinned = new Set(Array.from({ length: count }, (_, i) => i));
+	const pinnedVertices = new Set(Array.from({ length: count }, (_, i) => i));
 	const midpoints = new Map<string, number>();
 	const rings: number[][] = [];
 	function midpoint(start: number, end: number): number {
@@ -135,9 +134,9 @@ function subdivide(
 		const known = midpoints.get(key);
 		if (known !== undefined) return known;
 		const edge: Edge = [points[start], points[end]];
-		const stop = boundary.get(edgeKey(edge));
-		const vertex = points.push(stop ?? mix(...edge, 0.5)) - 1;
-		if (stop) pinned.add(vertex);
+		const pinned = boundary.has(edgeKey(edge));
+		const vertex = points.push(mix(...edge, 0.5)) - 1;
+		if (pinned) pinnedVertices.add(vertex);
 		midpoints.set(key, vertex);
 		return vertex;
 	}
@@ -148,5 +147,5 @@ function subdivide(
 			rings.push([vertex, stops[i], middle, stops[(i + face.length - 1) % face.length]]);
 		}
 	}
-	return { rings, pinned };
+	return { rings, pinned: pinnedVertices };
 }

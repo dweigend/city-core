@@ -35,26 +35,27 @@ interface Cut {
 	readonly smallerArea: number;
 }
 
-/** Keeps authored concavities intact and splits procedural ones along diagonals. */
-export function frameCell(
-	{ key, ring }: Cell,
-	epsilon: number,
-	preserveConcave = false
-): FramedCell[] {
+/** Divides only genuine reentrant cuts of the district outline, before fitting the border. */
+export function convexParts(cell: Cell, epsilon: number): Cell[] {
+	const { key, ring } = cell;
 	const corners = cornerIndices(ring, epsilon);
-	if (corners.length < 3) throw new RangeError('Grid cell must have at least three true corners');
-	const shape = corners.map((index) => ring[index]);
-	const isConvex = convex(shape);
-	if (isConvex || preserveConcave) {
-		const [first, second, third, fourth = third] = shape;
-		const frame: FramedCell['frame'] =
-			isConvex && shape.length <= 4
-				? [first, second, third, fourth]
-				: boundingFrame(shape, epsilon);
-		return [{ key, ring, frame }];
-	}
+	if (convex(corners.map((index) => ring[index]))) return [cell];
 	const cut = chooseCut(ring, corners, epsilon);
-	return cut.pieces.flatMap((piece, i) => frameCell({ key: `${key}/${i}`, ring: piece }, epsilon));
+	return cut.pieces.flatMap((piece, i) =>
+		convexParts({ key: `${key}/${i}`, ring: piece }, epsilon)
+	);
+}
+
+/** Frames the final ring without introducing any edges after seam negotiation. */
+export function frameCell({ key, ring }: Cell, epsilon: number): FramedCell {
+	const shape = cornerIndices(ring, epsilon).map((i) => ring[i]);
+	if (shape.length < 3) throw new RangeError('Grid cell must have at least three true corners');
+	const [first, second, third, fourth = third] = shape;
+	const frame: FramedCell['frame'] =
+		shape.length <= 4 && convex(shape)
+			? [first, second, third, fourth]
+			: boundingFrame(shape, epsilon);
+	return { key, ring, frame };
 }
 
 const CONCAVITY_PENALTY = 2;

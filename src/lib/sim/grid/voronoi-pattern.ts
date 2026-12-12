@@ -1,9 +1,8 @@
 /** Seeds and relaxes Voronoi sites inside the visible district before seam negotiation. */
 
 import { rng } from '../seeded-random.ts';
-import type { Pattern } from './border-chain.ts';
+import type { Cell } from './cell-frame.ts';
 import { triangulate } from './constrained-triangulation.ts';
-import type { DistrictLoops } from './district-regions.ts';
 import type { VoronoiValues } from './grid-options.ts';
 import {
 	bounds,
@@ -16,18 +15,16 @@ import {
 } from './planar-geometry.ts';
 import { PointPool } from './point-pool.ts';
 import { groupComponents } from './region-boundary.ts';
-import { districtClipper, tilePattern } from './tile-clipping.ts';
+import { clipTiles, districtClipper } from './tile-clipping.ts';
 import { voronoiCells } from './voronoi-cells.ts';
 
-/** Uses the same final bisectors for border crossings and clipped cell rings. */
+/** Clips cells from the final relaxed sites to the district outline. */
 export function voronoiPattern(
 	values: VoronoiValues,
 	seed: number,
-	loops: DistrictLoops,
-	pool: PointPool
-): Pattern {
-	if (!loops.length) return tilePattern([], pool);
-	const shape = loops.map((loop) => loop.map(([start]) => start));
+	pool: PointPool,
+	shape: Shape
+): Cell[] {
 	const boundary = shape.flat();
 	const random = rng(seed, 'voronoi');
 	let sites = groupComponents(shape).flatMap((component) =>
@@ -47,11 +44,10 @@ export function voronoiPattern(
 		key: `voronoi/${index}`,
 		ring: weldCell(ring, pool)
 	}));
-	return tilePattern(tiles, pool, values.cellSize ** 2 * SLIVER_FRACTION);
+	return clipTiles(tiles, shape, pool);
 }
 
 const MAX_SITES = 20000;
-const SLIVER_FRACTION = 0.05;
 
 function seedSites(
 	component: Shape,

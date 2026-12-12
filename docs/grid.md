@@ -19,7 +19,11 @@ Because a seam between two differently subdivided grids inserts vertices along a
 
 ### Seam and snapshot validation
 
-Each partitioned segment retains its source edges. Coincidence requires coverage of the entire segment. Both districts use the same welded chain, including crossings too close together to support a separate block. These crossings return to the cell rings after smoothing.
+Each partitioned segment retains its source edges. Each district first fills its own outline. Grid collects the actual boundary vertices from the clipped tiles or relaxed blocks. District corners and authored parcel vertices stay fixed.
+
+At a reentrant district corner, Grid first tries to bring an adjacent contact onto the corner. A remaining concave cut is partitioned before fitting. Clipped lattices and Voronoi cells can contract short edges to the border within half the local spacing. Adjacent stops closer than 40% of the finer spacing are candidates for a shared vertex. Cartesian spacing is measured along the edge in the rotated grid’s local coordinates. Fitting the outer row to the border can distort or remove cells and cannot guarantee a minimum angle near a grazing seam.
+
+Each move updates all incident faces together. A contracted triangle disappears. Every surviving face must remain convex, avoid doubling back and retain at least a quarter of its previous area. Grid revisits newly adjacent stops and fits remaining strips, then inserts any unmatched stops into both rings. Framing adds no edges. The final chain can contain extra collinear vertices where the two patterns differ in density.
 
 For districts with holes, the triangulator splits Earcut bridges at collinear boundary vertices and checks every required side before refinement. Interior refinement skips thin triangle pairs and allows at most 24 bisection passes per component, with a limit of 20,000 triangles.
 
@@ -35,11 +39,11 @@ Instead of one flat list of overlapping presets, a `Grid` separates five orthogo
 | `pattern` | Cell topology | `'square'` (default, 10 m) · `'quad'` (flexible, `organic`, `relaxSteps`) · `'triangle'` · `'hex'` · `'voronoi'` (`organic`, `relaxSteps`) · `'polygons'` (organic parcels or authored rings) · `'cartesian'` (`cellDepth`, defaults to `cellSize`) · `'bands'` (3-band 0.7 / 1.3 / 1.0 cycle) · `'contour'` (planar sinusoidal chart) · `'polar'` (concentric rings, `sectors` in `[3, 64]`, `origin`) |
 | `scope` | Spatial extent | Scene default bounds · `region` polygon (district/area) · `parentCell` (turns a grid into a fine subgrid) |
 | `adapt` | Environment conformance | `terrain: 'none' \| 'height' \| 'contour'` (Stage 5 terrain-tangent orientation, distinct from planar `pattern: 'contour'`) · `shore: 'none' \| 'clip' \| 'morph'` · `jitter` (seeded via A6) |
-| `seams` | Multi-grid joining | Composite grids stitch opposing boundary chains via `t in [0, 1]` interval union, inserting shared corners into both rings with zero T-junctions |
+| `seams` | Multi-grid joining | Composite grids align close contacts and insert all remaining stops into both rings with zero T-junctions |
 
 ### Polygon districts
 
-`new Grid({ pattern: 'polygons' })` generates parcels with a target `cellSize` of 10 m. Seeded variation (`organic`, 0–1, default 0.75) and boundary-pinned smoothing (`relaxSteps`, 0–20 whole passes, default 4) shape the blocks. Short links split selected four-way junctions, giving neighboring parcels a mix of four, five, six and seven true corners. Additional collinear stops join the neighboring district without changing the parcel layout.
+`new Grid({ pattern: 'polygons' })` generates parcels with a target `cellSize` of 10 m. Seeded variation (`organic`, 0–1, default 0.75) and boundary-pinned smoothing (`relaxSteps`, 0–20 whole passes, default 4) shape the blocks. Short links split selected four-way junctions, giving neighboring parcels a mix of four, five, six and seven true corners. After smoothing, nearby boundary contacts can slide together. Extra collinear stops preserve the shared topology.
 
 Supply `polygons: readonly Ring[]` to override generation. Authored rings may be concave and must have disjoint interiors. The district clips them and preserves gaps. Only explicit inputs appear in `toJSON()`.
 
@@ -89,7 +93,7 @@ scene.add(new House({ name: 'block-a', cell: cellKey, height: 14 }));
 Build strictly step by step (`experiments/<name>/` -> radical refactor -> `src/lib/` + `preview/lab/<name>/`, follow [the coding standards](coding-standards.md), commit + checkpoint after each David-approved step):
 
 1. **Stage 1 — Coarse Topology Core:** shared vertex table, CCW n-gon cell rings, derived half-edge incidence (`neighbors`, `boundary`, validation), plus `'square'` (10 m default) and `'polygons'` (3/4/5/6-gon & concave proof).
-2. **Stage 2 — Seam System:** pure `t in [0, 1]` interval-stitching function joining differently subdivided sub-grids cleanly without T-junctions.
+2. **Stage 2 — Seam System:** fit boundary vertices and stitch differently subdivided districts without T-junctions.
 3. **Stage 3 — Adaptive n-Gon Volumes:** `House` unfolding directly from any `cellRing` (triangle, quad, pentagon, hexagon, seam-subdivided cell) with live re-derivation on `grid.setValues()`.
 4. **Stage 4 — Additional Patterns (complete):** all ten planar patterns are implemented and verified in `/lab/grid`: `'square'`, `'polygons'`, `'quad'` (flexible, `organic`, `relaxSteps`), `'triangle'`, `'hex'`, `'voronoi'`, `'cartesian'` (`cellDepth`), `'bands'`, `'contour'` (planar sinusoidal chart), and `'polar'` (`sectors`, `origin`).
 5. **Stage 5 — Terrain & River Adaptation:** once `Terrain` exists, per-vertex elevation sampling, terrain-tangent orientation (`adapt.terrain: 'contour'`, distinct from planar `pattern: 'contour'`), damped `shore-morph`, and shared-edge `shore-clip`.
