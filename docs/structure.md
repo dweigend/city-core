@@ -48,6 +48,8 @@ city-core/
 
 Every demo under `preview/` and `preview/lab/<name>/`, and every experiment under `experiments/<name>/`, must mount `preview/playground-shell.ts`. The shell provides the CodeMirror TypeScript editor on the left and the live WebGPU viewport on the right. Bespoke HTML layouts, custom HUDs, and per-experiment UIs are prohibited. The shell mounts `#viewport` for `createCityTemplate()` from the `city-template` script module. This element hosts the canvas, stats, and `lil-gui` panel for each run. Define scene controls in the editable script using `lil-gui`.
 
+Editable scripts may import the virtual modules `'city-core'`, `'city-template'`, `'three/webgpu'`, and `'three/tsl'`, and must `export { dispose }` so re-runs tear down WebGPU and animation loops cleanly. Preview Svelte components use Svelte 5 runes (`runes: true` in `vite.config.ts`).
+
 ### `static/` — Static preview assets
 - **Belongs here:** static files served directly by SvelteKit for the preview app (such as `favicon.svg`).
 - **Must NOT go here:** library code, runtime simulation data, or assets imported by `src/lib/`.
@@ -67,5 +69,5 @@ Every demo under `preview/` and `preview/lab/<name>/`, and every experiment unde
 
 ## Automated enforcement
 
-- `biome.json` enforces that `src/lib/` cannot import from `preview/` or `experiments/`, that `preview/` cannot import from `experiments/`, and that `src/lib/sim/` stays free of `gpu/`, disallowed `three` imports, browser globals, and `Math.random()`.
+- `biome.json` enforces that `src/lib/` cannot import Svelte, CodeMirror, `preview/`, or `experiments/`; `preview/` cannot import `experiments/`; `src/lib/gpu/` uses `three/webgpu` & `three/tsl` (not `'three'`, `three/addons/generators/**`, `lil-gui`, or `stats.js`); and `src/lib/sim/` stays free of `gpu/`, `three`, `three/webgpu`, `three/tsl`, `three/addons/**`, `three/src/core/**`, browser globals, and `Math.random()`. Finer B2/B4 checks (such as other `three/src/*` subpaths or `SimplexNoise`) are verified during code review.
 - `tsconfig.json` enforces strict TypeScript (`strict`, `noImplicitOverride`, `noFallthroughCasesInSwitch`) across both `src/` and `preview/`.

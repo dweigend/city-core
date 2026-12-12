@@ -91,8 +91,21 @@
 							"options": {
 								"patterns": [
 									{
-										"group": ["**/preview", "**/preview/**", "**/experiments", "**/experiments/**"],
-										"message": "The core library in src/lib/ must not import from preview/ or experiments/."
+										"group": [
+											"**/preview",
+											"**/preview/**",
+											"**/experiments",
+											"**/experiments/**",
+											"svelte",
+											"svelte/**",
+											"@sveltejs/**",
+											"$app/**",
+											"$lib",
+											"$lib/**",
+											"codemirror",
+											"@codemirror/**"
+										],
+										"message": "The core library in src/lib/ must not import Svelte, CodeMirror, preview/, or experiments/."
 									}
 								]
 							}
@@ -110,12 +123,28 @@
 							"level": "error",
 							"options": {
 								"paths": {
-									"three": "Use three/webgpu for rendering and three/tsl for shader nodes."
+									"three": "Use three/webgpu for rendering and three/tsl for shader nodes.",
+									"lil-gui": "Rule A5: UI controls belong in preview/, never in src/lib/gpu/.",
+									"stats.js": "Rule A5: Stats belong in preview/, never in src/lib/gpu/."
 								},
 								"patterns": [
 									{
-										"group": ["**/preview", "**/preview/**", "**/experiments", "**/experiments/**"],
-										"message": "The core library in src/lib/ must not import from preview/ or experiments/."
+										"group": [
+											"three/addons/generators/**",
+											"**/preview",
+											"**/preview/**",
+											"**/experiments",
+											"**/experiments/**",
+											"svelte",
+											"svelte/**",
+											"@sveltejs/**",
+											"$app/**",
+											"$lib",
+											"$lib/**",
+											"codemirror",
+											"@codemirror/**"
+										],
+										"message": "Rule A5/B6: src/lib/gpu/ must not import three/addons/generators, UI libraries, preview/, or experiments/."
 									}
 								]
 							}
@@ -166,15 +195,24 @@
 								"patterns": [
 									{
 										"group": [
-											"three/addons/*",
-											"../gpu/*",
-											"**/gpu/*",
+											"three/addons/**",
+											"three/src/core/**",
+											"../gpu/**",
+											"**/gpu/**",
 											"**/preview",
 											"**/preview/**",
 											"**/experiments",
-											"**/experiments/**"
+											"**/experiments/**",
+											"svelte",
+											"svelte/**",
+											"@sveltejs/**",
+											"$app/**",
+											"$lib",
+											"$lib/**",
+											"codemirror",
+											"@codemirror/**"
 										],
-										"message": "Rule A5/B2: sim/ must not import GPU/renderer, three/addons, preview/, or experiments/."
+										"message": "Rule A5/B2: sim/ must not import GPU/renderer, three/addons, three/src/core, UI frameworks, preview/, or experiments/."
 									}
 								]
 							}

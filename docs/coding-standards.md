@@ -81,13 +81,26 @@ Avoid generic `utils.ts` and `helpers.ts` files. Name a module for what it owns.
   data contracts and keep mutable state with its owner.
 - Use named exports. Export only the types and values that callers need.
 - Keep hooks as small as the dependency boundary requires. The deserialization
-  hook `defineKind` allows a module to register its own constructor (A1).
+  hook `defineKind` allows a module to register its own constructor (A1). Re-export
+  every `CityNode` subclass from `src/lib/index.ts` so its registration runs
+  before `fromJSON()`.
+- **Simulation (`src/lib/sim/`):** Only import from the B2 three.js allow-list
+  (for example `three/src/math/Vector3.js`, `three/src/extras/ShapeUtils.js`,
+  `three/src/extras/Earcut.js`).
+- **GPU (`src/lib/gpu/`):** Always import `three/webgpu` and `three/tsl` (never
+  `'three'`). Use `NodeMaterial` and TSL `uniform()` for live A8 parameters,
+  rebuild buffers via dirty flags/change listeners instead of per-frame rebuilds,
+  and implement an idempotent `dispose()` for all GPU resources and listeners.
+- **Documentation rollout:** Every new or edited source file must follow the
+  JSDoc rules above. Untouched legacy files do not block unrelated changes.
 
 ## Biome
 
-Cognitive complexity above 15, nested ternaries, and unnecessary `else` blocks
-are errors. Biome warns at the 200-line file and 35-line function limits, skipping
-blank lines. The nesting rule warns when blocks nest deeper than 2 levels.
+Cognitive complexity above 15, nested ternaries, unnecessary `else` blocks,
+explicit `any`, and non-null assertions (`!`) are errors. Biome warns at the
+200-line file and 35-line function limits (skipping blank lines) and when
+blocks nest deeper than 2 levels.
 
-Run `bun run lint && bun run check` before handing off a change. Follow the
-`test-audit` skill for existing tests, targeted checks, and any test additions.
+Run `bun run lint && bun run check` before handing off a change. Verify headless
+B7 behavior via `bun -e` when no test script exists, and follow `test-audit` for
+any test additions.

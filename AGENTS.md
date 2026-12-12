@@ -21,7 +21,7 @@ Every new module is built in three stages, in this order:
 
 1. **Experiment:** build it in `experiments/<name>/` until it works and looks right. Mount the shared split-view playground from `../../preview/playground-shell.ts` and make the scene script editable in its TypeScript editor. Every experiment and demo uses this shell with its live WebGPU viewport. Bespoke HTML layouts, custom HUDs, and per-experiment UIs are prohibited. Put scene controls in the viewport’s `lil-gui` panel. Run the experiment with `bunx vite experiments/<name>`.
 2. **Radical refactor:** keep the same result with minimal, clearly readable code following [the coding standards](docs/coding-standards.md).
-3. **Transfer:** only then write it into `src/` (with its lab page), as new code, never by copying the experiment.
+3. **Transfer:** only then write it into `src/lib/` (with its lab page in `preview/lab/<name>/`), as new code, never by copying the experiment.
 
 Nothing in `src/` or `preview/` imports from `experiments/`, and nothing in `src/lib/` imports from `preview/`. The `experiments/` folder is never committed and may be deleted at any time.
 
@@ -32,9 +32,9 @@ Layers, in dependency order: Scene → Terrain → Grid → Space → content (h
 1. **A1 Dependencies point down.** A house knows the grid; the grid never knows a house.
 2. **A2 One owner per thing.** Grid owns addresses, Space owns occupancy, Paths own connections.
 3. **A3 Only inputs are state.** Store what someone set; derive everything else. `toJSON()` holds inputs only.
-4. **A4 Changes flow up.** `terrain.set()` re-derives grid, space and houses, never the other way.
+4. **A4 Changes flow up.** `terrain.setValues()` re-derives grid, space and houses, never the other way.
 5. **A5 Simulation and rendering are separate.** Simulations return data; the GPU only reads it.
-6. **A6 Randomness hangs on the id.** Every thing derives its seed from scene seed, kind and id.
+6. **A6 Randomness hangs on stable keys.** Every thing derives its seed from parent seed, kind and stable key or `name` (never runtime `id`).
 7. **A7 Truth on the CPU, appearance on the GPU.** Anything `tick`, `toJSON`, collision or pathfinding needs is computed on the CPU. The GPU never feeds back (no readback) and only computes what can be rebuilt from CPU data.
 8. **A8 Every parameter has a cadence.** Structure values rebuild CPU data and upload buffers; uniform values change a shader input live.
 9. **A9 Shapes work in a local frame.** A shape operates in the (u, v, w) ∈ [0, 1]³ frame of its cell or body, never in world coordinates.
@@ -53,7 +53,7 @@ Layers, in dependency order: Scene → Terrain → Grid → Space → content (h
 
 Every new feature passes these steps in order before any code is written. The first step that fits decides.
 
-- **T0 Need:** which demo or module needs it now? Without a user, do not build; add a 🔴 row to `docs/reference.html`.
+- **T0 Need:** which demo or module needs it now? Without a current user, do not build; record an unbuilt T5 candidate as a 🔴 row in `docs/reference.html` (never T1–T4).
 - **T1 three.js has it** (core, addons, TSL): use it directly.
 - **T2 A few three.js/TSL calls combine to it** (about 20 lines, no own state): write it inline where it is used, no module.
 - **T3 A city-core module almost does it:** extend that module, no new module.

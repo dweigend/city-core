@@ -153,12 +153,8 @@ function fromDistrictJSON(json: CityNodeJSON): CityDistrict {
 defineKind(KIND, fromDistrictJSON);
 ```
 
-## Layer-specific contracts and rules
+## Notes
 
-- **One fact, one place:** State domain meaning, units, and valid ranges once on the Input/Output type fields. On getters, JSON fields, and `defaults`, add JSDoc only when it conveys extra contract information (such as `independent of current parcel occupancy`).
-- **Public API JSDoc:** Document every file header, exported function, class, constructor, and public method with `/** ... */`. Omit `@returns` on `void` methods and constructors; omit JSDoc on overrides whose contract is unchanged from the base class. Use inline `//` comments only to explain *why*.
-- **Safe construction:** Validate initial values directly in the constructor; never call overridable methods such as `setValues()` from a constructor.
-- **Error and null contract:** Throw `RangeError` for invalid domain inputs (`sim/`). Use `Error` for environment, GPU, or runtime failures. Return `null` only for valid lookup misses (e.g. `cellAt`) or documented absent lifecycle states (e.g. `renderer.backend` before `init()` or after `dispose()`).
-- **GPU modules (`src/lib/gpu/`):** Document parameter cadence (A8: structure rebuild vs. live uniform update), GPU resource ownership, and `dispose()` responsibilities.
-- **Preview modules (`preview/`):** Document mount target, DOM/listener side effects, and the returned cleanup/dispose contract.
-- **Non-TS files:** Use native comment syntax at the top of `.svelte` (`<!-- ... -->`), `.html` (`<!-- ... -->`), and `.css` (`/* ... */`) files.
+All normative rules (layout order, safe construction, JSDoc scope, error/`null`
+contracts, GPU/preview layer contracts, and Biome limits) live in
+[docs/coding-standards.md](coding-standards.md). Do not duplicate them elsewhere.

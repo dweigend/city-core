@@ -10,7 +10,7 @@ The public syntax of the city-core library follows three.js conventions. Every m
 - **Values:** read directly (`house.width`), change with `setValues(patch)`. Unknown keys or values out of range throw a `RangeError`.
 - **One name, one unit:** meters and radians, Y-up, no unit suffixes in keys, the same key with the same meaning everywhere.
 - **References:** `name` or `key` for stable references set by the user; `id` is only a runtime number.
-- **Randomness:** `seed` is a number or `'random'` (resolved once to a number, readable as `scene.seed`). Child seeds come from `hash(parentSeed, kind, key)`, so adding an object never changes another one. `reroll()` and `variants(n)` explore variations.
+- **Randomness:** `seed` is a number or `'random'` (resolved once to a number, readable as `scene.seed`). Child seeds come from `hashSeed(parentSeed, kind, key)`, so adding an object never changes another one. `reroll()` and `variants(n)` explore variations.
 - **One clock:** `scene.tick(n)` advances in whole steps, independent of wall-clock time. `play()`, `pause()`, `reset()` pace it with `tickMs`. A scene always starts paused.
 - **Serializable:** `scene.toJSON()` holds only user inputs. `CityScene.fromJSON(json)` rebuilds the identical scene.
 - **Events:** `addEventListener('change', fn)` and `removeEventListener` report changes to a host UI.
@@ -32,7 +32,7 @@ Each layer builds only on the layers above it in this list.
 ### Create a city
 
 ```ts
-import { CityScene, City } from '$lib';
+import { CityScene, City } from 'city-core';
 
 const scene = new CityScene();
 const city = new City({ denseHeight: 24, lowHeight: 7 });
