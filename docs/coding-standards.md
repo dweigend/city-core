@@ -11,7 +11,7 @@ the project boundaries in `AGENTS.md`.
 ## File layout
 
 Structure every source file from **public contract to implementation** so a
-reader understands purpose, inputs, outputs, and defaults in the first ~20 lines
+reader understands purpose, inputs, outputs, and defaults near the top
 (omitting sections that do not apply):
 
 1. **Purpose:** Open with a one- or two-line JSDoc comment (`/** ... */`)
@@ -19,12 +19,16 @@ reader understands purpose, inputs, outputs, and defaults in the first ~20 lines
 2. **Imports:** Group dependencies at the top.
 3. **Inputs and outputs:** Declare public input, option, result, and JSON types
    with field-level JSDoc for units, ranges, and meaning.
-4. **Defaults:** Export `defaults` (and short domain constants needed to read
-   the contract).
+4. **Defaults:** Export `defaults` (and any constants evaluated eagerly at
+   module load).
 5. **Public API:** Place exported functions or the class next (fields →
-   constructor → getters → public methods).
-6. **Internals:** Put internal validation rules/schemas, `protected` hooks,
+   constructor → getters → public methods). Validate initial values directly in
+   constructors; never call overridable methods such as `setValues()` during
+   construction.
+6. **Internals:** Put deferred validation rules/schemas, `protected` hooks,
    private helpers, and any `defineKind(...)` registration at the bottom.
+   Declare runtime dependencies before their first eager use (such as static
+   fields or module-level TSL nodes).
 
 Follow the canonical examples in [docs/code-template.md](code-template.md).
 
@@ -38,9 +42,11 @@ Avoid generic `utils.ts` and `helpers.ts` files. Name a module for what it owns.
 - Use guard clauses and early returns to keep the main path easy to read.
   Keep nested blocks to two levels at most.
 - Avoid nested ternaries and omit `else` after `return` or `throw`.
-- Fail fast on invalid input by throwing `RangeError` with the offending
-  property/value and expected contract. Reserve `null` strictly for valid
-  lookup queries that legitimately find no match (such as `cellAt`).
+- Fail fast on invalid domain inputs by throwing `RangeError` with the
+  offending property and expected contract. Use `Error` for GPU, environment,
+  or runtime failures. Reserve `null` for valid lookup misses (such as `cellAt`)
+  and documented absent lifecycle states (such as `renderer.backend` before
+  `init()` or after `dispose()`).
 
 ## Names and literals
 
@@ -59,11 +65,13 @@ Avoid generic `utils.ts` and `helpers.ts` files. Name a module for what it owns.
 - Use `name` or `key` for stable references and `id` for runtime identifiers.
 - Use TypeScript `private` and `protected` consistently in class hierarchies.
   Avoid underscore prefixes and `#` fields for access control.
-- Document every file, exported function, class, constructor, public getter,
-  public method, and non-obvious option/result field with JSDoc (`/** ... */`).
-  Keep each fact in one place (units and ranges on type fields; `@param` for
-  primitive parameters; `@returns` for units or nullable results; `@throws` for
-  validation errors). Explain *why* inline only for non-obvious invariants.
+- Document every file, exported function, class, constructor, and public method
+  with JSDoc (`/** ... */`). Keep each fact in one place: put units and ranges
+  on Input/Output type fields, and document getters, defaults, JSON fields, or
+  overrides only when they add contract information. Omit `@returns` on `void`
+  methods and constructors. For `gpu/` modules document A8 cadence and
+  `dispose()`; for `preview/` modules document mount targets and cleanup.
+  Explain *why* inline only for non-obvious invariants.
 
 ## TypeScript contracts
 

@@ -5,19 +5,24 @@ Follow this template together with [docs/coding-standards.md](coding-standards.m
 
 ## Reading order
 
-Every source file flows from **contract to implementation**, so a reader
-understands purpose, inputs, outputs, and defaults in the first ~20 lines:
+Structure every source file from **public contract to implementation** so a
+reader understands purpose, inputs, outputs, and defaults near the top:
 
 | Order | Section | What belongs here |
 | --- | --- | --- |
 | 1 | Purpose | 1–2 line JSDoc file header (`/** ... */`) |
 | 2 | Imports | Dependencies, grouped at the top |
-| 3 | Inputs | Input and option types, with units and ranges on each field |
-| 4 | Outputs | Result and serialized JSON types, with units and meaning |
-| 5 | Defaults | Exported `defaults` (and short domain constants if needed to understand the contract) |
+| 3 | Inputs | Input and option types, with units and valid ranges on each field |
+| 4 | Outputs | Result and serialized JSON types, documenting meaning and units |
+| 5 | Defaults | Exported `defaults` (and eager module constants needed before use) |
 | 6 | Public API | Exported functions or class (fields → constructor → getters → public methods) |
-| 7 | Internals | Internal validation rules/schemas, `protected` hooks, private helpers |
+| 7 | Internals | Deferred validation schemas, `protected` hooks, private helpers |
 | 8 | Registration | `defineKind(...)` at the bottom, if the module defines a `CityNode` subclass |
+
+**Initialization rule:** Declare any runtime value before its first eager use
+(such as static class fields or module-level TSL shader expressions). Deferred
+references—validation schemas, kind names, and private helpers—stay below the
+public API. Registration always stays last.
 
 ## 1. Functional module template
 
@@ -27,9 +32,9 @@ understands purpose, inputs, outputs, and defaults in the first ~20 lines:
 import { validateNumber } from './value-validation.ts';
 
 export type LotInput = {
-	/** Frontage in meters, at least 1. */
+	/** Frontage in meters, in [1, 10000]. */
 	readonly width: number;
-	/** Distance from front to back in meters, at least 1. */
+	/** Distance from front to back in meters, in [1, 10000]. */
 	readonly depth: number;
 };
 
@@ -41,7 +46,6 @@ export type LotMetrics = {
 };
 
 export const defaults = {
-	/** Default fraction of lot area that buildings may cover, in [0.1, 1]. */
 	coverageRatio: 0.65
 } as const;
 
@@ -49,8 +53,8 @@ export const defaults = {
  * Calculates total and buildable area for a rectangular lot.
  *
  * @param lot - Ground-level lot dimensions.
- * @param coverageRatio - Allowed building footprint fraction, in [0.1, 1].
- * @returns Computed lot areas in square meters.
+ * @param coverageRatio - Allowed footprint fraction, in [0.1, 1]. Defaults to `defaults.coverageRatio`.
+ * @returns Computed finite lot areas in square meters.
  * @throws RangeError when any dimension or ratio is non-finite or out of range.
  */
 export function calculateLotMetrics(
@@ -65,7 +69,7 @@ export function calculateLotMetrics(
 	return { area, buildableArea: area * ratio };
 }
 
-const DIMENSION_RULE = { type: 'number', min: 1 } as const;
+const DIMENSION_RULE = { type: 'number', min: 1, max: 10000 } as const;
 const COVERAGE_RULE = { type: 'number', min: 0.1, max: 1 } as const;
 ```
 
@@ -83,36 +87,37 @@ export type DistrictOptions = CityNodeOptions & {
 };
 
 export type DistrictJSON = CityNodeJSON & {
-	/** Persisted target density, in [0, 1]. */
 	readonly density: number;
 };
 
 export const defaults = {
-	/** Default target building density, in [0, 1]. */
 	density: 0.5
 } as const;
 
-/** Groups parcels under a shared building density target. */
+/** Simulation container that applies one development density target to its children. */
 export class CityDistrict extends CityNode {
-	private densityValue: number = defaults.density;
+	private densityValue: number;
 
 	/**
-	 * Creates a district with validated initial values.
+	 * Creates an empty district with validated initial inputs.
 	 *
-	 * @param options - Optional name and target density. Omitted fields use defaults.
-	 * @throws RangeError when `name` or `density` violates the schema.
+	 * @param options - Optional name and density. Omitted fields use defaults.
+	 * @throws RangeError when `name` or `density` violates the contract.
 	 */
 	constructor(options: DistrictOptions = {}) {
 		super(options, KIND);
-		if (options.density !== undefined) this.setValues({ density: options.density });
+		this.densityValue =
+			options.density === undefined
+				? defaults.density
+				: validateNumber('density', options.density, DENSITY_RULE);
 	}
 
-	/** Target density in [0, 1], independent of current occupancy. */
+	/** Target density independent of current parcel occupancy. */
 	get density(): number {
 		return this.densityValue;
 	}
 
-	/** Serializes user-set inputs including the district's target density. */
+	/** Serializes user-set inputs including `density`. */
 	override toJSON(): DistrictJSON {
 		return { ...super.toJSON(), density: this.densityValue };
 	}
@@ -124,7 +129,7 @@ export class CityDistrict extends CityNode {
 	protected override applyValue(key: string, value: unknown): void {
 		switch (key) {
 			case 'density':
-				this.densityValue = validateNumber('density', value, DENSITY_RULE);
+				if (typeof value === 'number') this.densityValue = value;
 				return;
 			default:
 				super.applyValue(key, value);
@@ -148,10 +153,12 @@ function fromDistrictJSON(json: CityNodeJSON): CityDistrict {
 defineKind(KIND, fromDistrictJSON);
 ```
 
-## Documentation and contract rules
+## Layer-specific contracts and rules
 
-- **One fact, one place:** Put units and valid ranges on the Input/Output type fields at the top of the file. In function JSDoc, `@param` explains primitive parameters or roles without re-listing every field of an options object.
-- **Public API JSDoc:** Document every file header, exported function, class, constructor, public getter, and public method with `/** ... */`. Add `@returns` when units, guarantees, or nullable outcomes matter; add `@throws` for expected validation errors.
-- **No comment walls:** Skip JSDoc on obvious `void` returns, simple overrides, and self-explanatory private helpers. Use inline `//` comments only to explain *why* a non-obvious invariant or trade-off exists.
-- **Error contract:** Throw `RangeError` fail-fast for invalid inputs. Return `null` only for valid lookup queries that legitimately match nothing (for example `cellAt(x, z)` outside the grid).
+- **One fact, one place:** State domain meaning, units, and valid ranges once on the Input/Output type fields. On getters, JSON fields, and `defaults`, add JSDoc only when it conveys extra contract information (such as `independent of current parcel occupancy`).
+- **Public API JSDoc:** Document every file header, exported function, class, constructor, and public method with `/** ... */`. Omit `@returns` on `void` methods and constructors; omit JSDoc on overrides whose contract is unchanged from the base class. Use inline `//` comments only to explain *why*.
+- **Safe construction:** Validate initial values directly in the constructor; never call overridable methods such as `setValues()` from a constructor.
+- **Error and null contract:** Throw `RangeError` for invalid domain inputs (`sim/`). Use `Error` for environment, GPU, or runtime failures. Return `null` only for valid lookup misses (e.g. `cellAt`) or documented absent lifecycle states (e.g. `renderer.backend` before `init()` or after `dispose()`).
+- **GPU modules (`src/lib/gpu/`):** Document parameter cadence (A8: structure rebuild vs. live uniform update), GPU resource ownership, and `dispose()` responsibilities.
+- **Preview modules (`preview/`):** Document mount target, DOM/listener side effects, and the returned cleanup/dispose contract.
 - **Non-TS files:** Use native comment syntax at the top of `.svelte` (`<!-- ... -->`), `.html` (`<!-- ... -->`), and `.css` (`/* ... */`) files.
