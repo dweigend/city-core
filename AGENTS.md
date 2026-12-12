@@ -2,7 +2,7 @@
 
 Lean core for the city-builder sandbox: headless simulations plus GPU rendering. SvelteKit, TypeScript, Bun, three.js (WebGPU + TSL). Repository text in English.
 
-Every change follows the `port` skill: minimal code, the shared syntax, the coding rules and the naming rules defined there.
+Every change follows the `port` skill and [coding standards](docs/coding-standards.md). Verify changes with `bun run lint && bun run check`.
 
 ## Layout
 
@@ -11,7 +11,7 @@ The repository strictly separates the `city-core` library (`src/lib/`) from the 
 - `src/lib/sim/` — headless simulations. Data in, plain objects and typed arrays out. three.js only from the allow-list (B2).
 - `src/lib/gpu/` — the renderer: owns the three.js scene and meshes, one instanced draw per kind, TSL shaders.
 - `src/lib/index.ts` — the only public entry point of the core library.
-- `preview/` — browser preview & interactive playground (SvelteKit app); `preview/lab/<name>/` holds one verification page per module.
+- `preview/` — browser preview and interactive playground (SvelteKit app). Every demo, including each module verification page in `preview/lab/<name>/`, must mount the shared split-view shell in `preview/playground-shell.ts`.
 - `static/` — static assets served by the preview app (e.g., `favicon.svg`).
 - `experiments/` — local, git-ignored workspace for new modules (see Experiments first).
 
@@ -19,8 +19,8 @@ The repository strictly separates the `city-core` library (`src/lib/`) from the 
 
 Every new module is built in three stages, in this order:
 
-1. **Experiment:** build it in `experiments/<name>/` until it works and looks right. No rules apply there; quick and dirty is fine. Run it with `bunx vite experiments/<name>` (an `index.html` plus `.ts` files).
-2. **Radical refactor:** reduce it to the minimal code that keeps the same result, in the syntax and under all rules of this file.
+1. **Experiment:** build it in `experiments/<name>/` until it works and looks right. Mount the shared split-view playground from `../../preview/playground-shell.ts` and make the scene script editable in its TypeScript editor. Every experiment and demo uses this shell with its live WebGPU viewport. Bespoke HTML layouts, custom HUDs, and per-experiment UIs are prohibited. Put scene controls in the viewport’s `lil-gui` panel. Run the experiment with `bunx vite experiments/<name>`.
+2. **Radical refactor:** keep the same result with minimal, clearly readable code following [the coding standards](docs/coding-standards.md).
 3. **Transfer:** only then write it into `src/` (with its lab page), as new code, never by copying the experiment.
 
 Nothing in `src/` or `preview/` imports from `experiments/`, and nothing in `src/lib/` imports from `preview/`. The `experiments/` folder is never committed and may be deleted at any time.
@@ -73,8 +73,10 @@ Private study library with one TypeScript function per file, ported from other l
 
 ## Docs
 
+- [docs/coding-standards.md](docs/coding-standards.md) — TypeScript style, naming, and Biome limits.
 - `docs/structure.md` — folder boundaries separating the core library from the preview app, static assets, experiments and docs.
 - `docs/syntax.md` — the public syntax of the library. Every module follows it.
+- `docs/grid.md` — Grid topology, public queries, and implementation stages.
 - `docs/index.html` — functions of the private city-reference repository that are built and checked (🟢). Search here first when you need a function.
 - `docs/reference.html` — all candidate functions and ideas, with status 🔴 not created, 🟡 file exists but not checked, 🟢 type check passed. A new idea goes here as a new row with 🔴.
 

@@ -12,7 +12,13 @@ city-core/
 │   └── index.ts      Single public entry point of the library
 ├── preview/          Browser preview & interactive playground (SvelteKit)
 │   ├── +layout.svelte
-│   ├── +page.svelte  Split-view TypeScript playground (CodeMirror + three.js)
+│   ├── +page.svelte  Main playground demo
+│   ├── playground-shell.ts    Shared split-view TypeScript editor and WebGPU viewport
+│   ├── playground-shell.css   Shared playground styles
+│   ├── viewport-template.ts   Renderer, camera, controls, GUI, and frame loop for scene scripts
+│   ├── code-editor.ts         CodeMirror TypeScript editor
+│   ├── script-runner.ts       Script runner
+│   ├── default-scene-script.txt Default playground script
 │   ├── lab/<name>/   One focused verification page per core module
 │   ├── app.html      HTML shell for the preview app
 │   └── app.d.ts      SvelteKit app types
@@ -24,7 +30,7 @@ city-core/
 ## Folder rules
 
 ### `src/lib/sim/` — Headless simulations
-- **Belongs here:** domain classes (`CityScene`, `CityNode`, later `Terrain`, `Grid`, `Space`, `House`, ...), pure simulation functions, deterministic RNG/hashing (`rng.ts`), plain data structures and typed arrays.
+- **Belongs here:** domain classes (`CityScene` in `city-scene.ts`, `CityNode` in `city-node.ts`, later `Terrain`, `Grid`, `Space`, `House`, ...), pure simulation functions, input validation (`value-validation.ts`), deterministic seeded random/hashing (`seeded-random.ts`), plain data structures and typed arrays.
 - **Must NOT go here:** `Object3D`, meshes, renderers, lights, cameras, TSL, `three/addons/*`, `three/webgpu`, `three/tsl`, browser globals (`window`, `document`, `navigator`, `requestAnimationFrame`), `Math.random()`, Svelte files, or imports from `src/lib/gpu/`, `preview/`, or `experiments/`.
 - **Allowed three.js imports (B2):** `three/src/math`, `extras/curves`, `Curve.computeFrenetFrames`, `ShapeUtils`, `Earcut`.
 
@@ -37,19 +43,21 @@ city-core/
 - **Must NOT go here:** implementation logic, side effects, or preview-only helpers.
 
 ### `preview/` — Preview & playground app
-- **Belongs here:** the SvelteKit preview routes (`+layout.svelte`, `+page.svelte`, `lab/<name>/`), playground editor & script runner (`playground.ts`, `default-script.txt`), `app.html`, `app.d.ts`, `OrbitControls`, `Stats`, and `lil-gui` wiring. Imports the library strictly through `#lib` (`src/lib/index.ts`).
+- **Belongs here:** the SvelteKit preview routes (`+layout.svelte`, `+page.svelte`, `lab/<name>/`), shared split-view shell (`playground-shell.ts`, `playground-shell.css`), CodeMirror editor (`code-editor.ts`), viewport template (`viewport-template.ts`), script runner and editable scene scripts (`script-runner.ts`, `default-scene-script.txt`), `app.html`, `app.d.ts`, `OrbitControls`, `Stats`, and `lil-gui` wiring. Imports the library strictly through `#lib` (`src/lib/index.ts`).
 - **Must NOT go here:** reusable core simulation or rendering logic (move it to `src/lib/`), or imports from `experiments/`.
+
+Every demo under `preview/` and `preview/lab/<name>/`, and every experiment under `experiments/<name>/`, must mount `preview/playground-shell.ts`. The shell provides the CodeMirror TypeScript editor on the left and the live WebGPU viewport on the right. Bespoke HTML layouts, custom HUDs, and per-experiment UIs are prohibited. The shell mounts `#viewport` for `createCityTemplate()` from the `city-template` script module. This element hosts the canvas, stats, and `lil-gui` panel for each run. Define scene controls in the editable script using `lil-gui`.
 
 ### `static/` — Static preview assets
 - **Belongs here:** static files served directly by SvelteKit for the preview app (such as `favicon.svg`).
 - **Must NOT go here:** library code, runtime simulation data, or assets imported by `src/lib/`.
 
 ### `experiments/` — Local sandbox (git-ignored)
-- **Belongs here:** quick-and-dirty prototypes for new modules (`experiments/<name>/`), run with `bunx vite experiments/<name>`.
+- **Belongs here:** quick-and-dirty prototypes for new modules (`experiments/<name>/`), run with `bunx vite experiments/<name>`. Each experiment imports its shared shell from `../../preview/playground-shell.ts` and passes its editable script and any extra module bindings at mount time.
 - **Must NOT go here:** anything imported by `src/` or `preview/`, or anything expected to be committed.
 
 ### `docs/` — Documentation
-- **Belongs here:** `syntax.md`, `structure.md`, `index.html` (verified `city-reference` functions), and `reference.html` (candidates).
+- **Belongs here:** `coding-standards.md`, `syntax.md`, `structure.md`, `grid.md`, `index.html` (verified `city-reference` functions), and `reference.html` (candidates).
 - **Must NOT go here:** executable source code imported by the library or preview app.
 
 ## Dependencies (`package.json`)

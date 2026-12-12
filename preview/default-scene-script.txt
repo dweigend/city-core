@@ -1,0 +1,35 @@
+// Explore a CityScene with the shared viewport and controls.
+
+import type { CityScene } from 'city-core';
+import { createCityTemplate } from 'city-template';
+
+const template = await createCityTemplate({ seed: 42, title: 'CityScene' });
+const scene: CityScene = template.scene;
+const { camera, controls, gui, dispose } = template;
+camera.position.set(14, 11, 14);
+controls.target.set(0, 1.5, 0);
+
+const state = {
+	seed: scene.seed,
+	reroll: () => scene.reroll(),
+	tick: () => scene.tick(),
+	togglePlay: () => (scene.playing ? scene.pause() : scene.play()),
+	reset: () => scene.reset(),
+	logJSON: () => console.log(JSON.stringify(scene.toJSON(), null, 2))
+};
+
+gui.add(state, 'seed', 0, 0xffffffff, 1).listen().onFinishChange((seed: number) => {
+	scene.setValues({ seed });
+});
+gui.add(scene, 'step').disable().listen();
+gui.add(state, 'reroll');
+gui.add(state, 'tick');
+const play = gui.add(state, 'togglePlay').name('play');
+gui.add(state, 'reset');
+gui.add(state, 'logJSON');
+scene.addEventListener('change', () => {
+	state.seed = scene.seed;
+	play.name(scene.playing ? 'pause' : 'play');
+});
+
+export { dispose };

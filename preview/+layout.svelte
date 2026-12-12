@@ -1,3 +1,5 @@
+<!-- Sets the shared preview favicon and renders the current route. -->
+
 <script lang="ts">
 	import type { LayoutProps } from './$types';
 

@@ -1,0 +1,154 @@
+// Mounts the shared split-view layout and connects its editor, toolbar, and runner.
+
+import { createCodeEditor } from './code-editor.ts';
+import {
+	createPlaygroundRunner,
+	type PlaygroundModules,
+	type PlaygroundRunner
+} from './script-runner.ts';
+import './playground-shell.css';
+
+interface PlaygroundOptions {
+	readonly script: string;
+	readonly filename?: string;
+	readonly title?: string;
+	readonly extraModules?: PlaygroundModules;
+}
+
+const defaults = {
+	debounceMs: 500,
+	editorWidth: { min: 22, initial: 48, max: 75 }
+} as const;
+
+export function mountPlaygroundShell(target: HTMLElement, options: PlaygroundOptions): () => void {
+	const shell = createLayout();
+	const pane = requiredElement(shell, '.editor-pane');
+	const splitter = requiredElement(shell, '.splitter');
+	const errorBar = requiredElement(shell, '.error-bar');
+	const runner = createPlaygroundRunner(requiredElement(shell, '#viewport'), options.extraModules);
+	const { run, scheduleRun, cancelRun } = createDebouncedRun(runner, readCode, errorBar);
+
+	bindToolbar(shell, pane, splitter, options.filename ?? 'script.ts', () => void run());
+	bindSplitter(shell, pane, splitter);
+	if (options.title !== undefined) document.title = options.title;
+	target.append(shell);
+
+	const editor = createCodeEditor(
+		requiredElement(shell, '.editor-host'),
+		options.script,
+		() => void run(),
+		scheduleRun
+	);
+	function readCode(): string {
+		return editor.state.doc.toString();
+	}
+	void run();
+	return () => {
+		cancelRun();
+		runner.stop();
+		editor.destroy();
+		shell.remove();
+	};
+}
+
+function createLayout(): HTMLElement {
+	const shell = document.createElement('main');
+	shell.className = 'playground-shell';
+	shell.innerHTML = `
+		<section class="editor-pane" id="playground-editor" style="width: ${defaults.editorWidth.initial}%">
+			<header class="tab-bar">
+				<div class="tab"><span class="file-badge">TS</span><span class="filename"></span></div>
+				<div class="actions">
+					<button type="button" class="icon-btn run" title="Run (Ctrl/⌘+Enter)"
+						aria-label="Run script">↻</button>
+					<button type="button" class="icon-btn close" title="Close editor"
+						aria-label="Close editor">×</button>
+				</div>
+			</header>
+			<div class="editor-host"></div>
+			<div class="error-bar" role="alert" hidden></div>
+		</section>
+		<hr class="splitter" aria-orientation="vertical">
+		<section class="viewport-pane" aria-label="Live WebGPU viewport">
+			<div id="viewport" class="viewport"></div>
+			<button type="button" class="toggle-btn" aria-controls="playground-editor"
+				aria-label="Toggle code editor">&lt;/&gt;</button>
+		</section>`;
+	return shell;
+}
+
+function requiredElement(shell: HTMLElement, selector: string): HTMLElement {
+	const element = shell.querySelector<HTMLElement>(selector);
+	if (!element) throw new Error(`Missing playground element ${selector}`);
+	return element;
+}
+
+function bindToolbar(
+	shell: HTMLElement,
+	pane: HTMLElement,
+	splitter: HTMLElement,
+	filename: string,
+	onRun: () => void
+): void {
+	const toggle = requiredElement(shell, '.toggle-btn');
+	function setEditorOpen(open: boolean): void {
+		pane.hidden = !open;
+		splitter.hidden = !open;
+		toggle.title = open ? 'Hide editor' : 'Show editor';
+		toggle.setAttribute('aria-expanded', String(open));
+	}
+
+	requiredElement(shell, '.filename').textContent = filename;
+	requiredElement(shell, '.close').onclick = () => {
+		setEditorOpen(false);
+		toggle.focus();
+	};
+	requiredElement(shell, '.run').onclick = onRun;
+	toggle.onclick = () => setEditorOpen(pane.hidden === true);
+	setEditorOpen(true);
+}
+
+function bindSplitter(shell: HTMLElement, pane: HTMLElement, splitter: HTMLElement): void {
+	splitter.onpointerdown = (event) => {
+		splitter.setPointerCapture(event.pointerId);
+		shell.classList.add('dragging');
+	};
+	splitter.onpointermove = (event) => {
+		if (!splitter.hasPointerCapture(event.pointerId)) return;
+		const { left, width } = shell.getBoundingClientRect();
+		const percent = ((event.clientX - left) / width) * 100;
+		const { min, max } = defaults.editorWidth;
+		pane.style.width = `${Math.min(max, Math.max(min, percent))}%`;
+	};
+	splitter.onlostpointercapture = () => shell.classList.remove('dragging');
+}
+
+function createDebouncedRun(
+	runner: PlaygroundRunner,
+	readCode: () => string,
+	errorBar: HTMLElement
+) {
+	let timer: ReturnType<typeof setTimeout>;
+	let revision = 0;
+
+	async function run(): Promise<void> {
+		clearTimeout(timer);
+		const current = ++revision;
+		const error = await runner.run(readCode());
+		if (current !== revision) return;
+		errorBar.textContent = error;
+		errorBar.hidden = error === null;
+	}
+
+	function scheduleRun(): void {
+		clearTimeout(timer);
+		timer = setTimeout(() => void run(), defaults.debounceMs);
+	}
+
+	function cancelRun(): void {
+		clearTimeout(timer);
+		revision += 1;
+	}
+
+	return { run, scheduleRun, cancelRun };
+}

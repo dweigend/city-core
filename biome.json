@@ -33,8 +33,27 @@
 		"enabled": true,
 		"rules": {
 			"preset": "recommended",
+			"complexity": {
+				"noExcessiveCognitiveComplexity": {
+					"level": "error",
+					"options": { "maxAllowedComplexity": 15 }
+				},
+				"noExcessiveLinesPerFunction": {
+					"level": "warn",
+					"options": { "maxLines": 35, "skipBlankLines": true }
+				}
+			},
+			"nursery": {
+				"noExcessiveNestedBlocks": { "level": "warn", "options": { "max": 2 } }
+			},
 			"style": {
-				"noNonNullAssertion": "error"
+				"noExcessiveLinesPerFile": {
+					"level": "warn",
+					"options": { "maxLines": 200, "skipBlankLines": true }
+				},
+				"noNestedTernary": "error",
+				"noNonNullAssertion": "error",
+				"noUselessElse": "error"
 			},
 			"suspicious": {
 				"noExplicitAny": "error"

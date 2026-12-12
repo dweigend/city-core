@@ -1,0 +1,80 @@
+# Grid Architecture (First Principles)
+
+Canonical design lock for the adaptive `Grid` layer in `city-core`. Follows `AGENTS.md` (A1–A9, B1–B7) and `docs/syntax.md` (Y-up, meters, radians, inputs-only `toJSON`, no `load*`).
+
+## 1. Core Data Model (Planar Cell Complex)
+
+Every grid — regardless of shape, scale, or composition — compiles to one planar cell complex in `(x, z)` with derived elevation `y`:
+
+- **Vertices:** `key -> { x, y, z }` — shared corners exist once across all incident cells and seams.
+- **Cells:** `key -> vertexKeys[]` — closed CCW n-gon rings viewed from `+Y` (`n >= 3`: triangles, quads, pentagons, hexagons, Voronoi, organic, concave, and seam-subdivided polygons).
+- **Half-Edges (derived):** each ring side `(cellKey, sideIndex)` maps to an undirected canonical corner pair:
+  - `1` owner = outer or shore boundary edge
+  - `2` owners in opposite directions = reciprocal neighbors (twin)
+  - `> 2` owners, same-direction sharing, T-contacts, or overlapping interiors = invalid (atomic reject)
+
+Because a seam between two differently subdivided grids inserts vertices along a shared edge, a square cell naturally becomes a 5- or 6-gon. Supporting general n-gons from day one eliminates special cases for both seams and upper layers.
+
+## 2. Five Orthogonal Axes
+
+Instead of one flat list of overlapping presets, a `Grid` separates five orthogonal concerns:
+
+| Axis | Role | Values / Contract |
+| --- | --- | --- |
+| `level` | Scale tier | `'coarse'` (building blocks / parcels, built first) · `'fine'` (sub-cells inside a coarse parent cell, later) |
+| `pattern` | Cell topology | `'square'` (default, 10 m) · `'triangle'` · `'hex'` · `'quad'` (organic) · `'voronoi'` · `'polygons'` (authored n-gons) |
+| `scope` | Spatial extent | Scene default bounds · `region` polygon (district/area) · `parentCell` (turns a grid into a fine subgrid) |
+| `adapt` | Environment conformance | `terrain: 'none' \| 'height' \| 'contour'` · `shore: 'none' \| 'clip' \| 'morph'` · `jitter` (seeded via A6) |
+| `seams` | Multi-grid joining | Composite grids stitch opposing boundary chains via `t in [0, 1]` interval union, inserting shared corners into both rings with zero T-junctions |
+
+## 3. Public Syntax (`docs/syntax.md` style)
+
+```ts
+const grid = new Grid(); // valid default: flat 10 m coarse square grid
+scene.add(grid);
+
+const oldTown = new Grid({
+	name: 'old-town',
+	pattern: 'quad',
+	cellSize: 18,
+	region: oldTownPolygon,
+	adapt: { terrain: 'height', shore: 'morph', jitter: 0.2 }
+});
+const harbor = new Grid({
+	name: 'harbor',
+	pattern: 'square',
+	cellSize: 12,
+	region: harborPolygon
+});
+
+const cityGrid = new Grid({ name: 'city' });
+cityGrid.add(oldTown, harbor); // stitches shared borders via interval seams
+scene.add(cityGrid);
+
+// Uniform query contract across all patterns and seams:
+cityGrid.cells;              // deterministic cell keys
+cityGrid.cellRing(cellKey);  // ordered CCW vertices [{ x, y, z }, ...] (n >= 3)
+cityGrid.neighbors(cellKey); // shared-edge neighbors
+cityGrid.boundary();         // open outer/shore edges
+cityGrid.cellAt(x, z);       // spatial cell lookup
+
+// Adaptive volumes unfold directly from any n-gon cell ring (A1, A4, A9):
+scene.add(new House({ name: 'block-a', cell: cellKey, height: 14 }));
+```
+
+## 4. Ownership & Adaptive Volumes
+
+- **Grid** owns only planar addresses, n-gon rings, seams, and derived CPU elevation/boundary data (A2). It never knows about `Space`, `House`, or `Paths` (A1).
+- **Volumes (`House` / later `Space`)** read any `cellRing` (`n >= 3`) + vertical window (`bottom` from vertex `y`, level `top = max(bottom) + height`) and build floor, `n` side walls, and cap (concave triangulation via allow-listed `ShapeUtils` / `Earcut`, T1). Optional `inset` offsets the footprint inward.
+- **Terrain & river updates** move shared canonical vertices once (height `y` or damped `shore-morph` XZ shift), keeping cell keys, seams, neighbors, and volumes watertight and stable (A4).
+
+## 5. Staged Implementation Plan
+
+Build strictly step by step (`experiments/<name>/` -> radical refactor -> `src/lib/` + `preview/lab/<name>/`, follow [the coding standards](coding-standards.md), commit + checkpoint after each David-approved step):
+
+1. **Stage 1 — Coarse Topology Core:** shared vertex table, CCW n-gon cell rings, derived half-edge incidence (`neighbors`, `boundary`, validation), plus `'square'` (10 m default) and `'polygons'` (3/4/5/6-gon & concave proof).
+2. **Stage 2 — Seam System:** pure `t in [0, 1]` interval-stitching function joining differently subdivided sub-grids cleanly without T-junctions.
+3. **Stage 3 — Adaptive n-Gon Volumes:** `House` unfolding directly from any `cellRing` (triangle, quad, pentagon, hexagon, seam-subdivided cell) with live re-derivation on `grid.setValues()`.
+4. **Stage 4 — Additional Patterns:** `'quad'` (organic, via `city-reference`), `'hex'`, `'triangle'`, `'voronoi'` — one small module per pattern on demand.
+5. **Stage 5 — Terrain & River Adaptation:** once `Terrain` exists, per-vertex elevation sampling, contour orientation, damped `shore-morph`, and shared-edge `shore-clip`.
+6. **Stage 6 — Fine Subgrid:** `level: 'fine'` / `scope: parentCell` subdividing coarse cells (corner quads / strips) using the same complex and seam primitives.
