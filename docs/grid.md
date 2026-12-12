@@ -2,6 +2,8 @@
 
 Canonical design lock for the adaptive `Grid` layer in `city-core`. Follows `AGENTS.md` (A1–A9, B1–B7) and `docs/syntax.md` (Y-up, meters, radians, inputs-only `toJSON`, no `load*`).
 
+All six patterns are implemented. In [/lab/grid](/lab/grid), choose `square`, `quad`, `triangle`, `hex`, `voronoi` or `polygons` independently for Old Town and Harbor. Move the shared border to inspect seam stops, reciprocal twins and cell convexity live.
+
 ## 1. Core Data Model (Planar Cell Complex)
 
 Every grid — regardless of shape, scale, or composition — compiles to one planar cell complex in `(x, z)` with derived elevation `y`:

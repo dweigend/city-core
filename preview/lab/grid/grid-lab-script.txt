@@ -1,11 +1,18 @@
 /** Explore two districts. Hover to see neighbors and click to pin a cell. */
 
-import { CityScene, Grid } from 'city-core';
+import { CityScene, Grid, type GridOptions, type Ring } from 'city-core';
 import { createGridViewer } from 'grid-lab-viewer';
 
+type DistrictSettings = {
+	pattern: Grid['pattern'];
+	cellSize: number;
+	rotation: number;
+	organic: number;
+	relaxSteps: number;
+};
+
 const scene = new CityScene({ seed: 42 });
-const port = { cellSize: 12, rotation: 0.4 };
-const town = { cellSize: 18, organic: 0.85, relaxSteps: 12 };
+const patterns = ['square', 'quad', 'triangle', 'hex', 'voronoi', 'polygons'];
 const border = { x: 6, z: -16 };
 const view = { frames: false };
 
@@ -20,33 +27,25 @@ const harbor = new Grid({
 	name: 'harbor',
 	pattern: 'square',
 	region: [west, east, [71, -54], [73, 50], north, corner],
-	...port
+	cellSize: 12,
+	rotation: 0.4
 });
 const oldTown = new Grid({
 	name: 'old-town',
 	pattern: 'quad',
 	region: townRegion(),
-	...town
+	cellSize: 18,
+	organic: 0.85,
+	relaxSteps: 12
 });
 scene.add(harbor);
 harbor.add(oldTown);
 
-const quadKey = `${harbor.name}/${oldTown.name}`;
-const { gui, setFrames, dispose } = await createGridViewer(harbor, quadKey);
-const updateTown = () => oldTown.setValues(town);
-const updateHarbor = () => harbor.setValues(port);
+const { gui, setFrames, dispose } = await createGridViewer(harbor, oldTown);
+districtControls('Old Town', oldTown, parcels(-1), 10, 28);
+districtControls('Harbor', harbor, parcels(1), 8, 24);
+
 const moveBorder = () => oldTown.setValues({ region: townRegion() });
-
-const quad = gui.addFolder('Old Town · Quad');
-quad.add(town, 'cellSize', 10, 28, 1).name('Cell size').onChange(updateTown);
-quad.add(town, 'organic', 0, 1, 0.01).name('Organic').onChange(updateTown);
-quad.add(town, 'relaxSteps', 0, 20, 1).name('Relax steps').onChange(updateTown);
-quad.add({ reroll: () => oldTown.reroll() }, 'reroll').name('Reroll');
-
-const square = gui.addFolder('Harbor · Square');
-square.add(port, 'cellSize', 8, 24, 1).name('Cell size').onChange(updateHarbor);
-square.add(port, 'rotation', -1.2, 1.2, 0.01).name('Rotation').onChange(updateHarbor);
-
 const seam = gui.addFolder('Shared border');
 seam.add(border, 'x', -32, 36, 1).name('Border X').onChange(moveBorder);
 seam.add(border, 'z', -38, 42, 1).name('Border Z').onChange(moveBorder);
@@ -54,3 +53,66 @@ gui.add(view, 'frames').name('Local (u, v) frames').onChange(setFrames);
 setFrames(view.frames);
 
 export { dispose };
+
+function districtControls(title: string, grid: Grid, polygons: Ring[], min: number, max: number) {
+	const settings = {
+		pattern: grid.pattern,
+		cellSize: grid.cellSize ?? 12,
+		rotation: grid.rotation ?? 0,
+		organic: grid.organic ?? 0.7,
+		relaxSteps: grid.relaxSteps ?? 2
+	};
+	const folder = gui.addFolder(title);
+	folder.add(settings, 'pattern', patterns).name('Pattern').onChange(update);
+	const size = folder.add(settings, 'cellSize', min, max, 1).name('Cell size').onChange(update);
+	const angle = folder.add(settings, 'rotation', -1.2, 1.2, 0.01).name('Rotation').onChange(update);
+	const jitter = folder.add(settings, 'organic', 0, 1, 0.01).name('Organic').onChange(update);
+	const steps = folder.add(settings, 'relaxSteps', 0, 20, 1).name('Relax steps').onChange(update);
+	const reroll = folder.add({ reroll: () => grid.reroll() }, 'reroll').name('Reroll');
+
+	function display(active: GridOptions) {
+		size.show('cellSize' in active);
+		angle.show('rotation' in active);
+		for (const control of [jitter, steps, reroll]) control.show('organic' in active);
+	}
+	function update() {
+		const active = options(settings, polygons);
+		grid.setValues(active);
+		display(active);
+	}
+	display(options(settings, polygons));
+}
+
+function options(settings: DistrictSettings, polygons: Ring[]): GridOptions {
+	const { pattern, cellSize, rotation, organic, relaxSteps } = settings;
+	if (pattern === 'polygons') return { pattern, polygons };
+	if (pattern === 'quad' || pattern === 'voronoi') {
+		return { pattern, cellSize, organic, relaxSteps };
+	}
+	return { pattern, cellSize, rotation };
+}
+
+// Measure inward from each coast. Grid clips the outer lots to the moving district.
+function parcels(side: -1 | 1): Ring[] {
+	const lots: Ring[] = [
+		// An L and its inset lot.
+		[[12, -37], [26, -37], [26, -19], [42, -19], [42, -5], [12, -5]],
+		[[26, -37], [42, -37], [42, -19], [26, -19]],
+		// A hexagon surrounded by four pentagons and two narrow lots.
+		[[17, 11], [27, 4], [37, 11], [37, 24], [27, 31], [17, 24]],
+		[[12, -5], [27, -5], [27, 4], [17, 11], [12, 11]],
+		[[27, -5], [42, -5], [42, 11], [37, 11], [27, 4]],
+		[[12, 24], [17, 24], [27, 31], [27, 40], [12, 40]],
+		[[27, 31], [37, 24], [42, 24], [42, 40], [27, 40]],
+		[[12, 11], [17, 11], [17, 24], [12, 24]],
+		[[37, 11], [42, 11], [42, 24], [37, 24]],
+		[[12, -60], [42, -60], [42, -37], [12, -37]],
+		[[12, 40], [42, 40], [42, 60], [12, 60]]
+	];
+	for (const [start, end] of [[0, 12], [42, 61], [61, 120]]) {
+		for (const z of [-60, -36, -12, 12, 36]) {
+			lots.push([[start, z], [end, z], [end, z + 24], [start, z + 24]]);
+		}
+	}
+	return lots.map((lot) => lot.map(([x, z]) => [side * (75 - x), z]));
+}

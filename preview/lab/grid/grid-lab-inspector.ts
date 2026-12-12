@@ -1,7 +1,7 @@
-/** Indexes one public mesh snapshot for drawing and checks its seam and local frames. */
+/** Indexes one public mesh snapshot for drawing and checks its seam and cell rings. */
 
 import { Line3, Vector3 } from 'three/webgpu';
-import type { GridMesh } from '#lib';
+import type { Grid, GridMesh } from '#lib';
 
 export interface GridInspection {
 	/** Current root snapshot, shared with the CPU picker. */
@@ -20,7 +20,7 @@ export interface GridInspection {
 		readonly cells: number;
 		/** Four-sided cells among flexible cells. */
 		readonly quads: string;
-		/** Convex frames among all cells. */
+		/** Convex rings among all cells, ignoring straight seam stops. */
 		readonly convex: string;
 		/** Vertices strictly inside unsplit edges. */
 		readonly junctions: number;
@@ -30,9 +30,11 @@ export interface GridInspection {
 }
 
 /** Derives the lab's edge tables and diagnostics without modifying the simulation buffers. */
-export function inspectGrid(mesh: GridMesh, quadKey: string): GridInspection {
+export function inspectGrid(mesh: GridMesh, patterns: readonly Grid['pattern'][]): GridInspection {
 	const { cellVertex, cellStart, twin, district } = mesh;
-	const points = mesh.vertexKeys.map((_, i) => new Vector3().fromArray(mesh.position, 3 * i));
+	const points = mesh.vertexKeys.map((_, i) =>
+		new Vector3().fromArray(mesh.position, POSITION_STRIDE * i)
+	);
 	const owners = new Int32Array(twin.length);
 	const ends = new Uint32Array(twin.length);
 	const rings = mesh.cellKeys.map((_, cell) => {
@@ -44,28 +46,34 @@ export function inspectGrid(mesh: GridMesh, quadKey: string): GridInspection {
 		return Array.from(cellVertex.subarray(start, end), (vertex) => points[vertex]);
 	});
 	const adjacent = twin.map((side) => (side < 0 ? -1 : owners[side]));
-	const quad = mesh.districtKeys.indexOf(quadKey);
-	const frames = rings.map((_, cell) => readFrame(mesh.frame, cell));
-	const flexible = rings.filter((_, cell) => district[cell] === quad);
-	const quads = rings.filter(
-		(ring, cell) => district[cell] === quad && ring.length === 4 && frames[cell].length === 4
-	);
+	const corners = rings.map(ringCorners);
+	const flexible = corners.filter((_, cell) => patterns[district[cell]] === 'quad');
+	const quads = flexible.filter((ring) => ring.length === 4);
 	const metrics = {
-		cells: frames.length,
+		cells: rings.length,
 		quads: ratio(quads.length, flexible.length),
-		convex: ratio(frames.filter(isConvex).length, frames.length),
+		convex: ratio(corners.filter(isConvex).length, rings.length),
 		junctions: countJunctions(mesh, points, ends),
 		reciprocal: reciprocalTwins(mesh, ends)
 	};
 	return { mesh, points, ends, adjacent, rings, metrics };
 }
 
+const POSITION_STRIDE = 3;
 const FLOAT32_EPSILON = 2 ** -23;
 
-function readFrame(buffer: Float32Array, cell: number): Vector3[] {
-	const frame = [0, 1, 2, 3].map((i) => new Vector3().fromArray(buffer, 12 * cell + 3 * i));
-	if (frame[2].equals(frame[3])) frame.pop();
-	return frame;
+function turn(start: Vector3, point: Vector3, end: Vector3): number {
+	return (point.x - start.x) * (end.z - point.z) - (point.z - start.z) * (end.x - point.x);
+}
+
+function ringCorners(ring: Vector3[]): Vector3[] {
+	return ring.filter((point, i) => {
+		const previous = ring[(i + ring.length - 1) % ring.length];
+		const next = ring[(i + 1) % ring.length];
+		// A straight stop can move slightly when its coordinates are packed into Float32.
+		const slack = FLOAT32_EPSILON * Math.max(1, previous.length(), point.length(), next.length());
+		return Math.abs(turn(previous, point, next)) > slack * previous.distanceTo(next);
+	});
 }
 
 function ratio(count: number, total: number): string {
@@ -80,12 +88,10 @@ function reciprocalTwins({ twin, cellVertex }: GridMesh, ends: Uint32Array): boo
 	);
 }
 
-function isConvex(frame: Vector3[]): boolean {
-	return frame.every((point, i) => {
-		const next = frame[(i + 1) % frame.length];
-		const last = frame[(i + 2) % frame.length];
-		return (next.x - point.x) * (last.z - next.z) > (next.z - point.z) * (last.x - next.x);
-	});
+function isConvex(ring: Vector3[]): boolean {
+	return ring.every(
+		(point, i) => turn(point, ring[(i + 1) % ring.length], ring[(i + 2) % ring.length]) > 0
+	);
 }
 
 function countJunctions(mesh: GridMesh, points: Vector3[], ends: Uint32Array): number {

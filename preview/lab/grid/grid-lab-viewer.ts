@@ -18,6 +18,7 @@ interface GridViewer {
 }
 
 interface DrawingTarget {
+	inspect(): GridInspection;
 	readonly scene: THREE.Scene;
 	readonly panel: ReturnType<typeof mountPanels>;
 	readonly camera: THREE.Camera;
@@ -25,20 +26,21 @@ interface DrawingTarget {
 }
 
 /**
- * Displays the root grid and reports quad coverage for the given district path.
+ * Displays a root grid and its single child, in mesh district order.
  * Export the returned disposer so the shell can await teardown before the next run.
  */
-export async function createGridViewer(grid: Grid, quadKey: string): Promise<GridViewer> {
+export async function createGridViewer(grid: Grid, child: Grid): Promise<GridViewer> {
 	const container = document.getElementById('viewport');
 	if (!container) throw new Error('Missing playground viewport');
-	const initial = inspectGrid(grid.mesh, quadKey);
+	const inspect = () => inspectGrid(grid.mesh, [grid.pattern, child.pattern]);
+	const initial = inspect();
 	const renderer = await startRenderer(container);
 	const scene = new THREE.Scene();
 	scene.background = new THREE.Color(0x14232e);
 	const orbit = mountCamera(container, renderer, initial.mesh);
 	const panel = mountPanels(container, initial.metrics);
-	const target = { scene, panel, camera: orbit.camera, canvas: renderer.domElement };
-	const view = mountDrawing(target, grid, quadKey, initial);
+	const target = { scene, panel, inspect, camera: orbit.camera, canvas: renderer.domElement };
+	const view = mountDrawing(target, grid, initial);
 	let disposal: Promise<void> | undefined;
 
 	function dispose(): Promise<void> {
@@ -99,7 +101,7 @@ function mountPanels(container: HTMLElement, initial: GridInspection['metrics'])
 	const mesh = gui.addFolder('Mesh');
 	mesh.add(metrics, 'cells').name('Cells').disable().listen();
 	mesh.add(metrics, 'quads').name('Flexible quads').disable().listen();
-	mesh.add(metrics, 'convex').name('Convex frames').disable().listen();
+	mesh.add(metrics, 'convex').name('Convex cells').disable().listen();
 	mesh.add(metrics, 'junctions').name('T-junctions').disable().listen();
 	mesh.add(metrics, 'reciprocal').name('Reciprocal twins').disable().listen();
 	const live = { cell: '', drawCalls: 0, frameMs: 0 };
@@ -110,7 +112,7 @@ function mountPanels(container: HTMLElement, initial: GridInspection['metrics'])
 	return { ...panels, metrics, live };
 }
 
-function mountDrawing(target: DrawingTarget, grid: Grid, quadKey: string, initial: GridInspection) {
+function mountDrawing(target: DrawingTarget, grid: Grid, initial: GridInspection) {
 	const { scene, panel, camera, canvas } = target;
 	let mesh = initial.mesh;
 	let frames = false;
@@ -124,7 +126,7 @@ function mountDrawing(target: DrawingTarget, grid: Grid, quadKey: string, initia
 	});
 
 	function rebuild(): void {
-		const next = inspectGrid(grid.mesh, quadKey);
+		const next = target.inspect();
 		drawing.dispose();
 		mesh = next.mesh;
 		drawing = drawGrid(scene, grid, next, frames);
