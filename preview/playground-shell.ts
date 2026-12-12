@@ -7,6 +7,7 @@ import {
 	type PlaygroundModules,
 	type PlaygroundRunner
 } from './script-runner.ts';
+import { watchMobileLayout } from './viewport-template.ts';
 import './playground-shell.css';
 
 export interface PlaygroundOptions {
@@ -22,7 +23,7 @@ export interface PlaygroundOptions {
 
 const defaults = {
 	debounceMs: 500,
-	editorWidth: { min: 22, initial: 48, max: 75 }
+	editorWidth: { min: 22, max: 75 }
 } as const;
 
 /** Appends the editor and viewport to target. The returned function stops runs and removes both. */
@@ -44,9 +45,11 @@ export function mountPlaygroundShell(target: HTMLElement, options: PlaygroundOpt
 		run,
 		scheduleRun
 	);
-	bindToolbar(shell, pane, splitter, options.filename ?? 'script.ts', () => void run(editor));
+	const filename = options.filename ?? 'script.ts';
+	const stopLayout = bindToolbar(shell, pane, splitter, filename, () => void run(editor));
 	void run(editor);
 	return () => {
+		stopLayout();
 		cancelRun();
 		runner.stop();
 		editor.destroy();
@@ -58,7 +61,7 @@ function createLayout(): HTMLElement {
 	const shell = document.createElement('main');
 	shell.className = 'playground-shell';
 	shell.innerHTML = `
-		<section class="editor-pane" id="playground-editor" style="width: ${defaults.editorWidth.initial}%">
+		<section class="editor-pane" id="playground-editor">
 			<header class="tab-bar">
 				<div class="tab"><span class="file-badge">TS</span><span class="filename"></span></div>
 				<div class="actions">
@@ -92,11 +95,14 @@ function bindToolbar(
 	splitter: HTMLElement,
 	filename: string,
 	onRun: () => void
-): void {
+): () => void {
+	const viewport = requiredElement(shell, '#viewport');
+	let overlay = false;
 	const toggle = requiredElement(shell, '.toggle-btn');
 	function setEditorOpen(open: boolean): void {
 		pane.hidden = !open;
-		splitter.hidden = !open;
+		splitter.hidden = overlay || !open;
+		viewport.inert = overlay && open;
 		toggle.title = open ? 'Hide editor' : 'Show editor';
 		toggle.setAttribute('aria-expanded', String(open));
 	}
@@ -108,7 +114,10 @@ function bindToolbar(
 	};
 	requiredElement(shell, '.run').onclick = onRun;
 	toggle.onclick = () => setEditorOpen(pane.hidden === true);
-	setEditorOpen(true);
+	return watchMobileLayout((mobile) => {
+		overlay = mobile;
+		setEditorOpen(!mobile);
+	});
 }
 
 function bindSplitter(shell: HTMLElement, pane: HTMLElement, splitter: HTMLElement): void {
@@ -121,7 +130,7 @@ function bindSplitter(shell: HTMLElement, pane: HTMLElement, splitter: HTMLEleme
 		const { left, width } = shell.getBoundingClientRect();
 		const percent = ((event.clientX - left) / width) * 100;
 		const { min, max } = defaults.editorWidth;
-		pane.style.width = `${Math.min(max, Math.max(min, percent))}%`;
+		pane.style.setProperty('--editor-width', `${Math.min(max, Math.max(min, percent))}%`);
 	};
 	splitter.onlostpointercapture = () => shell.classList.remove('dragging');
 }

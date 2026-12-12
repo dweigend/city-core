@@ -30,6 +30,9 @@ export interface CityTemplate {
 	dispose(): Promise<void>;
 }
 
+/** Maximum mobile viewport width in CSS pixels, shared with the grid camera. */
+export const mobileWidth = 820;
+
 export const defaults = {
 	containerId: 'viewport',
 	title: 'city-core',
@@ -47,7 +50,9 @@ export async function createCityTemplate(options: CityTemplateOptions = {}): Pro
 	const scene = new CityScene(options);
 	const renderer = await startRenderer(container);
 	const { camera, controls } = buildCamera(renderer);
-	const { gui, stats } = buildPanels(container, renderer, options.title ?? defaults.title);
+	const panels = mountViewportPanels(container, options.title ?? defaults.title);
+	const { gui, stats } = panels;
+	addRendererStats(gui, renderer);
 	const stopResize = watchResize(container, renderer, camera);
 	const viewport = { scene, renderer, camera, controls, gui, stats };
 	const stopFrames = startFrameLoop(viewport, () => void dispose());
@@ -59,14 +64,46 @@ export async function createCityTemplate(options: CityTemplateOptions = {}): Pro
 			stopResize();
 			scene.pause();
 			controls.dispose();
-			gui.destroy();
-			stats.dom.remove();
+			panels.dispose();
 			await renderer.dispose();
 		})();
 		return disposal;
 	}
 
 	return { ...viewport, dispose };
+}
+
+/** Applies the current layout and subsequent breakpoint changes until the caller unsubscribes. */
+export function watchMobileLayout(apply: (mobile: boolean) => void): () => void {
+	const query = window.matchMedia(`(max-width: ${mobileWidth}px)`);
+	const update = () => apply(query.matches);
+	update();
+	query.addEventListener('change', update);
+	return () => query.removeEventListener('change', update);
+}
+
+/** Mounts Stats and responsive controls in the viewport. Dispose both before replacing the run. */
+export function mountViewportPanels(
+	container: HTMLElement,
+	title: string,
+	width?: number
+): { gui: GUI; stats: Stats; dispose(): void } {
+	const stats = new Stats();
+	stats.dom.style.position = 'absolute';
+	stats.dom.style.top = 'env(safe-area-inset-top)';
+	stats.dom.style.left = 'env(safe-area-inset-left)';
+	container.append(stats.dom);
+	const gui = new GUI({ container, title, width });
+	const stopLayout = watchMobileLayout((mobile) => {
+		if (mobile) gui.close();
+		else gui.open();
+	});
+	function dispose(): void {
+		stopLayout();
+		gui.destroy();
+		stats.dom.remove();
+	}
+	return { gui, stats, dispose };
 }
 
 async function startRenderer(container: HTMLElement): Promise<CityRenderer> {
@@ -94,15 +131,7 @@ function buildCamera(renderer: CityRenderer): {
 	return { camera, controls };
 }
 
-function buildPanels(
-	container: HTMLElement,
-	renderer: CityRenderer,
-	title: string
-): { gui: GUI; stats: Stats } {
-	const stats = new Stats();
-	stats.dom.style.position = 'absolute';
-	container.appendChild(stats.dom);
-	const gui = new GUI({ container, title });
+function addRendererStats(gui: GUI, renderer: CityRenderer): void {
 	const info = gui.addFolder('renderer.stats');
 	const metrics = {
 		get drawCalls(): number {
@@ -114,7 +143,6 @@ function buildPanels(
 	};
 	info.add(metrics, 'drawCalls').disable().listen();
 	info.add(metrics, 'frameMs').decimals(2).disable().listen();
-	return { gui, stats };
 }
 
 function watchResize(

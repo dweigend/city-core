@@ -1,9 +1,9 @@
 /** Mounts one WebGPU Grid inspection session in the playground's #viewport. */
 
-import { GUI } from 'three/addons/libs/lil-gui.module.min.js';
-import Stats from 'three/addons/libs/stats.module.js';
+import type { GUI } from 'three/addons/libs/lil-gui.module.min.js';
 import * as THREE from 'three/webgpu';
 import type { Grid } from '#lib';
+import { mountViewportPanels } from '../../viewport-template.ts';
 import { mountCamera, mountPicker, panelWidth } from './grid-lab-camera.ts';
 import { drawGrid } from './grid-lab-drawing.ts';
 import { type GridInspection, inspectGrid } from './grid-lab-inspector.ts';
@@ -45,8 +45,7 @@ export async function createGridViewer(grid: Grid, quadKey: string): Promise<Gri
 		if (disposal) return disposal;
 		view.dispose();
 		orbit.dispose();
-		panel.gui.destroy();
-		panel.stats.dom.remove();
+		panel.dispose();
 		renderer.domElement.remove();
 		disposal = renderer.dispose();
 		return disposal;
@@ -94,10 +93,8 @@ async function startRenderer(container: HTMLElement): Promise<THREE.WebGPURender
 }
 
 function mountPanels(container: HTMLElement, initial: GridInspection['metrics']) {
-	const stats = new Stats();
-	stats.dom.style.position = 'absolute';
-	container.append(stats.dom);
-	const gui = new GUI({ container, title: 'Adaptive Grid', width: panelWidth });
+	const panels = mountViewportPanels(container, 'Adaptive Grid', panelWidth);
+	const { gui } = panels;
 	const metrics = { ...initial };
 	const mesh = gui.addFolder('Mesh');
 	mesh.add(metrics, 'cells').name('Cells').disable().listen();
@@ -110,7 +107,7 @@ function mountPanels(container: HTMLElement, initial: GridInspection['metrics'])
 	performance.add(live, 'drawCalls').name('Draw calls').disable().listen();
 	performance.add(live, 'frameMs').name('Frame (ms)').decimals(2).disable().listen();
 	gui.addFolder('Selection').add(live, 'cell').name('Cell').disable().listen();
-	return { gui, stats, metrics, live };
+	return { ...panels, metrics, live };
 }
 
 function mountDrawing(target: DrawingTarget, grid: Grid, quadKey: string, initial: GridInspection) {

@@ -3,6 +3,7 @@
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import * as THREE from 'three/webgpu';
 import { type GridMesh, locateCell } from '#lib';
+import { mobileWidth } from '../../viewport-template.ts';
 
 interface GridCamera {
 	/** Orthographic camera fitted once to the initial district bounds. */
@@ -66,7 +67,7 @@ export function mountPicker(
 ): GridPicker {
 	const events = new AbortController();
 	const options = { signal: events.signal };
-	const down = new THREE.Vector2();
+	const taps = trackTaps();
 	const pick = groundPicker(canvas, camera, target.snapshot);
 	let hover = -1;
 	let selection = -1;
@@ -76,8 +77,7 @@ export function mountPicker(
 		target.highlight(hover, selection);
 	}
 	function select(event: PointerEvent): void {
-		if (event.button !== 0) return;
-		if (Math.hypot(event.clientX - down.x, event.clientY - down.y) > clickRadius) return;
+		if (!taps.release(event)) return;
 		const cell = pick(event);
 		selection = cell === selection ? -1 : cell;
 		target.highlight(hover, selection);
@@ -86,9 +86,12 @@ export function mountPicker(
 		hover = selection = -1;
 		target.highlight(hover, selection);
 	}
-	const press = (event: PointerEvent) => down.set(event.clientX, event.clientY);
-	const drag = (event: PointerEvent) => move(event.buttons ? -1 : pick(event));
-	canvas.addEventListener('pointerdown', press, options);
+	function drag(event: PointerEvent): void {
+		taps.move(event);
+		move(event.buttons ? -1 : pick(event));
+	}
+	canvas.addEventListener('pointerdown', taps.press, options);
+	canvas.addEventListener('pointercancel', taps.cancel, options);
 	canvas.addEventListener('pointermove', drag, options);
 	canvas.addEventListener('pointerleave', () => move(-1), options);
 	canvas.addEventListener('pointerup', select, options);
@@ -97,6 +100,38 @@ export function mountPicker(
 
 const fit = { margin: 1.12, slope: 0.18, polarMargin: 0.08 };
 const clickRadius = 4;
+const touchRadius = 12;
+
+function trackTaps() {
+	const active = new Set<number>();
+	let start: PointerEvent | undefined;
+
+	function press(event: PointerEvent): void {
+		active.add(event.pointerId);
+		// Once a second pointer joins, neither release can select a cell.
+		start = active.size === 1 && event.button === 0 ? event : undefined;
+	}
+
+	function move(event: PointerEvent): void {
+		if (!start || start.pointerId !== event.pointerId) return;
+		const radius = start.pointerType === 'touch' ? touchRadius : clickRadius;
+		if (Math.hypot(event.clientX - start.clientX, event.clientY - start.clientY) > radius)
+			start = undefined;
+	}
+
+	function cancel(event: PointerEvent): void {
+		active.delete(event.pointerId);
+		if (start?.pointerId === event.pointerId) start = undefined;
+	}
+
+	function release(event: PointerEvent): boolean {
+		move(event);
+		const tap = start?.pointerId === event.pointerId && event.button === 0;
+		cancel(event);
+		return tap;
+	}
+	return { press, move, cancel, release };
+}
 
 function groundPicker(canvas: HTMLCanvasElement, camera: THREE.Camera, snapshot: () => GridMesh) {
 	const pointer = new THREE.Vector2();
@@ -120,7 +155,8 @@ function resizeViewport(
 ): void {
 	const width = Math.max(1, container.clientWidth);
 	const height = Math.max(1, container.clientHeight);
-	const reserved = Math.min(panelWidth, width / 3);
+	const mobile = window.matchMedia(`(max-width: ${mobileWidth}px)`).matches;
+	const reserved = mobile ? 0 : Math.min(panelWidth, width / 3);
 	const scale = fit.margin * Math.max(span.x / (width - reserved), span.z / height);
 	camera.left = ((reserved - width) * scale) / 2;
 	camera.right = ((reserved + width) * scale) / 2;
