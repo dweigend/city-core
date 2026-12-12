@@ -1,19 +1,27 @@
 /** Compiles a proposed district tree into a single seeded, stitched mesh. */
 
 import { hashSeed } from '../seeded-random.ts';
-import { negotiateBorders } from './border-chain.ts';
+import { bandsPattern } from './bands-pattern.ts';
+import { negotiateBorders, type Pattern } from './border-chain.ts';
+import { cartesianPattern } from './cartesian-pattern.ts';
 import { frameCell } from './cell-frame.ts';
 import type { Grid } from './city-grid.ts';
-import { type District, resolveBorders, traceDistricts } from './district-regions.ts';
+import { contourPattern } from './contour-pattern.ts';
+import {
+	type District,
+	type DistrictLoops,
+	resolveBorders,
+	traceDistricts
+} from './district-regions.ts';
 import { buildMesh, type GridMesh } from './grid-mesh.ts';
 import type { GridValues } from './grid-options.ts';
 import { hexPattern } from './hex-pattern.ts';
 import { PointPool } from './point-pool.ts';
+import { polarPattern } from './polar-pattern.ts';
 import { polygonsPattern } from './polygons-pattern.ts';
 import { quadPattern } from './quad-pattern.ts';
 import { squarePattern } from './square-pattern.ts';
 import { trianglePattern } from './triangle-pattern.ts';
-
 import { voronoiPattern } from './voronoi-pattern.ts';
 
 interface DistrictView {
@@ -74,14 +82,9 @@ function deriveMesh(districts: SeededDistrict[]): GridMesh {
 	const pool = new PointPool(districts[0].values.region);
 	const borders = resolveBorders(districts, pool);
 	const loops = traceDistricts(borders, districts.length);
-	const patterns = districts.map(({ seed, values }, index) => {
-		if (values.pattern === 'polygons') return polygonsPattern(values.polygons, pool);
-		if (values.pattern === 'voronoi') return voronoiPattern(values, seed, loops[index], pool);
-		if (values.pattern === 'square') return squarePattern(values, pool);
-		if (values.pattern === 'triangle') return trianglePattern(values, pool);
-		if (values.pattern === 'hex') return hexPattern(values, pool);
-		return quadPattern(values, seed, pool);
-	});
+	const patterns = districts.map(({ seed, values }, index) =>
+		createPattern(values, seed, loops[index], pool)
+	);
 	const chains = negotiateBorders(borders, patterns, pool);
 	const cells = patterns.flatMap((pattern, district) => {
 		const { key: prefix, values } = districts[district];
@@ -94,6 +97,36 @@ function deriveMesh(districts: SeededDistrict[]): GridMesh {
 		cells,
 		districts.map(({ key }) => key)
 	);
+}
+
+function createPattern(
+	values: GridValues,
+	seed: number,
+	loops: DistrictLoops,
+	pool: PointPool
+): Pattern {
+	switch (values.pattern) {
+		case 'polygons':
+			return polygonsPattern(values.polygons, pool);
+		case 'voronoi':
+			return voronoiPattern(values, seed, loops, pool);
+		case 'square':
+			return squarePattern(values, pool);
+		case 'triangle':
+			return trianglePattern(values, pool);
+		case 'hex':
+			return hexPattern(values, pool);
+		case 'cartesian':
+			return cartesianPattern(values, pool);
+		case 'bands':
+			return bandsPattern(values, pool);
+		case 'contour':
+			return contourPattern(values, pool);
+		case 'polar':
+			return polarPattern(values, pool);
+		case 'quad':
+			return quadPattern(values, seed, pool);
+	}
 }
 
 function compareNames(first: string, second: string): number {

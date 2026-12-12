@@ -17,7 +17,7 @@ import {
 	readGridOptions,
 	resolveGridValues
 } from './grid-options.ts';
-import type { Ring } from './planar-geometry.ts';
+import type { Point, Ring } from './planar-geometry.ts';
 
 export type GridJSON = CityNodeJSON & GridOptions & { readonly kind: 'Grid' };
 
@@ -47,9 +47,24 @@ export class Grid extends CityNode {
 		return 'cellSize' in values ? values.cellSize : undefined;
 	}
 
+	get cellDepth(): number | undefined {
+		const values = this.values;
+		return 'cellDepth' in values ? values.cellDepth : undefined;
+	}
+
 	get rotation(): number | undefined {
 		const values = this.values;
 		return 'rotation' in values ? values.rotation : undefined;
+	}
+
+	get sectors(): number | undefined {
+		const values = this.values;
+		return 'sectors' in values ? values.sectors : undefined;
+	}
+
+	get origin(): Point | undefined {
+		const values = this.values;
+		return 'origin' in values ? values.origin : undefined;
 	}
 
 	get organic(): number | undefined {

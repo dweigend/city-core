@@ -17,7 +17,7 @@ import {
 /** Accepts simple polygons with an optional repeated closing point. */
 export function readRegion(value: unknown): Ring {
 	if (!Array.isArray(value)) throw new RangeError('Grid region must be an array of points');
-	const region = Array.from(value, readPoint);
+	const region = Array.from(value, (point, i) => readPoint(point, `region[${i}]`));
 	const ring = openRing(region);
 	if (ring.length < 3 || Math.abs(area(ring)) <= tolerance) {
 		throw new RangeError('Grid region must enclose a nonzero area');
@@ -37,17 +37,18 @@ export function readRegion(value: unknown): Ring {
 	return Object.freeze(region);
 }
 
-const FLOAT32_MAX = (2 - 2 ** -23) * 2 ** 127;
-const COORDINATE = { type: 'number', min: -FLOAT32_MAX, max: FLOAT32_MAX } as const;
-
-function readPoint(value: unknown, i: number): Point {
+/** Validates and freezes one finite Float32-range [x, z] coordinate pair in meters. */
+export function readPoint(value: unknown, label: string): Point {
 	if (!Array.isArray(value) || value.length !== 2) {
-		throw new RangeError(`region[${i}] must be an [x, z] pair`);
+		throw new RangeError(`${label} must be an [x, z] pair`);
 	}
-	const x = validateNumber(`region[${i}][0]`, value[0], COORDINATE);
-	const z = validateNumber(`region[${i}][1]`, value[1], COORDINATE);
+	const x = validateNumber(`${label}[0]`, value[0], COORDINATE);
+	const z = validateNumber(`${label}[1]`, value[1], COORDINATE);
 	return Object.freeze([x, z]);
 }
+
+const FLOAT32_MAX = (2 - 2 ** -23) * 2 ** 127;
+const COORDINATE = { type: 'number', min: -FLOAT32_MAX, max: FLOAT32_MAX } as const;
 
 function touches(first: Edge, second: Edge): boolean {
 	return (

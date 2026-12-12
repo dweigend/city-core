@@ -1,84 +1,36 @@
 /** Parses pattern-specific inputs and keeps explicit settings separate from derived defaults. */
 
-import type { CityNodeOptions } from '../city-node.ts';
 import { validateNumber, validateString } from '../value-validation.ts';
-import { type Ring, tolerance } from './planar-geometry.ts';
+import type { GridOptions, GridValues } from './pattern-options.ts';
+import { tolerance } from './planar-geometry.ts';
 import { defaultPolygons, readPolygons } from './polygons-pattern.ts';
-import { readRegion } from './region-validation.ts';
+import { readPoint, readRegion } from './region-validation.ts';
 
-type CommonOptions = CityNodeOptions & {
-	/** Target spacing in meters, at least 1e-8 and subject to mesh size limits. */
-	readonly cellSize?: number;
-	/** Simple XZ polygon in meters, optionally closed, clipped to its parent. */
-	readonly region?: Ring;
-};
-
-type LatticeOptions = CommonOptions & {
-	/** Rotation about the origin in radians. */
-	readonly rotation?: number;
-};
-
-export type SquareOptions = LatticeOptions & {
-	/** Square lattice with cellSize as its edge length. */
-	readonly pattern?: 'square';
-};
-
-export type TriangleOptions = LatticeOptions & {
-	/** Equilateral triangles with cellSize as their edge length. */
-	readonly pattern: 'triangle';
-};
-
-export type HexOptions = LatticeOptions & {
-	/** Regular hexagons with cellSize as the spacing between adjacent centers. */
-	readonly pattern: 'hex';
-};
-
-export type QuadOptions = CommonOptions & {
-	/** Flexible quadrilateral layout with a fixed district boundary. */
-	readonly pattern: 'quad';
-	/** Strength of seeded interior variation in [0, 1]. */
-	readonly organic?: number;
-	/** Number of smoothing passes, an integer in [0, 20]. */
-	readonly relaxSteps?: number;
-};
-
-export type VoronoiOptions = CommonOptions & {
-	/** Nearest-site cells clipped to the district. */
-	readonly pattern: 'voronoi';
-	/** Fraction of seeded site jitter in [0, 1], default 0.7. */
-	readonly organic?: number;
-	/** Lloyd iterations, an integer in [0, 20], default 2. */
-	readonly relaxSteps?: number;
-};
-
-export type PolygonsOptions = Omit<CommonOptions, 'cellSize'> & {
-	/** Authored parcels clipped to the district. */
-	readonly pattern: 'polygons';
-	/** Nonempty simple XZ rings in meters with disjoint interiors. Gaps are allowed. */
-	readonly polygons?: readonly Ring[];
-};
-
-export type GridOptions =
-	| SquareOptions
-	| TriangleOptions
-	| HexOptions
-	| QuadOptions
-	| VoronoiOptions
-	| PolygonsOptions;
-export type GridPatch = Partial<GridOptions>;
-export type SquareValues = Required<Omit<SquareOptions, 'name'>>;
-export type TriangleValues = Required<Omit<TriangleOptions, 'name'>>;
-export type HexValues = Required<Omit<HexOptions, 'name'>>;
-export type QuadValues = Required<Omit<QuadOptions, 'name'>>;
-export type VoronoiValues = Required<Omit<VoronoiOptions, 'name'>>;
-export type PolygonsValues = Required<Omit<PolygonsOptions, 'name'>>;
-export type GridValues =
-	| SquareValues
-	| TriangleValues
-	| HexValues
-	| QuadValues
-	| VoronoiValues
-	| PolygonsValues;
+export type {
+	BandsOptions,
+	BandsValues,
+	CartesianOptions,
+	CartesianValues,
+	ContourOptions,
+	ContourValues,
+	GridOptions,
+	GridPatch,
+	GridValues,
+	HexOptions,
+	HexValues,
+	PolarOptions,
+	PolarValues,
+	PolygonsOptions,
+	PolygonsValues,
+	QuadOptions,
+	QuadValues,
+	SquareOptions,
+	SquareValues,
+	TriangleOptions,
+	TriangleValues,
+	VoronoiOptions,
+	VoronoiValues
+} from './pattern-options.ts';
 
 export const defaults = {
 	cellSize: 10,
@@ -91,9 +43,15 @@ export const defaults = {
 	square: { pattern: 'square', rotation: 0 },
 	triangle: { pattern: 'triangle', rotation: 0 },
 	hex: { pattern: 'hex', rotation: 0 },
+	cartesian: { pattern: 'cartesian', rotation: 0, cellDepth: undefined },
+	bands: { pattern: 'bands', rotation: 0 },
+	contour: { pattern: 'contour', rotation: 0 },
+	polar: { pattern: 'polar', rotation: 0, sectors: 16, origin: Object.freeze([0, 0] as const) },
 	quad: { pattern: 'quad', organic: 0, relaxSteps: 12 },
 	voronoi: { pattern: 'voronoi', organic: 0.7, relaxSteps: 2 },
 	polygons: { pattern: 'polygons', polygons: undefined },
+	minSectors: 3,
+	maxSectors: 64,
 	maxRelaxSteps: 20
 } as const;
 
@@ -128,29 +86,60 @@ export function resolveGridValues(inputs: GridOptions): GridValues {
 		return { ...inputs, region, polygons: inputs.polygons ?? defaultPolygons(region) };
 	}
 	const common = { region, cellSize: defaults.cellSize };
-	if (inputs.pattern === 'voronoi') return { ...common, ...defaults.voronoi, ...inputs };
-	if (inputs.pattern === 'quad') return { ...common, ...defaults.quad, ...inputs };
-	if (inputs.pattern === 'triangle') return { ...common, ...defaults.triangle, ...inputs };
-	if (inputs.pattern === 'hex') return { ...common, ...defaults.hex, ...inputs };
-	return { ...common, ...defaults.square, ...inputs };
+	switch (inputs.pattern) {
+		case 'voronoi':
+			return { ...common, ...defaults.voronoi, ...inputs };
+		case 'quad':
+			return { ...common, ...defaults.quad, ...inputs };
+		case 'triangle':
+			return { ...common, ...defaults.triangle, ...inputs };
+		case 'hex':
+			return { ...common, ...defaults.hex, ...inputs };
+		case 'cartesian': {
+			const cellSize = inputs.cellSize ?? defaults.cellSize;
+			return {
+				...common,
+				...defaults.cartesian,
+				...inputs,
+				cellSize,
+				cellDepth: inputs.cellDepth ?? cellSize
+			};
+		}
+		case 'bands':
+			return { ...common, ...defaults.bands, ...inputs };
+		case 'contour':
+			return { ...common, ...defaults.contour, ...inputs };
+		case 'polar':
+			return { ...common, ...defaults.polar, ...inputs };
+		default:
+			return { ...common, ...defaults.square, ...inputs };
+	}
 }
 
 const RULES = {
 	cellSize: { type: 'number', min: tolerance },
+	cellDepth: { type: 'number', min: tolerance },
 	rotation: { type: 'number' },
+	sectors: { type: 'number', min: defaults.minSectors, max: defaults.maxSectors, integer: true },
 	organic: { type: 'number', min: 0, max: 1 },
 	relaxSteps: { type: 'number', min: 0, max: defaults.maxRelaxSteps, integer: true }
 } as const;
 
+const PATTERNS: ReadonlySet<string> = new Set<GridValues['pattern']>([
+	'square',
+	'triangle',
+	'hex',
+	'cartesian',
+	'bands',
+	'contour',
+	'polar',
+	'quad',
+	'voronoi',
+	'polygons'
+]);
+
 function isPattern(value: unknown): value is GridValues['pattern'] {
-	return (
-		value === 'square' ||
-		value === 'triangle' ||
-		value === 'hex' ||
-		value === 'quad' ||
-		value === 'voronoi' ||
-		value === 'polygons'
-	);
+	return typeof value === 'string' && PATTERNS.has(value);
 }
 
 function isRecord(input: unknown): input is Record<string, unknown> {
@@ -169,8 +158,12 @@ function readField(key: string, value: unknown): unknown {
 			return readPolygons(value);
 		case 'region':
 			return readRegion(value);
+		case 'origin':
+			return readPoint(value, key);
 		case 'cellSize':
+		case 'cellDepth':
 		case 'rotation':
+		case 'sectors':
 		case 'organic':
 		case 'relaxSteps':
 			return validateNumber(key, value, RULES[key]);

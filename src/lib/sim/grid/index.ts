@@ -3,9 +3,13 @@
 export { Grid, type GridJSON } from './city-grid.ts';
 export { type GridCell, type GridMesh, type GridPoint, locateCell } from './grid-mesh.ts';
 export type {
+	BandsOptions,
+	CartesianOptions,
+	ContourOptions,
 	GridOptions,
 	GridPatch,
 	HexOptions,
+	PolarOptions,
 	PolygonsOptions,
 	QuadOptions,
 	SquareOptions,

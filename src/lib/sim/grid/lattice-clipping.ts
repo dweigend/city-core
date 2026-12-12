@@ -2,11 +2,10 @@
 
 import { outline, type Pattern } from './border-chain.ts';
 import type { Cell } from './cell-frame.ts';
-import type { HexValues, SquareValues, TriangleValues } from './grid-options.ts';
+import type { BandsValues, HexValues, SquareValues, TriangleValues } from './grid-options.ts';
 import { bounds, type Edge, type Point, type Ring, tolerance } from './planar-geometry.ts';
 import type { PointPool } from './point-pool.ts';
 import { mergeSlivers } from './sliver-cleanup.ts';
-
 import { clipTiles } from './tile-clipping.ts';
 
 interface Lattice {
@@ -18,16 +17,23 @@ interface Lattice {
 	tiles(boundary: Ring): Iterable<Cell>;
 }
 
+/** Shared safety cap and sliver merge ratio across regular and warped tile grids. */
+export const latticeLimits = {
+	maxTiles: 20000,
+	sliverFraction: 0.25
+} as const;
+
 /** Shares the same rotated basis between border negotiation and tile generation. */
 export function latticePattern(
-	{ pattern, cellSize, rotation }: SquareValues | TriangleValues | HexValues,
+	{ pattern, cellSize, rotation }: SquareValues | TriangleValues | HexValues | BandsValues,
 	pool: PointPool,
 	lattice: Lattice
 ): Pattern {
 	const cosine = Math.cos(rotation);
 	const sine = Math.sin(rotation);
-	const skew = pattern === 'square' ? 0 : 0.5;
-	const height = pattern === 'square' ? 1 : ROW_HEIGHT;
+	const skewed = pattern === 'triangle' || pattern === 'hex';
+	const skew = skewed ? 0.5 : 0;
+	const height = skewed ? ROW_HEIGHT : 1;
 	function local([x, z]: Point): Point {
 		const v = (cosine * z - sine * x) / (cellSize * height);
 		return [(cosine * x + sine * z) / cellSize - skew * v, v];
@@ -44,7 +50,7 @@ export function latticePattern(
 			const shape = outline(loops, chains, 'final');
 			const tiles = lattice.tiles(shape.flat().map(local));
 			const cells = clipTiles(tiles, shape, pool, world);
-			return mergeSlivers(cells, cellSize ** 2 * lattice.area * SLIVER_FRACTION);
+			return mergeSlivers(cells, cellSize ** 2 * lattice.area * latticeLimits.sliverFraction);
 		}
 	};
 }
@@ -71,12 +77,11 @@ export function* tileOrigins(boundary: Ring, minimum = 0, maximum = 1): Generato
 	}
 }
 
-const MAX_TILES = 20000;
-const SLIVER_FRACTION = 0.25;
-const ROW_HEIGHT = Math.sqrt(3) / 2;
-
-function checkLattice(indices: number[], count: number): void {
+/** Enforces safe integer indices and the shared candidate tile budget. */
+export function checkLattice(indices: readonly number[], count: number): void {
 	if (!indices.every(Number.isSafeInteger))
 		throw new RangeError('Grid lattice must fit safe integer coordinates');
-	if (count > MAX_TILES) throw new RangeError('Increase cellSize for this lattice');
+	if (count > latticeLimits.maxTiles) throw new RangeError('Increase cellSize for this lattice');
 }
+
+const ROW_HEIGHT = Math.sqrt(3) / 2;

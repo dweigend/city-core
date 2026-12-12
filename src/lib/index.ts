@@ -12,6 +12,9 @@ export { CityNode } from './sim/city-node.ts';
 export type { CitySceneJSON, CitySceneOptions } from './sim/city-scene.ts';
 export { CityScene } from './sim/city-scene.ts';
 export {
+	type BandsOptions,
+	type CartesianOptions,
+	type ContourOptions,
 	Grid,
 	type GridCell,
 	type GridJSON,
@@ -22,6 +25,7 @@ export {
 	type HexOptions,
 	locateCell,
 	type Point,
+	type PolarOptions,
 	type PolygonsOptions,
 	type QuadOptions,
 	type Ring,
