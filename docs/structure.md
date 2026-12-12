@@ -57,7 +57,7 @@ Every demo under `preview/` and `preview/lab/<name>/`, and every experiment unde
 - **Must NOT go here:** anything imported by `src/` or `preview/`, or anything expected to be committed.
 
 ### `docs/` — Documentation
-- **Belongs here:** `coding-standards.md`, `syntax.md`, `structure.md`, `grid.md`, `index.html` (verified `city-reference` functions), and `reference.html` (candidates).
+- **Belongs here:** `coding-standards.md`, `code-template.md`, `syntax.md`, `structure.md`, `grid.md`, `index.html` (verified `city-reference` functions), and `reference.html` (candidates).
 - **Must NOT go here:** executable source code imported by the library or preview app.
 
 ## Dependencies (`package.json`)

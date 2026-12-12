@@ -73,7 +73,8 @@ Private study library with one TypeScript function per file, ported from other l
 
 ## Docs
 
-- [docs/coding-standards.md](docs/coding-standards.md) — TypeScript style, naming, and Biome limits.
+- [docs/coding-standards.md](docs/coding-standards.md) — TypeScript style, naming, JSDoc documentation, and Biome limits.
+- [docs/code-template.md](docs/code-template.md) — canonical TypeScript module and class templates.
 - `docs/structure.md` — folder boundaries separating the core library from the preview app, static assets, experiments and docs.
 - `docs/syntax.md` — the public syntax of the library. Every module follows it.
 - `docs/grid.md` — Grid topology, public queries, and implementation stages.
