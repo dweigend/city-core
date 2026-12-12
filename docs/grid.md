@@ -2,7 +2,7 @@
 
 Canonical design lock for the adaptive `Grid` layer in `city-core`. Follows `AGENTS.md` (A1–A9, B1–B7) and `docs/syntax.md` (Y-up, meters, radians, inputs-only `toJSON`, no `load*`).
 
-All six patterns are implemented. In [/lab/grid](/lab/grid), choose `square`, `quad`, `triangle`, `hex`, `voronoi` or `polygons` independently for Old Town and Harbor. Move the shared border to inspect seam stops, reciprocal twins and cell convexity live.
+All ten planar patterns are implemented. In [/lab/grid](/lab/grid), choose `square`, `quad`, `triangle`, `hex`, `voronoi`, `polygons`, `cartesian`, `bands`, `contour` or `polar` independently for Old Town and Harbor, with context-sensitive `lil-gui` controls (`cellSize`, `cellDepth`, `rotation`, `sectors`, `origin`, `organic`, `relaxSteps`, `reroll`). Move the shared border to inspect seam stops, reciprocal twins and cell convexity live.
 
 ## 1. Core Data Model (Planar Cell Complex)
 
@@ -24,9 +24,9 @@ Instead of one flat list of overlapping presets, a `Grid` separates five orthogo
 | Axis | Role | Values / Contract |
 | --- | --- | --- |
 | `level` | Scale tier | `'coarse'` (building blocks / parcels, built first) · `'fine'` (sub-cells inside a coarse parent cell, later) |
-| `pattern` | Cell topology | `'square'` (default, 10 m) · `'triangle'` · `'hex'` · `'quad'` (organic) · `'voronoi'` · `'polygons'` (authored n-gons) |
+| `pattern` | Cell topology | `'square'` (default, 10 m) · `'quad'` (organic, `organic`, `relaxSteps`) · `'triangle'` · `'hex'` · `'voronoi'` (`organic`, `relaxSteps`) · `'polygons'` (authored n-gons) · `'cartesian'` (`cellDepth`, defaults to `cellSize`) · `'bands'` (staggered 3-cell cycle) · `'contour'` (planar sinusoidal chart) · `'polar'` (concentric rings, `sectors` in `[3, 64]`, `origin`) |
 | `scope` | Spatial extent | Scene default bounds · `region` polygon (district/area) · `parentCell` (turns a grid into a fine subgrid) |
-| `adapt` | Environment conformance | `terrain: 'none' \| 'height' \| 'contour'` · `shore: 'none' \| 'clip' \| 'morph'` · `jitter` (seeded via A6) |
+| `adapt` | Environment conformance | `terrain: 'none' \| 'height' \| 'contour'` (Stage 5 terrain-tangent orientation, distinct from planar `pattern: 'contour'`) · `shore: 'none' \| 'clip' \| 'morph'` · `jitter` (seeded via A6) |
 | `seams` | Multi-grid joining | Composite grids stitch opposing boundary chains via `t in [0, 1]` interval union, inserting shared corners into both rings with zero T-junctions |
 
 ## 3. Public Syntax (`docs/syntax.md` style)
@@ -77,6 +77,6 @@ Build strictly step by step (`experiments/<name>/` -> radical refactor -> `src/l
 1. **Stage 1 — Coarse Topology Core:** shared vertex table, CCW n-gon cell rings, derived half-edge incidence (`neighbors`, `boundary`, validation), plus `'square'` (10 m default) and `'polygons'` (3/4/5/6-gon & concave proof).
 2. **Stage 2 — Seam System:** pure `t in [0, 1]` interval-stitching function joining differently subdivided sub-grids cleanly without T-junctions.
 3. **Stage 3 — Adaptive n-Gon Volumes:** `House` unfolding directly from any `cellRing` (triangle, quad, pentagon, hexagon, seam-subdivided cell) with live re-derivation on `grid.setValues()`.
-4. **Stage 4 — Additional Patterns:** `'quad'` (organic, via `city-reference`), `'hex'`, `'triangle'`, `'voronoi'` — one small module per pattern on demand.
-5. **Stage 5 — Terrain & River Adaptation:** once `Terrain` exists, per-vertex elevation sampling, contour orientation, damped `shore-morph`, and shared-edge `shore-clip`.
+4. **Stage 4 — Additional Patterns (complete):** all ten planar patterns are implemented and verified in `/lab/grid`: `'square'`, `'polygons'`, `'quad'` (organic, via `city-reference`), `'triangle'`, `'hex'`, `'voronoi'`, `'cartesian'` (`cellDepth`), `'bands'`, `'contour'` (planar sinusoidal chart), and `'polar'` (`sectors`, `origin`).
+5. **Stage 5 — Terrain & River Adaptation:** once `Terrain` exists, per-vertex elevation sampling, terrain-tangent orientation (`adapt.terrain: 'contour'`, distinct from planar `pattern: 'contour'`), damped `shore-morph`, and shared-edge `shore-clip`.
 6. **Stage 6 — Fine Subgrid:** `level: 'fine'` / `scope: parentCell` subdividing coarse cells (corner quads / strips) using the same complex and seam primitives.

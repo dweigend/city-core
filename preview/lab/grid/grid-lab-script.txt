@@ -1,18 +1,43 @@
 /** Explore two districts. Hover to see neighbors and click to pin a cell. */
 
-import { CityScene, Grid, type GridOptions, type Ring } from 'city-core';
+import { CityScene, Grid, type GridOptions, type Point, type Ring } from 'city-core';
 import { createGridViewer } from 'grid-lab-viewer';
 
 type DistrictSettings = {
 	pattern: Grid['pattern'];
 	cellSize: number;
+	cellDepth: number;
 	rotation: number;
+	sectors: number;
+	originX: number;
+	originZ: number;
 	organic: number;
 	relaxSteps: number;
 };
 
+type DistrictConfig = {
+	readonly title: string;
+	readonly grid: Grid;
+	readonly polygons: Ring[];
+	readonly minSize: number;
+	readonly maxSize: number;
+	readonly cellDepth: number;
+	readonly origin: Point;
+};
+
 const scene = new CityScene({ seed: 42 });
-const patterns = ['square', 'quad', 'triangle', 'hex', 'voronoi', 'polygons'];
+const patterns: readonly Grid['pattern'][] = [
+	'square',
+	'quad',
+	'triangle',
+	'hex',
+	'voronoi',
+	'polygons',
+	'cartesian',
+	'bands',
+	'contour',
+	'polar'
+];
 const border = { x: 6, z: -16 };
 const view = { frames: false };
 
@@ -42,8 +67,24 @@ scene.add(harbor);
 harbor.add(oldTown);
 
 const { gui, setFrames, dispose } = await createGridViewer(harbor, oldTown);
-districtControls('Old Town', oldTown, parcels(-1), 10, 28);
-districtControls('Harbor', harbor, parcels(1), 8, 24);
+districtControls({
+	title: 'Old Town',
+	grid: oldTown,
+	polygons: parcels(-1),
+	minSize: 10,
+	maxSize: 28,
+	cellDepth: 12,
+	origin: [-40, 0]
+});
+districtControls({
+	title: 'Harbor',
+	grid: harbor,
+	polygons: parcels(1),
+	minSize: 8,
+	maxSize: 24,
+	cellDepth: 18,
+	origin: [35, 0]
+});
 
 const moveBorder = () => oldTown.setValues({ region: townRegion() });
 const seam = gui.addFolder('Shared border');
@@ -54,40 +95,76 @@ setFrames(view.frames);
 
 export { dispose };
 
-function districtControls(title: string, grid: Grid, polygons: Ring[], min: number, max: number) {
-	const settings = {
+function districtControls(config: DistrictConfig) {
+	const { title, grid, polygons, minSize, maxSize } = config;
+	const settings: DistrictSettings = {
 		pattern: grid.pattern,
 		cellSize: grid.cellSize ?? 12,
+		cellDepth: grid.cellDepth ?? config.cellDepth,
 		rotation: grid.rotation ?? 0,
+		sectors: grid.sectors ?? 16,
+		originX: grid.origin?.[0] ?? config.origin[0],
+		originZ: grid.origin?.[1] ?? config.origin[1],
 		organic: grid.organic ?? 0.7,
 		relaxSteps: grid.relaxSteps ?? 2
 	};
 	const folder = gui.addFolder(title);
-	folder.add(settings, 'pattern', patterns).name('Pattern').onChange(update);
-	const size = folder.add(settings, 'cellSize', min, max, 1).name('Cell size').onChange(update);
-	const angle = folder.add(settings, 'rotation', -1.2, 1.2, 0.01).name('Rotation').onChange(update);
-	const jitter = folder.add(settings, 'organic', 0, 1, 0.01).name('Organic').onChange(update);
-	const steps = folder.add(settings, 'relaxSteps', 0, 20, 1).name('Relax steps').onChange(update);
-	const reroll = folder.add({ reroll: () => grid.reroll() }, 'reroll').name('Reroll');
+	const controls = addControls(folder, settings, grid, minSize, maxSize, update);
 
-	function display(active: GridOptions) {
-		size.show('cellSize' in active);
-		angle.show('rotation' in active);
-		for (const control of [jitter, steps, reroll]) control.show('organic' in active);
-	}
 	function update() {
 		const active = options(settings, polygons);
 		grid.setValues(active);
-		display(active);
+		showControls(controls, active);
 	}
-	display(options(settings, polygons));
+	showControls(controls, options(settings, polygons));
+}
+
+function addControls(
+	folder: typeof gui,
+	settings: DistrictSettings,
+	grid: Grid,
+	minSize: number,
+	maxSize: number,
+	onChange: () => void
+) {
+	folder.add(settings, 'pattern', patterns).name('Pattern').onChange(onChange);
+	const size = folder.add(settings, 'cellSize', minSize, maxSize, 1).name('Cell size');
+	const depth = folder.add(settings, 'cellDepth', 4, 36, 1).name('Cell depth');
+	const angle = folder.add(settings, 'rotation', -3.14, 3.14, 0.01).name('Rotation');
+	const sectors = folder.add(settings, 'sectors', 3, 32, 1).name('Sectors');
+	const originX = folder.add(settings, 'originX', -70, 70, 1).name('Origin X');
+	const originZ = folder.add(settings, 'originZ', -50, 50, 1).name('Origin Z');
+	const jitter = folder.add(settings, 'organic', 0, 1, 0.01).name('Organic');
+	const steps = folder.add(settings, 'relaxSteps', 0, 20, 1).name('Relax steps');
+	for (const item of [size, depth, angle, sectors, originX, originZ, jitter, steps]) {
+		item.onChange(onChange);
+	}
+	const reroll = folder.add({ reroll: () => grid.reroll() }, 'reroll').name('Reroll');
+	return { size, depth, angle, sectors, originX, originZ, jitter, steps, reroll };
+}
+
+function showControls(controls: ReturnType<typeof addControls>, active: GridOptions) {
+	controls.size.show('cellSize' in active);
+	controls.depth.show('cellDepth' in active);
+	controls.angle.show('rotation' in active);
+	for (const item of [controls.sectors, controls.originX, controls.originZ]) {
+		item.show('sectors' in active);
+	}
+	for (const item of [controls.jitter, controls.steps, controls.reroll]) {
+		item.show('organic' in active);
+	}
 }
 
 function options(settings: DistrictSettings, polygons: Ring[]): GridOptions {
-	const { pattern, cellSize, rotation, organic, relaxSteps } = settings;
+	const { pattern, cellSize, cellDepth, rotation, sectors, originX, originZ, organic, relaxSteps } =
+		settings;
 	if (pattern === 'polygons') return { pattern, polygons };
 	if (pattern === 'quad' || pattern === 'voronoi') {
 		return { pattern, cellSize, organic, relaxSteps };
+	}
+	if (pattern === 'cartesian') return { pattern, cellSize, cellDepth, rotation };
+	if (pattern === 'polar') {
+		return { pattern, cellSize, rotation, sectors, origin: [originX, originZ] };
 	}
 	return { pattern, cellSize, rotation };
 }
