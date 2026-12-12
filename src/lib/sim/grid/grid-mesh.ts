@@ -16,8 +16,8 @@ export interface GridMesh {
 	readonly cellVertex: Uint32Array;
 	/** Opposite half-edge or -1 on the outer boundary. */
 	readonly twin: Int32Array;
-	/** Four ring-relative offsets per cell. Triangles repeat the last corner. */
-	readonly corners: Uint32Array;
+	/** Four XYZ points per cell in UV order, 12 floats in meters. */
+	readonly frame: Float32Array;
 	/** Owning district index per cell. */
 	readonly district: Uint16Array;
 	/** District paths in alphabetical preorder starting with the root. */
@@ -44,14 +44,11 @@ export interface GridCell {
 	readonly district: number;
 	/** All vertices, including intermediate seam stops. */
 	readonly ring: readonly GridPoint[];
-	/** Four ring offsets in (0,0), (1,0), (1,1), (0,1) order. */
-	readonly corners: readonly number[];
+	/** UV corners (0,0), (1,0), (1,1), (0,1). Triangles repeat the third point. */
+	readonly frame: readonly [GridPoint, GridPoint, GridPoint, GridPoint];
 	/** Distinct cells sharing an edge, in ring order. */
 	readonly neighbors: readonly string[];
 }
-
-const POSITION_STRIDE = 3;
-const CORNER_STRIDE = 4;
 
 /** Assigns one index to each welded point and pairs oppositely directed half-edges. */
 export function buildMesh(cells: readonly MeshCell[], districtKeys: string[]): GridMesh {
@@ -70,7 +67,7 @@ export function buildMesh(cells: readonly MeshCell[], districtKeys: string[]): G
 		cellVertex: Uint32Array.from(cellVertex),
 		cellStart: Uint32Array.from(cellStart),
 		twin: pairTwins(cellStart, cellVertex),
-		corners: Uint32Array.from(cells.flatMap((cell) => cell.corners)),
+		frame: Float32Array.from(cells.flatMap((cell) => cell.frame.flatMap(xyz))),
 		district: Uint16Array.from(cells.map((cell) => cell.district)),
 		districtKeys: Object.freeze(districtKeys),
 		cellKeys: Object.freeze(cells.map((cell) => cell.key)),
@@ -78,11 +75,11 @@ export function buildMesh(cells: readonly MeshCell[], districtKeys: string[]): G
 	});
 }
 
-/** Finds the first containing frame by mesh index, or -1 outside the grid. */
+/** Finds the first containing ring by mesh index, or -1 outside the grid. */
 export function locateCell(mesh: GridMesh, x: number, z: number): number {
 	if (!Number.isFinite(x) || !Number.isFinite(z)) return -1;
 	for (let cell = 0; cell < mesh.cellKeys.length; cell++) {
-		if (insideFrame(mesh, cell, x, z)) return cell;
+		if (insideRing(mesh, cell, x, z)) return cell;
 	}
 	return -1;
 }
@@ -94,18 +91,16 @@ export function readCell(mesh: GridMesh, cell: number): GridCell {
 	const neighbors = new Set<string>();
 	const ring: GridPoint[] = [];
 	for (let side = start; side < end; side++) {
-		const offset = POSITION_STRIDE * mesh.cellVertex[side];
-		const { position } = mesh;
-		ring.push({ x: position[offset], y: position[offset + 1], z: position[offset + 2] });
+		ring.push(pointAt(mesh.position, POSITION_STRIDE * mesh.cellVertex[side]));
 		const twin = mesh.twin[side];
 		if (twin >= 0) neighbors.add(mesh.cellKeys[sideCell(mesh, twin)]);
 	}
-	const corners = mesh.corners.subarray(CORNER_STRIDE * cell, CORNER_STRIDE * (cell + 1));
+	const corner = (i: number) => pointAt(mesh.frame, FRAME_STRIDE * cell + POSITION_STRIDE * i);
 	return {
 		key: mesh.cellKeys[cell],
 		district: mesh.district[cell],
 		ring,
-		corners: Array.from(corners),
+		frame: [corner(0), corner(1), corner(2), corner(3)],
 		neighbors: [...neighbors]
 	};
 }
@@ -120,12 +115,24 @@ export function sampleCell(mesh: GridMesh, cell: number, u: number, v: number): 
 	let y = 0;
 	let z = 0;
 	for (const [i, weight] of weights.entries()) {
-		const offset = cornerOffset(mesh, cell, i);
-		x += mesh.position[offset] * weight;
-		y += mesh.position[offset + 1] * weight;
-		z += mesh.position[offset + 2] * weight;
+		const offset = FRAME_STRIDE * cell + POSITION_STRIDE * i;
+		x += mesh.frame[offset] * weight;
+		y += mesh.frame[offset + 1] * weight;
+		z += mesh.frame[offset + 2] * weight;
 	}
 	return { x, y, z };
+}
+
+const POSITION_STRIDE = 3;
+const FRAME_STRIDE = 4 * POSITION_STRIDE;
+
+function pointAt(buffer: Float32Array, offset: number): GridPoint {
+	return { x: buffer[offset], y: buffer[offset + 1], z: buffer[offset + 2] };
+}
+
+// Districts are planar, so every corner and the mean ring elevation are zero.
+function xyz([x, z]: Point): number[] {
+	return [x, 0, z];
 }
 
 function indexVertex(point: Point, vertices: Map<Point, number>, position: number[]): number {
@@ -133,7 +140,7 @@ function indexVertex(point: Point, vertices: Map<Point, number>, position: numbe
 	if (known !== undefined) return known;
 	const index = vertices.size;
 	vertices.set(point, index);
-	position.push(point[0], 0, point[1]);
+	position.push(...xyz(point));
 	return index;
 }
 
@@ -156,22 +163,24 @@ function pairTwins(starts: number[], vertices: number[]): Int32Array {
 	return twins;
 }
 
-function cornerOffset(mesh: GridMesh, cell: number, corner: number): number {
-	const side = mesh.cellStart[cell] + mesh.corners[cell * CORNER_STRIDE + corner];
-	return POSITION_STRIDE * mesh.cellVertex[side];
-}
-
-function insideFrame(mesh: GridMesh, cell: number, x: number, z: number): boolean {
-	const { position } = mesh;
-	let start = cornerOffset(mesh, cell, CORNER_STRIDE - 1);
-	for (let i = 0; i < CORNER_STRIDE; i++) {
-		const end = cornerOffset(mesh, cell, i);
-		const width = position[end] - position[start];
-		const depth = position[end + 2] - position[start + 2];
-		if (width * (z - position[start + 2]) < depth * (x - position[start])) return false;
+function insideRing(mesh: GridMesh, cell: number, x: number, z: number): boolean {
+	const { position, cellStart, cellVertex } = mesh;
+	const limit = cellStart[cell + 1];
+	let start = POSITION_STRIDE * cellVertex[limit - 1];
+	let inside = false;
+	for (let side = cellStart[cell]; side < limit; side++) {
+		const end = POSITION_STRIDE * cellVertex[side];
+		const startX = position[start];
+		const startZ = position[start + 2];
+		const endX = position[end];
+		const endZ = position[end + 2];
+		const cross = (endX - startX) * (z - startZ) - (endZ - startZ) * (x - startX);
+		if (cross === 0 && (x - startX) * (x - endX) <= 0 && (z - startZ) * (z - endZ) <= 0)
+			return true;
+		if (startZ > z !== endZ > z && cross > 0 === endZ > startZ) inside = !inside;
 		start = end;
 	}
-	return true;
+	return inside;
 }
 
 function sideCell(mesh: GridMesh, side: number): number {

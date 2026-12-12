@@ -1,4 +1,4 @@
-/** Merges narrow clipped square fragments without deleting shared boundary stops. */
+/** Merges narrow clipped lattice fragments without deleting shared boundary stops. */
 
 import type { Cell } from './cell-frame.ts';
 import { area, distance, type Edge, edgeKey, edges, type Ring } from './planar-geometry.ts';

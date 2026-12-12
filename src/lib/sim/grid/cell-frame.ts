@@ -2,14 +2,18 @@
 
 import {
 	area,
+	bounds,
 	contains,
 	convex,
 	cornerIndices,
+	distance,
+	dot,
 	type Edge,
 	edges,
 	intersection,
 	mix,
 	onEdge,
+	type Point,
 	type Ring
 } from './planar-geometry.ts';
 
@@ -21,8 +25,8 @@ export interface Cell {
 }
 
 export interface FramedCell extends Cell {
-	/** Ring offsets in UV order. Triangles repeat the third corner. */
-	readonly corners: readonly [number, number, number, number];
+	/** Planar frame in UV order. Triangles repeat the third corner. */
+	readonly frame: readonly [Point, Point, Point, Point];
 }
 
 interface Cut {
@@ -31,18 +35,42 @@ interface Cut {
 	readonly smallerArea: number;
 }
 
-const CONCAVITY_PENALTY = 2;
-
-/** Recursively cuts along interior diagonals, preferring balanced convex pieces. */
+/** Keeps each convex ring whole and cuts concavities along interior diagonals. */
 export function frameCell({ key, ring }: Cell, epsilon: number): FramedCell[] {
 	const corners = cornerIndices(ring, epsilon);
 	if (corners.length < 3) throw new RangeError('Grid cell must have at least three true corners');
-	if (corners.length <= 4 && convex(corners.map((index) => ring[index]))) {
-		const [first, second, third, fourth = third] = corners;
-		return [{ key, ring, corners: [first, second, third, fourth] }];
+	const shape = corners.map((index) => ring[index]);
+	if (convex(shape)) {
+		const [first, second, third, fourth = third] = shape;
+		const frame: FramedCell['frame'] =
+			shape.length <= 4 ? [first, second, third, fourth] : boundingFrame(shape, epsilon);
+		return [{ key, ring, frame }];
 	}
 	const cut = chooseCut(ring, corners, epsilon);
 	return cut.pieces.flatMap((piece, i) => frameCell({ key: `${key}/${i}`, ring: piece }, epsilon));
+}
+
+const CONCAVITY_PENALTY = 2;
+
+function boundingFrame(shape: Ring, epsilon: number): FramedCell['frame'] {
+	// Keep the first of equally long edges stable across Float32 rounding.
+	const [start, end] = edges(shape).reduce((best, edge) =>
+		distance(...edge) > distance(best[0], best[1]) + epsilon ? edge : best
+	);
+	const length = distance(start, end);
+	const along: Point = [(end[0] - start[0]) / length, (end[1] - start[1]) / length];
+	const across: Point = [-along[1], along[0]];
+	const { min, max } = bounds(shape.map((point) => [dot(point, along), dot(point, across)]));
+	const world = (u: number, v: number): Point => [
+		u * along[0] + v * across[0],
+		u * along[1] + v * across[1]
+	];
+	return [
+		world(min[0], min[1]),
+		world(max[0], min[1]),
+		world(max[0], max[1]),
+		world(min[0], max[1])
+	];
 }
 
 function chooseCut(ring: Ring, corners: number[], epsilon: number): Cut {

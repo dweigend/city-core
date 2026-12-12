@@ -1,5 +1,6 @@
 /** Builds static cell triangles and shades adjacency with two live TSL uniforms. */
 
+import { Earcut } from 'three/src/extras/Earcut.js';
 import {
 	attribute,
 	color,
@@ -67,17 +68,17 @@ const palette = {
 	neighbor: 0xa2c7af
 } as const;
 
-function triangles({ frames, mesh }: GridInspection): THREE.BufferGeometry {
+function triangles({ rings, mesh }: GridInspection): THREE.BufferGeometry {
 	const positions: number[] = [];
 	const tones: number[] = [];
 	const cells: number[] = [];
 	const colors = palette.districts.map((tone) => new THREE.Color(tone));
-	for (const [cell, frame] of frames.entries()) {
+	for (const [cell, ring] of rings.entries()) {
 		const tone = colors[mesh.district[cell] % colors.length];
 		// Reverse XZ winding so the front faces point up.
-		const indices = frame.length === 3 ? [0, 2, 1] : [0, 2, 1, 0, 3, 2];
+		const indices = Earcut.triangulate(ring.flatMap(({ x, z }) => [x, z])).reverse();
 		for (const index of indices) {
-			frame[index].toArray(positions, positions.length);
+			ring[index].toArray(positions, positions.length);
 			tone.toArray(tones, tones.length);
 			cells.push(cell);
 		}

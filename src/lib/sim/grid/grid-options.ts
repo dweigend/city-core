@@ -12,11 +12,24 @@ type CommonOptions = CityNodeOptions & {
 	readonly region?: Ring;
 };
 
-export type SquareOptions = CommonOptions & {
-	/** Regular lattice clipped to the district. */
-	readonly pattern?: 'square';
+type LatticeOptions = CommonOptions & {
 	/** Rotation about the origin in radians. */
 	readonly rotation?: number;
+};
+
+export type SquareOptions = LatticeOptions & {
+	/** Square lattice with cellSize as its edge length. */
+	readonly pattern?: 'square';
+};
+
+export type TriangleOptions = LatticeOptions & {
+	/** Equilateral triangles with cellSize as their edge length. */
+	readonly pattern: 'triangle';
+};
+
+export type HexOptions = LatticeOptions & {
+	/** Regular hexagons with cellSize as the spacing between adjacent centers. */
+	readonly pattern: 'hex';
 };
 
 export type QuadOptions = CommonOptions & {
@@ -28,11 +41,13 @@ export type QuadOptions = CommonOptions & {
 	readonly relaxSteps?: number;
 };
 
-export type GridOptions = SquareOptions | QuadOptions;
-export type GridPatch = SquareOptions | Partial<QuadOptions>;
+export type GridOptions = SquareOptions | TriangleOptions | HexOptions | QuadOptions;
+export type GridPatch = Partial<GridOptions>;
 export type SquareValues = Required<Omit<SquareOptions, 'name'>>;
+export type TriangleValues = Required<Omit<TriangleOptions, 'name'>>;
+export type HexValues = Required<Omit<HexOptions, 'name'>>;
 export type QuadValues = Required<Omit<QuadOptions, 'name'>>;
-export type GridValues = SquareValues | QuadValues;
+export type GridValues = SquareValues | TriangleValues | HexValues | QuadValues;
 
 export const defaults = {
 	cellSize: 10,
@@ -43,6 +58,8 @@ export const defaults = {
 		[-90, 70]
 	]),
 	square: { pattern: 'square', rotation: 0 },
+	triangle: { pattern: 'triangle', rotation: 0 },
+	hex: { pattern: 'hex', rotation: 0 },
 	quad: { pattern: 'quad', organic: 0, relaxSteps: 12 },
 	maxRelaxSteps: 20
 } as const;
@@ -51,8 +68,8 @@ export const defaults = {
 export function readGridOptions(input: unknown, previous: GridOptions = {}): GridOptions {
 	if (!isRecord(input)) throw new RangeError('Grid options must be a plain object');
 	const pattern = Object.hasOwn(input, 'pattern') ? input.pattern : (previous.pattern ?? 'square');
-	if (pattern !== 'quad' && pattern !== 'square') {
-		throw new RangeError('Grid pattern must be "quad" or "square"');
+	if (pattern !== 'quad' && pattern !== 'square' && pattern !== 'triangle' && pattern !== 'hex') {
+		throw new RangeError('Grid pattern must be "square", "triangle", "hex" or "quad"');
 	}
 	const allowed = {
 		name: '',
@@ -77,6 +94,8 @@ export function readGridOptions(input: unknown, previous: GridOptions = {}): Gri
 export function resolveGridValues(inputs: GridOptions): GridValues {
 	const common = { region: defaults.region, cellSize: defaults.cellSize };
 	if (inputs.pattern === 'quad') return { ...common, ...defaults.quad, ...inputs };
+	if (inputs.pattern === 'triangle') return { ...common, ...defaults.triangle, ...inputs };
+	if (inputs.pattern === 'hex') return { ...common, ...defaults.hex, ...inputs };
 	return { ...common, ...defaults.square, ...inputs };
 }
 

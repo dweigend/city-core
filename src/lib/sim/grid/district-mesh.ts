@@ -7,9 +7,11 @@ import type { Grid } from './city-grid.ts';
 import { type District, resolveBorders, traceDistricts } from './district-regions.ts';
 import { buildMesh, type GridMesh } from './grid-mesh.ts';
 import type { GridValues } from './grid-options.ts';
+import { hexPattern } from './hex-pattern.ts';
 import { PointPool } from './point-pool.ts';
 import { quadPattern } from './quad-pattern.ts';
 import { squarePattern } from './square-pattern.ts';
+import { trianglePattern } from './triangle-pattern.ts';
 
 interface DistrictView {
 	readonly name: string;
@@ -66,6 +68,8 @@ function deriveMesh(districts: SeededDistrict[]): GridMesh {
 	const loops = traceDistricts(borders, districts.length);
 	const patterns = districts.map(({ seed, values }) => {
 		if (values.pattern === 'square') return squarePattern(values, pool);
+		if (values.pattern === 'triangle') return trianglePattern(values, pool);
+		if (values.pattern === 'hex') return hexPattern(values, pool);
 		return quadPattern(values, seed, pool);
 	});
 	const chains = negotiateBorders(borders, patterns, pool);

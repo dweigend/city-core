@@ -12,8 +12,8 @@ export interface GridInspection {
 	readonly ends: Uint32Array;
 	/** Cell across each side, or -1 on the coast. */
 	readonly adjacent: Int32Array;
-	/** Three or four distinct frame vertices per cell, in UV order. */
-	readonly frames: readonly Vector3[][];
+	/** Full cell boundaries including collinear stops in mesh order. */
+	readonly rings: readonly Vector3[][];
 	/** Readouts computed once per structural edit. */
 	readonly metrics: {
 		/** Total cell count. */
@@ -31,25 +31,24 @@ export interface GridInspection {
 
 /** Derives the lab's edge tables and diagnostics without modifying the simulation buffers. */
 export function inspectGrid(mesh: GridMesh, quadKey: string): GridInspection {
-	const { cellVertex, cellStart, twin, district, corners } = mesh;
+	const { cellVertex, cellStart, twin, district } = mesh;
 	const points = mesh.vertexKeys.map((_, i) => new Vector3().fromArray(mesh.position, 3 * i));
 	const owners = new Int32Array(twin.length);
 	const ends = new Uint32Array(twin.length);
-	const frames = mesh.cellKeys.map((_, cell) => {
+	const rings = mesh.cellKeys.map((_, cell) => {
 		const start = cellStart[cell];
 		const end = cellStart[cell + 1];
 		owners.fill(cell, start, end);
 		ends.set(cellVertex.subarray(start + 1, end), start);
 		ends[end - 1] = cellVertex[start];
-		const offsets = new Set(corners.subarray(4 * cell, 4 * cell + 4));
-		return Array.from(offsets, (offset) => points[cellVertex[start + offset]]);
+		return Array.from(cellVertex.subarray(start, end), (vertex) => points[vertex]);
 	});
 	const adjacent = twin.map((side) => (side < 0 ? -1 : owners[side]));
 	const quad = mesh.districtKeys.indexOf(quadKey);
-	const flexible = frames.filter((_, cell) => district[cell] === quad);
-	const quads = frames.filter(
-		(frame, cell) =>
-			district[cell] === quad && frame.length === 4 && cellStart[cell + 1] - cellStart[cell] === 4
+	const frames = rings.map((_, cell) => readFrame(mesh.frame, cell));
+	const flexible = rings.filter((_, cell) => district[cell] === quad);
+	const quads = rings.filter(
+		(ring, cell) => district[cell] === quad && ring.length === 4 && frames[cell].length === 4
 	);
 	const metrics = {
 		cells: frames.length,
@@ -58,10 +57,16 @@ export function inspectGrid(mesh: GridMesh, quadKey: string): GridInspection {
 		junctions: countJunctions(mesh, points, ends),
 		reciprocal: reciprocalTwins(mesh, ends)
 	};
-	return { mesh, points, ends, adjacent, frames, metrics };
+	return { mesh, points, ends, adjacent, rings, metrics };
 }
 
 const FLOAT32_EPSILON = 2 ** -23;
+
+function readFrame(buffer: Float32Array, cell: number): Vector3[] {
+	const frame = [0, 1, 2, 3].map((i) => new Vector3().fromArray(buffer, 12 * cell + 3 * i));
+	if (frame[2].equals(frame[3])) frame.pop();
+	return frame;
+}
 
 function ratio(count: number, total: number): string {
 	return total ? `${Math.round((100 * count) / total)}% · ${count}` : '—';

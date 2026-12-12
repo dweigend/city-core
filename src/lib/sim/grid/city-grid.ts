@@ -49,7 +49,7 @@ export class Grid extends CityNode {
 
 	get rotation(): number | undefined {
 		const values = this.values;
-		return values.pattern === 'square' ? values.rotation : undefined;
+		return values.pattern === 'quad' ? undefined : values.rotation;
 	}
 
 	get organic(): number | undefined {
@@ -118,7 +118,7 @@ export class Grid extends CityNode {
 		return readCell(mesh, cellIndex(mesh, key));
 	}
 
-	/** Maps unit-square coordinates into a cell. Invalid addresses or coordinates throw RangeError. */
+	/** Samples the local frame. For five or more corners its rectangle can extend outside the ring. */
 	point(key: string, u: number, v: number): GridPoint {
 		const mesh = this.mesh;
 		return sampleCell(mesh, cellIndex(mesh, key), u, v);
