@@ -181,8 +181,10 @@ export class CityRenderer {
 		if (!this.dirty) return;
 		const surface = findSceneTerrain(scene)?.currentSurface();
 		if (surface !== this.terrainTiles?.surface) {
-			this.terrainTiles?.dispose();
-			this.terrainTiles = surface ? this.terrain.attach(this.threeScene, surface) : undefined;
+			if (!surface || !this.terrainTiles?.update(surface)) {
+				this.terrainTiles?.dispose();
+				this.terrainTiles = surface ? this.terrain.attach(this.threeScene, surface) : undefined;
+			}
 			this.ground.group.visible = !surface;
 		}
 		syncBlocks(this.blocks, scene);

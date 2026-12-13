@@ -1,6 +1,6 @@
 /** Owns a private interleaved elevation raster and queries the triangles used for drawing. */
 
-import { terrainField } from './terrain-field.ts';
+import { type ChannelSite, type TerrainField, terrainField } from './terrain-field.ts';
 import type { TerrainInputs } from './terrain-inputs.ts';
 
 interface TerrainSample {
@@ -29,18 +29,63 @@ export interface TerrainSurface {
 	sample(x: number, z: number): TerrainSample;
 }
 
+interface SurfaceCache {
+	/** Effective seed for the prepared landscape. */
+	readonly seed: number;
+	/** Reuses the current snapshot while the effective phase stays fixed. */
+	readonly atStep: (step: number) => TerrainSurface;
+}
+
+interface MovingVertex {
+	/** Ground slot in the packed raster. */
+	readonly index: number;
+	/** Fixed channel cross section for this vertex. */
+	readonly site: ChannelSite;
+}
+
 /** Each vertex stores ground in R and water in G, both in meters. */
 const layout = { stride: 2, water: 1 } as const;
 
-/** Anchors a vertex at the origin and retains whole triangles across the crop boundary. */
-export function buildSurface(inputs: TerrainInputs, seed: number): TerrainSurface {
-	const { size, spacing, runoff, sea } = inputs;
-	const radius = Math.ceil(size / 2 / spacing);
-	const cells = radius * 2;
+/** Prepares the static valley once and replaces only the reachable channel on a phase change. */
+export function surfaceCache(inputs: TerrainInputs, seed: number): SurfaceCache {
+	const cells = 2 * Math.ceil(inputs.size / 2 / inputs.spacing);
 	const side = cells + 1;
-	const elevations = new Float32Array(side * side * layout.stride);
+	const field = terrainField(inputs, seed);
+	const moving: MovingVertex[] = [];
+	let elevations = new Float32Array(side * side * layout.stride);
+	const flat = !inputs.relief && !inputs.runoff && inputs.sea === null;
+	const fixedWet = !flat && fillRaster(elevations, inputs.spacing, side, field, moving);
+	let surface: TerrainSurface | undefined;
+	let phase = 0;
+	function atStep(step: number): TerrainSurface {
+		const shift = moving.length ? field.shift(step) : 0;
+		if (surface && phase === shift) return surface;
+		// Previous snapshots retain their arrays. Every moving vertex is overwritten from fixed data.
+		if (surface) elevations = elevations.slice();
+		let wet = fixedWet;
+		for (const { index, site } of moving) {
+			elevations[index] = field.migrate(site, shift);
+			wet ||= elevations[index + layout.water] > elevations[index];
+		}
+		surface = buildSurface(inputs, seed, cells, elevations, wet);
+		phase = shift;
+		return surface;
+	}
+	return { seed, atStep } as const;
+}
+
+/** Anchors a vertex at the origin and retains whole triangles across the crop boundary. */
+function buildSurface(
+	inputs: TerrainInputs,
+	seed: number,
+	cells: number,
+	elevations: Float32Array,
+	wet: boolean
+): TerrainSurface {
+	const { size, spacing, runoff, sea } = inputs;
+	const radius = cells / 2;
+	const side = cells + 1;
 	const waterEnabled = runoff > 0 || sea !== null;
-	const wet = (inputs.relief > 0 || waterEnabled) && fillRaster(elevations, inputs, seed, side);
 	const sample = (x: number, z: number): TerrainSample => {
 		const column = gridCoordinate('x', x, size, spacing);
 		const row = gridCoordinate('z', z, size, spacing);
@@ -56,22 +101,24 @@ export function buildSurface(inputs: TerrainInputs, seed: number): TerrainSurfac
 /** Scans vertices in GPU texture order. Wetness uses the same rounded values as shading. */
 function fillRaster(
 	elevations: Float32Array,
-	inputs: TerrainInputs,
-	seed: number,
-	side: number
+	spacing: number,
+	side: number,
+	field: TerrainField,
+	moving: MovingVertex[]
 ): boolean {
-	const evaluate = terrainField(inputs, seed);
+	const { evaluate } = field;
 	const radius = (side - 1) / 2;
 	let wet = false;
 	for (let vertex = 0; vertex < side * side; vertex++) {
-		const x = ((vertex % side) - radius) * inputs.spacing;
-		const z = (Math.floor(vertex / side) - radius) * inputs.spacing;
-		const { height, level } = evaluate(x, z);
+		const x = ((vertex % side) - radius) * spacing;
+		const z = (Math.floor(vertex / side) - radius) * spacing;
+		const { height, level, site } = evaluate(x, z);
 		const groundIndex = vertex * layout.stride;
 		const waterIndex = groundIndex + layout.water;
 		elevations[groundIndex] = height;
 		elevations[waterIndex] = level;
-		wet ||= elevations[waterIndex] > elevations[groundIndex];
+		if (site) moving.push({ index: groundIndex, site });
+		else wet ||= elevations[waterIndex] > elevations[groundIndex];
 	}
 	return wet;
 }

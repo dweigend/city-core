@@ -17,6 +17,8 @@ import { groundTint, waterTint, wireTint } from './terrain-material.ts';
 interface TerrainTiles {
 	/** Reference used to skip identical uploads on unrelated scene changes. */
 	readonly surface: TerrainSurface;
+	/** Uploads a compatible surface in place. Returns false when layout or wetness changed. */
+	update(nextSurface: TerrainSurface): boolean;
 	/** Removes both draws and releases all shared allocations exactly once. */
 	dispose(): void;
 }
@@ -83,9 +85,22 @@ function ownTiles(
 	water: TileMesh,
 	texture: THREE.DataTexture
 ): TerrainTiles {
+	let currentSurface = surface;
 	let disposed = false;
 	return {
-		surface,
+		get surface(): TerrainSurface {
+			return currentSurface;
+		},
+		update(nextSurface: TerrainSurface): boolean {
+			if (disposed || !compatibleLayout(currentSurface, nextSurface)) return false;
+			const pixels = texture.image.data;
+			if (!(pixels instanceof Float32Array)) return false;
+			pixels.set(nextSurface.pack());
+			texture.needsUpdate = true;
+			water.visible = nextSurface.wet;
+			currentSurface = nextSurface;
+			return true;
+		},
 		dispose() {
 			if (disposed) return;
 			disposed = true;
@@ -97,6 +112,15 @@ function ownTiles(
 			texture.dispose();
 		}
 	};
+}
+
+function compatibleLayout(current: TerrainSurface, next: TerrainSurface): boolean {
+	return (
+		current.cells === next.cells &&
+		current.size === next.size &&
+		current.spacing === next.spacing &&
+		current.wet === next.wet
+	);
 }
 
 /** Computes integer lattice addresses, collapsing excess vertices on incomplete edge tiles. */

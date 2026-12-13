@@ -35,5 +35,10 @@ export {
 } from './sim/grid/index.ts';
 export { hashSeed, resolveSeed, rng } from './sim/seeded-random.ts';
 export { Terrain } from './sim/terrain/terrain.ts';
-export type { TerrainInputs, TerrainJSON, TerrainOptions } from './sim/terrain/terrain-inputs.ts';
+export type {
+	RiverPattern,
+	TerrainInputs,
+	TerrainJSON,
+	TerrainOptions
+} from './sim/terrain/terrain-inputs.ts';
 export type { ValueRule, ValueSchema } from './sim/value-validation.ts';

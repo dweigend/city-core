@@ -2,8 +2,10 @@
 
 import { CityNode, defineKind } from '../city-node.ts';
 import { CityScene } from '../city-scene.ts';
-import { hashSeed } from '../seeded-random.ts';
+import { hashSeed, defaults as seedDefaults } from '../seeded-random.ts';
 import {
+	defaults,
+	type RiverPattern,
 	type TerrainInputs,
 	type TerrainJSON,
 	type TerrainOptions,
@@ -11,12 +13,12 @@ import {
 	terrainKind,
 	variantCount
 } from './terrain-inputs.ts';
-import { buildSurface, type TerrainSurface } from './terrain-surface.ts';
+import { surfaceCache, type TerrainSurface } from './terrain-surface.ts';
 
 /** Seeded landscape in XZ meters. Queries outside the closed window throw RangeError. */
 export class Terrain extends CityNode implements TerrainInputs {
 	private inputs: TerrainInputs;
-	private surface?: TerrainSurface;
+	private cache?: ReturnType<typeof surfaceCache>;
 
 	/** Creates flat, dry ground by default. Invalid inputs throw RangeError. */
 	constructor(options: TerrainOptions = {}) {
@@ -47,6 +49,12 @@ export class Terrain extends CityNode implements TerrainInputs {
 	get sinuosity(): number {
 		return this.inputs.sinuosity;
 	}
+	get riverPattern(): RiverPattern {
+		return this.inputs.riverPattern;
+	}
+	get mobility(): number {
+		return this.inputs.mobility;
+	}
 	get sea(): number | null {
 		return this.inputs.sea;
 	}
@@ -61,7 +69,7 @@ export class Terrain extends CityNode implements TerrainInputs {
 		const keys = Object.keys(inputs) as (keyof TerrainInputs)[];
 		const changed = keys.some((key) => inputs[key] !== this.inputs[key]);
 		if (!changed && !renamed && seed === this.ownSeed) return this;
-		if (changed) this.surface = undefined;
+		if (changed) this.cache = undefined;
 		this.inputs = inputs;
 		this.ownSeed = seed;
 		super.applyValue('name', name);
@@ -104,14 +112,20 @@ export class Terrain extends CityNode implements TerrainInputs {
 	/** @internal Pull cache shared by the renderer and sibling layers. Includes inherited rerolls. */
 	currentSurface(): TerrainSurface {
 		const seed = this.seed;
-		if (this.surface?.seed === seed) return this.surface;
-		this.surface = buildSurface(this.inputs, seed);
-		return this.surface;
+		if (this.cache?.seed !== seed) this.cache = surfaceCache(this.inputs, seed);
+		return this.cache.atStep(sceneOf(this)?.step ?? 0);
 	}
 
 	/** Saves the detached seed and local variation independently of the current parent. */
 	override toJSON(): TerrainJSON {
-		return { ...super.toJSON(), kind: terrainKind, seed: this.ownSeed, ...this.inputs };
+		const keys = Object.keys(this.inputs) as (keyof TerrainInputs)[];
+		const saved = keys.filter((key) => this.inputs[key] !== defaults[key]);
+		return {
+			...super.toJSON(),
+			kind: terrainKind,
+			...(this.ownSeed !== seedDefaults.seed && { seed: this.ownSeed }),
+			...Object.fromEntries(saved.map((key) => [key, this.inputs[key]]))
+		};
 	}
 
 	/** Restores validated inputs, local rerolls and registered children. */
@@ -124,12 +138,18 @@ export class Terrain extends CityNode implements TerrainInputs {
 
 /** Resolves the nearest scene's first direct terrain. Null selects the caller's flat fallback. */
 export function findSceneTerrain(node: CityNode): Terrain | null {
+	return sceneOf(node)?.children.find((child) => child instanceof Terrain) ?? null;
+}
+
+/** Detached terrain has no clock and evaluates at step zero. */
+function sceneOf(node: CityNode): CityScene | null {
 	let ancestor: CityNode | null = node;
 	while (ancestor && !(ancestor instanceof CityScene)) ancestor = ancestor.parent;
-	return ancestor?.children.find((child) => child instanceof Terrain) ?? null;
+	return ancestor;
 }
 
 defineKind(terrainKind, (name, { kind, children, variation, seed, ...fields }) => {
-	if (typeof seed !== 'number') throw new RangeError('seed must be a resolved number');
+	if (seed !== undefined && typeof seed !== 'number')
+		throw new RangeError('seed must be a resolved number');
 	return new Terrain({ ...fields, name, seed });
 });

@@ -1,13 +1,22 @@
 /** Explore a watershed. Drag to orbit and scroll to inspect the contours. */
 
-import { CityScene, Terrain, CityRenderer } from 'city-core';
-import type { GUI } from 'three/addons/libs/lil-gui.module.min.js';
+import { CityRenderer, CityScene, type RiverPattern, Terrain } from 'city-core';
 import { mountTerrainViewer } from 'terrain-lab-viewer';
+import type { GUI } from 'three/addons/libs/lil-gui.module.min.js';
 
 /** Demo seed, dimensions in meters and normalized landform controls. */
 const sceneSeed = 42;
 const uplands = { size: 512, spacing: 2, relief: 72, terraces: 0.36, roughness: 0.55 };
-const watershed = { runoff: 0.68, sinuosity: 0.83, sea: 3 };
+const watershed = {
+	runoff: 0.68,
+	sinuosity: 0.83,
+	sea: 3,
+	riverPattern: 'auto',
+	mobility: 0.8
+} as const;
+
+/** Playback interval in milliseconds and manual advance in whole scene steps. */
+const clock = { tickMs: 160, advance: 20 };
 
 /** Slider bounds and increments in meters, unitless fractions or integer seeds. */
 const ranges = {
@@ -20,11 +29,12 @@ const ranges = {
 } as const;
 
 const dispose = await mount();
+
 export { dispose };
 
 /** Comment out both edits for flat ground, or just the second for dry relief. */
 async function mount(): Promise<() => Promise<void>> {
-	const cityScene = new CityScene({ seed: sceneSeed });
+	const cityScene = new CityScene({ seed: sceneSeed, tickMs: clock.tickMs });
 	const riverTerrain = new Terrain({ name: 'watershed' });
 	cityScene.add(riverTerrain);
 	riverTerrain.setValues(uplands);
@@ -35,6 +45,7 @@ async function mount(): Promise<() => Promise<void>> {
 	const cityRenderer = new CityRenderer({ container });
 	const viewer = await mountTerrainViewer(cityRenderer, cityScene, riverTerrain);
 	landscapeControls(viewer.gui.addFolder('Landscape'), cityScene, riverTerrain);
+	clockControls(viewer.gui.addFolder('Clock'), cityScene);
 	const surface = viewer.gui.addFolder('Surface');
 	surface.add(cityRenderer.terrainStyle, 'contours', ...ranges.fraction).name('Contours');
 	surface.add(cityRenderer.terrainStyle, 'wireframe').name('Wireframe');
@@ -43,13 +54,17 @@ async function mount(): Promise<() => Promise<void>> {
 
 /** Commit structural changes on release so dragging never rebuilds intermediate rasters. */
 function landscapeControls(folder: GUI, cityScene: CityScene, terrain: Terrain): void {
-	const settings = { ...terrain.toJSON(), seed: cityScene.seed };
+	const settings = { seed: cityScene.seed, riverPattern: terrain.riverPattern };
 	folder
 		.add(settings, 'seed', ...ranges.seed)
 		.name('Seed')
 		.onFinishChange((seed: number) => cityScene.setValues({ seed }));
 	folder.add({ reroll: () => terrain.reroll() }, 'reroll').name('Reroll');
 
+	folder
+		.add(settings, 'riverPattern', ['auto', 'meander', 'bend', 'braided', 'straight'])
+		.name('River pattern')
+		.onChange((riverPattern: RiverPattern) => terrain.setValues({ riverPattern }));
 	const sliders = [
 		['size', 'Size (m)', ranges.size],
 		['spacing', 'Spacing (m)', ranges.spacing],
@@ -57,15 +72,21 @@ function landscapeControls(folder: GUI, cityScene: CityScene, terrain: Terrain):
 		['terraces', 'Terraces', ranges.fraction],
 		['roughness', 'Roughness', ranges.fraction],
 		['runoff', 'Runoff', ranges.fraction],
-		['sinuosity', 'Sinuosity', ranges.fraction]
+		['sinuosity', 'Sinuosity', ranges.fraction],
+		['mobility', 'Mobility', ranges.fraction]
 	] as const;
 	for (const [key, label, [min, max, step]] of sliders) {
 		folder
-			.add(settings, key, min, max, step)
+			.add({ [key]: terrain[key] }, key, min, max, step)
 			.name(label)
-			.onFinishChange(() => terrain.setValues({ [key]: settings[key] }));
+			.onFinishChange((value: number) => terrain.setValues({ [key]: value }));
 	}
 
+	coastControls(folder, terrain);
+}
+
+/** Keep the last slider position when the sea is disabled. */
+function coastControls(folder: GUI, terrain: Terrain): void {
 	const coast = { flooded: terrain.sea !== null, level: terrain.sea ?? 0 };
 	const flood = () => terrain.setValues({ sea: coast.flooded ? coast.level : null });
 	folder.add(coast, 'flooded').name('Sea').onChange(flood);
@@ -73,4 +94,19 @@ function landscapeControls(folder: GUI, cityScene: CityScene, terrain: Terrain):
 		.add(coast, 'level', ...ranges.sea)
 		.name('Sea level (m)')
 		.onFinishChange(flood);
+}
+
+/** Animate the scene clock. The viewer pauses it on disposal. */
+function clockControls(folder: GUI, cityScene: CityScene): void {
+	const actions = {
+		play: () => cityScene.play(),
+		pause: () => cityScene.pause(),
+		step: () => cityScene.tick(clock.advance),
+		reset: () => cityScene.reset()
+	};
+	folder.add(cityScene, 'step').name('Scene step').disable().listen();
+	folder.add(actions, 'play').name('Play');
+	folder.add(actions, 'pause').name('Pause');
+	folder.add(actions, 'step').name(`Step (+${clock.advance})`);
+	folder.add(actions, 'reset').name('Reset');
 }

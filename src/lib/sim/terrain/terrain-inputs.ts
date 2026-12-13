@@ -3,6 +3,11 @@
 import type { CityNodeJSON, CityNodeOptions } from '../city-node.ts';
 import { validateNumber, validatePatch } from '../value-validation.ts';
 
+const riverPatterns = ['auto', 'meander', 'bend', 'braided', 'straight'] as const;
+
+/** A guide and channel preset, or a stable selection by seed and relief. */
+export type RiverPattern = (typeof riverPatterns)[number];
+
 export interface TerrainInputs {
 	/** Window side in meters, centered on the origin, in [1, 100000]. */
 	readonly size: number;
@@ -16,8 +21,12 @@ export interface TerrainInputs {
 	readonly roughness: number;
 	/** Relative discharge in [0, 1]. Zero leaves the channel uncut. */
 	readonly runoff: number;
-	/** Bend strength in [0, 1] for arc length ratios from 1 to 1.32. */
+	/** Bend strength in [0, 1], scaled by the selected guide. */
 	readonly sinuosity: number;
+	/** River form. 'auto' selects by seed and relief independently of the window. */
+	readonly riverPattern: RiverPattern;
+	/** Migration speed fraction in [0, 1]. Zero keeps the channel fixed. */
+	readonly mobility: number;
 	/** Coastal water level in meters, in [-10000, 10000], or null for no sea. */
 	readonly sea: number | null;
 }
@@ -28,11 +37,11 @@ export type TerrainOptions = CityNodeOptions &
 		readonly seed?: number | 'random';
 	};
 
-export interface TerrainJSON extends CityNodeJSON, TerrainInputs {
+export interface TerrainJSON extends CityNodeJSON, Partial<TerrainInputs> {
 	/** Registered scene graph kind. */
 	readonly kind: 'Terrain';
 	/** Resolved detached seed before the serialized variation is applied. */
-	readonly seed: number;
+	readonly seed?: number;
 }
 
 interface TerrainEdit extends CityNodeOptions {
@@ -51,6 +60,8 @@ export const defaults: TerrainInputs = Object.freeze({
 	roughness: 0.55,
 	runoff: 0,
 	sinuosity: 0,
+	riverPattern: 'auto',
+	mobility: 0,
 	sea: null
 });
 
@@ -61,13 +72,16 @@ export function terrainEdit(
 	patch: TerrainOptions,
 	previous: TerrainInputs = defaults
 ): TerrainEdit {
-	const { sea = previous.sea, ...fields } = patch;
+	const { sea = previous.sea, riverPattern = previous.riverPattern, ...fields } = patch;
+	if (!riverPatterns.includes(riverPattern)) {
+		throw new RangeError(`riverPattern must be one of ${riverPatterns.join(', ')}`);
+	}
 	if (sea !== null) validateNumber('sea', sea, seaRule);
 	const checked = validatePatch(fields, rules, terrainKind) as TerrainOptions & {
 		readonly seed?: number;
 	};
 	const { name, seed, ...changes } = checked;
-	const inputs = { ...previous, ...changes, sea };
+	const inputs = { ...previous, ...changes, riverPattern, sea };
 	if (inputs.size / inputs.spacing > maxCells) {
 		throw new RangeError(`size / spacing must be at most ${maxCells}`);
 	}
@@ -95,5 +109,6 @@ const rules = {
 	roughness: fraction,
 	terraces: fraction,
 	runoff: fraction,
-	sinuosity: fraction
+	sinuosity: fraction,
+	mobility: fraction
 } as const;

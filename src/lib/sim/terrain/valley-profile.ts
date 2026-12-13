@@ -37,7 +37,7 @@ const rock = {
 /** Builds a signed valley cross section in relief units using only world-space distances. */
 export function valleyProfile(seed: number, terraces: number, roughness: number): CrossSection {
 	const orientation = rng(seed, 'valley-axis')() < banks.openChance ? -1 : 1;
-	const mountainSeed = hashSeed(seed, 'terrain', 'massifs');
+	const uplift = massifUplift(hashSeed(seed, 'terrain', 'massifs'));
 	const noise = simplex2d(seed);
 	return (x, z, across, bendOffset) => {
 		const lateral = orientation * (across - banks.bendShare * bendOffset);
@@ -45,7 +45,7 @@ export function valleyProfile(seed: number, terraces: number, roughness: number)
 		const warp = noise(x / rock.warpScale, z / rock.warpScale) * (roughness * rock.displacement);
 		const distance = Math.abs(lateral) - bank.foot + warp;
 		const gate = smoothstep(distance, bank.massifs[0], bank.massifs[1]);
-		const mountains = gate > 0 ? gate * massifUplift(mountainSeed, x, z) : 0;
+		const mountains = gate > 0 ? gate * uplift(x, z) : 0;
 		const floodRise =
 			banks.floodRise * smoothstep(Math.abs(across - bendOffset), ...banks.floodplain);
 		const slope =

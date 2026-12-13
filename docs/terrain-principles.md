@@ -66,7 +66,7 @@ To combine urban buildability with natural topographic character in a single `O(
 | **Geomorphological** | **Elliptical Massif Uplifts** | Jittered macro-grid of rotated elliptical domes `(1 - d^2)^k` gated by trough distance. | Soft surrounding massifs framing an open valley. | Yes (flat 9-cell offset table) | Active in Slice 1 (`T2`/`T3`) |
 | **Geomorphological** | **Incised Trough + Slope Limit** | Monotone descending breakline along channel + local slope cap pass. | Guaranteed downhill flow without cliffs. | No (grid pass) | Deferred (`T0` — descending channel inline in Slice 1) |
 | **Hydrology** | **Priority-Flood + D8 Drainage** | Edge-inward priority queue fills pits (integer mm); steepest descent accumulates area. | Authentic tributaries, scaled widths, side lakes. | No (finite lattice) | 🔴 T5 in [reference.html](reference.html) |
-| **Time Evolution** | **Kinematic Meander** | Closed-form phase shift of meander curve as a function of `(seed, step)`. | Deterministic migration; `O(1)` time jumps. | Yes | Planned Slice 2 (`mobility` + `cityScene.tick`) |
+| **Time Evolution** | **Kinematic Meander** | Closed-form phase shift of meander curve as a function of `(seed, step)`. | Deterministic migration; `O(1)` time jumps. | Yes | Active in Slice 2 (`mobility` + `cityScene.tick`) |
 | **Time Evolution** | **Channel Migration & Oxbows** | Curvature + bank resistance move channel per step; narrow necks cut off into oxbows. | Living river history, point bars, oxbow lakes. | No (path-dependent) | 🔴 T5 in [reference.html](reference.html) |
 | **Analytical** | **Piecewise Profiles & Value Noise** | `flat`, `slope`, `terrace` (step + ramp) plus light value-noise modulation. | Clean architectural test sites. | Yes | Covered by `relief: 0` & `roughness: 0` |
 | **Procedural Fields** | **Simplex / Perlin fBm** | Multi-octave seeded gradient noise summed across fixed meter wavelengths. | Rolling hills; seamless infinite horizon. | **Yes** | 🟢 `noise-simplex-2d.ts` ([index.html](index.html)) |
@@ -100,16 +100,21 @@ To combine urban buildability with natural topographic character in a single `O(
 | `terraces` | ratio (`0..1`) | `0` | Blends valley cross-section from smooth ramp to two calm buildable terrace benches. |
 | `roughness` | ratio (`0..1`) | `0.55` | Natural geological detail on outer slopes & massifs (`0` = smooth study model, `1` = rugged). |
 | `runoff` | ratio (`0..1`) | `0` | Activates and scales the carved generative river channel (`0` = dry). |
-| `sinuosity` | ratio (`0..1`) | `0` | Maps to calibrated meander length ratio `1.00..1.32`. |
+| `sinuosity` | ratio (`0..1`) | `0` | Controls excess guide length up to 32%, scaled by the pattern. |
+| `riverPattern` | string | `'auto'` | Picks by seed and relief or accepts `'meander'`, `'bend'`, `'braided'` or `'straight'`. |
 | `sea` | `number \| null` (m) | `null` | Optional horizontal sea level datum (`null` = disabled). |
 | `mobility` *(Slice 2)* | ratio (`0..1`) | `0` | Closed-form river meander migration speed driven by `cityScene.tick(n)`. |
 | `setValues(patch)` | partial merge | — | Atomically validates (`RangeError`) and updates only supplied keys. |
 | `reroll()` / `variants(n)` | deterministic (`A6`) | — | Generates independent seeded landscape variations with zero manual coordinates. |
-| `toJSON()` / `fromJSON()` | inputs only (`A3`) | — | Serializes only authored inputs and reproduces the exact same surface. |
+| `toJSON()` / `fromJSON()` | inputs only (`A3`) | — | Omits default inputs. Replay the scene step after restoring a moving river. |
 | `heightAt(x, z)` | meters | — | CPU ground height interpolated on the exact rendered `PlaneGeometry` triangle. |
 | `gradeAt(x, z)` | rise / run | — | Dimensionless ground slope on the same triangle. |
 | `waterAt(x, z)` | `number \| null` (m) | — | Water elevation in meters on wet points, `null` on dry land. |
 | `shoreAt(x, z)` | `number \| null` (m) | — | Signed vertical clearance `ground - water` (`< 0` wet, `0` shoreline, `null` when no water source exists). |
+
+All patterns share the same calibrated guide and bank profile. A bend adds odd third harmonics to the heading. Braided reaches open two channels around dry bars where the shared water level permits. The straight guide retains the long valley drift.
+
+At each absolute scene step the guide advances by `(0.25 × mobility × step) mod period` meters. A hyperbolic tangent limits lateral motion to 12 m. Two static wall probes narrow the channel and reduce migration in gorges. Guide curvature shapes inner shoals and outer cut banks. Terraces stay fixed. A dry or stationary channel reuses its surface across ticks.
 
 ---
 
@@ -140,6 +145,10 @@ valleyTerrain.setValues({
 	sinuosity: 0.83,
 	sea: 3
 });
+
+// Level 3 · The channel moves within a stationary floodplain
+valleyTerrain.setValues({ riverPattern: 'bend', mobility: 0.8 });
+cityScene.tick(120);
 
 // Headless CPU truth (runs in Bun without a canvas, B7)
 const centerHeight = valleyTerrain.heightAt(0, 0);

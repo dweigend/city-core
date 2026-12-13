@@ -1,18 +1,42 @@
-/** Evaluates the world-space river corridor and its flood level independently of window size. */
+/** Evaluates the fixed world-space valley and its migrating river independently of window size. */
 
 import { lerp, smoothstep } from 'three/src/math/MathUtils.js';
 import { hashSeed, rng } from '../seeded-random.ts';
 import { simplex2d } from './noise-simplex-2d.ts';
+import { channelBed, riverShape } from './river-channel.ts';
 import type { TerrainInputs } from './terrain-inputs.ts';
 import { valleyProfile } from './valley-profile.ts';
 import { sineMeander } from './water-sine-meander.ts';
 
-type Landscape = Omit<TerrainInputs, 'size' | 'spacing'>;
+export interface ChannelSite {
+	/** Station and signed distance from the fixed guide in meters. */
+	readonly downstream: number;
+	readonly distance: number;
+	/** Static guide displacement in meters, excluding drift. */
+	readonly offset: number;
+	/** Confinement between opposing valley walls in [0, 1]. */
+	readonly gorge: number;
+	/** Uncut ground and river stage in meters before sea backwater. */
+	readonly ground: number;
+	readonly stage: number;
+}
+
 interface Elevations {
 	/** Ground elevation in meters. */
 	readonly height: number;
 	/** Water elevation in meters, equal to ground when all sources are off. */
 	readonly level: number;
+	/** Fixed inputs retained only where migration can change the bed. */
+	readonly site?: ChannelSite;
+}
+
+export interface TerrainField {
+	/** Downstream phase shift in meters at an absolute scene step. */
+	readonly shift: (step: number) => number;
+	/** Samples the fixed valley in world meters. */
+	readonly evaluate: (x: number, z: number) => Elevations;
+	/** Replaces the ground at a moving site for an absolute phase in meters. */
+	readonly migrate: (site: ChannelSite, shift: number) => number;
 }
 
 /** Reach and drift distances in meters, bearings in radians, excess length as a ratio. */
@@ -26,75 +50,110 @@ const course = {
 	datumShare: 0.085, // fraction of relief above the origin
 	referenceLength: 3000,
 	maxGrade: 0.024,
-	dischargeGrade: 0.002 // meters and m/m
+	dischargeGrade: 0.002, // m/m
+	freeboard: 1.4 // meters above the channel water level
 } as const;
 
-/** Dimensions in meters, bed transition in half-widths and depression threshold in noise units. */
-const riverbed = {
-	baseWidth: 5,
-	widthGain: 8, // half-width at minimum flow and additional half-width
-	baseDepth: 1,
-	depthGain: 3,
-	freeboard: 1.4,
-	bank: [0.38, 1.32],
-	hollowScale: 112,
-	hollowDepth: 4.5,
-	hollowThreshold: 0.46
+/** Downstream meters per step, lateral limit and probe distances in meters, gorge retention ratio. */
+const migration = {
+	speed: 0.25,
+	limit: 12,
+	probe: 102,
+	rise: [2, 9], // wall rise in meters from open floodplain to confined gorge
+	gorgeMobility: 0.35
 } as const;
 
-/** Prepares seed-dependent fields once. Each XZ evaluation has bounded cost. */
-export function terrainField(
-	landscape: Landscape,
-	seed: number
-): (x: number, z: number) => Elevations {
-	const { relief, terraces, roughness, runoff, sea, sinuosity } = landscape;
-	const locate = channelFrame(seed, sinuosity);
-	const profile = valleyProfile(seed, terraces, roughness);
-	const carve = channelBed(seed, landscape);
-	const grade =
-		Math.min(course.maxGrade, relief / course.referenceLength) +
-		course.dischargeGrade * Math.sqrt(runoff);
-	return (x, z) => {
-		const { downstream, across, offset, forward } = locate(x, z);
-		const datum = relief * course.datumShare - grade * downstream;
-		const plain = relief === 0 ? datum : datum + relief * profile(x, z, across, offset);
-		if (runoff === 0) return { height: plain, level: sea ?? plain };
-		const stage = datum - riverbed.freeboard;
-		const distance = Math.abs(across - offset) * forward;
-		const height = carve(x, z, distance, plain, stage);
-		return { height, level: Math.max(stage, sea ?? stage) };
-	};
-}
+/** Side-basin scale and depth in meters, threshold in noise units. */
+const hollows = { scale: 112, depth: 4.5, threshold: 0.46 } as const;
 
-/** Rotates world meters into flow coordinates and shifts the entire valley with the guide. */
-function channelFrame(seed: number, sinuosity: number) {
-	const draw = rng(seed, 'river-course');
-	const bearing = lerp(-course.bearingLimit, course.bearingLimit, draw());
-	const cosine = Math.cos(bearing);
-	const sine = Math.sin(bearing);
-	const arcLength = lerp(...course.arcRange, draw());
-	const guide = sineMeander(arcLength, 1 + course.excess * sinuosity, course.turn * draw());
+/** Prepares the calibrated guide, valley walls and runoff profile once per structural edit. */
+export function terrainField(inputs: TerrainInputs, seed: number): TerrainField {
+	const { relief, terraces, roughness, runoff, sea } = inputs;
+	const { cosine, sine, guide, speed, grade, carve, corridor } = channelFrame(seed, inputs);
 	const drift = simplex2d(hashSeed(seed, 'terrain', 'drift'));
-	return (x: number, z: number) => {
+	const profile = valleyProfile(seed, terraces, roughness);
+	const gorgeAt = wallProbes(profile, cosine, sine, relief);
+	const basin = sideBasins(seed, relief, roughness * Math.sqrt(runoff));
+	function evaluate(x: number, z: number): Elevations {
 		const downstream = z * cosine + x * sine;
 		const displacement = course.drift * drift(downstream / course.wavelength, 0);
 		const across = x * cosine - z * sine - displacement;
-		const { offset, forward } = guide(downstream);
-		return { downstream, across, offset, forward };
+		const fixed = guide.sample(downstream);
+		const datum = relief * course.datumShare - grade * downstream;
+		const plain = relief ? datum + relief * profile(x, z, across, fixed.offset) : datum;
+		if (!runoff) return { height: plain, level: sea ?? plain };
+		const stage = datum - course.freeboard;
+		const level = Math.max(stage, sea ?? stage);
+		const ground = plain - basin(x, z);
+		const distance = across - fixed.offset;
+		if (Math.abs(distance) > corridor) return { height: ground, level };
+		const gorge = relief ? gorgeAt(x, z, distance, fixed.offset) : 0;
+		if (!speed) return { height: carve(downstream, distance, fixed, gorge, ground, stage), level };
+		const site = { downstream, distance, offset: fixed.offset, gorge, ground, stage };
+		return { height: ground, level, site };
+	}
+	function migrate(site: ChannelSite, shift: number): number {
+		const { downstream, distance, offset, gorge, ground, stage } = site;
+		const active = guide.sample(downstream - shift);
+		const limit = migration.limit * lerp(1, migration.gorgeMobility, gorge);
+		const move = limit * Math.tanh((active.offset - offset) / limit);
+		return carve(downstream, distance - move, active, gorge, ground, stage);
+	}
+	return { shift: (step) => (speed * step) % guide.period, evaluate, migrate };
+}
+
+/** Retains the original bearing, arc and phase draw order for every pattern. */
+function channelFrame(seed: number, inputs: TerrainInputs) {
+	const { sinuosity, mobility, runoff, relief } = inputs;
+	const shape = riverShape(seed, inputs);
+	const flow = Math.sqrt(runoff);
+	const draw = rng(seed, 'river-course');
+	const bearing = lerp(-course.bearingLimit, course.bearingLimit, draw());
+	const arcLength = lerp(...course.arcRange, draw());
+	const ratio = 1 + course.excess * sinuosity * shape.strength;
+	const guide = sineMeander(arcLength, ratio, course.turn * draw(), shape);
+	const { reach, carve } = channelBed(seed, flow, shape.split);
+	const grade =
+		Math.min(course.maxGrade, relief / course.referenceLength) + course.dischargeGrade * flow;
+	const speed = runoff && sinuosity && shape.strength ? migration.speed * mobility : 0;
+	const corridor = migration.limit + reach / guide.minForward;
+	return {
+		cosine: Math.cos(bearing),
+		sine: Math.sin(bearing),
+		guide,
+		speed,
+		grade,
+		carve,
+		corridor
 	};
 }
 
-/** Scales channel width, incision and abandoned side channels by the square root of runoff. */
-function channelBed(seed: number, { roughness, relief, runoff }: Landscape) {
-	const flow = Math.sqrt(runoff);
-	const halfWidth = riverbed.baseWidth + riverbed.widthGain * flow;
-	const depth = riverbed.baseDepth + riverbed.depthGain * flow;
+/** Samples the uncut valley at the fixed guide and on both sides along the rotated cross axis. */
+function wallProbes(
+	profile: ReturnType<typeof valleyProfile>,
+	cosine: number,
+	sine: number,
+	relief: number
+) {
+	const { probe, rise } = migration;
+	const deltaX = cosine * probe;
+	const deltaZ = -sine * probe;
+	return (x: number, z: number, distance: number, offset: number) => {
+		const centerX = x - distance * cosine;
+		const centerZ = z + distance * sine;
+		const center = profile(centerX, centerZ, offset, offset);
+		const left = profile(centerX - deltaX, centerZ - deltaZ, offset - probe, offset);
+		const right = profile(centerX + deltaX, centerZ + deltaZ, offset + probe, offset);
+		return smoothstep(relief * (Math.min(left, right) - center), ...rise);
+	};
+}
+
+/** Keeps the existing shallow side basins stationary as the channel migrates. */
+function sideBasins(seed: number, relief: number, strength: number) {
 	const hollow = simplex2d(hashSeed(seed, 'terrain', 'swales'));
-	const depression = Math.min(relief, riverbed.hollowDepth) * roughness * flow;
-	return (x: number, z: number, distance: number, plain: number, stage: number) => {
-		const bank = smoothstep(distance / halfWidth, ...riverbed.bank);
-		const noise = hollow(x / riverbed.hollowScale, z / riverbed.hollowScale);
-		const basin = depression * smoothstep(noise, riverbed.hollowThreshold, 1);
-		return lerp(stage - depth, plain - basin, bank);
+	const depth = Math.min(relief, hollows.depth) * strength;
+	return (x: number, z: number) => {
+		const noise = hollow(x / hollows.scale, z / hollows.scale);
+		return depth * smoothstep(noise, hollows.threshold, 1);
 	};
 }

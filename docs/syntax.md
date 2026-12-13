@@ -108,14 +108,21 @@ valleyTerrain.setValues({
 	roughness: 0.55,
 	runoff: 0.68,
 	sinuosity: 0.83,
+	riverPattern: 'bend',
+	mobility: 0.8,
 	sea: 3
 });
 
+cityScene.tick(120);
 valleyTerrain.heightAt(0, 0);
 valleyTerrain.gradeAt(0, 0);
 valleyTerrain.waterAt(0, 0);
 valleyTerrain.shoreAt(0, 0);
 ```
+
+`riverPattern` defaults to `'auto'` and selects `'meander'`, `'bend'`, `'braided'` or `'straight'` from seed and relief.
+`mobility` ranges from 0 (default, fixed) to 1. Only a flowing, curved channel migrates.
+Terrain JSON omits defaults. A restored scene starts paused at step zero. Replay the same number of steps to recover a migrated surface.
 
 ### Render and save
 
@@ -133,4 +140,4 @@ const copy = CityScene.fromJSON(scene.toJSON());
 ## Open
 
 - House part classes: `Court`, `Wing`, `Floor`, `Roof`, `Frame`, `Passage`, `Asset`.
-- Place of river, trees, movement, transit and underground in the syntax.
+- Place of trees, movement, transit and underground in the syntax.
