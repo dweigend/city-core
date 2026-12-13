@@ -50,6 +50,9 @@ export interface GridCell {
 	readonly neighbors: readonly string[];
 }
 
+/** XYZ components per packed vertex. */
+export const POSITION_STRIDE = 3;
+
 /** Assigns one index to each welded point and pairs oppositely directed half-edges. */
 export function buildMesh(cells: readonly MeshCell[], districtKeys: string[]): GridMesh {
 	const vertices = new Map<Point, number>();
@@ -123,7 +126,6 @@ export function sampleCell(mesh: GridMesh, cell: number, u: number, v: number): 
 	return { x, y, z };
 }
 
-const POSITION_STRIDE = 3;
 const FRAME_STRIDE = 4 * POSITION_STRIDE;
 
 function pointAt(buffer: Float32Array, offset: number): GridPoint {

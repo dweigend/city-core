@@ -5,12 +5,14 @@ import {
 	area,
 	distance,
 	type Edge,
+	mix,
 	onEdge,
 	type Point,
 	type Ring,
 	subtract,
 	turn
 } from './planar-geometry.ts';
+import type { PointPool } from './point-pool.ts';
 
 /** Working copy owned by a single border negotiation. */
 export interface Face {
@@ -42,6 +44,30 @@ export function indexCell(incident: Map<Point, Set<Face>>, cell: Face): void {
 	}
 }
 
+/** Tries both contacts together before falling back to a single movable vertex. */
+export function alignPair(
+	[start, end]: Edge,
+	fixed: ReadonlySet<Point>,
+	incident: Map<Point, Set<Face>>,
+	pool: PointPool
+): Point | undefined {
+	if (!fixed.has(start) && !fixed.has(end)) {
+		const middle = pool.weld(mix(start, end, 0.5));
+		const changes = new Map<Face, Ring>();
+		if (
+			!incident.has(middle) &&
+			!fixed.has(middle) &&
+			planMove(start, middle, incident, changes, pool.epsilon) &&
+			planMove(end, middle, incident, changes, pool.epsilon)
+		) {
+			applyMoves(changes, incident);
+			return middle;
+		}
+	}
+	if (!fixed.has(start) && snapVertex(start, end, incident, pool.epsilon)) return end;
+	if (!fixed.has(end) && snapVertex(end, start, incident, pool.epsilon)) return start;
+}
+
 /** Commits a vertex change only when every surviving face stays convex. */
 export function snapVertex(
 	start: Point,
@@ -49,27 +75,41 @@ export function snapVertex(
 	incident: Map<Point, Set<Face>>,
 	epsilon: number
 ): boolean {
+	const changes = new Map<Face, Ring>();
+	if (!planMove(start, end, incident, changes, epsilon)) return false;
+	applyMoves(changes, incident);
+	return true;
+}
+
+function planMove(
+	start: Point,
+	end: Point,
+	incident: Map<Point, Set<Face>>,
+	changes: Map<Face, Ring>,
+	epsilon: number
+): boolean {
 	const cells = incident.get(start);
 	if (!cells) return false;
-	const changes = new Map<Face, Ring>();
 	for (const cell of cells) {
-		const ring = contract(cell.ring, start, end);
-		if (!ring) return false;
+		const ring = contract(changes.get(cell) ?? cell.ring, start, end);
+		// Only a one-sided contraction may remove an entire triangle.
+		if (!ring || (!ring.length && changes.has(cell))) return false;
 		if (ring.length && !validRing(ring, cell.ring, epsilon)) return false;
 		changes.set(cell, ring);
 	}
-	const target = incident.get(end) ?? new Set<Face>();
-	for (const [cell, ring] of changes) {
-		if (ring.length) target.add(cell);
-		else
-			cell.ring.forEach((point) => {
-				incident.get(point)?.delete(cell);
-			});
-		cell.ring = ring;
-	}
-	incident.delete(start);
-	incident.set(end, target);
 	return true;
+}
+
+function applyMoves(changes: Map<Face, Ring>, incident: Map<Point, Set<Face>>): void {
+	for (const [cell, ring] of changes) {
+		cell.ring.forEach((point) => {
+			const owners = incident.get(point);
+			owners?.delete(cell);
+			if (!owners?.size) incident.delete(point);
+		});
+		cell.ring = ring;
+		indexCell(incident, cell);
+	}
 }
 
 function contract(ring: Ring, start: Point, end: Point): Ring | undefined {

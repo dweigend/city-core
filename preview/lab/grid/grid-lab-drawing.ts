@@ -47,6 +47,9 @@ export function drawGrid(
 	return { highlight, setFrames, dispose };
 }
 
+const frameStyle = { color: 0xd8e9da, opacity: 0.54 };
+const interiorColor = 0x172b33;
+const marker = { radius: 0.34, segments: 8, color: 0xffe6bc };
 const rim = {
 	coast: { width: 0.5, color: 0x90b4c6 },
 	seam: { width: 0.32, color: 0xf3d294 }
@@ -67,7 +70,7 @@ function localAxes(grid: Grid, keys: readonly string[]) {
 			positions.push(x, y + elevation.frame, z);
 		}
 	}
-	return lines(positions, 0xd8e9da, 0.54);
+	return lines(positions, frameStyle.color, frameStyle.opacity);
 }
 
 function lines(positions: number[], color: number, opacity = 1) {
@@ -105,7 +108,7 @@ function boundaries({ mesh, ends, adjacent, points }: GridInspection) {
 		borders.setMatrixAt(index, matrix);
 		borders.setColorAt(index, new THREE.Color(style.color));
 	}
-	return { interior: lines(positions, 0x172b33), borders, markers: borderMarkers(stops) };
+	return { interior: lines(positions, interiorColor), borders, markers: borderMarkers(stops) };
 }
 
 function borderStrips(count: number) {
@@ -114,8 +117,8 @@ function borderStrips(count: number) {
 }
 
 function borderMarkers(stops: Set<THREE.Vector3>) {
-	const disc = new THREE.CircleGeometry(0.34, 8).rotateX(-Math.PI / 2);
-	const material = new THREE.MeshBasicNodeMaterial({ color: 0xffe6bc });
+	const disc = new THREE.CircleGeometry(marker.radius, marker.segments).rotateX(-Math.PI / 2);
+	const material = new THREE.MeshBasicNodeMaterial({ color: marker.color });
 	const markers = new THREE.InstancedMesh(disc, material, stops.size);
 	const matrix = new THREE.Matrix4();
 	let index = 0;

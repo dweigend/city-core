@@ -17,6 +17,9 @@ import {
 import type { PointPool } from './point-pool.ts';
 import { groupComponents, membership, partition, trace } from './region-boundary.ts';
 
+/** Padding in weld radii for clip bounds computed in a pattern’s local coordinates. */
+export const CLIP_PADDING = 2;
+
 /** Finds interior contacts as fractions of a directed segment. */
 export function edgeStops(edge: Edge, sides: readonly Edge[], epsilon: number): number[] {
 	const stops: number[] = [];

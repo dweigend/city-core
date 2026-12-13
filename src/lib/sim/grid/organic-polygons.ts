@@ -1,6 +1,7 @@
 /** Shapes urban parcels on a relaxed quad layout with pinned boundary points. */
 
 import { rng } from '../seeded-random.ts';
+import { POLYGON_BLOCK_SPACING } from './block-boundary.ts';
 import type { Cell } from './cell-frame.ts';
 import type { PolygonsValues } from './grid-options.ts';
 import { organicBlocks } from './organic-blocks.ts';
@@ -13,7 +14,6 @@ interface Junction {
 	readonly rings: Point[][];
 }
 
-const BLOCK_SPACING = 2.15;
 const JITTER_SHARE = 0.35;
 const MINIMUM_QUALITY = 0.38;
 const SPLIT_CHANCE = 0.9;
@@ -28,9 +28,9 @@ export function organicPolygons(
 	shape: Shape
 ): Cell[] {
 	const { cellSize, organic, relaxSteps } = values;
-	const spacing = cellSize * BLOCK_SPACING;
+	const spacing = cellSize * POLYGON_BLOCK_SPACING;
 	const settings = { cellSize: spacing, organic: organic * JITTER_SHARE, relaxSteps };
-	const cells = organicBlocks(shape, settings, seed, pool, 'round');
+	const cells = organicBlocks(shape, settings, seed, pool);
 	return splitJunctions(cells, seed, organic, pool);
 }
 

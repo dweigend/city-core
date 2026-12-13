@@ -57,10 +57,12 @@ export function relaxQuads(
 	faces: Faces,
 	pinned: ReadonlySet<number>,
 	steps: number,
-	organic: number
+	organic: number,
+	boundary: ReadonlyMap<number, Point>
 ): void {
-	const anchors = [...points];
 	const incident = incidentFaces(points, faces);
+	pinSplits(points, boundary, incident);
+	const anchors = [...points];
 	const floors = incident.map((neighbors) =>
 		Math.min(
 			QUALITY_FLOOR,
@@ -80,6 +82,16 @@ export function relaxQuads(
 			const target = mix(points[vertex], goal, STEP_SIZE);
 			moveVertex(points, vertex, target, incident[vertex], floors[vertex]);
 		}
+	}
+}
+
+function pinSplits(points: Point[], boundary: ReadonlyMap<number, Point>, incident: Faces[]): void {
+	// A strongly asymmetric split can fold a corner. Keep its midpoint in that case.
+	for (const [vertex, target] of boundary) {
+		const middle = points[vertex];
+		points[vertex] = target;
+		if (!incident[vertex].every((face) => cornerQuality(face.map((i) => points[i])) > 0))
+			points[vertex] = middle;
 	}
 }
 

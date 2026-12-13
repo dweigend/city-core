@@ -39,7 +39,7 @@ export function mountCamera(
 ): GridCamera {
 	const bounds = new THREE.Box3().setFromArray(mesh.position);
 	const span = bounds.getSize(new THREE.Vector3());
-	const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 5000);
+	const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, fit.near, fit.far);
 	const controls = new OrbitControls(camera, renderer.domElement);
 	controls.maxPolarAngle = Math.PI / 2 - fit.polarMargin;
 	controls.enableDamping = true;
@@ -71,7 +71,9 @@ export function mountPicker(
 	const pick = groundPicker(canvas, camera, target.snapshot);
 	let hover = -1;
 	let selection = -1;
-	function move(cell: number): void {
+	function move(event?: PointerEvent): void {
+		if (event) taps.move(event);
+		const cell = event && !event.buttons ? pick(event) : -1;
 		if (cell === hover) return;
 		hover = cell;
 		target.highlight(hover, selection);
@@ -86,19 +88,22 @@ export function mountPicker(
 		hover = selection = -1;
 		target.highlight(hover, selection);
 	}
-	function drag(event: PointerEvent): void {
-		taps.move(event);
-		move(event.buttons ? -1 : pick(event));
-	}
 	canvas.addEventListener('pointerdown', taps.press, options);
 	canvas.addEventListener('pointercancel', taps.cancel, options);
-	canvas.addEventListener('pointermove', drag, options);
-	canvas.addEventListener('pointerleave', () => move(-1), options);
+	canvas.addEventListener('pointermove', move, options);
+	canvas.addEventListener('pointerleave', () => move(), options);
 	canvas.addEventListener('pointerup', select, options);
 	return { reset, dispose: () => events.abort() };
 }
 
-const fit = { margin: 1.12, slope: 0.18, polarMargin: 0.08 };
+const fit = {
+	near: 0.1,
+	far: 5000,
+	maxPanelShare: 1 / 3,
+	margin: 1.12,
+	slope: 0.18,
+	polarMargin: 0.08
+};
 const clickRadius = 4;
 const touchRadius = 12;
 
@@ -156,7 +161,7 @@ function resizeViewport(
 	const width = Math.max(1, container.clientWidth);
 	const height = Math.max(1, container.clientHeight);
 	const mobile = window.matchMedia(`(max-width: ${mobileWidth}px)`).matches;
-	const reserved = mobile ? 0 : Math.min(panelWidth, width / 3);
+	const reserved = mobile ? 0 : Math.min(panelWidth, width * fit.maxPanelShare);
 	const scale = fit.margin * Math.max(span.x / (width - reserved), span.z / height);
 	camera.left = ((reserved - width) * scale) / 2;
 	camera.right = ((reserved + width) * scale) / 2;

@@ -7,10 +7,8 @@ import type { QuadValues } from './grid-options.ts';
 import {
 	center,
 	convex,
-	distance,
 	type Edge,
 	edgeKey,
-	edges,
 	mix,
 	type Point,
 	type Ring,
@@ -31,9 +29,9 @@ interface Pair {
 interface Subdivision {
 	readonly rings: number[][];
 	readonly pinned: Set<number>;
+	readonly targets: Map<number, Point>;
 }
 
-const MAX_BLOCKS = 20000;
 const TRIANGLE_SPACING = 1.65;
 const MINIMUM_PAIR_QUALITY = 0.18;
 const ORGANIC_WEIGHT = 1.25;
@@ -45,20 +43,16 @@ export function organicBlocks(
 	shape: Shape,
 	values: BlockSettings,
 	seed: number,
-	pool: PointPool,
-	rounding: 'ceil' | 'round'
+	pool: PointPool
 ): Cell[] {
-	const boundary = new Set<string>();
+	const boundary = new Map<string, Point>();
 	const coarse = shape.map((ring) =>
-		edges(ring).flatMap((edge) => {
-			const count = Math.max(1, Math[rounding](distance(...edge) / values.cellSize));
-			if (count > MAX_BLOCKS) throw new RangeError('Increase cellSize for this block border');
-			const stops = Array.from({ length: count }, (_, i) => pool.weld(mix(...edge, i / count)));
-			stops.forEach((start, i) => {
-				const end = stops[i + 1] ?? edge[1];
-				boundary.add(edgeKey([start, end])).add(edgeKey([end, start]));
-			});
-			return stops;
+		ring.filter((start, i) => {
+			if (i % 2) return false;
+			const end = ring[(i + 2) % ring.length];
+			boundary.set(edgeKey([start, end]), ring[i + 1]);
+			boundary.set(edgeKey([end, start]), ring[i + 1]);
+			return true;
 		})
 	);
 	return groupComponents(coarse).flatMap((component, index) =>
@@ -69,7 +63,7 @@ export function organicBlocks(
 function fillComponent(
 	component: Shape,
 	index: number,
-	boundary: ReadonlySet<string>,
+	boundary: ReadonlyMap<string, Point>,
 	values: BlockSettings,
 	seed: number,
 	pool: PointPool
@@ -83,8 +77,8 @@ function fillComponent(
 	);
 	jitterInterior(points, triangles, count, organic, seed, index);
 	const faces = pairTriangles(points, triangles, organic, seed, index);
-	const { rings, pinned } = subdivide(points, faces, boundary, count);
-	relaxQuads(points, rings, pinned, relaxSteps, organic);
+	const { rings, pinned, targets } = subdivide(points, faces, boundary, count);
+	relaxQuads(points, rings, pinned, relaxSteps, organic, targets);
 	return rings.map((ring) => ({
 		key: `${index}/${ring[0]}/${ring[1]}/${ring[3]}`,
 		ring: ring.map((vertex) => pool.weld(points[vertex]))
@@ -123,10 +117,11 @@ function pairTriangles(
 function subdivide(
 	points: Point[],
 	faces: (readonly number[])[],
-	boundary: ReadonlySet<string>,
+	boundary: ReadonlyMap<string, Point>,
 	count: number
 ): Subdivision {
 	const pinnedVertices = new Set(Array.from({ length: count }, (_, i) => i));
+	const targets = new Map<number, Point>();
 	const midpoints = new Map<string, number>();
 	const rings: number[][] = [];
 	function midpoint(start: number, end: number): number {
@@ -134,9 +129,12 @@ function subdivide(
 		const known = midpoints.get(key);
 		if (known !== undefined) return known;
 		const edge: Edge = [points[start], points[end]];
-		const pinned = boundary.has(edgeKey(edge));
+		const target = boundary.get(edgeKey(edge));
 		const vertex = points.push(mix(...edge, 0.5)) - 1;
-		if (pinned) pinnedVertices.add(vertex);
+		if (target) {
+			pinnedVertices.add(vertex);
+			targets.set(vertex, target);
+		}
 		midpoints.set(key, vertex);
 		return vertex;
 	}
@@ -147,5 +145,5 @@ function subdivide(
 			rings.push([vertex, stops[i], middle, stops[(i + face.length - 1) % face.length]]);
 		}
 	}
-	return { rings, pinned: pinnedVertices };
+	return { rings, pinned: pinnedVertices, targets };
 }

@@ -19,11 +19,13 @@ Because a seam between two differently subdivided grids inserts vertices along a
 
 ### Seam and snapshot validation
 
-Each partitioned segment retains its source edges. Each district first fills its own outline. Grid collects the actual boundary vertices from the clipped tiles or relaxed blocks. District corners and authored parcel vertices stay fixed.
+Each partitioned segment retains its source edges. Grid first clips and fits the lattice, chart, polar, Voronoi and authored districts. District corners and authored parcel vertices stay fixed.
 
-At a reentrant district corner, Grid first tries to bring an adjacent contact onto the corner. A remaining concave cut is partitioned before fitting. Clipped lattices and Voronoi cells can contract short edges to the border within half the local spacing. Adjacent stops closer than 40% of the finer spacing are candidates for a shared vertex. Cartesian spacing is measured along the edge in the rotated grid’s local coordinates. Fitting the outer row to the border can distort or remove cells and cannot guarantee a minimum angle near a grazing seam.
+At a reentrant district corner, Grid first tries to bring an adjacent contact onto the corner. A remaining concave cut is partitioned before fitting. Clipped lattices and Voronoi cells can contract short edges to the border within half the local spacing. Adjacent stops closer than 50% of the finer spacing are candidates for a shared vertex. At a fixed endpoint only one stop can move, so the limit stays at 40%. Cartesian spacing is measured along the edge in the rotated grid’s local coordinates. Fitting the outer row to the border can distort or remove cells and cannot guarantee a minimum angle near a grazing seam.
 
-Each move updates all incident faces together. A contracted triangle disappears. Every surviving face must remain convex, avoid doubling back and retain at least a quarter of its previous area. Grid revisits newly adjacent stops and fits remaining strips, then inserts any unmatched stops into both rings. Framing adds no edges. The final chain can contain extra collinear vertices where the two patterns differ in density.
+Two movable stops first try their pooled Float32 midpoint. Grid validates all affected faces on both sides before committing either move. If that fails or one stop is fixed, the movable stop can slide onto the other. A contracted triangle disappears. Every surviving face must remain convex, avoid doubling back and retain at least a quarter of its previous area. Grid revisits newly adjacent stops and fits remaining strips.
+
+In the second pass, quad and generated polygon districts use the fitted contacts as anchors. They skip close contacts, subdivide wide gaps and split the widest interval if needed to form pairs. Each pair supplies one coarse block edge and a pinned split point. If an asymmetric split would fold a face, the block keeps its midpoint. Two flexible neighbors use a single chain at the finer block spacing, traversed in opposite directions. Grid inserts any unmatched stops into both rings. Framing adds no edges. The final chain can contain extra collinear vertices where the two patterns differ in density.
 
 For districts with holes, the triangulator splits Earcut bridges at collinear boundary vertices and checks every required side before refinement. Interior refinement skips thin triangle pairs and allows at most 24 bisection passes per component, with a limit of 20,000 triangles.
 
@@ -43,7 +45,7 @@ Instead of one flat list of overlapping presets, a `Grid` separates five orthogo
 
 ### Polygon districts
 
-`new Grid({ pattern: 'polygons' })` generates parcels with a target `cellSize` of 10 m. Seeded variation (`organic`, 0–1, default 0.75) and boundary-pinned smoothing (`relaxSteps`, 0–20 whole passes, default 4) shape the blocks. Short links split selected four-way junctions, giving neighboring parcels a mix of four, five, six and seven true corners. After smoothing, nearby boundary contacts can slide together. Extra collinear stops preserve the shared topology.
+`new Grid({ pattern: 'polygons' })` generates parcels with a target `cellSize` of 10 m. Seeded variation (`organic`, 0–1, default 0.75) and boundary-pinned smoothing (`relaxSteps`, 0–20 whole passes, default 4) shape the blocks. Short links split selected four-way junctions, giving neighboring parcels a mix of four, five, six and seven true corners. Extra collinear stops preserve the shared topology.
 
 Supply `polygons: readonly Ring[]` to override generation. Authored rings may be concave and must have disjoint interiors. The district clips them and preserves gaps. Only explicit inputs appear in `toJSON()`.
 

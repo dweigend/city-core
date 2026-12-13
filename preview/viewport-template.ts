@@ -33,6 +33,9 @@ export interface CityTemplate {
 /** Maximum mobile viewport width in CSS pixels, shared with the grid camera. */
 export const mobileWidth = 820;
 
+/** Decimal places for frame durations displayed in milliseconds. */
+export const frameTimeDecimals = 2;
+
 export const defaults = {
 	containerId: 'viewport',
 	title: 'city-core',
@@ -142,7 +145,7 @@ function addRendererStats(gui: GUI, renderer: CityRenderer): void {
 		}
 	};
 	info.add(metrics, 'drawCalls').disable().listen();
-	info.add(metrics, 'frameMs').decimals(2).disable().listen();
+	info.add(metrics, 'frameMs').decimals(frameTimeDecimals).disable().listen();
 }
 
 function watchResize(

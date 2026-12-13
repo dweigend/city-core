@@ -13,7 +13,7 @@ export function quadPattern(
 	pool: PointPool,
 	shape: Shape
 ): Cell[] {
-	return organicBlocks(shape, values, seed, pool, 'ceil').map(({ key, ring }) => ({
+	return organicBlocks(shape, values, seed, pool).map(({ key, ring }) => ({
 		key: `quad/${key}`,
 		ring
 	}));

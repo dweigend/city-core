@@ -138,7 +138,7 @@ function addControls(
 	folder.add(settings, 'pattern', patterns).name('Pattern').onChange(onChange);
 	const size = folder.add(settings, 'cellSize', minSize, maxSize, 1).name('Cell size');
 	const depth = folder.add(settings, 'cellDepth', 4, 36, 1).name('Cell depth');
-	const angle = folder.add(settings, 'rotation', -3.14, 3.14, 0.01).name('Rotation');
+	const angle = folder.add(settings, 'rotation', -Math.PI, Math.PI, 0.01).name('Rotation');
 	const sectors = folder.add(settings, 'sectors', 3, 32, 1).name('Sectors');
 	const originX = folder.add(settings, 'originX', -70, 70, 1).name('Origin X');
 	const originZ = folder.add(settings, 'originZ', -50, 50, 1).name('Origin Z');

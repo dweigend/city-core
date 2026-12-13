@@ -5,7 +5,7 @@ import type { ContourValues } from './grid-options.ts';
 import { checkLattice } from './lattice-clipping.ts';
 import { bounds, type Point, type Ring, type Shape, tolerance } from './planar-geometry.ts';
 import type { PointPool } from './point-pool.ts';
-import { clipTiles } from './tile-clipping.ts';
+import { CLIP_PADDING, clipTiles } from './tile-clipping.ts';
 
 /** Clips warped contour parallelograms to district borders. */
 export function contourPattern(
@@ -15,7 +15,7 @@ export function contourPattern(
 ): Cell[] {
 	const cosine = Math.cos(rotation);
 	const sine = Math.sin(rotation);
-	const localPad = (2 * pool.epsilon) / cellSize + tolerance;
+	const localPad = (CLIP_PADDING * pool.epsilon) / cellSize + tolerance;
 	const local = ([x, z]: Point): Point => [
 		(cosine * x + sine * z) / cellSize,
 		(cosine * z - sine * x) / cellSize

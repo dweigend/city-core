@@ -2,7 +2,7 @@
 
 import type { BorderChain } from './border-chain.ts';
 import type { District } from './district-regions.ts';
-import type { GridMesh } from './grid-mesh.ts';
+import { type GridMesh, POSITION_STRIDE } from './grid-mesh.ts';
 import {
 	area,
 	distance,
@@ -42,7 +42,7 @@ export function verifyBoundary(
 	});
 	const expected = exposedBorders(borders, parcels, pool.epsilon);
 	const points = mesh.vertexKeys.map(
-		(_, i): Point => [mesh.position[3 * i], mesh.position[3 * i + 2]]
+		(_, i): Point => [mesh.position[POSITION_STRIDE * i], mesh.position[POSITION_STRIDE * i + 2]]
 	);
 	const sorted = [...points].sort((first, second) => first[0] - second[0]);
 	let cell = 0;

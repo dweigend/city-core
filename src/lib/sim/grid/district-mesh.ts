@@ -2,7 +2,8 @@
 
 import { hashSeed } from '../seeded-random.ts';
 import { bandsPattern } from './bands-pattern.ts';
-import { negotiateBorders } from './border-chain.ts';
+import { blockBoundaries } from './block-boundary.ts';
+import { fitBorders, stitchBorders } from './border-chain.ts';
 import { type Cell, frameCell } from './cell-frame.ts';
 import type { Grid } from './city-grid.ts';
 import { contourPattern } from './contour-pattern.ts';
@@ -100,8 +101,16 @@ function deriveMesh(districts: SeededDistrict[]): GridMesh {
 	const pool = new PointPool(districts[0].values.region);
 	const borders = resolveBorders(districts, pool);
 	const loops = traceDistricts(borders, districts.length);
-	const filled = districts.map(({ seed, values }, i) => fillDistrict(values, seed, loops[i], pool));
-	const { chains, groups } = negotiateBorders(borders, districts, filled, pool.epsilon);
+	const tiles = districts.map(({ seed, values }, i) => fillTiles(values, seed, loops[i], pool));
+	const fitted = fitBorders(borders, districts, tiles, pool);
+	const shapes = blockBoundaries(fitted.chains, districts, loops, pool);
+	const filled = districts.map(({ seed, values }, i) => {
+		if (!shapes[i].length) return fitted.groups[i];
+		if (values.pattern === 'quad') return quadPattern(values, seed, pool, shapes[i]);
+		if (values.pattern === 'polygons') return organicPolygons(values, seed, pool, shapes[i]);
+		throw new Error('Only flexible districts have block boundaries');
+	});
+	const { chains, groups } = stitchBorders(borders, filled, pool.epsilon);
 	const cells = groups.flatMap((group, district) => {
 		const { key: prefix } = districts[district];
 		return group.map((cell) => ({
@@ -118,7 +127,7 @@ function deriveMesh(districts: SeededDistrict[]): GridMesh {
 	return mesh;
 }
 
-function fillDistrict(
+function fillTiles(
 	values: GridValues,
 	seed: number,
 	loops: DistrictLoops,
@@ -128,9 +137,7 @@ function fillDistrict(
 	const shape: Shape = loops.map((loop) => loop.map(([start]) => start));
 	switch (values.pattern) {
 		case 'polygons':
-			return values.polygons
-				? polygonsPattern(values.polygons, pool, shape)
-				: organicPolygons(values, seed, pool, shape);
+			return values.polygons ? polygonsPattern(values.polygons, pool, shape) : [];
 		case 'voronoi':
 			return voronoiPattern(values, seed, pool, shape);
 		case 'square':
@@ -147,7 +154,7 @@ function fillDistrict(
 		case 'polar':
 			return polarPattern(values, pool, shape);
 		case 'quad':
-			return quadPattern(values, seed, pool, shape);
+			return [];
 	}
 }
 

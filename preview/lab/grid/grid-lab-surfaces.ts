@@ -40,7 +40,7 @@ export function createSurfaces(inspection: GridInspection): GridSurfaces {
 		const cell = attribute('cellIndex', 'float');
 		const index = uint(cell);
 		const amount = hash(index).mul(palette.variation);
-		const shade = mix(attribute('tone', 'vec3'), color(0xffffff).rgb, amount).toVar();
+		const shade = mix(attribute('tone', 'vec3'), color(palette.highlight).rgb, amount).toVar();
 		const start = starts.element(index);
 		const end = starts.element(index.add(1));
 		Loop({ type: 'uint', start, end }, ({ i }) => {
@@ -61,6 +61,7 @@ export function createSurfaces(inspection: GridInspection): GridSurfaces {
 }
 
 const palette = {
+	highlight: 0xffffff,
 	districts: [0x9a6d4d, 0x527f70, 0x476173],
 	variation: 0.06,
 	hover: 0xf9dda4,

@@ -3,7 +3,7 @@
 import type { GUI } from 'three/addons/libs/lil-gui.module.min.js';
 import * as THREE from 'three/webgpu';
 import type { Grid } from '#lib';
-import { mountViewportPanels } from '../../viewport-template.ts';
+import { frameTimeDecimals, mountViewportPanels } from '../../viewport-template.ts';
 import { mountCamera, mountPicker, panelWidth } from './grid-lab-camera.ts';
 import { drawGrid } from './grid-lab-drawing.ts';
 import { type GridInspection, inspectGrid } from './grid-lab-inspector.ts';
@@ -25,6 +25,8 @@ interface DrawingTarget {
 	readonly canvas: HTMLCanvasElement;
 }
 
+const BACKGROUND_COLOR = 0x14232e;
+
 /**
  * Displays a root grid and its single child, in mesh district order.
  * Export the returned disposer so the shell can await teardown before the next run.
@@ -36,7 +38,7 @@ export async function createGridViewer(grid: Grid, child: Grid): Promise<GridVie
 	const initial = inspect();
 	const renderer = await startRenderer(container);
 	const scene = new THREE.Scene();
-	scene.background = new THREE.Color(0x14232e);
+	scene.background = new THREE.Color(BACKGROUND_COLOR);
 	const orbit = mountCamera(container, renderer, initial.mesh);
 	const panel = mountPanels(container, initial.metrics);
 	const target = { scene, panel, inspect, camera: orbit.camera, canvas: renderer.domElement };
@@ -114,7 +116,12 @@ function mountPanels(container: HTMLElement, initial: GridInspection['metrics'])
 	const live = { cell: '', drawCalls: 0, frameMs: 0 };
 	const performance = gui.addFolder('Renderer').close();
 	performance.add(live, 'drawCalls').name('Draw calls').disable().listen();
-	performance.add(live, 'frameMs').name('Frame (ms)').decimals(2).disable().listen();
+	performance
+		.add(live, 'frameMs')
+		.name('Frame (ms)')
+		.decimals(frameTimeDecimals)
+		.disable()
+		.listen();
 	gui.addFolder('Selection').add(live, 'cell').name('Cell').disable().listen();
 	return { ...panels, metrics, live };
 }

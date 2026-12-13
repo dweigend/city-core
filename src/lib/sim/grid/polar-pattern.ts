@@ -18,7 +18,7 @@ import {
 	type Shape
 } from './planar-geometry.ts';
 import type { PointPool } from './point-pool.ts';
-import { clipTiles } from './tile-clipping.ts';
+import { CLIP_PADDING, clipTiles } from './tile-clipping.ts';
 
 /** Clips concentric polar triangles (ring 0) and ring-sector quads to district borders. */
 export function polarPattern(
@@ -26,7 +26,7 @@ export function polarPattern(
 	pool: PointPool,
 	shape: Shape
 ): Cell[] {
-	const pad = 2 * pool.epsilon;
+	const pad = CLIP_PADDING * pool.epsilon;
 	const corner = (ring: number, sector: number): Point =>
 		polarPoint(origin, cellSize, rotation, sectors, ring, sector);
 	const [minRadius, maxRadius] = shapeRadiusRange(origin, shape);
