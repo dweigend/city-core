@@ -6,7 +6,7 @@ import { channelBed, riverShape } from './river-channel.ts';
 import type { TerrainInputs } from './terrain-inputs.ts';
 import { valleyCourse } from './valley-course.ts';
 import { valleyProfile } from './valley-profile.ts';
-import { sineMeander } from './water-sine-meander.ts';
+import { type ChannelSection, sineMeander } from './water-sine-meander.ts';
 
 export interface ChannelSite {
 	/** Station and signed distance from the fixed guide in meters. */
@@ -70,8 +70,8 @@ export function terrainField(inputs: TerrainInputs, seed: number): TerrainField 
 		const stage = relief * section.floor - course.freeboard;
 		const level = Math.max(stage, sea ?? stage);
 		const gorge = relief ? section.gorge : 0;
-		const fixed = guide.sample(downstream);
-		const offset = fixed.offset * freedom(gorge, downstream, swayPhase);
+		const fixed = confinedSample(guide.sample(downstream), freedom(gorge, downstream, swayPhase));
+		const { offset } = fixed;
 		const distance = section.across - offset;
 		if (Math.abs(distance) > corridor) return { height: ground, level };
 		if (!speed) return { height: carve(downstream, distance, fixed, gorge, ground, stage), level };
@@ -80,13 +80,25 @@ export function terrainField(inputs: TerrainInputs, seed: number): TerrainField 
 	/** Moves the channel within the freedom of its fixed valley station. */
 	function migrate(site: ChannelSite, shift: number): number {
 		const { downstream, distance, offset, gorge, ground, stage } = site;
-		const active = guide.sample(downstream - shift);
+		const active = confinedSample(
+			guide.sample(downstream - shift),
+			freedom(gorge, downstream, swayPhase)
+		);
 		const limit = migration.limit * lerp(1, migration.gorgeMobility, gorge);
-		const activeOffset = active.offset * freedom(gorge, downstream, swayPhase);
-		const move = limit * Math.tanh((activeOffset - offset) / limit);
+		const move = limit * Math.tanh((active.offset - offset) / limit);
 		return carve(downstream, distance - move, active, gorge, ground, stage);
 	}
 	return { shift: (step) => (speed * step) % guide.period, evaluate, migrate };
+}
+
+/** Scales offset, exact tangent cosine and curvature (linear in scale, exact at apexes). */
+function confinedSample(sample: ChannelSection, scale: number): ChannelSection {
+	const slopeSquared = Math.max(0, 1 / (sample.forward * sample.forward) - 1);
+	return {
+		offset: sample.offset * scale,
+		forward: 1 / Math.sqrt(1 + scale * scale * slopeSquared),
+		kappaGuide: sample.kappaGuide * scale
+	};
 }
 
 /** Scales bend amplitude by confinement and a seeded envelope fixed to the valley station. */

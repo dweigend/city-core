@@ -22,7 +22,7 @@ const light = {
 	direction: [-0.5, Math.SQRT1_2, -0.5],
 	shadow: 0xb0c4e0,
 	sun: 0xfff5df,
-	ambient: 0.42,
+	ambient: 0.48,
 	diffuse: 0.85
 } as const;
 

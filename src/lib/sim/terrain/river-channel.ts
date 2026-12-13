@@ -58,8 +58,15 @@ const channel = {
 	flare: 0.55 // maximum fractional bank widening
 } as const;
 
-/** Island spacing in meters, golden-ratio² cluster period (incommensurate with spacing) and branch shape as fractions. */
-const islands = { spacing: 174, beat: 2.618, onset: 0.25, width: 0.6, turn: 2 * Math.PI } as const;
+/** Island spacing in meters, golden-ratio² cluster period, flank floor and branch fractions. */
+const islands = {
+	spacing: 174,
+	beat: 2.618,
+	clusterFloor: 0.3, // widens cluster flanks; stays near onset so gaps remain single-thread
+	onset: 0.25,
+	width: 0.6,
+	turn: 2 * Math.PI
+} as const;
 
 /** Resolves the shape once per landscape without consuming the river course's random stream. */
 export function riverShape(seed: number, { riverPattern, relief }: TerrainInputs): RiverShape {
@@ -106,7 +113,7 @@ function fraction(seed: number, key: string): number {
 /** Groups island openings into clusters separated by single-thread reaches. */
 function islandOpening(downstream: number, phase: number): number {
 	const angle = (islands.turn * downstream) / islands.spacing + phase;
-	const cluster = (1 + Math.cos(angle / islands.beat)) / 2;
+	const cluster = lerp(islands.clusterFloor, 1, (1 + Math.cos(angle / islands.beat)) / 2);
 	return smoothstep((cluster * (1 + Math.cos(angle))) / 2, islands.onset, 1);
 }
 
