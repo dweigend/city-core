@@ -3,7 +3,7 @@
 import { context, highpModelViewMatrix, uniform, varying, vec3 } from 'three/tsl';
 import * as THREE from 'three/webgpu';
 import type { TerrainSurface } from '../sim/terrain/terrain-surface.ts';
-import { horizonSpacing, tileCells } from './terrain-horizon.ts';
+import { tileCells } from './terrain-horizon.ts';
 import { groundTint, waterTint, wireTint } from './terrain-material.ts';
 import { type HorizonView, tileWindow } from './terrain-window.ts';
 
@@ -11,7 +11,7 @@ type TileMesh = THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicNodeMaterial>;
 type TileWindow = ReturnType<typeof tileWindow>;
 
 /** Contour opacity and triangle overlay at startup. */
-const defaults = { contours: 0.25, wireframe: false } as const;
+const defaults = { contours: 0.55, wireframe: false } as const;
 
 /** Renderer-owned live uniforms and the current tile allocation. */
 export class TerrainStyle {
@@ -66,11 +66,10 @@ export class TerrainStyle {
 
 	private attach(scene: THREE.Scene, surface: TerrainSurface, radius: number | null): TerrainTiles {
 		const geometry = new THREE.PlaneGeometry(tileCells, tileCells, tileCells, tileCells);
-		const spacing = horizonSpacing(surface.spacing, radius ?? 0);
-		const window = tileWindow(geometry, surface, radius, spacing);
-		const { address, point, heights, inside, view } = window;
+		const window = tileWindow(geometry, surface, radius);
+		const { address, point, heights, inside, view, normal } = window;
 		const depth = varying(heights.y.sub(heights.x));
-		const land = groundTint(varying(heights.x), depth, window.wet, this.opacity, window.normal);
+		const land = groundTint(varying(heights.x), depth, surface.waterEnabled, this.opacity, normal);
 		const mesh = (height: THREE.Node<'float'>, tint: THREE.Node<'vec3'>) => {
 			const material = new THREE.MeshBasicNodeMaterial({ fog: false, toneMapped: false });
 			material.positionNode = vec3(point.x, height, point.y);
@@ -88,7 +87,7 @@ export class TerrainStyle {
 		const water = mesh(heights.y, waterTint(depth));
 		const submerged = depth.greaterThan(0);
 		water.material.maskNode = inside ? inside.and(submerged) : submerged;
-		water.visible = window.wet;
+		water.visible = surface.wet;
 		scene.add(ground, water);
 		return new TerrainTiles(surface, window, ground, water);
 	}
@@ -108,24 +107,17 @@ class TerrainTiles {
 
 	/** A8 structural update. Streaming layers update in place on the next camera pass. */
 	update(next: TerrainSurface, radius: number | null): boolean {
-		const { view, texture, wet } = this.window;
+		const { view, texture } = this.window;
 		if ((view?.pool.radius ?? null) !== radius) return false;
-		if (view) {
-			if (next.waterEnabled !== wet || next.spacing !== this.surface.spacing) return false;
-			this.surface = next;
-			return true;
-		}
 		if (next === this.surface) return true;
-		if (
-			next.size !== this.surface.size ||
-			next.spacing !== this.surface.spacing ||
-			next.wet !== wet
-		)
+		if (next.spacing !== this.surface.spacing || next.waterEnabled !== this.surface.waterEnabled)
 			return false;
-		const pixels = texture.image.data;
-		if (!(pixels instanceof Float32Array)) return false;
-		pixels.set(next.pack());
-		texture.needsUpdate = true;
+		if (!view) {
+			if (next.size !== this.surface.size) return false;
+			texture.image.data = next.pack();
+			texture.needsUpdate = true;
+			this.water.visible = next.wet;
+		}
 		this.surface = next;
 		return true;
 	}

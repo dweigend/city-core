@@ -14,10 +14,12 @@ const banks = {
 	foot: [1.32, 0.54],
 	wall: [0.0045, 0.011],
 	floodRise: 0.018,
+	toe: 0.012, // relief fraction for the smooth transition above the local floodplain
 	dryFloor: 0.32,
 	drySwell: 0.13,
 	dryScale: 1400, // meters along a dry valley
 	dryWidth: 48,
+	dryFlat: 24, // meters of level ground on either side of the dry axis
 	rounding: 0.072, // relief fraction over which the walls merge
 	lower: { span: [0, 27], gain: 0.08 },
 	upper: { span: [54, 86], gain: 0.1 },
@@ -44,31 +46,40 @@ export function valleyProfile(seed: number, terraces: number, roughness: number)
 			? banks.dryFloor + banks.drySwell * noise(section.downstream / banks.dryScale, section.basin)
 			: section.floor;
 		const warp = roughness * rock.displacement * noise(x / rock.warpScale, z / rock.warpScale);
-		const rise = wallRise(section, terraces, warp);
-		if (rise <= banks.floodRise) return floor + rise;
+		const { flood, rise } = wallRise(section, terraces, warp);
+		const plain = floor + flood;
+		if (!rise) return plain;
 		const plateau = uplift(x, z);
 		const branch = drainSlopes(drainage, section, floor, plateau, roughness, warp);
 		const carved = smoothMinimum(plateau, branch, banks.rounding);
-		const trunk = floor + rise;
-		const ground = smoothMinimum(trunk, carved, banks.rounding);
-		const height = Math.max(floor + banks.floodRise, ground);
+		const ground = smoothMinimum(plain + rise, carved, banks.rounding);
+		const height = smoothFoot(plain, ground);
 		const wall = smoothstep(height - floor, ...rock.onset);
 		const mask = wall * smoothstep(plateau - height, ...rock.shoulder);
 		return height + mask * roughness * rock.gain * noise(x / rock.outcrop, z / rock.outcrop);
 	};
 }
 
+/** One-sided smooth maximum. Match the flat floor and the full hillside slope at the two ends. */
+function smoothFoot(plain: number, ground: number): number {
+	if (ground <= plain) return plain;
+	const rise = ground - plain;
+	if (rise >= banks.toe) return ground;
+	const fraction = rise / banks.toe;
+	return plain + rise * fraction * (2 - fraction);
+}
+
 /** The bank facing away from the bend center narrows and steepens continuously. */
-function wallRise(section: ValleySection, terraces: number, warp: number): number {
+function wallRise(section: ValleySection, terraces: number, warp: number) {
 	const { lateral, basin, outer, width } = section;
 	const steepness = (1 + Math.sign(lateral) * outer) / 2;
 	const foot = basin ? banks.dryWidth : width * lerp(...banks.foot, steepness);
 	const distance = Math.abs(lateral);
-	const flood = banks.floodRise * smoothstep(distance, basin ? foot / 2 : 0, foot);
+	const flood = banks.floodRise * smoothstep(distance, basin ? banks.dryFlat : 0, foot);
 	const run = Math.max(0, distance - foot + warp * smoothstep(distance, 0, foot));
 	const ramp = run * lerp(...banks.wall, steepness);
-	if (basin) return flood + ramp;
-	return flood + lerp(ramp, terraceRise(run), (1 - steepness) * terraces);
+	const rise = basin ? ramp : lerp(ramp, terraceRise(run), (1 - steepness) * terraces);
+	return { flood, rise };
 }
 
 /** Two calm benches give way to a continuous uphill ramp above the last tread. */

@@ -96,11 +96,11 @@ function channelFrame(seed: number, inputs: TerrainInputs) {
 	const draw = rng(seed, 'river-course');
 	const bearing = lerp(-course.bearingLimit, course.bearingLimit, draw());
 	const arcLength = lerp(...course.arcRange, draw());
-	const ratio = 1 + course.excess * sinuosity * shape.strength;
+	const ratio = runoff ? 1 + course.excess * sinuosity * shape.strength : 1;
 	const guide = sineMeander(arcLength, ratio, course.turn * draw(), shape);
 	const { reach, carve } = channelBed(seed, flow, shape.split);
-	const speed = runoff && sinuosity && shape.strength ? migration.speed * mobility : 0;
-	const corridor = migration.limit + reach / guide.minForward;
+	const speed = ratio > 1 ? migration.speed * mobility : 0;
+	const corridor = (speed ? migration.limit : 0) + reach / guide.minForward;
 	return {
 		cosine: Math.cos(bearing),
 		sine: Math.sin(bearing),

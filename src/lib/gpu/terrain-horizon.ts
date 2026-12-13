@@ -1,7 +1,7 @@
 /** Streams a bounded square of world tiles into reusable RG32F array layers. */
 
 import * as THREE from 'three/webgpu';
-import { layout } from '../sim/terrain/terrain-raster.ts';
+import { layout, submerged } from '../sim/terrain/terrain-raster.ts';
 import type { TerrainSurface } from '../sim/terrain/terrain-surface.ts';
 
 interface Tile {
@@ -21,9 +21,9 @@ interface Resident extends Tile {
 }
 
 /** Six tile rings fit 169 layers within WebGPU's guaranteed 256. Lead is in tile widths. */
-const budget = { rings: 6, perFrame: 4, lead: 0.25, descriptorSize: 4 } as const;
-/** Cells on one edge of the shared PlaneGeometry. Four uploads cover a corner on the first frame. */
-export const tileCells = 42;
+const budget = { rings: 6, perFrame: 4, lead: 0.25, descriptorSize: 3 } as const;
+/** Cells per edge. Six tiles at 6 m pitch span a 1,800 m radius. */
+export const tileCells = 50;
 /** One extra sample on every edge keeps central differences identical across pages. */
 export const halo = 1;
 const pageCells = tileCells + 2 * halo;
@@ -141,7 +141,7 @@ export class TerrainHorizon {
 			pageCells,
 			target
 		);
-		const water = surface.waterEnabled && (Boolean(migrate) || submerged(target));
+		const water = surface.waterEnabled && (Boolean(migrate) || hasWater(target));
 		this.residents.set(page, { ...tile, migrate, water });
 		this.texture.addLayerUpdate(page);
 		this.texture.needsUpdate = true;
@@ -164,7 +164,7 @@ export class TerrainHorizon {
 			const index = water ? this.wetPages++ : --dry;
 			const column = (x - this.column) * tileCells;
 			const row = (z - this.row) * tileCells;
-			this.descriptors.setXYZW(index, column, row, this.spacing, page);
+			this.descriptors.setXYZ(index, column, row, page);
 		}
 		this.descriptors.needsUpdate = true;
 	}
@@ -176,9 +176,9 @@ function wrap(index: number): number {
 }
 
 /** A linear triangle cannot contain water if every vertex is dry. Scan once per new page. */
-function submerged(pixels: Float32Array): boolean {
+function hasWater(pixels: Float32Array): boolean {
 	for (let index = 0; index < pixels.length; index += layout.stride) {
-		if (pixels[index + layout.water] > pixels[index]) return true;
+		if (submerged(pixels, index)) return true;
 	}
 	return false;
 }

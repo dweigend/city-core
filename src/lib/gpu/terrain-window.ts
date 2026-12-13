@@ -17,7 +17,7 @@ import {
 import * as THREE from 'three/webgpu';
 import type { TerrainSurface } from '../sim/terrain/terrain-surface.ts';
 import { defaults } from './renderer-stage.ts';
-import { halo, TerrainHorizon, tileCells } from './terrain-horizon.ts';
+import { halo, horizonSpacing, TerrainHorizon, tileCells } from './terrain-horizon.ts';
 
 /** Fraction of the visible radius at which ground, water and grid begin to blend into the sky. */
 const fadeStart = 0.72;
@@ -78,18 +78,18 @@ export class HorizonView {
 export function tileWindow(
 	geometry: THREE.PlaneGeometry,
 	surface: TerrainSurface,
-	radius: number | null,
-	spacing: number
+	radius: number | null
 ) {
 	const side = tileCells + 1;
 	const local = vec2(vertexIndex.mod(side), vertexIndex.div(side)).floor();
 	if (!radius) return finiteWindow(surface, local);
+	const spacing = horizonSpacing(surface.spacing, radius);
 	const pool = new TerrainHorizon(spacing, radius);
 	geometry.setAttribute('terrainTile', pool.descriptors);
-	const tile = attribute('terrainTile', 'vec4');
-	const point = tile.xy.add(local).mul(tile.z);
+	const tile = attribute('terrainTile', 'vec3');
+	const point = tile.xy.add(local).mul(spacing);
 	const read = (address: THREE.Node<'vec2'>) =>
-		textureLoad(pool.texture, ivec2(address.add(halo)), 0).depth(tile.w).rg;
+		textureLoad(pool.texture, ivec2(address.add(halo)), 0).depth(tile.z).rg;
 	return {
 		view: new HorizonView(pool),
 		texture: pool.texture,
@@ -98,8 +98,7 @@ export function tileWindow(
 		normal: terrainNormal(local, read, spacing),
 		address: local,
 		inside: undefined,
-		count: 0,
-		wet: surface.waterEnabled
+		count: 0
 	};
 }
 
@@ -132,8 +131,7 @@ function finiteWindow(surface: TerrainSurface, local: THREE.Node<'vec2'>) {
 		normal: terrainNormal(address, read, spacing, cells),
 		address,
 		inside,
-		count: tiles * tiles,
-		wet: surface.wet
+		count: tiles * tiles
 	};
 }
 

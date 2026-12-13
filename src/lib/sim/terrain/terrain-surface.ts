@@ -65,15 +65,13 @@ export function surfaceCache(inputs: TerrainInputs, seed: number): SurfaceCache 
 		? undefined
 		: raster(field, -cells / 2, -cells / 2, inputs.spacing, cells, elevations);
 	let surface: TerrainSurface | undefined;
-	let phase = 0;
 	function atStep(step: number): TerrainSurface {
 		const shift = field.shift(step);
-		if (surface && phase === shift) return surface;
+		if (surface?.phase === shift) return surface;
 		// Previous snapshots retain their arrays. Every moving vertex is overwritten from fixed data.
 		if (surface && grid?.moving) elevations = elevations.slice();
 		const wet = grid?.migrate(shift, elevations) ?? false;
 		surface = buildSurface(inputs, seed, cells, elevations, wet, field, shift);
-		phase = shift;
 		return surface;
 	}
 	return { seed, atStep } as const;
@@ -165,9 +163,9 @@ function interpolate(
 	const adjacentZ = origin + step * side;
 	const weightX = reversed ? 1 - u : u;
 	const weightZ = reversed ? 1 - v : v;
-	const base = elevations[origin];
-	const riseX = elevations[adjacentX] - base;
-	const riseZ = elevations[adjacentZ] - base;
+	const base = elevations[origin + layout.ground];
+	const riseX = elevations[adjacentX + layout.ground] - base;
+	const riseZ = elevations[adjacentZ + layout.ground] - base;
 	const height = base + riseX * weightX + riseZ * weightZ;
 	const grade = Math.hypot(riseX, riseZ) / spacing;
 	if (!waterEnabled) return { height, grade, level: null };

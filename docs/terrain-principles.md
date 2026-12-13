@@ -1,13 +1,13 @@
 # Terrain Generation Principles
 
-Reference guide to the landscape generation techniques used across `city-core` and its predecessor study codebase (`city-game-design-system`), grouped by mathematical principle, visual character, and architectural fit (`A7`, `B4`, `T0–T6`).
+The CPU evaluates one deterministic landscape in world meters. The GPU displays it as a shaded contour map. The method comparison below also lists techniques considered for future work.
 
 ## 1. Two Fundamental Paradigms
 
-Every procedural terrain technique falls into one of two families with distinct architectural trade-offs:
+The current terrain uses pointwise fields. Grid solvers remain study candidates.
 
 1. **Pointwise local fields (`O(1)` per `(x, z)`):** Evaluate height directly from deterministic world coordinates and a seed (e.g., Simplex fBm, ridged multifractal, domain warping, asymmetric valley terraces, strip-cell drainage, sine-generated meanders). They extend seamlessly to an **infinite horizon** (`CityRenderer({ horizon })`) and jump to any simulation `step` in constant time.
-2. **Global grid solvers (finite working domain):** Require a bounded lattice because height or water at one point depends on neighbors across the basin (e.g., Priority-Flood depression filling, D8 flow accumulation, side lakes, hydraulic/thermal erosion, path-dependent meander cutoffs). They produce authentic hydrological connectivity inside the focus region and blend cleanly into a pointwise `O(1)` field beyond it.
+2. **Global grid solvers (finite working domain):** Require a bounded lattice because height or water at one point depends on neighbors across the basin (e.g., Priority-Flood depression filling, D8 flow accumulation, side lakes, hydraulic/thermal erosion, path-dependent meander cutoffs). A finite solver would need a boundary condition where it meets the surrounding field.
 
 ```mermaid
 flowchart LR
@@ -17,7 +17,7 @@ flowchart LR
     GPU["GPU Appearance (src/lib/gpu/ · A8 · 0 Readback)\nSingle tiled WebGPU/TSL mesh · textureLoad · fwidth contours"]
 
     P --> CPU
-    G --> CPU
+    G -. potential extension .-> CPU
     CPU --> GPU
 ```
 
@@ -29,7 +29,7 @@ All horizontal coordinates are world meters. The following internal functions co
 
 - `massif-uplift.ts` rotates each seed's rock strike and warps the short axis of a 2,400 × 900 m ridge field. Broad swells vary the high ground independently of the river.
 - `valley-course.ts` combines two sinusoidal bends with different periods. The tangent corrects lateral distance and the second derivative puts the steeper wall on the outside of each bend. Mean half-width varies from 25 to 170 m. Only the trunk floor descends, as `relief × (0.14 − 0.25 × tanh(station / 10000))`. For 72 m of relief the initial gradient is 0.18%.
-- `valley-profile.ts` blends the inner slope with two terrace benches. A polynomial smooth minimum merges the walls, side valleys and plateau. The outer catchments fold around dry receiving valleys beyond warped divides.
+- `valley-profile.ts` blends the inner slope with two terrace benches. A polynomial smooth minimum merges the walls, side valleys and plateau. A one-sided cubic smooth maximum eases the first 1.2% of relief above the local floodplain into the hillside. Its slope matches the floor at the foot and the original hillside at the upper end. The outer catchments fold around dry receiving valleys beyond warped divides.
 - `drainage-network.ts` searches three oblique strips on the current bank. Tributaries enter at a nominal 67.5° with 300 m mean spacing. Their beds rise quadratically toward individual heads. A separate three-strip search cuts smaller hollows at 85 m spacing along the winning tributary. This produces directional V-shaped contours in constant time. The dry branches model relief only. Local depressions remain possible.
 - `terrain-field.ts` fits the calibrated sine-generated channel to that fixed floor. The stage follows the floor with 1.4 m of freeboard until sea level takes over. The two water sources share one water table.
 
@@ -41,7 +41,7 @@ Pointwise noise fields provide organic relief everywhere and scale effortlessly 
 
 ![Procedural Noise Fields & Erosion — 2D Contour Maps and 1D Cross-Sections](assets/terrain-noise-and-erosion.png)
 
-- **Simplex / Perlin fBm:** Sums multiple octaves with shrinking amplitude and rising frequency (`lacunarity`, `gain`). Produces rolling, organic hills. In `city-core`, CPU truth uses a B4-compliant seeded implementation ported via `city-reference` (never `Math.random` or three.js noise helpers).
+- **Simplex / Perlin fBm:** Sums multiple octaves with shrinking amplitude and rising frequency (`lacunarity`, `gain`). Produces rolling, organic hills. The current terrain samples seeded Simplex noise at individual geological scales.
 - **Ridged Multifractal:** Transforms each octave via `(1 - |noise|)^2`, turning zero crossings into sharp mountain crests and alpine spines.
 - **Domain Warping:** Perturbs sample coordinates `(x, z)` with one or two noise offsets before evaluating the final height field (`f(p + w(p))`), breaking grid-aligned symmetry and producing sweeping geological folds.
 - **Hydraulic Droplet & Thermal Erosion:** Simulates virtual raindrops that incise gullies according to sediment capacity and deposit alluvium in lowlands, paired with thermal/talus relaxation that smooths slopes steeper than the angle of repose.
@@ -50,7 +50,9 @@ Pointwise noise fields provide organic relief everywhere and scale effortlessly 
 
 `roughness` controls transverse distortion, side hollows and a 14 m outcrop octave gated to the walls. Broad ridges and the primary drainage network remain visible at zero roughness. The lower floodplain stays clear of outcrop detail.
 
-`terrain-material.ts` lights the relief from the northwest at 45° with warm highlights and cool shadows. Local slope drives woodland and rock exposure. Water clearance distinguishes gravel, meadow and upland fields. World-space MaterialX noise varies vegetation, crops and water color without changing CPU elevations. Contours use 25 m majors and 5 m minors that fade as the pixel footprint grows.
+`terrain-material.ts` lights smooth terrain normals from the northwest at 45°. Warm sun and cool ambient light (0.42) reveal the valley walls. Meadow green gives way to warm sage with increasing clearance above the water table, or absolute elevation when water is disabled. Steep slopes expose slate. A narrow gravel band marks the shore. Interpolated depth alone shades water from turquoise to deep blue.
+
+Index contours mark every 25 m of absolute elevation. Finer 5 m contours fade first as `fwidth` grows. The two masks combine by maximum so index lines keep the same weight where both intervals coincide. The lab inherits `cityRenderer.terrainStyle.contours = 0.55`. Contours and wireframe both update through uniforms without rebuilding the terrain.
 
 ---
 
@@ -59,16 +61,16 @@ Pointwise noise fields provide organic relief everywhere and scale effortlessly 
 | Category | Method | Core Mechanism | Visual Character | Pointwise `O(1)` & Infinite? | `city-core` Triage / Status |
 | --- | --- | --- | --- | --- | --- |
 | **Geomorphological** | **Sine-Generated Meander** | Heading angle integrates cosine along arc length; bisection calibrates `sinuosity`. | Natural sweeping river bends. | Yes (along valley axis) | 🟢 `water-sine-meander.ts` ([index.html](index.html)) |
-| **Geomorphological** | **Asymmetric Valley Terraces** | Floodplain + two smoothstep benches + apron relative to sloping valley datum. | Legible valleys with flat buildable benches. | Yes (`(station, across)`) | Active in Slice 1 (`T2`/`T3`) |
+| **Geomorphological** | **Asymmetric Valley Terraces** | Floodplain + two smoothstep benches + apron relative to sloping valley datum. | Legible valleys with flat buildable benches. | Yes (`(station, across)`) | Active in `valley-profile.ts` (T3) |
 | **Geomorphological** | **Strip-cell drainage** | Two local searches for oblique tributaries and hollows. | Interlocking spurs and upstream contour notches. | Yes | Active in `drainage-network.ts` (T3) |
-| **Geomorphological** | **Incised Trough + Slope Limit** | Monotone descending breakline along channel + local slope cap pass. | Guaranteed downhill flow without cliffs. | No (grid pass) | Deferred (`T0` — descending channel inline in Slice 1) |
+| **Geomorphological** | **Incised Trough + Slope Limit** | Monotone descending breakline along channel + local slope cap pass. | Guaranteed downhill flow without cliffs. | No (grid pass) | Deferred (`T0` — descending floor in `valley-course.ts`) |
 | **Hydrology** | **Priority-Flood + D8 Drainage** | Edge-inward priority queue fills pits (integer mm); steepest descent accumulates area. | Authentic tributaries, scaled widths, side lakes. | No (finite lattice) | 🔴 T5 in [reference.html](reference.html) |
-| **Time Evolution** | **Kinematic Meander** | Closed-form phase shift of meander curve as a function of `(seed, step)`. | Deterministic migration; `O(1)` time jumps. | Yes | Active in Slice 2 (`mobility` + `cityScene.tick`) |
+| **Time Evolution** | **Kinematic Meander** | Closed-form phase shift of meander curve as a function of `(seed, step)`. | Deterministic migration; `O(1)` time jumps. | Yes | Active in `terrain-field.ts` |
 | **Time Evolution** | **Channel Migration & Oxbows** | Curvature + bank resistance move channel per step; narrow necks cut off into oxbows. | Living river history, point bars, oxbow lakes. | No (path-dependent) | 🔴 T5 in [reference.html](reference.html) |
-| **Analytical** | **Piecewise Profiles & Value Noise** | `flat`, `slope`, `terrace` (step + ramp) plus light value-noise modulation. | Clean architectural test sites. | Yes | Covered by `relief: 0` & `roughness: 0` |
+| **Analytical** | **Piecewise Profiles & Value Noise** | `flat`, `slope`, `terrace` (step + ramp) plus light value-noise modulation. | Clean architectural test sites. | Yes | Flat terrain with `relief: 0` and `runoff: 0` |
 | **Procedural Fields** | **Simplex / Perlin fBm** | Multi-octave seeded gradient noise summed across fixed meter wavelengths. | Rolling hills; seamless infinite horizon. | **Yes** | 🟢 `noise-simplex-2d.ts` ([index.html](index.html)) |
-| **Procedural Fields** | **Ridged uplift** | Squared inverse absolute noise across a warped rock strike. | Sharp mountain ridges and folded spines. | **Yes** | Active in Slice 1 (`T2` over seeded noise) |
-| **Procedural Fields** | **Domain Warping** | Displace `(x, z)` via auxiliary noise before final height evaluation. | Flowing asymmetric folds without repetition. | **Yes** | Active in Slice 1 (`T2` over seeded noise) |
+| **Procedural Fields** | **Ridged uplift** | Squared inverse absolute noise across a warped rock strike. | Sharp mountain ridges and folded spines. | **Yes** | Active (T2 over seeded noise) |
+| **Procedural Fields** | **Domain Warping** | Displace `(x, z)` via auxiliary noise before final height evaluation. | Flowing asymmetric folds without repetition. | **Yes** | Active (T2 over seeded noise) |
 | **Procedural Fields** | **Voronoi / Distance Fields (SDF)** | Distance to seeded sites, edges, or island/valley masks. | Plates, basins, islands, angular rock forms. | **Yes** | T1 GPU (`mx_worley_noise`) / T2 CPU (`T0`) |
 | **Physical Erosion** | **Hydraulic Droplet Erosion** | Virtual droplets carry/deposit sediment downhill by capacity. | Realistic gullies, V-valleys, alluvial fans. | No (iterative grid) | 🔴 T5 in [reference.html](reference.html) |
 | **Physical Erosion** | **Thermal / Talus Erosion** | Material above angle of repose slides to lower neighbors. | Natural scree slopes and rounded foothills. | No (iterative grid) | 🔴 T5 in [reference.html](reference.html) |
@@ -93,25 +95,25 @@ Pointwise noise fields provide organic relief everywhere and scale effortlessly 
 | --- | --- | --- | --- |
 | `size` | meters | `256` | Square extent centered on `(0, 0)`. Increasing `size` reveals more of the identical world-space field (never stretches). |
 | `spacing` | meters | `2` | Exact sample grid interval anchored at world origin `(0, 0)`. |
-| `relief` | meters (`>= 0`) | `0` | Vertical scale of valley slopes and framing massifs (`0` = flat plane). |
+| `relief` | meters (`>= 0`) | `0` | Vertical scale of valley slopes and framing massifs. A river can still incise flat terrain. |
 | `terraces` | ratio (`0..1`) | `0` | Blends valley cross-section from smooth ramp to two calm buildable terrace benches. |
-| `roughness` | ratio (`0..1`) | `0.55` | Natural geological detail on outer slopes & massifs (`0` = smooth study model, `1` = rugged). |
-| `runoff` | ratio (`0..1`) | `0` | Activates and scales the carved generative river channel (`0` = dry). |
+| `roughness` | ratio (`0..1`) | `0.55` | Strength of wall distortion, secondary hollows and outcrop detail. |
+| `runoff` | ratio (`0..1`) | `0` | Activates and scales the carved generative river channel (`0` disables the river). |
 | `sinuosity` | ratio (`0..1`) | `0` | Controls excess guide length up to 32%, scaled by the pattern. |
 | `riverPattern` | string | `'auto'` | Picks by seed and relief or accepts `'meander'`, `'bend'`, `'braided'` or `'straight'`. |
 | `sea` | `number \| null` (m) | `null` | Optional horizontal sea level datum (`null` = disabled). |
-| `mobility` *(Slice 2)* | ratio (`0..1`) | `0` | Closed-form river meander migration speed driven by `cityScene.tick(n)`. |
+| `mobility` | ratio (`0..1`) | `0` | Closed-form river meander migration speed driven by `cityScene.tick(n)`. |
 | `setValues(patch)` | partial merge | — | Atomically validates (`RangeError`) and updates only supplied keys. |
 | `reroll()` / `variants(n)` | deterministic (`A6`) | — | Generates independent seeded landscape variations with zero manual coordinates. |
 | `toJSON()` / `fromJSON()` | inputs only (`A3`) | — | Omits default inputs. Replay the scene step after restoring a moving river. |
-| `heightAt(x, z)` | meters | — | CPU ground height interpolated on the exact rendered `PlaneGeometry` triangle. |
+| `heightAt(x, z)` | meters | — | CPU ground height interpolated on the finite raster triangle. |
 | `gradeAt(x, z)` | rise / run | — | Dimensionless ground slope on the same triangle. |
 | `waterAt(x, z)` | `number \| null` (m) | — | Water elevation in meters on wet points, `null` on dry land. |
 | `shoreAt(x, z)` | `number \| null` (m) | — | Signed vertical clearance `ground - water` (`< 0` wet, `0` shoreline, `null` when no water source exists). |
 
 All patterns share the same calibrated guide and bank profile. A bend adds odd third harmonics to the heading. Braided reaches open two channels around dry bars where the shared water level permits. The straight guide retains the long valley drift.
 
-At each absolute scene step the guide advances by `(0.25 × mobility × step) mod period` meters. A hyperbolic tangent limits lateral motion to 12 m. Confinement derived from local valley width narrows the channel and reduces both fixed and moving offsets in gorges. Guide curvature shapes inner shoals and outer cut banks. Terraces stay fixed. A dry or stationary channel reuses its surface across ticks.
+For a moving channel the guide advances by `(0.25 × mobility × step) mod period` meters. A hyperbolic tangent limits lateral motion to 12 m. Confinement derived from local valley width narrows the channel and reduces both fixed and moving offsets in gorges. Guide curvature shapes inner shoals and outer cut banks. Terraces stay fixed. A dry or stationary channel reuses its surface across ticks.
 
 ---
 
@@ -183,11 +185,11 @@ and follows the same triangle boundaries as the CPU probes.
 ### Camera-driven horizon
 
 `cityRenderer.horizon` controls the display radius in meters. The default `null` and zero select
-the finite crop. During flight the renderer loads up to four new 42-cell tiles per frame, nearest
-first with a forward bias. A 13 × 13 array reuses wrapped slots. Each page contains 45 × 45
+the finite crop. During flight the renderer loads up to four new 50-cell tiles per frame, nearest
+first with a forward bias. A 13 × 13 array reuses wrapped slots. Each page contains 53 × 53
 RG32F samples including a one-texel halo for central differences. Dry static tiles skip the water draw. Ticks refresh only pages with moving beds.
 The pitch is the smallest multiple of `terrain.spacing` that covers the radius in six tile widths.
-The finite grid overlay follows these display triangles. CPU probes retain their original resolution.
+At a 2 m simulation pitch this gives 6 m samples at 1,800 m and 8 m at 2,400 m. The finite grid overlay follows these display triangles. CPU probes retain their original resolution.
 
 The vertex shader uses a snapped local origin and a CPU-composed model-view matrix. Ground,
 water and grid use distance haze and merge into the sky over the outer 28% of the loaded radius. Keep

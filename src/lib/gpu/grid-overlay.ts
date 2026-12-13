@@ -27,7 +27,10 @@ export class GridOverlay {
 	sync(scene: THREE.Scene, city: CityScene, surface?: TerrainSurface, view?: HorizonView): void {
 		if (this.view !== view) this.dispose();
 		if (!surface) return void this.dispose();
-		const meshes = city.children.filter((node) => node instanceof Grid).map((grid) => grid.mesh);
+		const meshes: GridMesh[] = [];
+		for (const child of city.children) {
+			if (child instanceof Grid) meshes.push(child.mesh);
+		}
 		if (!meshes.length) return void this.dispose();
 		if (
 			surface === this.surface &&

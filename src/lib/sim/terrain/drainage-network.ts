@@ -63,7 +63,10 @@ export function drainSlopes(
 	const station = downstream + side * tributary.bankOffset * tributary.spacing + warp;
 	const depth = plateau - mouth;
 	const branch = nearestBranch(bank, station, upstream, depth);
-	if (branch.height >= depth + 2 * hollow.depth) return mouth + branch.height;
+	// Even a full hollow cut must clear the plateau blend at the divide.
+	const divideHeight = plateau + hollow.depth;
+	const bed = mouth + branch.height;
+	if (bed - hollow.depth >= divideHeight) return bed;
 	const { offset, head, key, margin } = branch;
 	// Fade the local coordinate frame out before another tributary takes over.
 	const strength =
@@ -72,7 +75,7 @@ export function drainSlopes(
 		strength && roughness ? strength * roughness * gullyDepth(key, upstream, offset) : 0;
 	// At the shared divide both catchments must meet the uncut plateau exactly.
 	const blend = smoothstep(upstream, ...tributary.divide);
-	return lerp(mouth + branch.height - incision, plateau + hollow.depth, blend);
+	return lerp(bed - incision, divideHeight, blend);
 }
 
 /** Compares cone heights so a long valley can outlast a shorter, closer neighbor. */
