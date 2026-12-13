@@ -49,6 +49,17 @@ pre { margin: 0; white-space: pre-wrap; }
 <td><pre>material.position = templateTsl(localPosition, time, speed: 0.5)</pre></td>
 <td>own</td>
 </tr>
+<tr>
+<td>noise-simplex-2d.ts</td>
+<td>simplex2d</td>
+<td>cpu</td>
+<td>Constructs a sampler that blends gradient contributions from the corners of a triangular simplex.</td>
+<td>An unsigned 32-bit seed sets the permutation once for the whole field. Keep integer lattice coordinates within the implementation&#x27;s 32-bit working range.</td>
+<td>Generate smooth park-density or height variation on the XZ plane.</td>
+<td>Do not use independent permutations per chunk when the map needs continuous terrain across borders.</td>
+<td><pre>density ← simplex2d(world seed)(scaled XZ)</pre></td>
+<td><a href="https://github.com/jwagner/simplex-noise.js/blob/main/simplex-noise.ts#L111">simplex-noise.js</a><br>simplex-noise.ts · TypeScript · MIT</td>
+</tr>
 </tbody>
 </table>
 </body>

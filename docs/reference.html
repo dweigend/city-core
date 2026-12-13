@@ -221,13 +221,13 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 <tr><th colspan="13">Noise</th></tr>
 <tr>
-<td>🔴</td>
+<td>🟢</td>
 <td>T5</td>
 <td>noise-simplex-2d.ts</td>
 <td>simplex2d</td>
 <td>cpu</td>
 <td>Constructs a sampler that blends gradient contributions from the corners of a triangular simplex.</td>
-<td>Seed the permutation through the supplied random source. Keep integer lattice coordinates within the implementation&#x27;s 32-bit working range.</td>
+<td>An unsigned 32-bit seed sets the permutation once for the whole field. Keep integer lattice coordinates within the implementation&#x27;s 32-bit working range.</td>
 <td>Generate smooth park-density or height variation on the XZ plane.</td>
 <td>Do not use independent permutations per chunk when the map needs continuous terrain across borders.</td>
 <td><pre>density ← simplex2d(world seed)(scaled XZ)</pre></td>
