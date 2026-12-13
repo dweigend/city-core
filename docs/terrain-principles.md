@@ -123,7 +123,7 @@ At each absolute scene step the guide advances by `(0.25 × mobility × step) mo
 Every constructor works without arguments (Level 0 = flat dry ground). Complexity layers cleanly via `setValues(...)` and `CityRenderer({ horizon })`:
 
 ```ts
-import { CityRenderer, CityScene, Terrain } from 'city-core';
+import { CityRenderer, CityScene, Grid, Terrain } from 'city-core';
 
 // Level 0 · Hello World (flat, dry, visible with zero arguments)
 const cityScene = new CityScene({ seed: 42 });
@@ -150,6 +150,13 @@ valleyTerrain.setValues({
 valleyTerrain.setValues({ riverPattern: 'bend', mobility: 0.8 });
 cityScene.tick(120);
 
+// Level 4 · All child districts share the root's stitched, terrain-aware snapshot.
+const cityGrid = new Grid({
+	name: 'city-grid',
+	adapt: { terrain: 'height', shore: 'morph', maxGrade: 0.35 }
+});
+cityScene.add(cityGrid);
+
 // Headless CPU truth (runs in Bun without a canvas, B7)
 const centerHeight = valleyTerrain.heightAt(0, 0);
 const centerWater = valleyTerrain.waterAt(0, 0);
@@ -162,6 +169,20 @@ cityRenderer.render(cityScene, camera);
 ```
 
 ---
+
+### Level 4 · Shared corners and terrain boundaries
+
+Grid probes each half-edge across every intersected terrain triangle. Shore clearance is continuous,
+so a sign change brackets a bank for bisection. Grade is constant within a triangle, so the slope
+boundary is the edge where adjacent grades straddle the threshold. The closest crossing wins,
+with shore first on a tie. Movement is capped at 40% of the shortest incident edge. Grid tries
+full, half, quarter and eighth steps against all incident faces. Exposed edges and district corners
+stay fixed. Shared seam stops can slide only along their seam.
+
+Each update starts from the planar mesh. The cell addresses, twins and indices survive terrain
+edits, rerolls and clock ticks. Height sampling follows the resulting XZ coordinates. In
+`/lab/terrain`, **Show grid** enables the square and quad districts. Their overlay adds one draw
+and follows the same triangle boundaries as the CPU probes.
 
 ## 7. `city-core` Architectural & Coding Rules
 

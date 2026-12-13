@@ -1,7 +1,7 @@
 /** Parses pattern-specific inputs and keeps explicit settings separate from derived defaults. */
 
 import { validateNumber, validateString } from '../value-validation.ts';
-import type { GridOptions, GridValues } from './pattern-options.ts';
+import type { GridAdaptOptions, GridOptions, GridValues } from './pattern-options.ts';
 import { tolerance } from './planar-geometry.ts';
 import { readPolygons } from './polygons-pattern.ts';
 import { readPoint, readRegion } from './region-validation.ts';
@@ -13,6 +13,7 @@ export type {
 	CartesianValues,
 	ContourOptions,
 	ContourValues,
+	GridAdaptOptions,
 	GridOptions,
 	GridPatch,
 	GridValues,
@@ -62,6 +63,7 @@ export function readGridOptions(input: unknown, previous: GridOptions = {}): Gri
 	if (!isPattern(pattern)) throw new RangeError('Grid pattern must name a supported layout');
 	const allowed = {
 		name: '',
+		adapt: undefined,
 		cellSize: defaults.cellSize,
 		region: defaults.region,
 		...defaults[pattern]
@@ -76,6 +78,7 @@ export function readGridOptions(input: unknown, previous: GridOptions = {}): Gri
 		}
 		fields[key] = readField(key, input[key]);
 	}
+	if (fields.adapt === undefined) delete fields.adapt;
 	return fields as GridOptions;
 }
 
@@ -151,6 +154,8 @@ function readField(key: string, value: unknown): unknown {
 	switch (key) {
 		case 'pattern':
 			return value;
+		case 'adapt':
+			return readAdapt(value);
 		case 'name':
 			return validateString(key, value);
 		case 'polygons':
@@ -169,4 +174,27 @@ function readField(key: string, value: unknown): unknown {
 		default:
 			throw new RangeError(`Unknown Grid property "${key}"`);
 	}
+}
+
+/** A patch replaces this object. Empty settings restore the original planar mesh. */
+function readAdapt(value: unknown): GridAdaptOptions | undefined {
+	if (!isRecord(value)) throw new RangeError('Grid adapt must be a plain object');
+	for (const key of Reflect.ownKeys(value)) {
+		if (key !== 'terrain' && key !== 'shore' && key !== 'maxGrade') {
+			throw new RangeError(`Unknown Grid adapt property "${String(key)}"`);
+		}
+	}
+	const { terrain = 'none', shore = 'none', maxGrade } = value;
+	if (terrain !== 'none' && terrain !== 'height')
+		throw new RangeError('adapt.terrain must be none or height');
+	if (shore !== 'none' && shore !== 'morph')
+		throw new RangeError('adapt.shore must be none or morph');
+	const inputs: GridAdaptOptions = {
+		...(terrain === 'height' && { terrain }),
+		...(shore === 'morph' && { shore }),
+		...(maxGrade !== undefined && {
+			maxGrade: validateNumber('adapt.maxGrade', maxGrade, { type: 'number', min: 0 })
+		})
+	};
+	return Object.keys(inputs).length ? Object.freeze(inputs) : undefined;
 }

@@ -18,6 +18,16 @@ import {
 import type { PointPool } from './point-pool.ts';
 import { membership } from './region-boundary.ts';
 
+interface MeshSide {
+	/** Half-edge and opposite half-edge indices, with -1 for no opposite. */
+	readonly side: number;
+	readonly twin: number;
+	/** Owning cell and directed vertex indices. */
+	readonly cell: number;
+	readonly start: number;
+	readonly end: number;
+}
+
 interface Parcel {
 	readonly ring: Ring;
 	readonly sides: Edge[];
@@ -41,16 +51,11 @@ export function verifyBoundary(
 		});
 	});
 	const expected = exposedBorders(borders, parcels, pool.epsilon);
-	const points = mesh.vertexKeys.map(
-		(_, i): Point => [mesh.position[POSITION_STRIDE * i], mesh.position[POSITION_STRIDE * i + 2]]
-	);
+	const points = meshPoints(mesh);
 	const sorted = [...points].sort((first, second) => first[0] - second[0]);
-	let cell = 0;
-	for (const [side, twin] of mesh.twin.entries()) {
-		if (side === mesh.cellStart[cell + 1]) cell++;
+	for (const { side, twin, cell, start, end } of meshSides(mesh)) {
 		if (twin >= 0 && twin < side) continue;
-		const next = side + 1 === mesh.cellStart[cell + 1] ? mesh.cellStart[cell] : side + 1;
-		const edge: Edge = [points[mesh.cellVertex[side]], points[mesh.cellVertex[next]]];
+		const edge: Edge = [points[start], points[end]];
 		checkJunctions(edge, sorted);
 		if (twin >= 0 || expected.delete(edgeKey(edge))) continue;
 		const authored = parcels[mesh.district[cell]];
@@ -58,6 +63,40 @@ export function verifyBoundary(
 			throw new RangeError(`Grid has an open interior edge at ${edgeKey(edge)}`);
 	}
 	if (expected.size) throw new RangeError('Grid does not cover its negotiated boundary');
+}
+
+/** Reads one XZ point per canonical vertex. */
+export function meshPoints(mesh: GridMesh): Point[] {
+	return mesh.vertexKeys.map((_, i) => [
+		mesh.position[POSITION_STRIDE * i],
+		mesh.position[POSITION_STRIDE * i + 2]
+	]);
+}
+
+/** Traverses directed sides in ring order, wrapping at each cell's final side. */
+export function* meshSides(mesh: GridMesh): Generator<MeshSide> {
+	let cell = 0;
+	for (const [side, twin] of mesh.twin.entries()) {
+		if (side === mesh.cellStart[cell + 1]) cell++;
+		const next = side + 1 === mesh.cellStart[cell + 1] ? mesh.cellStart[cell] : side + 1;
+		yield { side, twin, cell, start: mesh.cellVertex[side], end: mesh.cellVertex[next] };
+	}
+}
+
+/** Retains every original open edge and reciprocal pair, rejecting new T-junctions. */
+export function verifyAdaptation(mesh: GridMesh, original: Ring, points: Ring): void {
+	const sorted = [...points].sort((first, second) => first[0] - second[0]);
+	const moved = new Set(points.filter((point, i) => original[i] !== point));
+	const shifted = sorted.filter((point) => moved.has(point));
+	for (const { side, twin, start, end } of meshSides(mesh)) {
+		if (twin < 0 && (original[start] !== points[start] || original[end] !== points[end]))
+			throw new RangeError('Grid adaptation changed an exposed boundary');
+		if (twin >= 0 && (mesh.twin[twin] !== side || mesh.cellVertex[twin] !== end))
+			throw new RangeError('Grid adaptation requires reciprocal twins');
+		if (side < twin) continue;
+		const changed = moved.has(points[start]) || moved.has(points[end]);
+		checkJunctions([points[start], points[end]], changed ? sorted : shifted);
+	}
 }
 
 function exposedBorders(

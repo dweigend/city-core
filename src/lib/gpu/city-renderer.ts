@@ -4,6 +4,7 @@ import * as THREE from 'three/webgpu';
 import type { ChangeListener } from '../sim/city-node.ts';
 import type { CityScene } from '../sim/city-scene.ts';
 import { findSceneTerrain } from '../sim/terrain/terrain.ts';
+import { GridOverlay } from './grid-overlay.ts';
 import {
 	buildBoxes,
 	buildGround,
@@ -53,6 +54,7 @@ export class CityRenderer {
 	/** A8 live appearance controls, retained when switching scenes. */
 	readonly terrainStyle: Pick<TerrainStyle, 'contours' | 'wireframe'> = this.terrain;
 
+	private readonly grid = new GridOverlay();
 	private readonly ground = buildGround();
 	private terrainTiles?: ReturnType<TerrainStyle['attach']>;
 	private lastFrame: RenderStats = Object.freeze({ drawCalls: 0, frameMs: 0 });
@@ -112,6 +114,7 @@ export class CityRenderer {
 		if (this.disposal) return this.disposal;
 		this.watched?.removeEventListener('change', this.markDirty);
 		this.watched = null;
+		this.grid.dispose();
 		this.terrainTiles?.dispose();
 		this.terrainTiles = undefined;
 		this.blocks.dispose();
@@ -187,6 +190,7 @@ export class CityRenderer {
 			}
 			this.ground.group.visible = !surface;
 		}
+		this.grid.sync(this.threeScene, scene, surface);
 		syncBlocks(this.blocks, scene);
 		this.dirty = false;
 	}

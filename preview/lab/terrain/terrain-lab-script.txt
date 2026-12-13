@@ -1,6 +1,14 @@
 /** Explore a watershed. Drag to orbit and scroll to inspect the contours. */
 
-import { CityRenderer, CityScene, type RiverPattern, Terrain } from 'city-core';
+import {
+	CityRenderer,
+	CityScene,
+	Grid,
+	type GridAdaptOptions,
+	type Ring,
+	type RiverPattern,
+	Terrain
+} from 'city-core';
 import { mountTerrainViewer } from 'terrain-lab-viewer';
 import type { GUI } from 'three/addons/libs/lil-gui.module.min.js';
 
@@ -28,6 +36,11 @@ const ranges = {
 	fraction: [0, 1, 0.01]
 } as const;
 
+/** Two districts in meters sharing the central north-south seam. */
+const districts = { width: 192, depth: 160, townCell: 16, terraceCell: 30, organic: 0.55 };
+const gradeRange = [0.15, 0.6, 0.01] as const;
+const initialGrade = 0.35;
+
 const dispose = await mount();
 
 export { dispose };
@@ -45,6 +58,7 @@ async function mount(): Promise<() => Promise<void>> {
 	const cityRenderer = new CityRenderer({ container });
 	const viewer = await mountTerrainViewer(cityRenderer, cityScene, riverTerrain);
 	landscapeControls(viewer.gui.addFolder('Landscape'), cityScene, riverTerrain);
+	gridControls(viewer.gui.addFolder('Grid'), cityScene);
 	clockControls(viewer.gui.addFolder('Clock'), cityScene);
 	const surface = viewer.gui.addFolder('Surface');
 	surface.add(cityRenderer.terrainStyle, 'contours', ...ranges.fraction).name('Contours');
@@ -109,4 +123,61 @@ function clockControls(folder: GUI, cityScene: CityScene): void {
 	folder.add(actions, 'pause').name('Pause');
 	folder.add(actions, 'step').name(`Step (+${clock.advance})`);
 	folder.add(actions, 'reset').name('Reset');
+}
+
+/** Districts keep fixed addresses when the visible terrain window changes. */
+function cityDistricts(): Grid {
+	const { width, depth, townCell, terraceCell, organic } = districts;
+	const region = (left: number, right: number): Ring => [
+		[left, -depth],
+		[right, -depth],
+		[right, depth],
+		[left, depth]
+	];
+	const cityGrid = new Grid({ name: 'city-grid', region: region(-width, width) });
+	const westTown = new Grid({
+		name: 'west-town',
+		pattern: 'square',
+		cellSize: townCell,
+		region: region(-width, 0)
+	});
+	const eastTerrace = new Grid({
+		name: 'east-terrace',
+		pattern: 'quad',
+		cellSize: terraceCell,
+		organic,
+		region: region(0, width)
+	});
+	return cityGrid.add(westTown, eastTerrace);
+}
+
+/** Toggle the stitched root and replace only its adaptation settings while the river moves. */
+function gridControls(folder: GUI, cityScene: CityScene): void {
+	const cityGrid = cityDistricts();
+	const settings: Required<GridAdaptOptions> & { visible: boolean; slopes: boolean } = {
+		visible: false,
+		terrain: 'height',
+		shore: 'morph',
+		slopes: true,
+		maxGrade: initialGrade
+	};
+	function adapt(): void {
+		const { terrain, shore, slopes, maxGrade } = settings;
+		cityGrid.setValues({ adapt: { terrain, shore, ...(slopes && { maxGrade }) } });
+	}
+	adapt();
+	folder
+		.add(settings, 'visible')
+		.name('Show grid')
+		.onChange((visible: boolean) => {
+			if (visible) cityScene.add(cityGrid);
+			else cityGrid.removeFromParent();
+		});
+	folder.add(settings, 'terrain', ['height', 'none']).name('Adapt terrain').onChange(adapt);
+	folder.add(settings, 'shore', ['morph', 'none']).name('Shore morph').onChange(adapt);
+	folder.add(settings, 'slopes').name('Snap slopes').onChange(adapt);
+	folder
+		.add(settings, 'maxGrade', ...gradeRange)
+		.name('Max grade')
+		.onChange(adapt);
 }

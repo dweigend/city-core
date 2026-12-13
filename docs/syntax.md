@@ -124,6 +124,28 @@ valleyTerrain.shoreAt(0, 0);
 `mobility` ranges from 0 (default, fixed) to 1. Only a flowing, curved channel migrates.
 Terrain JSON omits defaults. A restored scene starts paused at step zero. Replay the same number of steps to recover a migrated surface.
 
+### Fit a district tree to terrain
+
+```ts
+const cityGrid = new Grid({
+	name: 'city-grid',
+	adapt: { terrain: 'height', shore: 'morph', maxGrade: 0.35 }
+});
+cityScene.add(cityGrid);
+cityGrid.setValues({ adapt: { terrain: 'height' } }); // Keep only vertical draping.
+cityGrid.setValues({ adapt: {} }); // Restore the planar mesh.
+```
+
+Only the root Grid accepts active `adapt` settings. A supplied object replaces the previous settings.
+Both modes default to `'none'`. Omit `maxGrade` to disable slope snapping. Its unit is rise per
+horizontal meter, with a finite minimum of zero. JSON omits inactive settings.
+
+`height` samples the ground at each ring vertex, frame corner and `point(key, u, v)` location.
+Outside the window, height queries clamp to the nearest terrain boundary. Shore and grade snapping
+move shared XZ vertices within their incident cells. A detached tree or a scene without Terrain
+uses the original planar mesh. With Terrain present, CityRenderer always drapes the visible grid
+lines on the ground, even when CPU elevation sampling is off.
+
 ### Render and save
 
 `init()` and `dispose()` are async; `renderer.backend` returns `'webgpu' | 'webgl2' | null`. Live terrain appearance uniforms (`renderer.terrainStyle.contours`, `renderer.terrainStyle.wireframe`) update without rebuilding CPU terrain snapshots.

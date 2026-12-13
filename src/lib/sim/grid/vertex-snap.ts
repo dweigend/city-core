@@ -119,7 +119,8 @@ function contract(ring: Ring, start: Point, end: Point): Ring | undefined {
 	return ring.length === 3 ? [] : ring.filter((point) => point !== start);
 }
 
-function validRing(ring: Ring, previous: Ring, epsilon: number): boolean {
+/** Rejects folded faces, reversing edges and excessive area loss against the original ring. */
+export function validRing(ring: Ring, previous: Ring, epsilon: number): boolean {
 	if (area(ring) < area(previous) * MINIMUM_RETAINED_AREA) return false;
 	return ring.every((start, i) => {
 		const middle = ring[(i + 1) % ring.length];

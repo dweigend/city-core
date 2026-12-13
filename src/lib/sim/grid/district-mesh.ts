@@ -1,6 +1,7 @@
 /** Compiles a proposed district tree into a single seeded, stitched mesh. */
 
 import { hashSeed } from '../seeded-random.ts';
+import type { TerrainSurface } from '../terrain/terrain-surface.ts';
 import { bandsPattern } from './bands-pattern.ts';
 import { blockBoundaries } from './block-boundary.ts';
 import { fitBorders, stitchBorders } from './border-chain.ts';
@@ -45,6 +46,8 @@ export interface GridSnapshot {
 	readonly indices: ReadonlyMap<string, number>;
 	/** Packed geometry shared by the tree. */
 	readonly mesh: GridMesh;
+	/** When enabled, sample the actual triangle under each bilinear XZ query. */
+	readonly drape?: TerrainSurface;
 }
 
 /** Reads the proposed links and values before the owning Grid publishes its change. */

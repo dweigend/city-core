@@ -85,7 +85,17 @@ export type PolygonsOptions = CommonOptions & {
 	readonly polygons?: readonly Ring[];
 };
 
-export type GridOptions =
+/** Optional conformance shared by all districts of a root Grid. */
+export interface GridAdaptOptions {
+	/** Sample ground elevation in meters. Defaults to 'none'. */
+	readonly terrain?: 'none' | 'height';
+	/** Attract nearby corners to the waterline. Defaults to 'none'. */
+	readonly shore?: 'none' | 'morph';
+	/** Nonnegative rise per horizontal meter at the slope boundary. Omit to disable. */
+	readonly maxGrade?: number;
+}
+
+type PatternOptions =
 	| SquareOptions
 	| TriangleOptions
 	| HexOptions
@@ -96,6 +106,11 @@ export type GridOptions =
 	| QuadOptions
 	| VoronoiOptions
 	| PolygonsOptions;
+
+export type GridOptions = PatternOptions & {
+	/** Root-only settings applied after stitching the entire district tree. */
+	readonly adapt?: GridAdaptOptions;
+};
 
 export type GridPatch = Partial<GridOptions>;
 export type SquareValues = Required<Omit<SquareOptions, 'name'>>;

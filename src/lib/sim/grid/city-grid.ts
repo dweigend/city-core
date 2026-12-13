@@ -5,12 +5,14 @@ import { cellIndex, compileDistricts, type GridSnapshot, plannedSeed } from './d
 import * as geometry from './grid-mesh.ts';
 import * as options from './grid-options.ts';
 import type { Point, Ring } from './planar-geometry.ts';
+import { type AdaptedSnapshot, adaptGrid, terrainPoint } from './terrain-adapt.ts';
 
 export type GridJSON = CityNodeJSON & options.GridOptions & { readonly kind: 'Grid' };
 
 /** A district with a flat 10 m square lattice by default. */
 export class Grid extends CityNode {
 	private inputs: options.GridOptions;
+	private adapted?: AdaptedSnapshot;
 	private snapshot?: GridSnapshot;
 	private prepared?: GridSnapshot;
 
@@ -20,55 +22,50 @@ export class Grid extends CityNode {
 		super({ name }, KIND);
 		this.inputs = inputs;
 	}
-
 	get pattern(): options.GridValues['pattern'] {
 		return this.values.pattern;
 	}
-
 	get region(): Ring {
 		return this.values.region;
 	}
-
 	get cellSize(): number {
 		return this.values.cellSize;
 	}
-
 	get cellDepth(): number | undefined {
 		const values = this.values;
 		return 'cellDepth' in values ? values.cellDepth : undefined;
 	}
-
 	get rotation(): number | undefined {
 		const values = this.values;
 		return 'rotation' in values ? values.rotation : undefined;
 	}
-
 	get sectors(): number | undefined {
 		const values = this.values;
 		return 'sectors' in values ? values.sectors : undefined;
 	}
-
 	get origin(): Point | undefined {
 		const values = this.values;
 		return 'origin' in values ? values.origin : undefined;
 	}
-
 	get organic(): number | undefined {
 		const values = this.values;
 		return 'organic' in values ? values.organic : undefined;
 	}
-
 	get relaxSteps(): number | undefined {
 		const values = this.values;
 		return 'relaxSteps' in values ? values.relaxSteps : undefined;
 	}
-
 	get polygons(): readonly Ring[] | undefined {
 		const values = this.values;
 		return 'polygons' in values ? values.polygons : undefined;
 	}
 
-	/** One snapshot per root, rebuilt when an ancestor changes its effective seed. */
+	/** All districts read their root's terrain settings. */
+	get adapt(): options.GridAdaptOptions | undefined {
+		return this.rootGrid.inputs.adapt;
+	}
+
+	/** One snapshot per root, including the current sibling terrain when enabled. */
 	get mesh(): geometry.GridMesh {
 		return this.current.mesh;
 	}
@@ -79,12 +76,12 @@ export class Grid extends CityNode {
 		const incoming = new Set<Grid>();
 		for (const node of nodes) {
 			if (!(node instanceof Grid)) throw new RangeError('Grid children must be Grid instances');
+			if (node.inputs.adapt) throw new RangeError('Only a root Grid may set adapt');
 			incoming.add(node);
 		}
 		for (let ancestor: CityNode | null = this; ancestor; ancestor = ancestor.parent) {
-			if (ancestor instanceof Grid && incoming.has(ancestor)) {
+			if (ancestor instanceof Grid && incoming.has(ancestor))
 				throw new RangeError('children cannot include self or ancestors');
-			}
 		}
 		this.prepared = this.compile(incoming);
 		try {
@@ -99,11 +96,15 @@ export class Grid extends CityNode {
 	/** Validates the patch and resulting topology before emitting one subtree change. */
 	override setValues(patch: options.GridPatch): this {
 		const { name = this.name, ...inputs } = options.readGridOptions(patch, this.inputs);
+		if (inputs.adapt && this.parent instanceof Grid)
+			throw new RangeError('Only a root Grid may set adapt');
 		if (!Object.keys(patch).length) return this;
 		if (name && name !== this.name && this.parent?.children.some((node) => node.name === name)) {
 			throw new RangeError('name must be unique among siblings');
 		}
-		this.prepared = this.compile(new Set(), name, options.resolveGridValues(inputs));
+		this.prepared = Object.keys(patch).every((key) => key === 'adapt')
+			? this.rootGrid.snapshot
+			: this.compile(new Set(), name, options.resolveGridValues(inputs));
 		this.inputs = inputs;
 		if (name !== this.name) return super.setValues({ name });
 		this.emitChange();
@@ -131,7 +132,8 @@ export class Grid extends CityNode {
 	/** Samples the local frame. Bounding rectangles can extend outside the ring. */
 	point(key: string, u: number, v: number): geometry.GridPoint {
 		const snapshot = this.current;
-		return geometry.sampleCell(snapshot.mesh, cellIndex(snapshot, key), u, v);
+		const point = geometry.sampleCell(snapshot.mesh, cellIndex(snapshot, key), u, v);
+		return snapshot.drape ? terrainPoint(snapshot.drape, point) : point;
 	}
 
 	/** Restores only Grid trees with validated pattern inputs. */
@@ -148,6 +150,7 @@ export class Grid extends CityNode {
 		const root = this.rootGrid;
 		if (this !== root) this.snapshot = undefined;
 		if (source === this || !(source instanceof Grid)) {
+			root.adapted = undefined;
 			root.snapshot = this.prepared;
 			this.prepared = undefined;
 		}
@@ -167,7 +170,9 @@ export class Grid extends CityNode {
 	private get current(): GridSnapshot {
 		const root = this.rootGrid;
 		if (root.snapshot?.seed !== root.seed) root.snapshot = root.compile();
-		return root.snapshot;
+		if (!root.inputs.adapt) return root.snapshot;
+		root.adapted = adaptGrid(root, root.snapshot, root.inputs.adapt, root.adapted);
+		return root.adapted ?? root.snapshot;
 	}
 
 	private compile(
@@ -190,9 +195,6 @@ export class Grid extends CityNode {
 
 const KIND = 'Grid';
 
-function fromGridJSON(name: string | undefined, json: Readonly<Record<string, unknown>>): Grid {
-	const { kind, variation, children, ...fields } = json;
+defineKind(KIND, (name, { kind, variation, children, ...fields }) => {
 	return new Grid({ ...fields, name: name ?? '' });
-}
-
-defineKind(KIND, fromGridJSON);
+});

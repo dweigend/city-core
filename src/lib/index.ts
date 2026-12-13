@@ -16,6 +16,7 @@ export {
 	type CartesianOptions,
 	type ContourOptions,
 	Grid,
+	type GridAdaptOptions,
 	type GridCell,
 	type GridJSON,
 	type GridMesh,

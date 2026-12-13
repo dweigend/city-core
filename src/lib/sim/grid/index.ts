@@ -6,6 +6,7 @@ export type {
 	BandsOptions,
 	CartesianOptions,
 	ContourOptions,
+	GridAdaptOptions,
 	GridOptions,
 	GridPatch,
 	HexOptions,
