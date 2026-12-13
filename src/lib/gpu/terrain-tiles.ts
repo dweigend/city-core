@@ -11,7 +11,7 @@ type TileMesh = THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicNodeMaterial>;
 type TileWindow = ReturnType<typeof tileWindow>;
 
 /** Contour opacity and triangle overlay at startup. */
-const defaults = { contours: 0.55, wireframe: false } as const;
+const defaults = { contours: 0.25, wireframe: false } as const;
 
 /** Renderer-owned live uniforms and the current tile allocation. */
 export class TerrainStyle {
@@ -70,7 +70,7 @@ export class TerrainStyle {
 		const window = tileWindow(geometry, surface, radius, spacing);
 		const { address, point, heights, inside, view } = window;
 		const depth = varying(heights.y.sub(heights.x));
-		const land = groundTint(varying(heights.x), depth, window.wet, this.opacity);
+		const land = groundTint(varying(heights.x), depth, window.wet, this.opacity, window.normal);
 		const mesh = (height: THREE.Node<'float'>, tint: THREE.Node<'vec3'>) => {
 			const material = new THREE.MeshBasicNodeMaterial({ fog: false, toneMapped: false });
 			material.positionNode = vec3(point.x, height, point.y);
@@ -137,7 +137,9 @@ class TerrainTiles {
 		view.track(camera, this.surface, scene);
 		this.ground.position.copy(view.pool.origin);
 		this.water.position.copy(view.pool.origin);
-		this.ground.count = this.water.count = view.pool.count;
+		this.ground.count = view.pool.count;
+		this.water.count = view.pool.waterCount;
+		this.water.visible = this.water.count > 0;
 	}
 
 	/** Releases material bindings before the geometry and texture shared between layers. */

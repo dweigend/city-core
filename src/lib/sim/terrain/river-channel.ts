@@ -51,7 +51,7 @@ const channel = {
 	widthGain: 8,
 	baseDepth: 1,
 	depthGain: 3,
-	gorgeWidth: 0.65,
+	gorgeWidth: 0.8,
 	bedEdge: 0.38, // normalized distance to the start of the bank
 	bankEdge: 1.32,
 	shoal: 0.7, // maximum fractional depth reduction on an inner bend

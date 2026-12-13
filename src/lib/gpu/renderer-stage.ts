@@ -15,7 +15,7 @@ interface StageGroup {
 }
 
 export const defaults = {
-	background: 0x1a1e26,
+	background: 0xc9d3dc,
 	light: {
 		sky: 0xdce6f5,
 		ambientGround: 0x2a2f3a,

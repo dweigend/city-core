@@ -5,20 +5,24 @@ import {
 	instanceIndex,
 	ivec2,
 	mix,
+	positionView,
 	smoothstep,
 	textureLoad,
 	uniform,
 	varying,
 	vec2,
+	vec3,
 	vertexIndex
 } from 'three/tsl';
 import * as THREE from 'three/webgpu';
 import type { TerrainSurface } from '../sim/terrain/terrain-surface.ts';
 import { defaults } from './renderer-stage.ts';
-import { TerrainHorizon, tileCells } from './terrain-horizon.ts';
+import { halo, TerrainHorizon, tileCells } from './terrain-horizon.ts';
 
 /** Fraction of the visible radius at which ground, water and grid begin to blend into the sky. */
 const fadeStart = 0.72;
+/** Atmospheric path length in meters. Orthographic camera standoff is arbitrary. */
+const hazeLength = 2500;
 
 /** Live uniforms shared by terrain layers and the world-space grid. No owned GPU allocations. */
 export class HorizonView {
@@ -26,6 +30,7 @@ export class HorizonView {
 	private readonly forward = new THREE.Vector3();
 	private readonly local = uniform(new THREE.Vector2());
 	private readonly world = uniform(new THREE.Vector2());
+	private readonly perspective = uniform(0);
 	private readonly radius = uniform(0);
 	private readonly sky = uniform(new THREE.Color(defaults.background));
 
@@ -34,6 +39,7 @@ export class HorizonView {
 
 	/** Orthographic cameras orbit the ground. Perspective views stream around the eye. */
 	track(camera: THREE.Camera, surface: TerrainSurface, scene: THREE.Scene): void {
+		this.perspective.value = Number(camera instanceof THREE.PerspectiveCamera);
 		camera.getWorldPosition(this.focus);
 		camera.getWorldDirection(this.forward);
 		if (camera instanceof THREE.OrthographicCamera && this.forward.y < 0) {
@@ -43,7 +49,7 @@ export class HorizonView {
 				camera.far
 			);
 			this.focus.addScaledVector(this.forward, distance);
-			// A sloping world can rise above the original datum by kilometers on long flights.
+			// Refine the focus against the ground below the orbit target.
 			const altitude = surface.topAt(this.focus.x, this.focus.z);
 			const correction = (altitude - this.focus.y) / this.forward.y;
 			const depth = THREE.MathUtils.clamp(distance + correction, camera.near, camera.far);
@@ -59,8 +65,12 @@ export class HorizonView {
 	/** Distances stay in the coordinate frame of each draw. */
 	fade(tint: THREE.Node<'vec3'>, point: THREE.Node<'vec2'>, world = false): THREE.Node<'vec3'> {
 		const distance = point.sub(world ? this.world : this.local).length();
-		const blend = smoothstep(this.radius.mul(fadeStart), this.radius, distance);
-		return mix(tint, this.sky, blend);
+		const rim = smoothstep(this.radius.mul(fadeStart), this.radius, distance);
+		const path = mix(distance, positionView.length(), this.perspective);
+		const opticalDepth = path.div(hazeLength);
+		const transmission = opticalDepth.mul(opticalDepth).negate().exp();
+		const blend = rim.oneMinus().mul(transmission).oneMinus();
+		return mix(tint.sqrt(), this.sky.rgb.sqrt(), blend).pow(2);
 	}
 }
 
@@ -78,12 +88,14 @@ export function tileWindow(
 	geometry.setAttribute('terrainTile', pool.descriptors);
 	const tile = attribute('terrainTile', 'vec4');
 	const point = tile.xy.add(local).mul(tile.z);
-	const heights = textureLoad(pool.texture, ivec2(local), 0).depth(tile.w).rg;
+	const read = (address: THREE.Node<'vec2'>) =>
+		textureLoad(pool.texture, ivec2(address.add(halo)), 0).depth(tile.w).rg;
 	return {
 		view: new HorizonView(pool),
 		texture: pool.texture,
 		point,
-		heights,
+		heights: read(local),
+		normal: terrainNormal(local, read, spacing),
 		address: local,
 		inside: undefined,
 		count: 0,
@@ -107,7 +119,7 @@ function finiteWindow(surface: TerrainSurface, local: THREE.Node<'vec2'>) {
 	const tile = vec2(instanceIndex.mod(tiles), instanceIndex.div(tiles)).floor();
 	const address = tile.mul(tileCells).add(local).min(cells);
 	const point = address.sub(cells / 2).mul(spacing);
-	const heights = textureLoad(texture, ivec2(address), 0).rg;
+	const read = (texel: THREE.Node<'vec2'>) => textureLoad(texture, ivec2(texel), 0).rg;
 	const inside = varying(point)
 		.abs()
 		.lessThanEqual(vec2(size / 2))
@@ -116,10 +128,29 @@ function finiteWindow(surface: TerrainSurface, local: THREE.Node<'vec2'>) {
 		view: undefined,
 		texture,
 		point,
-		heights,
+		heights: read(address),
+		normal: terrainNormal(address, read, spacing, cells),
 		address,
 		inside,
 		count: tiles * tiles,
 		wet: surface.wet
 	};
+}
+
+/** Central elevation differences in world axes, one-sided only at a finite raster's perimeter. */
+function terrainNormal(
+	address: THREE.Node<'vec2'>,
+	read: (texel: THREE.Node<'vec2'>) => THREE.Node<'vec2'>,
+	spacing: number,
+	cells?: number
+): THREE.Node<'vec3'> {
+	const before = cells ? address.sub(1).max(0) : address.sub(1);
+	const after = cells ? address.add(1).min(cells) : address.add(1);
+	const span = after.sub(before).mul(spacing);
+	const west = read(vec2(before.x, address.y)).x;
+	const east = read(vec2(after.x, address.y)).x;
+	const north = read(vec2(address.x, before.y)).x;
+	const south = read(vec2(address.x, after.y)).x;
+	const gradient = vec3(west.sub(east).div(span.x), 1, north.sub(south).div(span.y));
+	return varying(gradient).normalize();
 }

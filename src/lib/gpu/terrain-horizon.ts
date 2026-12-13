@@ -14,6 +14,8 @@ interface Tile {
 }
 
 interface Resident extends Tile {
+	/** Draw the water layer only where a fixed or migrating channel can be visible. */
+	readonly water: boolean;
 	/** Only river tiles retain a writer for absolute phase changes. */
 	readonly migrate: ReturnType<TerrainSurface['fillTile']>;
 }
@@ -21,8 +23,11 @@ interface Resident extends Tile {
 /** Six tile rings fit 169 layers within WebGPU's guaranteed 256. Lead is in tile widths. */
 const budget = { rings: 6, perFrame: 4, lead: 0.25, descriptorSize: 4 } as const;
 /** Cells on one edge of the shared PlaneGeometry. Four uploads cover a corner on the first frame. */
-export const tileCells = 32;
-const side = tileCells + 1;
+export const tileCells = 42;
+/** One extra sample on every edge keeps central differences identical across pages. */
+export const halo = 1;
+const pageCells = tileCells + 2 * halo;
+const side = pageCells + 1;
 const pageLength = side * side * layout.stride;
 const width = 2 * budget.rings + 1;
 const capacity = width * width;
@@ -51,6 +56,7 @@ export class TerrainHorizon {
 	readonly origin = new THREE.Vector3();
 	private readonly residents = new Map<number, Resident>();
 	private pending: Tile[] = [];
+	private wetPages = 0;
 	private column = Infinity;
 	private row = Infinity;
 	private surface?: TerrainSurface;
@@ -68,6 +74,11 @@ export class TerrainHorizon {
 	/** Number of valid descriptors at the front of the buffer. */
 	get count(): number {
 		return this.residents.size;
+	}
+
+	/** The water draw consumes only the wet prefix of the shared instance list. */
+	get waterCount(): number {
+		return this.wetPages;
 	}
 
 	/** Returns the fully covered radius in meters, hiding gaps during startup and teleports. */
@@ -123,8 +134,15 @@ export class TerrainHorizon {
 		const { x, z, page } = tile;
 		const start = page * pageLength;
 		const target = this.pixels.subarray(start, start + pageLength);
-		const migrate = surface.fillTile(x * tileCells, z * tileCells, this.spacing, tileCells, target);
-		this.residents.set(page, { ...tile, migrate });
+		const migrate = surface.fillTile(
+			x * tileCells - halo,
+			z * tileCells - halo,
+			this.spacing,
+			pageCells,
+			target
+		);
+		const water = surface.waterEnabled && (Boolean(migrate) || submerged(target));
+		this.residents.set(page, { ...tile, migrate, water });
 		this.texture.addLayerUpdate(page);
 		this.texture.needsUpdate = true;
 	}
@@ -140,11 +158,13 @@ export class TerrainHorizon {
 
 	/** Local origins in cell units make both sides of each shared edge exactly equal. */
 	private publish(): void {
-		let index = 0;
-		for (const { x, z, page } of this.residents.values()) {
+		this.wetPages = 0;
+		let dry = this.count;
+		for (const { x, z, page, water } of this.residents.values()) {
+			const index = water ? this.wetPages++ : --dry;
 			const column = (x - this.column) * tileCells;
 			const row = (z - this.row) * tileCells;
-			this.descriptors.setXYZW(index++, column, row, this.spacing, page);
+			this.descriptors.setXYZW(index, column, row, this.spacing, page);
 		}
 		this.descriptors.needsUpdate = true;
 	}
@@ -153,4 +173,12 @@ export class TerrainHorizon {
 /** Any window up to width × width maps bijectively to its slots, including negative origins. */
 function wrap(index: number): number {
 	return ((index % width) + width) % width;
+}
+
+/** A linear triangle cannot contain water if every vertex is dry. Scan once per new page. */
+function submerged(pixels: Float32Array): boolean {
+	for (let index = 0; index < pixels.length; index += layout.stride) {
+		if (pixels[index + layout.water] > pixels[index]) return true;
+	}
+	return false;
 }
