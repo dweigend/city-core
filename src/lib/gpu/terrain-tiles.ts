@@ -23,7 +23,8 @@ export class TerrainStyle {
 		return this.opacity.value;
 	}
 	set contours(value: number) {
-		if (!(value >= 0 && value <= 1)) throw new RangeError('contours must be in [0, 1]');
+		if (!Number.isFinite(value) || value < 0 || value > 1)
+			throw new RangeError('contours must be in [0, 1]');
 		this.opacity.value = value;
 	}
 
@@ -32,6 +33,7 @@ export class TerrainStyle {
 		return Boolean(this.overlay.value);
 	}
 	set wireframe(visible: boolean) {
+		if (typeof visible !== 'boolean') throw new RangeError('wireframe must be a boolean');
 		this.overlay.value = Number(visible);
 	}
 

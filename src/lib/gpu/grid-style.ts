@@ -9,7 +9,7 @@ import {
 	EDGE_CLASS_SEAM
 } from '../sim/grid/edge-classes.ts';
 
-/** Live appearance of the grid overlay. Every property is an A8 uniform value. */
+/** Live appearance of the grid overlay. A8 opacities are uniforms. Visibility gates the draw. */
 export interface GridStyle {
 	/** Draws the overlay. A hidden overlay skips its draw call. */
 	visible: boolean;
@@ -29,15 +29,24 @@ export interface GridStyle {
 export const defaults = {
 	visible: true,
 	opacity: 1,
-	border: { ink: 0x2b2723, opacity: 1 },
+	border: { ink: 0x302d28, opacity: 1 },
 	seam: { ink: 0x8c2f3c, opacity: 0.9 },
 	interior: { ink: 0x4d483f, opacity: 0.55 },
 	adapted: { ink: 0x9a5a2c, opacity: 0.7 }
 } as const;
 
-/** Renderer-owned uniforms. Setters change shader inputs only and never rebuild a buffer. */
+/** Renderer-local uniforms. Materials release their bindings on disposal. No owned textures. */
 export class GridStyleUniforms implements GridStyle {
-	visible: boolean = defaults.visible;
+	private readonly palette = uniformArray<'color'>(
+		byEdgeClass(
+			new THREE.Color(defaults.border.ink),
+			new THREE.Color(defaults.seam.ink),
+			new THREE.Color(defaults.interior.ink),
+			new THREE.Color(defaults.adapted.ink)
+		),
+		'color'
+	);
+	private shown: boolean = defaults.visible;
 	private readonly overall = uniform(defaults.opacity);
 	private readonly classOpacity = byEdgeClass<number>(
 		defaults.border.opacity,
@@ -46,6 +55,14 @@ export class GridStyleUniforms implements GridStyle {
 		defaults.adapted.opacity
 	);
 	private readonly classes = uniformArray<'float'>(this.classOpacity, 'float');
+
+	get visible(): boolean {
+		return this.shown;
+	}
+	set visible(value: boolean) {
+		if (typeof value !== 'boolean') throw new RangeError('visible must be a boolean');
+		this.shown = value;
+	}
 
 	get opacity(): number {
 		return this.overall.value;
@@ -85,7 +102,7 @@ export class GridStyleUniforms implements GridStyle {
 	/** Linear ink in rgb and the live opacity in a for a per-vertex EDGE_CLASS value. */
 	ink(edgeClass: THREE.Node<'float'>): THREE.Node<'vec4'> {
 		const index = edgeClass.toInt();
-		return vec4(palette.element(index), this.classes.element(index).mul(this.overall));
+		return vec4(this.palette.element(index), this.classes.element(index).mul(this.overall));
 	}
 }
 
@@ -100,16 +117,7 @@ function byEdgeClass<Value>(border: Value, seam: Value, interior: Value, adapted
 }
 
 function checkedOpacity(property: string, value: number): number {
-	if (!(value >= 0 && value <= 1)) throw new RangeError(`${property} must be in [0, 1]`);
+	if (!Number.isFinite(value) || value < 0 || value > 1)
+		throw new RangeError(`${property} must be in [0, 1]`);
 	return value;
 }
-
-const palette = uniformArray<'color'>(
-	byEdgeClass(
-		new THREE.Color(defaults.border.ink),
-		new THREE.Color(defaults.seam.ink),
-		new THREE.Color(defaults.interior.ink),
-		new THREE.Color(defaults.adapted.ink)
-	),
-	'color'
-);

@@ -28,7 +28,9 @@ export function contourPattern(
 	return clipTiles(tiles(shape.flat().map(local), localPad), shape, pool, world);
 }
 
+/** Maximum chart displacement in cell widths. */
 const CONTOUR_AMPLITUDE = 1.2;
+/** Horizontal cell widths per radian of the contour wave. */
 const CONTOUR_SCALE = 7;
 
 function contourShift(x: number): number {
@@ -56,9 +58,7 @@ function* tiles(boundary: Ring, pad: number): Generator<Cell> {
 		const [bottom, top] = rowRange(x, min[1] - pad, max[1] + pad);
 		count += Math.max(0, top - bottom);
 		checkLattice([bottom, top], count);
-		for (let z = bottom; z < top; z++) {
-			yield { key: `contour/${x}/${z}`, ring: contourRing(x, z) };
-		}
+		yield* contourColumn(x, bottom, top);
 	}
 }
 
@@ -68,4 +68,8 @@ function rowRange(x: number, minZ: number, maxZ: number): readonly [number, numb
 	const bottom = Math.ceil(minZ - 1 - Math.max(startShift, endShift));
 	const top = Math.floor(maxZ - Math.min(startShift, endShift)) + 1;
 	return [bottom, top];
+}
+
+function* contourColumn(x: number, bottom: number, top: number): Generator<Cell> {
+	for (let z = bottom; z < top; z++) yield { key: `contour/${x}/${z}`, ring: contourRing(x, z) };
 }

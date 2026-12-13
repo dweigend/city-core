@@ -17,6 +17,7 @@ interface BorderFit {
 	finish(boundary: Set<Point>): Cell[][];
 }
 
+/** Fraction of local spacing available for fitting near a boundary. */
 const INTERIOR_SHARE = 0.5;
 
 /** Owns the mutable faces and their incidence until the border fit is complete. */
@@ -39,16 +40,18 @@ export function prepareFit(
 			fitInterior(faces[i], values, boundary, incident, epsilon);
 		}
 	}
+	function removeRedundantStop(point: Point): void {
+		const cells = incident.get(point);
+		if (!cells || fixed.has(point) || !canOmit(point, cells, epsilon)) return;
+		for (const cell of cells) cell.ring = cell.ring.filter((vertex) => vertex !== point);
+		incident.delete(point);
+	}
+
 	function finish(boundary: Set<Point>): Cell[][] {
 		// Removing short boundary intervals can free the last vertex of a clipped strip.
 		for (const { values, i } of tiles) fitInterior(faces[i], values, boundary, incident, epsilon);
 		// Collapsed strips can leave a straight stop without a line from either side.
-		for (const point of boundary) {
-			const cells = incident.get(point);
-			if (!cells || fixed.has(point) || !canOmit(point, cells, epsilon)) continue;
-			for (const cell of cells) cell.ring = cell.ring.filter((vertex) => vertex !== point);
-			incident.delete(point);
-		}
+		for (const point of boundary) removeRedundantStop(point);
 		return faces.map((cells) => cells.filter((cell) => cell.ring.length));
 	}
 	return { incident, fixed, fitTiles, finish };

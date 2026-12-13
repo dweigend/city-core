@@ -5,7 +5,7 @@ import {
 	area,
 	distance,
 	type Edge,
-	mix,
+	midpoint,
 	onEdge,
 	type Point,
 	type Ring,
@@ -22,6 +22,7 @@ export interface Face {
 	ring: Ring;
 }
 
+/** Fraction of the original face area required after a contraction. */
 const MINIMUM_RETAINED_AREA = 0.25;
 
 /** Measures one cell along an edge in the rotated lattice basis. */
@@ -52,7 +53,7 @@ export function alignPair(
 	pool: PointPool
 ): Point | undefined {
 	if (!fixed.has(start) && !fixed.has(end)) {
-		const middle = pool.weld(mix(start, end, 0.5));
+		const middle = pool.weld(midpoint(start, end));
 		const changes = new Map<Face, Ring>();
 		if (
 			!incident.has(middle) &&

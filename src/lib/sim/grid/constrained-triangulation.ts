@@ -30,6 +30,7 @@ export interface Triangulation {
 	readonly triangles: Triangle[];
 }
 
+/** Number of indices per Earcut face. */
 const TRIANGLE_SIZE = 3;
 
 /** Preserves the flattened ring indices so adjacent patterns can pin the same vertices. */
@@ -40,7 +41,7 @@ export function triangulate(shape: Shape, epsilon: number): Triangulation {
 	let offset = 0;
 	for (const ring of shape) {
 		if (offset > 0) holes.push(corners.length);
-		for (const corner of cornerIndices(ring, epsilon)) corners.push(offset + corner);
+		appendCorners(corners, ring, offset, epsilon);
 		offset += ring.length;
 	}
 	const coordinates = corners.flatMap((vertex) => points[vertex]);
@@ -59,16 +60,7 @@ export function triangulate(shape: Shape, epsilon: number): Triangulation {
 /** Groups directed triangle sides by their undirected vertex pair. */
 export function incidence(triangles: readonly Triangle[]): Map<string, TriangleSide[]> {
 	const owners = new Map<string, TriangleSide[]>();
-	for (const [face, triangle] of triangles.entries()) {
-		for (const [i, start] of triangle.entries()) {
-			const end = triangle[(i + 1) % TRIANGLE_SIZE];
-			const opposite = triangle[(i + 2) % TRIANGLE_SIZE];
-			const key = pairKey(start, end);
-			const sides = owners.get(key) ?? [];
-			sides.push({ face, start, end, opposite });
-			owners.set(key, sides);
-		}
-	}
+	for (const [face, triangle] of triangles.entries()) indexTriangle(owners, face, triangle);
 	return owners;
 }
 
@@ -93,9 +85,7 @@ function restoreBoundary(shape: Shape, points: Ring, triangles: Triangle[], epsi
 	const required = new Set<string>();
 	let offset = 0;
 	for (const ring of shape) {
-		for (let i = 0; i < ring.length; i++) {
-			required.add(pairKey(offset + i, offset + ((i + 1) % ring.length)));
-		}
+		requireRing(required, offset, ring.length);
 		offset += ring.length;
 	}
 	const boundary = new Map<string, TriangleSide>();
@@ -156,4 +146,27 @@ function updateAdjacent(
 	const previous = boundary.get(preceding);
 	if (next) boundary.set(following, { ...next, face: newFace, opposite: vertex });
 	if (previous) boundary.set(preceding, { ...previous, opposite: vertex });
+}
+
+function appendCorners(corners: number[], ring: Ring, offset: number, epsilon: number): void {
+	for (const corner of cornerIndices(ring, epsilon)) corners.push(offset + corner);
+}
+
+function requireRing(required: Set<string>, offset: number, count: number): void {
+	for (let i = 0; i < count; i++) required.add(pairKey(offset + i, offset + ((i + 1) % count)));
+}
+
+function indexTriangle(
+	owners: Map<string, TriangleSide[]>,
+	face: number,
+	triangle: Triangle
+): void {
+	for (const [i, start] of triangle.entries()) {
+		const end = triangle[(i + 1) % TRIANGLE_SIZE];
+		const opposite = triangle[(i + 2) % TRIANGLE_SIZE];
+		const key = pairKey(start, end);
+		const sides = owners.get(key) ?? [];
+		sides.push({ face, start, end, opposite });
+		owners.set(key, sides);
+	}
 }

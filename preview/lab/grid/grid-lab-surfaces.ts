@@ -60,6 +60,10 @@ export function createSurfaces(inspection: GridInspection): GridSurfaces {
 	return { fill: new THREE.Mesh(geometry, material), highlight };
 }
 
+/** XYZ positions and linear RGB tones have the same component count. */
+const VECTOR_SIZE = 3;
+
+/** District inks and fractional seeded brightness variation. */
 const palette = {
 	highlight: 0xffffff,
 	districts: [0x9a6d4d, 0x527f70, 0x476173],
@@ -74,7 +78,8 @@ function triangles({ rings, mesh }: GridInspection): THREE.BufferGeometry {
 	const tones: number[] = [];
 	const cells: number[] = [];
 	const colors = palette.districts.map((tone) => new THREE.Color(tone));
-	for (const [cell, ring] of rings.entries()) {
+	function appendCell(cell: number): void {
+		const ring = rings[cell];
 		const tone = colors[mesh.district[cell] % colors.length];
 		// Reverse XZ winding so the front faces point up.
 		const indices = Earcut.triangulate(ring.flatMap(({ x, z }) => [x, z])).reverse();
@@ -84,8 +89,9 @@ function triangles({ rings, mesh }: GridInspection): THREE.BufferGeometry {
 			cells.push(cell);
 		}
 	}
+	for (const cell of rings.keys()) appendCell(cell);
 	return new THREE.BufferGeometry()
-		.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
-		.setAttribute('tone', new THREE.Float32BufferAttribute(tones, 3))
+		.setAttribute('position', new THREE.Float32BufferAttribute(positions, VECTOR_SIZE))
+		.setAttribute('tone', new THREE.Float32BufferAttribute(tones, VECTOR_SIZE))
 		.setAttribute('cellIndex', new THREE.Float32BufferAttribute(cells, 1));
 }

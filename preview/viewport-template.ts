@@ -36,6 +36,7 @@ export const mobileWidth = 820;
 /** Decimal places for frame durations displayed in milliseconds. */
 export const frameTimeDecimals = 2;
 
+/** Viewport mount, initial pose in meters and vertical field of view in degrees. */
 export const defaults = {
 	containerId: 'viewport',
 	title: 'city-core',
@@ -59,15 +60,16 @@ export async function createCityTemplate(options: CityTemplateOptions = {}): Pro
 	addRendererStats(gui, renderer);
 	const stopResize = watchResize(container, renderer, camera);
 	const viewport = { scene, renderer, camera, controls, gui, stats };
-	const stopFrames = startFrameLoop(viewport, () => void dispose());
+	let stopFrames: (() => void) | undefined;
 	const dispose = releaseOnce(async () => {
-		stopFrames();
+		stopFrames?.();
 		stopResize();
 		scene.pause();
 		controls.dispose();
 		panels.dispose();
 		await renderer.dispose();
 	});
+	stopFrames = startFrameLoop(viewport, () => void dispose());
 	return { ...viewport, dispose };
 }
 
@@ -116,7 +118,7 @@ export function mountViewportPanels(
 	container: HTMLElement,
 	title: string,
 	width?: number
-): { gui: GUI; stats: Stats; dispose(): void } {
+): { readonly gui: GUI; readonly stats: Stats; dispose(): void } {
 	const stats = new Stats();
 	stats.dom.style.position = 'absolute';
 	stats.dom.style.top = 'env(safe-area-inset-top)';

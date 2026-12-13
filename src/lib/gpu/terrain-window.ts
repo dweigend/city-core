@@ -62,6 +62,11 @@ export class HorizonView {
 		if (scene.background instanceof THREE.Color) this.sky.value.copy(scene.background);
 	}
 
+	/** Exclude grid fragments beyond the loaded radius, where array slots can hold other tiles. */
+	contains(point: THREE.Node<'vec2'>): THREE.Node<'bool'> {
+		return point.sub(this.world).length().lessThan(this.radius);
+	}
+
 	/** Distances stay in the coordinate frame of each draw. */
 	fade(tint: THREE.Node<'vec3'>, point: THREE.Node<'vec2'>, world = false): THREE.Node<'vec3'> {
 		const distance = point.sub(world ? this.world : this.local).length();
@@ -78,7 +83,7 @@ export class HorizonView {
 export type TileWindow = ReturnType<typeof tileWindow>;
 
 /** Uploads a surface's RG32F raster once per layout. The caller owns disposal. */
-export function heightTexture(surface: TerrainSurface): THREE.DataTexture {
+function heightTexture(surface: TerrainSurface): THREE.DataTexture {
 	const side = surface.cells + 1;
 	const texture = new THREE.DataTexture(
 		surface.pack(),
@@ -109,6 +114,8 @@ export function tileWindow(
 		textureLoad(pool.texture, ivec2(address.add(halo)), 0).depth(tile.z).rg;
 	return {
 		view: new HorizonView(pool),
+		spacing,
+		cells: undefined,
 		texture: pool.texture,
 		point,
 		heights: read(local),
@@ -134,6 +141,8 @@ function finiteWindow(surface: TerrainSurface, local: THREE.Node<'vec2'>) {
 		.all();
 	return {
 		view: undefined,
+		spacing,
+		cells,
 		texture,
 		point,
 		heights: read(address),

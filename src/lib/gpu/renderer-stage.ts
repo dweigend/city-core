@@ -4,13 +4,13 @@ import * as THREE from 'three/webgpu';
 
 export type Disposable = THREE.BufferGeometry | THREE.Material | THREE.DirectionalLight;
 
-export interface CanvasSize {
+interface CanvasSize {
 	/** Fallback drawing surface in CSS pixels for a container without layout. */
 	readonly width: number;
 	readonly height: number;
 }
 
-export interface FogRange {
+interface FogRange {
 	/** Linear fog start and end in meters from the camera. */
 	readonly near: number;
 	readonly far: number;
@@ -23,6 +23,7 @@ interface StageGroup {
 	readonly disposables: readonly Disposable[];
 }
 
+/** Static stage colors, lighting, shadow map dimensions and guide measurements in meters. */
 export const defaults = {
 	background: 0xc9d3dc,
 	light: {
@@ -60,6 +61,9 @@ export function configureRenderer(
 	pixelRatio: number,
 	exposure: number
 ): THREE.WebGPURenderer {
+	if (!Number.isFinite(pixelRatio) || pixelRatio <= 0)
+		throw new RangeError('pixelRatio must be finite and positive');
+	if (typeof antialias !== 'boolean') throw new RangeError('antialias must be a boolean');
 	const renderer = new THREE.WebGPURenderer({ canvas, antialias });
 	renderer.setPixelRatio(pixelRatio);
 	renderer.shadowMap.enabled = true;
@@ -88,7 +92,16 @@ export function mountCanvas(
 }
 
 /** Assembles the static stage around the caller's draws and lists what to dispose with it. */
-export function buildScene(ground: StageGroup, blocks: THREE.Mesh, fog: FogRange) {
+export function buildScene(
+	ground: StageGroup,
+	blocks: THREE.Mesh,
+	fog: FogRange
+): {
+	/** Static stage (A8). The caller owns the renderer and the instance draw. */
+	readonly scene: THREE.Scene;
+	/** Resources released once by CityRenderer.dispose(). */
+	readonly disposables: readonly Disposable[];
+} {
 	const scene = new THREE.Scene();
 	scene.background = new THREE.Color(defaults.background);
 	scene.fog = new THREE.Fog(defaults.background, fog.near, fog.far);
@@ -99,7 +112,7 @@ export function buildScene(ground: StageGroup, blocks: THREE.Mesh, fog: FogRange
 }
 
 /** Builds static lighting. Disposing the directional lights frees their shadow maps. */
-export function buildLights(): StageGroup {
+function buildLights(): StageGroup {
 	const light = defaults.light;
 	const hemisphere = new THREE.HemisphereLight(
 		light.sky,

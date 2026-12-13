@@ -9,7 +9,7 @@ import {
 	convex,
 	type Edge,
 	edgeKey,
-	mix,
+	midpoint,
 	type Point,
 	type Ring,
 	type Shape
@@ -32,8 +32,11 @@ interface Subdivision {
 	readonly targets: Map<number, Point>;
 }
 
+/** Triangle spacing relative to the target cell size. */
 const TRIANGLE_SPACING = 1.65;
+/** Smallest acceptable signed corner sine for a merged quad. */
 const MINIMUM_PAIR_QUALITY = 0.18;
+/** Scale of seeded variation when ranking adjacent triangle pairs. */
 const ORGANIC_WEIGHT = 1.25;
 
 type BlockSettings = Pick<QuadValues, 'cellSize' | 'organic' | 'relaxSteps'>;
@@ -124,13 +127,13 @@ function subdivide(
 	const targets = new Map<number, Point>();
 	const midpoints = new Map<string, number>();
 	const rings: number[][] = [];
-	function midpoint(start: number, end: number): number {
+	function splitIndex(start: number, end: number): number {
 		const key = pairKey(start, end);
 		const known = midpoints.get(key);
 		if (known !== undefined) return known;
 		const edge: Edge = [points[start], points[end]];
 		const target = boundary.get(edgeKey(edge));
-		const vertex = points.push(mix(...edge, 0.5)) - 1;
+		const vertex = points.push(midpoint(...edge)) - 1;
 		if (target) {
 			pinnedVertices.add(vertex);
 			targets.set(vertex, target);
@@ -140,10 +143,20 @@ function subdivide(
 	}
 	for (const face of faces) {
 		const middle = points.push(center(face.map((vertex) => points[vertex]))) - 1;
-		const stops = face.map((vertex, i) => midpoint(vertex, face[(i + 1) % face.length]));
-		for (const [i, vertex] of face.entries()) {
-			rings.push([vertex, stops[i], middle, stops[(i + face.length - 1) % face.length]]);
-		}
+		const stops = face.map((vertex, i) => splitIndex(vertex, face[(i + 1) % face.length]));
+		appendQuads(rings, face, stops, middle);
 	}
 	return { rings, pinned: pinnedVertices, targets };
+}
+
+/** Each corner forms one quad with the two adjacent edge stops and the face center. */
+function appendQuads(
+	rings: number[][],
+	face: readonly number[],
+	stops: readonly number[],
+	middle: number
+): void {
+	for (const [i, vertex] of face.entries()) {
+		rings.push([vertex, stops[i], middle, stops[(i + face.length - 1) % face.length]]);
+	}
 }

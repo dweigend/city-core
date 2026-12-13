@@ -10,7 +10,7 @@ import {
 	edgeKey,
 	edges,
 	intersection,
-	mix,
+	midpoint,
 	onEdge,
 	overlaps,
 	type Point,
@@ -33,6 +33,7 @@ interface Segment {
 	readonly stops: Set<Point>;
 }
 
+/** One complete rotation in radians. */
 const FULL_TURN = 2 * Math.PI;
 
 /** Splits crossings and collinear overlaps, emitting each undirected segment once. */
@@ -46,12 +47,7 @@ export function partition(source: readonly Edge[], pool: PointPool): Part[] {
 	}
 	const parts = new Map<string, Part>();
 	const sorted = [...segments].sort((first, second) => first.box.min[0] - second.box.min[0]);
-	for (const [i, segment] of sorted.entries()) {
-		const limit = segment.box.max[0] + pool.epsilon;
-		for (let j = i + 1; j < sorted.length && sorted[j].box.min[0] <= limit; j++) {
-			splitAtContact(segment, sorted[j], pool);
-		}
-	}
+	for (const i of sorted.keys()) splitNeighbors(sorted, i, pool);
 	for (const segment of segments) appendSegments(segment, parts);
 	return [...parts.values()];
 }
@@ -64,7 +60,7 @@ export function membership(
 	epsilon: number,
 	sources?: readonly Edge[]
 ): readonly [left: boolean, right: boolean] {
-	const middle = mix(...edge, 0.5);
+	const middle = midpoint(...edge);
 	const boundary = sources
 		? sources.find((side) => source.includes(side))
 		: source.find((side) => edge.every((point) => onEdge(point, side, epsilon)));
@@ -99,7 +95,7 @@ export function groupComponents(shape: Shape): Shape[] {
 	const groups: Ring[][] = shells.map((shell) => [shell]);
 	for (const hole of shape) {
 		if (area(hole) >= 0) continue;
-		const samples = edges(hole).map((edge) => mix(...edge, 0.5));
+		const samples = edges(hole).map((edge) => midpoint(...edge));
 		const owner = shells.findIndex((shell) => samples.some((point) => contains(shell, point)));
 		if (owner < 0) throw new RangeError('Grid region hole must lie inside an outer loop');
 		groups[owner].push(hole);
@@ -153,4 +149,13 @@ function followBoundary([start, end]: Edge, choices: Edge[]): Edge {
 	const incoming = angle(start);
 	const sweep = (edge: Edge) => (incoming - angle(edge[1]) + FULL_TURN) % FULL_TURN;
 	return choices.reduce((best, edge) => (sweep(edge) < sweep(best) ? edge : best));
+}
+
+/** Only later segments whose X interval overlaps can introduce new contacts. */
+function splitNeighbors(sorted: readonly Segment[], i: number, pool: PointPool): void {
+	const segment = sorted[i];
+	const limit = segment.box.max[0] + pool.epsilon;
+	for (let j = i + 1; j < sorted.length && sorted[j].box.min[0] <= limit; j++) {
+		splitAtContact(segment, sorted[j], pool);
+	}
 }

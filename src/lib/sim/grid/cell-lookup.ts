@@ -23,11 +23,18 @@ const CELLS_PER_BUCKET = 1;
 /** Padding of cell bounds relative to the farthest coordinate, far above Float64 rounding. */
 const BOUNDS_PADDING = 2 ** -23;
 
+/** Roundoff budget for subtracting endpoints and intersecting a Float64 query with a side. */
+const EDGE_ROUNDOFF = 8 * Number.EPSILON;
+
 const indexes = new WeakMap<GridMesh, CellBuckets>();
 
-/** Finds the first containing ring by mesh index, or -1 outside the grid. */
+/** Finds the first containing ring by mesh index, or -1 outside the grid.
+ * Throws RangeError for nonfinite coordinates. */
 export function locateCell(mesh: GridMesh, x: number, z: number): number {
-	if (!mesh.cellKeys.length || !Number.isFinite(x) || !Number.isFinite(z)) return -1;
+	if (!Number.isFinite(x) || !Number.isFinite(z))
+		throw new RangeError('Grid x and z must be finite');
+	if (!mesh.cellKeys.length) return -1;
+	mesh = mesh.planarSource ?? mesh;
 	const index = indexes.get(mesh) ?? buildBuckets(mesh);
 	const column = axisBucket(x, index.origin[0], index.pitch, index.columns);
 	const row = axisBucket(z, index.origin[1], index.pitch, index.rows);
@@ -41,7 +48,9 @@ function buildBuckets(mesh: GridMesh): CellBuckets {
 	const { min, max } = bounds(points);
 	const width = max[0] - min[0];
 	const depth = max[1] - min[1];
-	const pitch = Math.sqrt((width * depth * CELLS_PER_BUCKET) / mesh.cellKeys.length);
+	const target = mesh.cellKeys.length / CELLS_PER_BUCKET;
+	// Avoid a mostly empty index on very long, narrow districts.
+	const pitch = Math.max(Math.sqrt((width * depth) / target), width / target, depth / target);
 	const columns = Math.ceil(width / pitch);
 	const rows = Math.ceil(depth / pitch);
 	const buckets = Array.from({ length: columns * rows }, (): number[] => []);
@@ -91,10 +100,20 @@ function insideRing(mesh: GridMesh, cell: number, x: number, z: number): boolean
 		const endX = position[end];
 		const endZ = position[end + 2];
 		const cross = (endX - startX) * (z - startZ) - (endZ - startZ) * (x - startX);
-		if (cross === 0 && (x - startX) * (x - endX) <= 0 && (z - startZ) * (z - endZ) <= 0)
+		const slack =
+			EDGE_ROUNDOFF * Math.max(Math.abs(startX), Math.abs(startZ), Math.abs(endX), Math.abs(endZ));
+		if (
+			Math.abs(cross) <= slack * (Math.abs(endX - startX) + Math.abs(endZ - startZ)) &&
+			between(x, startX, endX, slack) &&
+			between(z, startZ, endZ, slack)
+		)
 			return true;
 		if (startZ > z !== endZ > z && cross > 0 === endZ > startZ) inside = !inside;
 		start = end;
 	}
 	return inside;
+}
+
+function between(value: number, start: number, end: number, slack: number): boolean {
+	return value >= Math.min(start, end) - slack && value <= Math.max(start, end) + slack;
 }

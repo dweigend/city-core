@@ -34,13 +34,7 @@ export function readPolygons(value: unknown): Shape {
 		return { index, shape, sides: edges(shape), box: bounds(shape) };
 	});
 	parcels.sort((first, second) => first.box.min[0] - second.box.min[0]);
-	for (const [i, first] of parcels.entries()) {
-		const limit = first.box.max[0] + tolerance;
-		for (let j = i + 1; j < parcels.length && parcels[j].box.min[0] <= limit; j++) {
-			const second = parcels[j];
-			checkPair(first, second, first.index, second.index);
-		}
-	}
+	for (const i of parcels.keys()) checkNeighbors(parcels, i);
 	return Object.freeze(polygons);
 }
 
@@ -64,6 +58,8 @@ export function polygonsPattern(polygons: Shape, pool: PointPool, shape: Shape):
 }
 
 interface Parcel {
+	/** Original input index before sorting by horizontal extent. */
+	readonly index: number;
 	readonly box: Bounds;
 	readonly shape: Ring;
 	readonly sides: Edge[];
@@ -74,13 +70,23 @@ function counterclockwise(polygon: Ring): Ring {
 	return area(ring) > 0 ? ring : [...ring].reverse();
 }
 
-function checkPair(first: Parcel, second: Parcel, i: number, j: number): void {
+function checkNeighbors(parcels: readonly Parcel[], i: number): void {
+	const first = parcels[i];
+	const limit = first.box.max[0] + tolerance;
+	for (let j = i + 1; j < parcels.length && parcels[j].box.min[0] <= limit; j++) {
+		checkPair(first, parcels[j]);
+	}
+}
+
+function checkPair(first: Parcel, second: Parcel): void {
 	if (!overlaps(first.box, second.box, tolerance)) return;
 	if (
 		first.sides.some((side) => enters(side, second)) ||
 		second.sides.some((side) => enters(side, first))
 	) {
-		throw new RangeError(`Grid polygons[${i}] and polygons[${j}] must have disjoint interiors`);
+		throw new RangeError(
+			`Grid polygons[${first.index}] and polygons[${second.index}] must have disjoint interiors`
+		);
 	}
 }
 

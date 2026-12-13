@@ -35,8 +35,11 @@ export function polarPattern(
 	return clipTiles(tiles(first, last, sectors, shapeBox, corner, pool.epsilon), shape, pool);
 }
 
+/** One complete rotation in radians. */
 const FULL_TURN = 2 * Math.PI;
+/** Distance to the first polar ring in cell widths. */
 const INNER_RADIUS_FACTOR = 1.5;
+/** Shift of subsequent ring indices in cell widths. */
 const RING_RADIUS_OFFSET = 0.5;
 
 function polarPoint(
@@ -111,15 +114,12 @@ function ringRange(
 }
 
 function shapeRadiusRange(origin: Point, shape: Shape): readonly [number, number] {
-	let inside = false;
+	const inside = shape.reduce((inside, ring) => inside !== contains(ring, origin), false);
 	let minRadius = Infinity;
 	let maxRadius = 0;
-	for (const ring of shape) {
-		if (contains(ring, origin)) inside = !inside;
-		for (const edge of edges(ring)) {
-			minRadius = Math.min(minRadius, segmentDistance(origin, edge));
-			maxRadius = Math.max(maxRadius, distance(origin, edge[0]));
-		}
+	for (const edge of shape.flatMap(edges)) {
+		minRadius = Math.min(minRadius, segmentDistance(origin, edge));
+		maxRadius = Math.max(maxRadius, distance(origin, edge[0]));
 	}
 	return [inside ? 0 : minRadius, maxRadius];
 }

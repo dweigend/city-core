@@ -1,6 +1,15 @@
 /** Clips nearest-site cells by perpendicular bisectors, visiting nearby sites first. */
 
-import { bounds, dot, edges, mix, type Point, type Ring, subtract } from './planar-geometry.ts';
+import {
+	bounds,
+	dot,
+	edges,
+	midpoint,
+	mix,
+	type Point,
+	type Ring,
+	subtract
+} from './planar-geometry.ts';
 
 interface Branch {
 	readonly site: Point;
@@ -48,7 +57,7 @@ function trim(ring: Ring, site: Point, branch?: Branch): Ring {
 
 function bisect(ring: Ring, site: Point, other: Point): Ring {
 	const normal = subtract(other, site);
-	const middle = mix(site, other, 0.5);
+	const middle = midpoint(site, other);
 	const signed = (point: Point) => dot(subtract(point, middle), normal);
 	const result: Point[] = [];
 	for (const [start, end] of edges(ring)) {

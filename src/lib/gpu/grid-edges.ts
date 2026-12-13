@@ -3,12 +3,14 @@
 import * as THREE from 'three/webgpu';
 import type { CityScene } from '../sim/city-scene.ts';
 import { Grid } from '../sim/grid/city-grid.ts';
-import { meshEdgeClasses } from '../sim/grid/edge-classes.ts';
+import { classifyEdges, EDGE_CLASS_INTERIOR } from '../sim/grid/edge-classes.ts';
 import { type GridMesh, POSITION_STRIDE } from '../sim/grid/grid-mesh.ts';
 import { meshPoints, meshSides } from '../sim/grid/mesh-boundary.ts';
 import { distance, type Point } from '../sim/grid/planar-geometry.ts';
 import { terrainTrace } from '../sim/grid/terrain-trace.ts';
 import type { TerrainSurface } from '../sim/terrain/terrain-surface.ts';
+
+type Lattice = Pick<TerrainSurface, 'size' | 'spacing'>;
 
 export interface GridEdges {
 	/** Root snapshots the geometry was traced from, compared by identity. */
@@ -18,7 +20,7 @@ export interface GridEdges {
 	readonly spacing: number;
 	/** Line vertices to draw. Zero when every edge lies outside the terrain window. */
 	readonly count: number;
-	/** World X and Z in `position`, plus `edgeClass` and `edgeLength` in meters per vertex. */
+	/** World X and Z in `position`, plus display class, parcel flag and edge length in meters. */
 	readonly geometry: THREE.BufferGeometry;
 }
 
@@ -27,6 +29,8 @@ interface Vertices {
 	readonly position: number[];
 	readonly edgeClass: number[];
 	readonly edgeLength: number[];
+	/** Only same-district pairs fade, even when shifted edges share an ink. */
+	readonly parcel: number[];
 	/** Undirected world keys of drawn edges, present only when roots can coincide. */
 	readonly drawn?: Set<string>;
 }
@@ -44,33 +48,40 @@ export function rootMeshes(city: CityScene): GridMesh[] {
 export function edgesFit(
 	edges: GridEdges | undefined,
 	meshes: readonly GridMesh[],
-	lattice: TerrainSurface
+	lattice: Lattice
 ): edges is GridEdges {
 	if (edges?.size !== lattice.size || edges.spacing !== lattice.spacing) return false;
 	return sameMeshes(edges, meshes);
 }
 
-/** Identity comparison of the traced root XZ topologies (height-only draping reuses planarSource). */
-export function sameMeshes(edges: GridEdges | undefined, meshes: readonly GridMesh[]): boolean {
-	if (edges?.meshes.length !== meshes.length) return false;
-	return meshes.every((mesh, i) => planarIdentity(mesh) === planarIdentity(edges.meshes[i]));
-}
-
-function planarIdentity(mesh: GridMesh): GridMesh {
-	return mesh.planarSource ?? mesh;
-}
-
-/** A8 structure upload. Elevations stay out of the buffers, so terrain ticks never return here. */
-export function traceEdges(meshes: readonly GridMesh[], lattice: TerrainSurface): GridEdges {
+/** A8 structure upload. GridOverlay disposes the batch when XZ topology or raster changes. */
+export function traceEdges(meshes: readonly GridMesh[], lattice: Lattice): GridEdges {
 	const drawn = meshes.length > 1 ? new Set<string>() : undefined;
-	const vertices: Vertices = { position: [], edgeClass: [], edgeLength: [], drawn };
+	const vertices: Vertices = { position: [], edgeClass: [], edgeLength: [], parcel: [], drawn };
 	for (const mesh of meshes) appendMesh(vertices, lattice, mesh);
 	const geometry = new THREE.BufferGeometry();
 	geometry.setAttribute('position', floatAttribute(vertices.position, POSITION_STRIDE));
 	geometry.setAttribute('edgeClass', floatAttribute(vertices.edgeClass));
 	geometry.setAttribute('edgeLength', floatAttribute(vertices.edgeLength));
+	geometry.setAttribute('parcel', floatAttribute(vertices.parcel));
 	const { size, spacing } = lattice;
-	return { meshes, size, spacing, count: vertices.edgeClass.length, geometry };
+	return {
+		meshes: meshes.map(planarIdentity),
+		size,
+		spacing,
+		count: vertices.edgeClass.length,
+		geometry
+	};
+}
+
+/** Identity comparison of the traced root XZ topologies (height-only draping reuses planarSource). */
+function sameMeshes(edges: GridEdges | undefined, meshes: readonly GridMesh[]): boolean {
+	if (edges?.meshes.length !== meshes.length) return false;
+	return meshes.every((mesh, i) => planarIdentity(mesh) === edges.meshes[i]);
+}
+
+function planarIdentity(mesh: GridMesh): GridMesh {
+	return mesh.planarSource ?? mesh;
 }
 
 function floatAttribute(values: number[], itemSize = 1): THREE.BufferAttribute {
@@ -78,16 +89,22 @@ function floatAttribute(values: number[], itemSize = 1): THREE.BufferAttribute {
 }
 
 /** Both halves of a twin pair share one class, so the higher half-edge draws the pair. */
-function appendMesh(vertices: Vertices, lattice: TerrainSurface, mesh: GridMesh): void {
+function appendMesh(vertices: Vertices, lattice: Lattice, mesh: GridMesh): void {
 	const points = meshPoints(mesh);
-	const classes = meshEdgeClasses(mesh);
+	const { classes, roles } = classifyEdges(mesh);
 	for (const { side, twin, start, end } of meshSides(mesh)) {
 		if (side < twin) continue;
 		const first = points[start];
 		const last = points[end];
 		if (vertices.drawn && alreadyDrawn(vertices.drawn, first, last)) continue;
 		const trace = terrainTrace(lattice, first, last);
-		appendTrace(vertices, trace, classes[side], distance(first, last));
+		appendTrace(
+			vertices,
+			trace,
+			classes[side],
+			distance(first, last),
+			roles[side] === EDGE_CLASS_INTERIOR
+		);
 	}
 }
 
@@ -104,21 +121,18 @@ function appendTrace(
 	vertices: Vertices,
 	trace: readonly Point[],
 	edgeClass: number,
-	edgeLength: number
+	edgeLength: number,
+	parcel: boolean
 ): void {
-	for (const [i, point] of trace.entries()) {
-		if (i > 0) appendVertex(vertices, point, edgeClass, edgeLength);
-		if (i < trace.length - 1) appendVertex(vertices, point, edgeClass, edgeLength);
+	for (let i = 1; i < trace.length; i++) {
+		const [startX, startZ] = trace[i - 1];
+		const [endX, endZ] = trace[i];
+		const x = Math.fround(endX);
+		const z = Math.fround(endZ);
+		if (x === Math.fround(startX) && z === Math.fround(startZ)) continue;
+		vertices.position.push(startX, 0, startZ, x, 0, z);
+		vertices.edgeClass.push(edgeClass, edgeClass);
+		vertices.edgeLength.push(edgeLength, edgeLength);
+		vertices.parcel.push(Number(parcel), Number(parcel));
 	}
-}
-
-function appendVertex(
-	vertices: Vertices,
-	[x, z]: Point,
-	edgeClass: number,
-	edgeLength: number
-): void {
-	vertices.position.push(x, 0, z);
-	vertices.edgeClass.push(edgeClass);
-	vertices.edgeLength.push(edgeLength);
 }

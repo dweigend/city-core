@@ -45,5 +45,9 @@ export function watchGridMetrics(terrain: Terrain): GridMetrics {
 
 /** Counts a twin pair once at its higher half-edge and an open edge at its only one. */
 function countEdges(mesh: GridMesh): number {
-	return mesh.twin.filter((twin, side) => twin < side).length;
+	let count = 0;
+	mesh.twin.forEach((twin, side) => {
+		if (twin < side) count++;
+	});
+	return count;
 }

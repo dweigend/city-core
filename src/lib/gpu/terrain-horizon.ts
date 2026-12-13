@@ -29,6 +29,8 @@ export const halo = 1;
 const pageCells = tileCells + 2 * halo;
 const side = pageCells + 1;
 const pageLength = side * side * layout.stride;
+/** Fractional tile offset to its center for scheduling and coverage. */
+const TILE_CENTER = 0.5;
 const width = 2 * budget.rings + 1;
 const capacity = width * width;
 
@@ -47,6 +49,8 @@ export function horizonSpacing(spacing: number, radius: number): number {
 
 /** A8 camera crossings change membership. TerrainTiles owns disposal of the texture and attribute. */
 export class TerrainHorizon {
+	/** Texture layers per row for world-space grid sampling. */
+	readonly width = width;
 	private readonly pixels = new Float32Array(pageLength * capacity);
 	readonly texture = new THREE.DataArrayTexture(this.pixels, side, side, capacity);
 	readonly descriptors = new THREE.InstancedBufferAttribute(
@@ -102,9 +106,9 @@ export class TerrainHorizon {
 		this.publish();
 		let covered = this.radius;
 		for (const tile of this.pending) {
-			const dx = Math.abs((tile.x + 0.5) * span - focus.x) - span / 2;
-			const dz = Math.abs((tile.z + 0.5) * span - focus.z) - span / 2;
-			covered = Math.min(covered, Math.hypot(Math.max(0, dx), Math.max(0, dz)));
+			const offsetX = Math.abs((tile.x + TILE_CENTER) * span - focus.x) - span / 2;
+			const offsetZ = Math.abs((tile.z + TILE_CENTER) * span - focus.z) - span / 2;
+			covered = Math.min(covered, Math.hypot(Math.max(0, offsetX), Math.max(0, offsetZ)));
 		}
 		return covered;
 	}
@@ -122,9 +126,12 @@ export class TerrainHorizon {
 			const z = this.row + Math.floor(i / diameter) - rings;
 			const page = wrap(x) + width * wrap(z);
 			if (this.residents.has(page)) continue;
-			const dx = x + 0.5 - focus.x / span;
-			const dz = z + 0.5 - focus.z / span;
-			const priority = dx * dx + dz * dz - budget.lead * (dx * forward.x + dz * forward.z);
+			const offsetX = x + TILE_CENTER - focus.x / span;
+			const offsetZ = z + TILE_CENTER - focus.z / span;
+			const priority =
+				offsetX * offsetX +
+				offsetZ * offsetZ -
+				budget.lead * (offsetX * forward.x + offsetZ * forward.z);
 			this.pending.push({ x, z, page, priority });
 		}
 		this.pending.sort((first, last) => first.priority - last.priority);

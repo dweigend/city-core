@@ -80,8 +80,10 @@ export class CityRenderer {
 		this.radius = checkedHorizon(options.horizon ?? null);
 		this.renderer = configureRenderer(
 			options.canvas,
-			options.antialias ?? true,
-			options.pixelRatio ?? Math.min(window.devicePixelRatio || 1, defaults.maxPixelRatio),
+			options.antialias === undefined ? true : options.antialias,
+			options.pixelRatio === undefined
+				? Math.min(window.devicePixelRatio || 1, defaults.maxPixelRatio)
+				: options.pixelRatio,
 			defaults.exposure
 		);
 		this.domElement = this.renderer.domElement;
@@ -98,7 +100,9 @@ export class CityRenderer {
 		return this.radius;
 	}
 	set horizon(value: number | null) {
-		this.radius = checkedHorizon(value);
+		const radius = checkedHorizon(value);
+		if (radius === this.radius) return;
+		this.radius = radius;
 		this.dirty = true;
 	}
 
@@ -115,16 +119,22 @@ export class CityRenderer {
 
 	/** Initializes WebGPU or its WebGL2 fallback before the first render. */
 	async init(): Promise<void> {
+		this.requireActive();
 		await this.renderer.init();
+		this.requireActive();
 	}
 
 	/** Resizes the drawing surface in CSS pixels, clamped to at least one per axis. */
 	setSize(width: number, height: number): void {
+		this.requireActive();
+		if (!Number.isFinite(width) || !Number.isFinite(height))
+			throw new RangeError('width and height must be finite');
 		this.renderer.setSize(Math.max(1, Math.floor(width)), Math.max(1, Math.floor(height)));
 	}
 
 	/** Uses the live camera each frame. A8 instance uploads follow scene changes only. */
 	render(scene: CityScene, camera: THREE.Camera): void {
+		this.requireActive();
 		const start = performance.now();
 		this.syncScene(scene);
 		this.terrain.track(camera, this.threeScene);
@@ -152,6 +162,10 @@ export class CityRenderer {
 			if (this.renderer.initialized) throw error;
 		});
 		return this.disposal;
+	}
+
+	private requireActive(): void {
+		if (this.disposal) throw new Error('CityRenderer has been disposed');
 	}
 
 	private syncScene(scene: CityScene): void {

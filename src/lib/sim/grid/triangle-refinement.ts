@@ -8,18 +8,24 @@ import {
 	type Triangulation,
 	triangulate
 } from './constrained-triangulation.ts';
-import { distance, mix, type Point, type Ring, type Shape, turn } from './planar-geometry.ts';
+import { distance, midpoint, type Point, type Ring, type Shape, turn } from './planar-geometry.ts';
 
 interface Candidate {
 	readonly sides: TriangleSide[];
 	readonly length: number;
 }
 
+/** Face budget for a single refined component. */
 const MAX_TRIANGLES = 20000;
+/** Maximum rounds of shared edge bisection. */
 const REFINEMENT_PASSES = 24;
+/** Reject thin triangle pairs relative to the local spacing limit. */
 const MINIMUM_ALTITUDE_RATIO = 0.1;
+/** Round limit for diagonal improvements. */
 const FLIP_PASSES = 12;
+/** Minimum quality gain required for a diagonal flip. */
 const MINIMUM_GAIN = 1e-6;
+/** Minimum separation relative to the target spacing. */
 const MINIMUM_SPACING_RATIO = 0.55;
 
 /** Bisects only interior edges and improves the worst triangle of each neighboring pair. */
@@ -77,8 +83,8 @@ function bisectEdges(points: Point[], triangles: Triangle[], candidates: Candida
 		if (triangles.length + splits.size + 2 > MAX_TRIANGLES)
 			throw new RangeError('Increase cellSize for this quad district');
 		const { start, end } = sides[0];
-		const vertex = points.push(mix(points[start], points[end], 0.5)) - 1;
-		for (const side of sides) splits.set(side.face, splitTriangle(side, vertex));
+		const vertex = points.push(midpoint(points[start], points[end])) - 1;
+		splitPair(splits, sides, vertex);
 	}
 	return triangles.flatMap((triangle, i) => splits.get(i) ?? [triangle]);
 }
@@ -121,4 +127,13 @@ function triangleQuality(points: Ring, [first, second, third]: Triangle): number
 	const squaredLengthSum =
 		distance(start, middle) ** 2 + distance(middle, end) ** 2 + distance(end, start) ** 2;
 	return turn(start, middle, end) / squaredLengthSum;
+}
+
+/** Both faces must use the same midpoint to preserve incidence. */
+function splitPair(
+	splits: Map<number, Triangle[]>,
+	sides: readonly TriangleSide[],
+	vertex: number
+): void {
+	for (const side of sides) splits.set(side.face, splitTriangle(side, vertex));
 }

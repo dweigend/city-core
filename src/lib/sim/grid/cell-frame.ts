@@ -11,7 +11,7 @@ import {
 	type Edge,
 	edges,
 	intersection,
-	mix,
+	midpoint,
 	onEdge,
 	type Point,
 	type Ring
@@ -58,6 +58,7 @@ export function frameCell({ key, ring }: Cell, epsilon: number): FramedCell {
 	return { key, ring, frame };
 }
 
+/** Penalty for a diagonal leaving a concave piece. */
 const CONCAVITY_PENALTY = 2;
 
 function boundingFrame(shape: Ring, epsilon: number): FramedCell['frame'] {
@@ -105,15 +106,18 @@ function chooseCut(ring: Ring, corners: number[], epsilon: number): Cut {
 }
 
 function* diagonals(corners: number[]): Generator<[number, number]> {
-	for (const [i, start] of corners.entries()) {
-		const limit = i === 0 ? corners.length - 1 : corners.length;
-		for (let j = i + 2; j < limit; j++) yield [start, corners[j]];
-	}
+	for (const i of corners.keys()) yield* diagonalsFrom(corners, i);
+}
+
+/** Skip both incident sides, including the closing edge at the first corner. */
+function* diagonalsFrom(corners: readonly number[], i: number): Generator<[number, number]> {
+	const limit = i === 0 ? corners.length - 1 : corners.length;
+	for (let j = i + 2; j < limit; j++) yield [corners[i], corners[j]];
 }
 
 function canSplit(ring: Ring, start: number, end: number, epsilon: number): boolean {
 	const diagonal: Edge = [ring[start], ring[end]];
-	if (!contains(ring, mix(...diagonal, 0.5))) return false;
+	if (!contains(ring, midpoint(...diagonal))) return false;
 	if (ring.some((point, i) => i !== start && i !== end && onEdge(point, diagonal, epsilon)))
 		return false;
 	return edges(ring).every(

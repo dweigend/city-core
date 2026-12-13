@@ -19,11 +19,10 @@ import {
 	vec4
 } from 'three/tsl';
 import * as THREE from 'three/webgpu';
-import { EDGE_CLASS_ADAPTED, EDGE_CLASS_INTERIOR } from '../sim/grid/edge-classes.ts';
-import type { GridDrape } from './grid-drape.ts';
+import { sampleDrape } from './grid-drape.ts';
 import type { GridStyleUniforms } from './grid-style.ts';
 import { minorFade } from './terrain-material.ts';
-import type { HorizonView } from './terrain-window.ts';
+import type { TileWindow } from './terrain-window.ts';
 
 type Scalar = THREE.Node<'float'>;
 
@@ -38,14 +37,14 @@ const projection = { scale: [0, 1, 0, 0], affine: [0, 0, 0, 1] } as const;
 /** A camera looks down its negative local Z axis. */
 const CAMERA_BACK = [0, 0, 1] as const;
 
-/** A8 uniforms only: heights, camera and style all reach the shader without a buffer upload. */
+/** A8 camera and style are live. GridOverlay disposes this material when the texture changes. */
 export function gridMaterial(
-	drape: GridDrape,
-	style: GridStyleUniforms,
-	view?: HorizonView
+	window: TileWindow,
+	style: GridStyleUniforms
 ): THREE.LineBasicNodeMaterial {
+	const { view } = window;
 	const point = positionGeometry.xz;
-	const { heights, gradient } = drape.sample(point);
+	const { heights, gradient } = sampleDrape(window, point);
 	const ground = vec3(point.x, heights.x, point.y);
 	const { toEye, pixel } = eyeView(ground);
 	const pull = pixel.mul(
@@ -63,6 +62,7 @@ export function gridMaterial(
 	if (view) material.contextNode = context({ modelViewMatrix: highpModelViewMatrix });
 	const ink = varying(classInk(style, pixel));
 	const depth = varying(heights.y.sub(heights.x));
+	if (view) material.maskNode = view.contains(varying(point));
 	material.colorNode = view ? view.fade(ink.rgb, varying(point), true) : ink.rgb;
 	material.opacityNode = ink.a.mul(smoothstep(0, SUBMERGED_FADE, depth).oneMinus());
 	return material;
@@ -74,7 +74,7 @@ function classInk(style: GridStyleUniforms, pixel: Scalar): THREE.Node<'vec4'> {
 	const ink = style.ink(edgeClass);
 	const density = pixel.div(attribute('edgeLength', 'float'));
 	const sparse = smoothstep(...minorFade, density).oneMinus();
-	const detail = edgeClass.equal(EDGE_CLASS_INTERIOR).or(edgeClass.equal(EDGE_CLASS_ADAPTED));
+	const detail = attribute('parcel', 'float').greaterThan(0);
 	return vec4(ink.rgb, ink.a.mul(select(detail, sparse, 1)));
 }
 
@@ -82,7 +82,7 @@ function classInk(style: GridStyleUniforms, pixel: Scalar): THREE.Node<'vec4'> {
 function eyeView(point: THREE.Node<'vec3'>) {
 	const orthographic = cameraProjectionMatrix.mul(vec4(...projection.affine)).w;
 	const offset = cameraPosition.sub(point);
-	const distance = offset.length();
+	const distance = offset.length().max(clearance.minimum);
 	const backward = transformDirection(vec3(...CAMERA_BACK), cameraWorldMatrix);
 	const scale = cameraProjectionMatrix.mul(vec4(...projection.scale)).y;
 	return {

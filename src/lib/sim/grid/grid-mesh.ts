@@ -24,7 +24,7 @@ export interface GridMesh {
 	readonly districtKeys: readonly string[];
 	/** Stable address per cell in the current topology. */
 	readonly cellKeys: readonly string[];
-	/** Welded XZ coordinate key per vertex. */
+	/** Stable welded XZ key from the planar source, retained when a vertex moves. */
 	readonly vertexKeys: readonly string[];
 	/** One per vertex shifted in XZ by terrain adaptation. Absent on a planar mesh. */
 	readonly vertexMoved?: Uint8Array;

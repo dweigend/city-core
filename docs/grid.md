@@ -29,7 +29,7 @@ In the second pass, quad and generated polygon districts use the fitted contacts
 
 For districts with holes, the triangulator splits Earcut bridges at collinear boundary vertices and checks every required side before refinement. Interior refinement skips thin triangle pairs and allows at most 24 bisection passes per component, with a limit of 20,000 triangles.
 
-Before publishing a snapshot, Grid checks for T-junctions and matches open edges against the negotiated perimeter and authored gaps. The snapshot includes a cell-key index for `cell()` and `point()`. `cellAt(x, z)` and `locateCell(mesh, x, z)` use a uniform bucket index over the cell bounds, built on the first lookup of a mesh and sized to about one cell per bucket. A lookup tests only the rings listed in one bucket, and the lowest mesh index wins on a shared edge. Both `setValues()` and `reroll()` compile the proposed district tree before changing inputs or notifying listeners.
+Before publishing a snapshot, Grid checks for T-junctions and matches open edges against the negotiated perimeter and authored gaps. The snapshot includes a cell-key index for `cell()` and `point()`. `cellAt(x, z)` and `locateCell(mesh, x, z)` use a uniform bucket index over the cell bounds, built on the first lookup of a mesh and sized to about one cell per bucket. A lookup tests only the rings listed in one bucket, and the lowest mesh index wins on a shared edge. Nonfinite coordinates throw `RangeError`. Height-only snapshots reuse the planar index. Very narrow districts cap each axis at the cell count. Both `setValues()` and `reroll()` compile the proposed district tree before changing inputs or notifying listeners.
 
 ## 2. Five Orthogonal Axes
 
@@ -100,6 +100,8 @@ scene.add(new House({ name: 'block-a', cell: cellKey, height: 14 }));
 | `EDGE_CLASS_SEAM` | 1 | Twin in a different district |
 | `EDGE_CLASS_INTERIOR` | 2 | Twin in the same district |
 | `EDGE_CLASS_ADAPTED` | 3 | Seam or interior edge with an endpoint shifted in XZ by shore or slope adaptation |
+
+The renderer retains the original role alongside the display class. An adapted seam uses `adaptedOpacity` and remains visible at distance. Only same-district parcels receive distance fading. A fully clipped mesh has zero cells and a single zero in `cellStart`. Later terrain changes always start from the complete planar source.
 
 ## 4. Ownership & Adaptive Volumes
 

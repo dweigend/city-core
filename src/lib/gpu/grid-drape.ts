@@ -1,70 +1,55 @@
-/** Reads ground and water under grid vertices from the terrain's RG32F lattice, on its triangles. */
+/** Samples the terrain draw's live RG32F textures. TerrainTiles owns upload and disposal (A8). */
 
 import { ivec2, select, textureLoad, vec2 } from 'three/tsl';
 import type * as THREE from 'three/webgpu';
-import type { TerrainSurface } from '../sim/terrain/terrain-surface.ts';
-import { heightTexture, type TileWindow } from './terrain-window.ts';
+import { halo, type TerrainHorizon, tileCells } from './terrain-horizon.ts';
+import type { TileWindow } from './terrain-window.ts';
 
-export interface DrapeSample {
+type Coordinate = THREE.Node<'vec2'>;
+
+interface DrapeSample {
 	/** Ground in x and water table in y, in meters. */
-	readonly heights: THREE.Node<'vec2'>;
+	readonly heights: Coordinate;
 	/** Ground rise per meter along world X and Z on the sampled triangle. */
-	readonly gradient: THREE.Node<'vec2'>;
+	readonly gradient: Coordinate;
 }
 
-/** Shares the finite crop's texture. A streaming window gets one owned copy at pool spacing. */
-export class GridDrape {
-	private readonly texture: THREE.DataTexture;
-	private readonly cells: number;
-	private readonly spacing: number;
+/** Interpolates on the same u + v = 1 triangle split as the terrain draw and CPU queries. */
+export function sampleDrape(window: TileWindow, point: Coordinate): DrapeSample {
+	const { spacing, view } = window;
+	const address = point.div(spacing);
+	const cell = view ? address.floor() : finiteCell(address, window.cells);
+	const weight = address.sub(cell);
+	// The second triangle is the first one reflected about the opposite cell corner.
+	const reversed = weight.x.add(weight.y).greaterThan(1);
+	const apex = cell.add(select(reversed, 1, 0));
+	const step = select(reversed, -1, 1);
+	const read = view ? pageReader(view.pool, cell) : finiteReader(window.texture, window.cells);
+	const base = read(apex);
+	const alongX = read(apex.add(vec2(step, 0))).sub(base);
+	const alongZ = read(apex.add(vec2(0, step))).sub(base);
+	const local = select(reversed, weight.oneMinus(), weight);
+	const heights = base.add(alongX.mul(local.x)).add(alongZ.mul(local.y));
+	const gradient = vec2(alongX.x, alongZ.x).mul(step).div(spacing);
+	return { heights, gradient };
+}
 
-	/** Allocates only in horizon mode, where the tiles hold pooled array layers instead. */
-	constructor(
-		readonly window: TileWindow,
-		lattice: TerrainSurface
-	) {
-		this.texture = window.view ? heightTexture(lattice) : window.texture;
-		this.cells = lattice.cells;
-		this.spacing = lattice.spacing;
-	}
+/** The positive edge belongs to the last cell, including its endpoint at weight one. */
+function finiteCell(address: Coordinate, cells: number): Coordinate {
+	const radius = cells / 2;
+	return address.floor().clamp(-radius, radius - 1);
+}
 
-	/** True while the texture still matches the window layout, lattice dimensions and pitch. */
-	fits(window: TileWindow, lattice: TerrainSurface): boolean {
-		return (
-			window === this.window && lattice.cells === this.cells && lattice.spacing === this.spacing
-		);
-	}
+function finiteReader(texture: THREE.DataTexture, cells: number) {
+	return (vertex: Coordinate) => textureLoad(texture, ivec2(vertex.add(cells / 2)), 0).rg;
+}
 
-	/** A8 heights upload in place. The finite crop's texture is refreshed by its tiles. */
-	update(lattice: TerrainSurface): void {
-		if (!this.window.view) return;
-		this.texture.image.data = lattice.pack();
-		this.texture.needsUpdate = true;
-	}
-
-	/** Interpolates on the same u + v = 1 triangle split as the terrain draw and CPU queries. */
-	sample(point: THREE.Node<'vec2'>): DrapeSample {
-		const radius = this.cells / 2;
-		const address = point.div(this.spacing);
-		const cell = address.floor().clamp(-radius, radius - 1);
-		const weight = address.sub(cell);
-		// The second triangle is the first one reflected about the opposite cell corner.
-		const reversed = weight.x.add(weight.y).greaterThan(1);
-		const apex = cell.add(radius).add(select(reversed, 1, 0));
-		const step = select(reversed, -1, 1);
-		const read = (column: THREE.Node<'float'> | number, row: THREE.Node<'float'> | number) =>
-			textureLoad(this.texture, ivec2(apex.add(vec2(column, row))), 0).rg;
-		const base = read(0, 0);
-		const alongX = read(step, 0).sub(base);
-		const alongZ = read(0, step).sub(base);
-		const local = select(reversed, weight.oneMinus(), weight);
-		const heights = base.add(alongX.mul(local.x)).add(alongZ.mul(local.y));
-		const gradient = vec2(alongX.x, alongZ.x).mul(step).div(this.spacing);
-		return { heights, gradient };
-	}
-
-	/** Releases the owned copy. A shared texture stays with its tiles. Safe to repeat. */
-	dispose(): void {
-		if (this.window.view) this.texture.dispose();
-	}
+/** Match the pool's signed tile wrap. All three corners read the same resident page. */
+function pageReader(pool: TerrainHorizon, cell: Coordinate) {
+	const tile = cell.div(tileCells).floor();
+	const slot = tile.sub(tile.div(pool.width).floor().mul(pool.width));
+	const page = slot.x.add(slot.y.mul(pool.width)).toInt();
+	const origin = tile.mul(tileCells).sub(halo);
+	return (vertex: Coordinate) =>
+		textureLoad(pool.texture, ivec2(vertex.sub(origin)), 0).depth(page).rg;
 }

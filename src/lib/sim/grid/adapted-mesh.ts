@@ -1,39 +1,25 @@
 /** Packs adapted vertices into a mesh, reframing only moved cells and draping on demand. */
 
 import type { TerrainSurface } from '../terrain/terrain-surface.ts';
+import type { AdaptLayout } from './adapt-layout.ts';
 import { frameCell } from './cell-frame.ts';
 import { FRAME_STRIDE, type GridMesh, POSITION_STRIDE } from './grid-mesh.ts';
 import type { Point, Ring } from './planar-geometry.ts';
 import { groundHeight } from './terrain-trace.ts';
 
-export interface Contact {
-	/** Adjacent vertices and incident cells in half-edge order. */
-	readonly neighbors: readonly number[];
-	readonly faces: readonly number[];
-	/** Terrain intervals from the vertex to the midpoint of each probed edge. Empty when fixed. */
-	readonly traces: readonly (readonly Point[])[];
-}
-
-export interface AdaptLayout {
-	/** Planar XZ point per vertex of the stitched source. */
-	readonly original: Ring;
-	/** Vertex indices per cell in ring order. */
-	readonly faces: readonly number[][];
-	/** Weld radius in meters at the scale of the source mesh. */
-	readonly epsilon: number;
-	/** Per-vertex neighborhoods on one terrain raster, only with shore or slope snapping. */
-	readonly contacts?: readonly Contact[];
+interface Shifts {
+	/** Original faces and vertex contacts shared across ticks. */
+	readonly layout: AdaptLayout;
+	/** Final planar positions in source vertex order. */
+	readonly points: Ring;
 }
 
 /** Keeps source frames of untouched cells. Elevation is sampled last at the final XZ. */
-export function packMesh(
-	base: GridMesh,
-	points: Ring,
-	layout: AdaptLayout,
-	drape?: TerrainSurface
-): GridMesh {
+export function packMesh(base: GridMesh, drape?: TerrainSurface, shifts?: Shifts): GridMesh {
+	const moved = shifts && shifts.points !== shifts.layout.original;
+	if (!moved && !drape) return base;
 	const buffers = { position: base.position.slice(), frame: base.frame.slice() };
-	const vertexMoved = layout.contacts && moveCells(base, points, layout, buffers);
+	const vertexMoved = moved && moveCells(base, shifts.points, shifts.layout, buffers);
 	if (drape) {
 		drapeHeights(buffers.position, drape);
 		drapeHeights(buffers.frame, drape);
@@ -52,7 +38,7 @@ function moveCells(
 	layout: AdaptLayout,
 	buffers: { readonly position: Float32Array; readonly frame: Float32Array }
 ): Uint8Array {
-	const { original, contacts = [] } = layout;
+	const { original, contacts } = layout;
 	const vertexMoved = Uint8Array.from(points, ([x, z], vertex) =>
 		Number(x !== original[vertex][0] || z !== original[vertex][1])
 	);

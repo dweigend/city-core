@@ -7,6 +7,7 @@ import {
 	distance,
 	type Edge,
 	edgeKey,
+	midpoint,
 	mix,
 	type Point,
 	type Ring,
@@ -16,8 +17,11 @@ import type { PointPool } from './point-pool.ts';
 
 /** Coarse block width relative to a generated parcel’s target cell size. */
 export const POLYGON_BLOCK_SPACING = 2.15;
+/** Maximum coarse intervals along one block border. */
 const MAX_BLOCKS = 20000;
+/** Skip movable anchors closer than this fraction of local spacing. */
 const MINIMUM_SPACING_SHARE = 0.25;
+/** Split gaps above this multiple of the requested spacing. */
 const MAXIMUM_SPACING_SHARE = 2;
 
 /** Returns the same chain in opposite directions for neighboring flexible districts. */
@@ -80,15 +84,26 @@ function anchoredStops(stops: Ring, spacing: number, pool: PointPool): Point[] {
 		const count = gap > spacing * MAXIMUM_SPACING_SHARE ? Math.round(gap / spacing) : 1;
 		if (result.length + count > 2 * MAX_BLOCKS + 1)
 			throw new RangeError('Increase cellSize for this block border');
-		for (let i = 1; i < count; i++) result.push(pool.weld(mix(start, point, i / count)));
-		result.push(point);
+		appendInterval(result, start, point, count, pool);
 		if (!widest || gap / count > distance(result[widest - 1], result[widest]))
 			widest = result.length - 1;
 	}
 	// Each coarse edge needs exactly two intervals. Split the widest for odd counts.
 	if (result.length % 2 === 0) {
-		const middle = pool.weld(mix(result[widest - 1], result[widest], 0.5));
+		const middle = pool.weld(midpoint(result[widest - 1], result[widest]));
 		result.splice(widest, 0, middle);
 	}
 	return result;
+}
+
+/** Preserve exact endpoints when splitting a wide gap into equal intervals. */
+function appendInterval(
+	stops: Point[],
+	start: Point,
+	end: Point,
+	count: number,
+	pool: PointPool
+): void {
+	for (let i = 1; i < count; i++) stops.push(pool.weld(mix(start, end, i / count)));
+	stops.push(end);
 }

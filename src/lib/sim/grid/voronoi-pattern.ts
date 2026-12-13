@@ -47,6 +47,11 @@ export function voronoiPattern(
 	return clipTiles(tiles, shape, pool);
 }
 
+/** Center of a normalized site bin before seeded jitter. */
+const BIN_CENTER = 0.5;
+/** Each triangle contributes its three corners to the weighted centroid. */
+const TRIANGLE_CORNERS = 3;
+/** Site budget for one Voronoi component. */
 const MAX_SITES = 20000;
 
 function seedSites(
@@ -64,7 +69,7 @@ function seedSites(
 	if (columns * rows > MAX_SITES)
 		throw new RangeError('Increase cellSize for this Voronoi district');
 	const sites: Point[] = [];
-	const offset = () => 0.5 + (random() - 0.5) * organic;
+	const offset = () => BIN_CENTER + (random() - BIN_CENTER) * organic;
 	for (let i = 0; i < columns * rows; i++) {
 		const row = Math.floor(i / columns);
 		const column = i % columns;
@@ -88,7 +93,7 @@ function centroid(pieces: Shape): Point {
 	let x = 0;
 	let z = 0;
 	let weight = 0;
-	for (const ring of pieces) {
+	function accumulate(ring: Ring): void {
 		const [origin] = ring;
 		for (let i = 2; i < ring.length; i++) {
 			const previous = ring[i - 1];
@@ -99,5 +104,6 @@ function centroid(pieces: Shape): Point {
 			weight += signed;
 		}
 	}
-	return [x / (3 * weight), z / (3 * weight)];
+	for (const ring of pieces) accumulate(ring);
+	return [x / (TRIANGLE_CORNERS * weight), z / (TRIANGLE_CORNERS * weight)];
 }

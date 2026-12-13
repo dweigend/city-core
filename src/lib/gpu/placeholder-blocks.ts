@@ -54,6 +54,11 @@ export function syncBlocks(mesh: Boxes, scene: CityScene): void {
 	// Placeholder blocks illustrate the clock until the scene has its own children.
 	const count =
 		scene.children.length > 0 ? 0 : Math.min(capacity, initialCount + scene.step * perStep);
+	if (!count) {
+		mesh.count = 0;
+		mesh.visible = false;
+		return;
+	}
 	const nextRandom = rng(scene.seed);
 	const angleOffset = nextRandom() * Math.PI * 2;
 	const growth = 1 + Math.min(scene.step, growthSteps) * growthPerStep;

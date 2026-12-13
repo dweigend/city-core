@@ -43,7 +43,7 @@ export function clipTiles(
 	const cells: Cell[] = [];
 	for (const tile of tiles) {
 		const pieces = clip(tile.ring.map(world));
-		for (const [i, piece] of pieces.entries()) cells.push({ key: `${tile.key}/${i}`, ring: piece });
+		appendPieces(cells, tile.key, pieces);
 	}
 	return cells;
 }
@@ -79,4 +79,8 @@ function clipTile(tile: Ring, shape: Shape, nearby: Edge[], pool: PointPool): Ri
 		const { points, triangles } = triangulate(component, pool.epsilon);
 		return triangles.map((triangle) => triangle.map((vertex) => points[vertex]));
 	});
+}
+
+function appendPieces(cells: Cell[], key: string, pieces: Shape): void {
+	for (const [i, ring] of pieces.entries()) cells.push({ key: `${key}/${i}`, ring });
 }

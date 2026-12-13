@@ -2,9 +2,8 @@
 
 import * as THREE from 'three/webgpu';
 import type { CityScene } from '../sim/city-scene.ts';
-import { drapeSurface, type TerrainSurface } from '../sim/terrain/terrain-surface.ts';
-import { GridDrape } from './grid-drape.ts';
-import { edgesFit, type GridEdges, rootMeshes, sameMeshes, traceEdges } from './grid-edges.ts';
+import type { TerrainSurface } from '../sim/terrain/terrain-surface.ts';
+import { edgesFit, type GridEdges, rootMeshes, traceEdges } from './grid-edges.ts';
 import { gridMaterial } from './grid-material.ts';
 import { GridStyleUniforms } from './grid-style.ts';
 import type { TileWindow } from './terrain-window.ts';
@@ -12,77 +11,68 @@ import type { TileWindow } from './terrain-window.ts';
 type Lines = THREE.LineSegments<THREE.BufferGeometry, THREE.LineBasicNodeMaterial>;
 
 /**
- * A8 cadence: edges are traced and uploaded once per root snapshots, terrain size and lattice
+ * A8 cadence: edges are traced and uploaded once per root topology, terrain size and lattice
  * pitch. Elevations, water, camera and style reach the vertex shader as texture and uniforms.
  */
 export class GridOverlay {
 	/** Live uniforms, retained across scenes and rebuilds. */
 	readonly style = new GridStyleUniforms();
-	private surface?: TerrainSurface;
 	private edges?: GridEdges;
-	private drape?: GridDrape;
+	private window?: TileWindow;
 	private lines?: Lines;
 
 	/** Rebuilds only the half that changed: traced edges, or the heights binding and material. */
 	sync(scene: THREE.Scene, city: CityScene, surface?: TerrainSurface, window?: TileWindow): void {
+		if (!surface || !window) return void this.dispose();
 		const meshes = rootMeshes(city);
-		if (!surface || !window || !meshes.length) return void this.dispose();
-		const bound = surface === this.surface && window === this.drape?.window;
-		if (bound && sameMeshes(this.edges, meshes)) return;
-		const { view } = window;
-		const lattice = view ? drapeSurface(surface, view.pool.spacing) : surface;
+		if (!meshes.length) return void this.dispose();
+		const lattice = { size: surface.size, spacing: window.spacing };
 		const edges = edgesFit(this.edges, meshes, lattice) ? this.edges : traceEdges(meshes, lattice);
-		const kept = this.drape?.fits(window, lattice) ? this.drape : undefined;
-		if (!bound) kept?.update(lattice);
-		this.mount(scene, edges, kept ?? new GridDrape(window, lattice));
-		this.surface = surface;
+		if (window !== this.window || edges !== this.edges) this.mount(scene, edges, window);
 	}
 
 	/** Per frame without uploads: follows the streaming origin and the live visibility switch. */
 	track(): void {
-		if (!this.lines || !this.edges || !this.drape) return;
+		if (!this.lines || !this.edges || !this.window) return;
 		this.lines.visible = this.style.visible && this.edges.count > 0;
-		const { view } = this.drape.window;
+		const { view } = this.window;
 		if (view) this.lines.position.copy(view.pool.origin);
 	}
 
-	/** Releases the draw, its buffers, material and owned heights. Safe to repeat. */
+	/** Releases the draw, buffers and material. TerrainTiles owns the texture. Safe to repeat. */
 	dispose(): void {
 		this.lines?.removeFromParent();
 		this.lines?.geometry.dispose();
 		this.lines?.material.dispose();
-		this.drape?.dispose();
+
 		this.lines = undefined;
 		this.edges = undefined;
-		this.drape = undefined;
-		this.surface = undefined;
+		this.window = undefined;
 	}
 
 	/** Swaps replaced resources on the retained draw and disposes exactly those. */
-	private mount(scene: THREE.Scene, edges: GridEdges, drape: GridDrape): void {
-		const lines = this.lines ?? attachLines(scene);
+	private mount(scene: THREE.Scene, edges: GridEdges, window: TileWindow): void {
+		if (!this.lines) {
+			this.lines = new THREE.LineSegments(edges.geometry, gridMaterial(window, this.style));
+			// The static XZ geometry has no bounding sphere for its shader heights.
+			this.lines.frustumCulled = false;
+			scene.add(this.lines);
+		} else {
+			this.replaceBindings(this.lines, edges, window);
+		}
+		this.edges = edges;
+		this.window = window;
+	}
+
+	private replaceBindings(lines: Lines, edges: GridEdges, window: TileWindow): void {
 		if (edges !== this.edges) {
 			lines.geometry.dispose();
 			lines.geometry = edges.geometry;
 		}
-		if (drape !== this.drape) {
-			this.drape?.dispose();
+		if (window !== this.window) {
 			lines.material.dispose();
-			lines.material = gridMaterial(drape, this.style, drape.window.view);
+			lines.material = gridMaterial(window, this.style);
+			if (!window.view) lines.position.set(0, 0, 0);
 		}
-		this.lines = lines;
-		this.edges = edges;
-		this.drape = drape;
 	}
-}
-
-/** Starts with empty placeholders. One world batch has no static bounding sphere to cull by. */
-function attachLines(scene: THREE.Scene): Lines {
-	const lines = new THREE.LineSegments(
-		new THREE.BufferGeometry(),
-		new THREE.LineBasicNodeMaterial()
-	);
-	lines.frustumCulled = false;
-	scene.add(lines);
-	return lines;
 }

@@ -14,9 +14,6 @@ interface Crossing {
 	readonly shore: boolean;
 }
 
-/** Halvings of one triangle interval, finer than Float32 coordinate precision. */
-const BISECTIONS = 24;
-
 /** X and Z components of a point. */
 const AXES = [0, 1] as const;
 
@@ -32,7 +29,11 @@ export function submerged(surface: TerrainSurface, x: number, z: number): boolea
 }
 
 /** Clips to the square, then splits at raster rows, columns and the u + v = 1 diagonals. */
-export function terrainTrace(surface: TerrainSurface, start: Point, end: Point): Point[] {
+export function terrainTrace(
+	surface: Pick<TerrainSurface, 'size' | 'spacing'>,
+	start: Point,
+	end: Point
+): Point[] {
 	const radius = surface.size / 2;
 	let enter = 0;
 	let leave = 1;
@@ -84,7 +85,7 @@ export function nearestCrossing(
 		const next = shoreDistance(surface, trace[i], morph);
 		const slope = exceeds(midpoint(previous, trace[i]));
 		if (steep !== slope) best = nearer(crossingAt(start, previous, false), epsilon, best);
-		const bank = bankCrossing(surface, previous, trace[i], clearance, next);
+		const bank = bankCrossing(previous, trace[i], clearance, next);
 		const shore = bank && crossingAt(start, bank, true);
 		// A dry-to-dry river cut still has its far bank ahead of a crossing at the vertex.
 		if (shore && shore.offset > epsilon) return nearer(shore, epsilon, best);
@@ -119,28 +120,19 @@ function addStops(stops: number[], start: number, end: number, pitch: number): v
 	for (let i = first; i < limit; i++) stops.push((i * pitch - start) / (end - start));
 }
 
-function shoreDistance(surface: TerrainSurface, point: Point, enabled = true): number {
+function shoreDistance(surface: TerrainSurface, point: Point, enabled: boolean): number {
 	if (!enabled) return Infinity;
 	const { height, level } = surface.sample(...point);
 	return level === null ? Infinity : height - level;
 }
 
-/** Grade jumps at triangle edges. Only the continuous shoreline needs bisection. */
+/** Ground and water are affine on each traced triangle. Intersect their difference once. */
 function bankCrossing(
-	surface: TerrainSurface,
 	start: Point,
 	end: Point,
 	clearance: number,
 	next: number
 ): Point | undefined {
-	if (clearance === 0) return start;
-	if (next === 0) return end;
-	const wet = clearance < 0;
-	if (wet === next < 0) return;
-	for (let i = 0; i < BISECTIONS; i++) {
-		const middle = midpoint(start, end);
-		if (shoreDistance(surface, middle) < 0 === wet) start = middle;
-		else end = middle;
-	}
-	return midpoint(start, end);
+	if (clearance < 0 === next < 0) return;
+	return mix(start, end, clearance / (clearance - next));
 }

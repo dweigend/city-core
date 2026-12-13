@@ -73,9 +73,9 @@ async function mount(): Promise<() => Promise<void>> {
 	const jump = flight.add(viewer.flight, 'jump').name('Jump +2 km');
 	jump.disable(!cityRenderer.horizon);
 	landscapeControls(viewer.gui.addFolder('Landscape'), cityScene, riverTerrain);
-	const cityGrid = cityDistricts();
+	const cityGrid = cityDistricts(cityScene);
 	const grid = viewer.gui.addFolder('Grid');
-	gridControls(grid, cityScene, cityGrid);
+	gridControls(grid, cityRenderer.gridStyle, cityGrid);
 	viewer.showGridMetrics(grid, cityGrid);
 	gridStyleControls(grid.addFolder('Grid style'), cityRenderer.gridStyle);
 	clockControls(viewer.gui.addFolder('Clock'), cityScene);
@@ -137,7 +137,7 @@ function clockControls(folder: GUI, cityScene: CityScene): void {
 }
 
 /** Districts keep fixed addresses when the visible terrain window changes. */
-function cityDistricts(): Grid {
+function cityDistricts(cityScene: CityScene): Grid {
 	const { width, depth, townCell, terraceCell, organic } = districts;
 	const region = (left: number, right: number): Ring => [
 		[left, -depth],
@@ -159,13 +159,14 @@ function cityDistricts(): Grid {
 		organic,
 		region: region(0, width)
 	});
-	return cityGrid.add(westTown, eastTerrace);
+	cityGrid.add(westTown, eastTerrace);
+	cityScene.add(cityGrid);
+	return cityGrid;
 }
 
-/** Toggle the stitched root and replace only its adaptation settings while the river moves. */
-function gridControls(folder: GUI, cityScene: CityScene, cityGrid: Grid): void {
-	const settings: Required<GridAdaptOptions> & { visible: boolean; slopes: boolean } = {
-		visible: false,
+/** Toggle the draw and replace only its adaptation settings while the river moves. */
+function gridControls(folder: GUI, style: GridStyle, cityGrid: Grid): void {
+	const settings: Required<GridAdaptOptions> & { slopes: boolean } = {
 		terrain: 'height',
 		shore: 'morph',
 		slopes: true,
@@ -176,13 +177,8 @@ function gridControls(folder: GUI, cityScene: CityScene, cityGrid: Grid): void {
 		cityGrid.setValues({ adapt: { terrain, shore, ...(slopes && { maxGrade }) } });
 	}
 	adapt();
-	folder
-		.add(settings, 'visible')
-		.name('Show grid')
-		.onChange((visible: boolean) => {
-			if (visible) cityScene.add(cityGrid);
-			else cityGrid.removeFromParent();
-		});
+	style.visible = false;
+	folder.add(style, 'visible').name('Show grid');
 	folder.add(settings, 'terrain', ['height', 'none']).name('Adapt terrain').onChange(adapt);
 	folder.add(settings, 'shore', ['none', 'morph', 'clip']).name('Shore').onChange(adapt);
 	folder.add(settings, 'slopes').name('Snap slopes').onChange(adapt);

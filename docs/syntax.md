@@ -146,24 +146,25 @@ meter, with a finite minimum of zero. JSON omits inactive settings.
 Outside the window, height queries clamp to the nearest terrain boundary. `shore: 'morph'` and
 grade snapping move shared XZ vertices within their incident cells. `shore: 'clip'` drops every
 cell that is underwater at its ring center or at half or more of its ring vertices. An edge
-facing a dropped cell becomes an open border, `cellAt` returns `undefined` over the water and
+facing a dropped cell becomes an open border, `cellAt` returns `undefined` in removed cells and
 `cell(key)` throws `RangeError` for a dropped address. Every new terrain surface adapts the
 stitched planar mesh again, so a migrating river never accumulates drift. A detached tree or a
 scene without Terrain uses the original planar mesh.
 
-With Terrain present, CityRenderer always drapes the visible grid lines on the ground, even when
+With Terrain present, CityRenderer drapes the visible grid lines on the ground, even when
 CPU elevation sampling is off. Draping runs on the GPU: edges are split along the terrain
 triangles once per mesh, terrain size and spacing, and the vertex shader reads ground and water
 elevation from the terrain's height texture. A terrain change that leaves the mesh untouched
-uploads no grid buffers. Lines fade out under water.
+uploads no grid buffers. Height-only changes preserve the planar lookup and line buffers.
+Streaming reads resident terrain layers directly. Lines fade out under water.
 
 ### Render and save
 
 `init()` and `dispose()` are async; `renderer.backend` returns `'webgpu' | 'webgl2' | null`. Live terrain appearance uniforms (`renderer.terrainStyle.contours`, `renderer.terrainStyle.wireframe`) update without rebuilding CPU terrain snapshots.
 
-`renderer.gridStyle` holds the live uniforms of the grid lines: `visible`, the overall `opacity`
-and one opacity per edge class. Every opacity is in [0, 1]; other values throw `RangeError`.
-Setting one changes a shader input only and never rebuilds grid or terrain data.
+`renderer.gridStyle` controls the grid draw with a boolean `visible` switch, overall `opacity`
+and one opacity per edge class. Every opacity must be a finite number in [0, 1].
+Opacity changes update uniforms. Invalid visibility or opacity throws `RangeError`.
 `borderOpacity` covers edges without a neighbor (outer border, authored gap, clipped shoreline),
 `seamOpacity` edges between districts, `interiorOpacity` edges inside a district and
 `adaptedOpacity` seam or interior edges with an endpoint moved by shore or slope adaptation.
