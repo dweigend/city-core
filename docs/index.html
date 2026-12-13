@@ -60,6 +60,17 @@ pre { margin: 0; white-space: pre-wrap; }
 <td><pre>density ← simplex2d(world seed)(scaled XZ)</pre></td>
 <td><a href="https://github.com/jwagner/simplex-noise.js/blob/main/simplex-noise.ts#L111">simplex-noise.js</a><br>simplex-noise.ts · TypeScript · MIT</td>
 </tr>
+<tr>
+<td>water-sine-meander.ts</td>
+<td>sineMeander</td>
+<td>cpu</td>
+<td>Integrates a sinusoidal heading along channel length to form a repeating river centerline.</td>
+<td>Solves for the heading amplitude by bisection. Samples lateral offset in meters at signed distances along the valley axis for length ratios from 1 to 2.</td>
+<td>Lay out a continuous river through adjacent terrain tiles.</td>
+<td>Do not use it to simulate erosion, migration or bends that double back upstream.</td>
+<td><pre>offset ← sineMeander(wavelength, length ratio, phase)(downstream distance)</pre></td>
+<td><a href="https://pubs.usgs.gov/pp/0422h/report.pdf#page=10">USGS Professional Paper 422-H</a><br>Equation 10 · Mathematics</td>
+</tr>
 </tbody>
 </table>
 </body>
