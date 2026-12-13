@@ -9,13 +9,17 @@ import {
 	buildBoxes,
 	buildGround,
 	buildLights,
+	configureRenderer,
 	type Disposable,
 	defaults as stageDefaults,
 	syncBlocks
 } from './renderer-stage.ts';
+import { checkedHorizon } from './terrain-horizon.ts';
 import { TerrainStyle } from './terrain-tiles.ts';
 
 export interface CityRendererOptions {
+	/** Streaming radius in meters. Zero or null (default) selects the finite terrain crop. */
+	readonly horizon?: number | null;
 	/** Caller-owned canvas. If omitted, the renderer creates one. */
 	readonly canvas?: HTMLCanvasElement;
 	/** Initial sizing reference and mount target for a created canvas. */
@@ -56,7 +60,7 @@ export class CityRenderer {
 
 	private readonly grid = new GridOverlay();
 	private readonly ground = buildGround();
-	private terrainTiles?: ReturnType<TerrainStyle['attach']>;
+	private radius: number | null = null;
 	private lastFrame: RenderStats = Object.freeze({ drawCalls: 0, frameMs: 0 });
 	private readonly blocks = buildBoxes(defaults.blocks.capacity);
 	private readonly disposables: Disposable[] = [];
@@ -70,10 +74,25 @@ export class CityRenderer {
 
 	/** Allocates the stage and mounts a generated canvas when given a container. */
 	constructor(options: CityRendererOptions = {}) {
-		this.renderer = this.configureRenderer(options);
+		this.radius = checkedHorizon(options.horizon ?? null);
+		this.renderer = configureRenderer(
+			options.canvas,
+			options.antialias ?? true,
+			options.pixelRatio ?? Math.min(window.devicePixelRatio || 1, defaults.maxPixelRatio),
+			defaults.exposure
+		);
 		this.domElement = this.renderer.domElement;
 		this.mountCanvas(options);
 		this.threeScene = this.buildScene();
+	}
+
+	/** Camera-tracking radius in meters. Updates the draw layout on the next render. */
+	get horizon(): number | null {
+		return this.radius;
+	}
+	set horizon(value: number | null) {
+		this.radius = checkedHorizon(value);
+		this.dirty = true;
 	}
 
 	/** Immutable snapshot, initially zero until the first render. */
@@ -101,6 +120,7 @@ export class CityRenderer {
 	render(scene: CityScene, camera: THREE.Camera): void {
 		const start = performance.now();
 		this.syncScene(scene);
+		this.terrain.track(camera, this.threeScene);
 		this.renderer.info.reset();
 		this.renderer.render(this.threeScene, camera);
 		this.lastFrame = Object.freeze({
@@ -115,8 +135,7 @@ export class CityRenderer {
 		this.watched?.removeEventListener('change', this.markDirty);
 		this.watched = null;
 		this.grid.dispose();
-		this.terrainTiles?.dispose();
-		this.terrainTiles = undefined;
+		this.terrain.dispose();
 		this.blocks.dispose();
 		for (const item of this.disposables) item.dispose();
 		this.disposables.length = 0;
@@ -126,21 +145,6 @@ export class CityRenderer {
 			if (this.renderer.initialized) throw error;
 		});
 		return this.disposal;
-	}
-
-	private configureRenderer(options: CityRendererOptions): THREE.WebGPURenderer {
-		const renderer = new THREE.WebGPURenderer({
-			canvas: options.canvas,
-			antialias: options.antialias ?? true
-		});
-		renderer.setPixelRatio(
-			options.pixelRatio ?? Math.min(window.devicePixelRatio || 1, defaults.maxPixelRatio)
-		);
-		renderer.shadowMap.enabled = true;
-		renderer.shadowMap.type = THREE.PCFShadowMap;
-		renderer.toneMapping = THREE.ACESFilmicToneMapping;
-		renderer.toneMappingExposure = defaults.exposure;
-		return renderer;
 	}
 
 	private mountCanvas({ canvas, container }: CityRendererOptions): void {
@@ -183,14 +187,9 @@ export class CityRenderer {
 		// Change events keep static instance buffers off the per-frame path.
 		if (!this.dirty) return;
 		const surface = findSceneTerrain(scene)?.currentSurface();
-		if (surface !== this.terrainTiles?.surface) {
-			if (!surface || !this.terrainTiles?.update(surface)) {
-				this.terrainTiles?.dispose();
-				this.terrainTiles = surface ? this.terrain.attach(this.threeScene, surface) : undefined;
-			}
-			this.ground.group.visible = !surface;
-		}
-		this.grid.sync(this.threeScene, scene, surface);
+		this.ground.group.visible = !surface;
+		const view = this.terrain.sync(this.threeScene, surface, this.radius);
+		this.grid.sync(this.threeScene, scene, surface, view);
 		syncBlocks(this.blocks, scene);
 		this.dirty = false;
 	}

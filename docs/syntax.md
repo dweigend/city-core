@@ -159,6 +159,20 @@ scene.addEventListener('change', () => renderer.render(scene, camera));
 const copy = CityScene.fromJSON(scene.toJSON());
 ```
 
+### Stream terrain during flight
+
+```ts
+const cityRenderer = new CityRenderer({ canvas, horizon: 1800 });
+await cityRenderer.init();
+cityRenderer.render(cityScene, camera); // Repeat every frame while tiles arrive.
+cityRenderer.horizon = null; // Return to the finite terrain.size crop.
+```
+
+The radius is a positive finite number in meters. Zero and `null` (default) disable streaming.
+Negative or nonfinite values throw `RangeError`. Set the camera far plane to include the desired
+range. Camera movement and tile uploads are silent. CPU queries, grid bounds and scene JSON
+stay finite and independent of the renderer.
+
 ## Open
 
 - House part classes: `Court`, `Wing`, `Floor`, `Roof`, `Frame`, `Passage`, `Asset`.

@@ -30,6 +30,7 @@ const clock = { tickMs: 160, advance: 20 };
 const ranges = {
 	seed: [0, 9999, 1],
 	size: [128, 1024, 16],
+	horizon: [0, 3000, 100],
 	spacing: [1, 8, 0.5],
 	relief: [0, 140, 1],
 	sea: [-20, 50, 0.5],
@@ -57,6 +58,19 @@ async function mount(): Promise<() => Promise<void>> {
 	if (!container) throw new Error('Missing #viewport');
 	const cityRenderer = new CityRenderer({ container });
 	const viewer = await mountTerrainViewer(cityRenderer, cityScene, riverTerrain);
+	const flight = viewer.gui.addFolder('Flight');
+	flight
+		.add({ horizon: cityRenderer.horizon ?? 0 }, 'horizon', ...ranges.horizon)
+		.name('Horizon (m)')
+		.onFinishChange((radius: number) => {
+			cityRenderer.horizon = radius;
+			fly.disable(!radius);
+			jump.disable(!radius);
+		});
+	const fly = flight.add(viewer.flight, 'flying').name('Fly forward').listen();
+	fly.disable(!cityRenderer.horizon);
+	const jump = flight.add(viewer.flight, 'jump').name('Jump +2 km');
+	jump.disable(!cityRenderer.horizon);
 	landscapeControls(viewer.gui.addFolder('Landscape'), cityScene, riverTerrain);
 	gridControls(viewer.gui.addFolder('Grid'), cityScene);
 	clockControls(viewer.gui.addFolder('Clock'), cityScene);

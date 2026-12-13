@@ -65,6 +65,22 @@ const transform = new THREE.Object3D();
 const PALETTE = [0xd8c3a5, 0x8e9aaf, 0xc87d65, 0x7393a7, 0xb5b8a3];
 const instanceColor = new THREE.Color();
 
+/** Selects the backend and stage lighting settings once at construction. */
+export function configureRenderer(
+	canvas: HTMLCanvasElement | undefined,
+	antialias: boolean,
+	pixelRatio: number,
+	exposure: number
+): THREE.WebGPURenderer {
+	const renderer = new THREE.WebGPURenderer({ canvas, antialias });
+	renderer.setPixelRatio(pixelRatio);
+	renderer.shadowMap.enabled = true;
+	renderer.shadowMap.type = THREE.PCFShadowMap;
+	renderer.toneMapping = THREE.ACESFilmicToneMapping;
+	renderer.toneMappingExposure = exposure;
+	return renderer;
+}
+
 /** Builds static lighting. Disposing the directional lights frees their shadow maps. */
 export function buildLights(): StageGroup {
 	const light = defaults.light;

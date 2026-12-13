@@ -162,8 +162,7 @@ const centerHeight = valleyTerrain.heightAt(0, 0);
 const centerWater = valleyTerrain.waterAt(0, 0);
 
 // Render with the unified tiled WebGPU/TSL pipeline
-// Pass `horizon: 3000` (Slice 4) to stream the same field infinitely
-const cityRenderer = new CityRenderer({ canvas });
+const cityRenderer = new CityRenderer({ canvas, horizon: 3000 });
 await cityRenderer.init();
 cityRenderer.render(cityScene, camera);
 ```
@@ -183,6 +182,19 @@ Each update starts from the planar mesh. The cell addresses, twins and indices s
 edits, rerolls and clock ticks. Height sampling follows the resulting XZ coordinates. In
 `/lab/terrain`, **Show grid** enables the square and quad districts. Their overlay adds one draw
 and follows the same triangle boundaries as the CPU probes.
+
+### Camera-driven horizon
+
+`cityRenderer.horizon` controls the display radius in meters. The default `null` and zero select
+the finite crop. During flight the renderer loads up to four new 32-cell tiles per frame, nearest
+first with a forward bias. A 13 × 13 array reuses wrapped slots. Each page contains 33 × 33
+ground and water samples at the current river phase. Ticks refresh only pages with moving beds.
+The pitch is the smallest multiple of `terrain.spacing` that covers the radius in six tile widths.
+The finite grid overlay follows these display triangles. CPU probes retain their original resolution.
+
+The vertex shader uses a snapped local origin and a CPU-composed model-view matrix. Ground,
+water and grid fade into the background over the outer 28% of the fully loaded radius. Keep
+rendering after a camera jump so the window can fill without emitting scene changes.
 
 ## 7. `city-core` Architectural & Coding Rules
 

@@ -1,0 +1,156 @@
+/** Streams a bounded square of world tiles into reusable RG32F array layers. */
+
+import * as THREE from 'three/webgpu';
+import { layout } from '../sim/terrain/terrain-raster.ts';
+import type { TerrainSurface } from '../sim/terrain/terrain-surface.ts';
+
+interface Tile {
+	/** Signed world tile coordinates and wrapped texture layer. */
+	readonly x: number;
+	readonly z: number;
+	readonly page: number;
+	/** Lower scores load first. */
+	readonly priority: number;
+}
+
+interface Resident extends Tile {
+	/** Only river tiles retain a writer for absolute phase changes. */
+	readonly migrate: ReturnType<TerrainSurface['fillTile']>;
+}
+
+/** Six tile rings fit 169 layers within WebGPU's guaranteed 256. Lead is in tile widths. */
+const budget = { rings: 6, perFrame: 4, lead: 0.25, descriptorSize: 4 } as const;
+/** Cells on one edge of the shared PlaneGeometry. Four uploads cover a corner on the first frame. */
+export const tileCells = 32;
+const side = tileCells + 1;
+const pageLength = side * side * layout.stride;
+const width = 2 * budget.rings + 1;
+const capacity = width * width;
+
+/** Normalizes the public renderer radius before changing active resources. */
+export function checkedHorizon(value: number | null): number | null {
+	if (value === null || value === 0) return null;
+	if (!Number.isFinite(value) || value < 0)
+		throw new RangeError('horizon must be finite and positive, zero or null');
+	return value;
+}
+
+/** Keeps samples on the simulation lattice. Only large radii require a coarser integer stride. */
+export function horizonSpacing(spacing: number, radius: number): number {
+	return spacing * Math.max(1, Math.ceil(radius / (spacing * tileCells * budget.rings)));
+}
+
+/** A8 camera crossings change membership. TerrainTiles owns disposal of the texture and attribute. */
+export class TerrainHorizon {
+	private readonly pixels = new Float32Array(pageLength * capacity);
+	readonly texture = new THREE.DataArrayTexture(this.pixels, side, side, capacity);
+	readonly descriptors = new THREE.InstancedBufferAttribute(
+		new Float32Array(capacity * budget.descriptorSize),
+		budget.descriptorSize
+	);
+	readonly origin = new THREE.Vector3();
+	private readonly residents = new Map<number, Resident>();
+	private pending: Tile[] = [];
+	private column = Infinity;
+	private row = Infinity;
+	private surface?: TerrainSurface;
+
+	/** Allocates the complete pool once, including the dense draw list. */
+	constructor(
+		readonly spacing: number,
+		readonly radius: number
+	) {
+		this.texture.format = THREE.RGFormat;
+		this.texture.type = THREE.FloatType;
+		this.descriptors.setUsage(THREE.DynamicDrawUsage);
+	}
+
+	/** Number of valid descriptors at the front of the buffer. */
+	get count(): number {
+		return this.residents.size;
+	}
+
+	/** Returns the fully covered radius in meters, hiding gaps during startup and teleports. */
+	stream(surface: TerrainSurface, focus: THREE.Vector3, forward: THREE.Vector3): number {
+		const span = this.spacing * tileCells;
+		const column = Math.floor(focus.x / span);
+		const row = Math.floor(focus.z / span);
+		if (surface.field !== this.surface?.field) {
+			this.residents.clear();
+			this.column = Infinity;
+		} else if (surface.phase !== this.surface.phase) this.migrate(surface.phase);
+		this.surface = surface;
+		if (column !== this.column || row !== this.row) {
+			this.column = column;
+			this.row = row;
+			this.origin.set(column * span, 0, row * span);
+			this.select(focus, forward, span);
+		}
+		if (!this.pending.length) return this.radius;
+		for (const tile of this.pending.splice(0, budget.perFrame)) this.load(surface, tile);
+		this.publish();
+		let covered = this.radius;
+		for (const tile of this.pending) {
+			const dx = Math.abs((tile.x + 0.5) * span - focus.x) - span / 2;
+			const dz = Math.abs((tile.z + 0.5) * span - focus.z) - span / 2;
+			covered = Math.min(covered, Math.hypot(Math.max(0, dx), Math.max(0, dz)));
+		}
+		return covered;
+	}
+
+	private select(focus: THREE.Vector3, forward: THREE.Vector3, span: number): void {
+		const rings = Math.min(budget.rings, Math.ceil(this.radius / span));
+		const diameter = 2 * rings + 1;
+		this.pending.length = 0;
+		for (const tile of this.residents.values()) {
+			const distance = Math.max(Math.abs(tile.x - this.column), Math.abs(tile.z - this.row));
+			if (distance > rings) this.residents.delete(tile.page);
+		}
+		for (let i = 0; i < diameter * diameter; i++) {
+			const x = this.column + (i % diameter) - rings;
+			const z = this.row + Math.floor(i / diameter) - rings;
+			const page = wrap(x) + width * wrap(z);
+			if (this.residents.has(page)) continue;
+			const dx = x + 0.5 - focus.x / span;
+			const dz = z + 0.5 - focus.z / span;
+			const priority = dx * dx + dz * dz - budget.lead * (dx * forward.x + dz * forward.z);
+			this.pending.push({ x, z, page, priority });
+		}
+		this.pending.sort((first, last) => first.priority - last.priority);
+	}
+
+	private load(surface: TerrainSurface, tile: Tile): void {
+		const { x, z, page } = tile;
+		const start = page * pageLength;
+		const target = this.pixels.subarray(start, start + pageLength);
+		const migrate = surface.fillTile(x * tileCells, z * tileCells, this.spacing, tileCells, target);
+		this.residents.set(page, { ...tile, migrate });
+		this.texture.addLayerUpdate(page);
+		this.texture.needsUpdate = true;
+	}
+
+	private migrate(phase: number): void {
+		for (const { page, migrate } of this.residents.values()) {
+			if (!migrate) continue;
+			migrate(phase);
+			this.texture.addLayerUpdate(page);
+			this.texture.needsUpdate = true;
+		}
+	}
+
+	/** Local origins in cell units make both sides of each shared edge exactly equal. */
+	private publish(): void {
+		let index = 0;
+		for (const { x, z, page } of this.residents.values()) {
+			const column = (x - this.column) * tileCells;
+			const row = (z - this.row) * tileCells;
+			this.descriptors.setXYZW(index++, column, row, this.spacing, page);
+		}
+		this.descriptors.needsUpdate = true;
+	}
+}
+
+/** Any window up to width × width maps bijectively to its slots, including negative origins. */
+function wrap(index: number): number {
+	return ((index % width) + width) % width;
+}

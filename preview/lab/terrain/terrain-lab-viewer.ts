@@ -2,13 +2,15 @@
 
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import type { GUI } from 'three/addons/libs/lil-gui.module.min.js';
-import { OrthographicCamera } from 'three/webgpu';
+import { OrthographicCamera, Vector3 } from 'three/webgpu';
 import type { CityRenderer, CityScene, Terrain } from '#lib';
 import { frameTimeDecimals, mobileWidth, mountViewportPanels } from '../../viewport-template.ts';
 
 interface TerrainViewer {
 	/** Shared lil-gui panel for the running script. */
 	readonly gui: GUI;
+	/** Continuous forward flight and a single jump along the current heading. */
+	readonly flight: { flying: boolean; jump(): void };
 	/** Cancels frames and releases the panels, orbit, observer and renderer once. */
 	dispose(): Promise<void>;
 }
@@ -24,6 +26,9 @@ const viewport = {
 	frame: 1.38,
 	far: 6
 } as const;
+
+/** Horizon framing as a radius fraction, jump in meters, speed in m/s and frame cap in seconds. */
+const travel = { frame: 0.87, jump: 2000, speed: 250, maxDelta: 0.1, milliseconds: 1000 } as const;
 
 /** Starts a WebGPU session in #viewport. Export dispose from the editor for each run. */
 export async function mountTerrainViewer(
@@ -46,14 +51,14 @@ export async function mountTerrainViewer(
 	function render(now: number): void {
 		if (!cityRenderer.domElement.isConnected) return void dispose();
 		frame = requestAnimationFrame(render);
-		cityRenderer.render(cityScene, orbit.update());
+		cityRenderer.render(cityScene, orbit.update((now - previous) / travel.milliseconds));
 		metrics.drawCalls = cityRenderer.stats.drawCalls;
 		metrics.frameMs = now - previous;
 		previous = now;
 		panels.stats.update();
 	}
 	let frame = requestAnimationFrame(render);
-	return { gui: panels.gui, dispose };
+	return { gui: panels.gui, flight: orbit.flight, dispose };
 }
 
 /** Releases the owned canvas if initialization fails or the shell has already unmounted. */
@@ -93,37 +98,84 @@ function rendererMetrics(gui: GUI) {
 /** Preserves the user's target and zoom when a structural edit changes the extent. */
 function mountOrbit(container: HTMLElement, renderer: CityRenderer, terrain: Terrain) {
 	const camera = new OrthographicCamera();
-	camera.near = viewport.near;
-	const controls = new OrbitControls(camera, renderer.domElement);
-	controls.maxPolarAngle = Math.PI / 2 - viewport.clearance;
-	controls.enableDamping = true;
-	controls.zoomToCursor = true;
+	const controls = orbitControls(camera, renderer);
+	const { flight, advance } = flightControls(camera, controls, renderer, terrain);
 	let extent = 0;
+	let horizon = renderer.horizon;
 	const resize = () => fitCamera(camera, container, renderer, extent);
 	const observer = new ResizeObserver(resize);
 	observer.observe(container);
-	function update(): OrthographicCamera {
-		const span = Math.max(terrain.size, terrain.relief, terrain.sea ?? 0);
-		if (span !== extent) {
-			extent = span;
-			camera.far = span * viewport.far;
-			camera.position
-				.set(...viewport.direction)
-				.multiplyScalar(span)
-				.add(controls.target);
+	const update = (seconds = 0) => {
+		const next = frameExtent(terrain, renderer.horizon);
+		if (horizon && !renderer.horizon) {
+			flight.flying = false;
+			controls.reset();
+		}
+		if (next !== extent || horizon !== renderer.horizon) {
+			horizon = renderer.horizon;
+			extent = next;
+			placeCamera(camera, controls, extent, horizon);
 			resize();
 		}
+		if (flight.flying) advance(Math.min(seconds, travel.maxDelta) * travel.speed);
 		controls.update();
 		return camera;
-	}
+	};
 	update();
 	return {
+		flight,
 		update,
 		dispose() {
 			observer.disconnect();
 			controls.dispose();
 		}
 	};
+}
+
+function orbitControls(camera: OrthographicCamera, renderer: CityRenderer): OrbitControls {
+	camera.near = viewport.near;
+	const controls = new OrbitControls(camera, renderer.domElement);
+	controls.maxPolarAngle = Math.PI / 2 - viewport.clearance;
+	controls.enableDamping = true;
+	controls.zoomToCursor = true;
+	return controls;
+}
+
+/** Keeps camera and orbit target on the same heading while the finite scene stays put. */
+function flightControls(
+	camera: OrthographicCamera,
+	controls: OrbitControls,
+	renderer: CityRenderer,
+	terrain: Terrain
+) {
+	const direction = new Vector3();
+	function advance(distance: number): void {
+		if (!renderer.horizon) return;
+		camera.getWorldDirection(direction).setY(0).normalize().multiplyScalar(distance);
+		const { x, y, z } = controls.target;
+		const rise = terrain.currentSurface().topAt(x + direction.x, z + direction.z) - y;
+		direction.y = rise - Math.min(terrain.relief, Math.max(-terrain.relief, rise));
+		controls.target.add(direction);
+		camera.position.add(direction);
+	}
+	const flight = { flying: false, jump: () => advance(travel.jump) };
+	return { flight, advance };
+}
+
+function frameExtent(terrain: Terrain, horizon: number | null): number {
+	if (horizon) return horizon * travel.frame;
+	return Math.max(terrain.size, terrain.relief, terrain.sea ?? 0);
+}
+
+function placeCamera(
+	camera: OrthographicCamera,
+	controls: OrbitControls,
+	extent: number,
+	horizon: number | null
+): void {
+	camera.far = (horizon ?? extent) * viewport.far;
+	camera.position.set(...viewport.direction).multiplyScalar(extent);
+	camera.position.add(controls.target);
 }
 
 /** Reserves space for the desktop panel when the editor splitter moves. */

@@ -1,5 +1,6 @@
 /** Batches the visible, terrain-draped edges of all root grids into one line draw. */
 
+import { color, positionGeometry } from 'three/tsl';
 import * as THREE from 'three/webgpu';
 import type { CityScene } from '../sim/city-scene.ts';
 import { Grid } from '../sim/grid/city-grid.ts';
@@ -7,7 +8,8 @@ import { type GridMesh, POSITION_STRIDE } from '../sim/grid/grid-mesh.ts';
 import { meshPoints, meshSides } from '../sim/grid/mesh-boundary.ts';
 import type { Point } from '../sim/grid/planar-geometry.ts';
 import { terrainTrace } from '../sim/grid/terrain-trace.ts';
-import type { TerrainSurface } from '../sim/terrain/terrain-surface.ts';
+import { drapeSurface, type TerrainSurface } from '../sim/terrain/terrain-surface.ts';
+import type { HorizonView } from './terrain-window.ts';
 
 /** Warm sRGB ink, vertical clearance in meters and allocation headroom for moving edges. */
 const style = { color: 0xfff4ce, lift: 0.18, headroom: 1.25 } as const;
@@ -19,9 +21,11 @@ export class GridOverlay {
 	private surface?: TerrainSurface;
 	private meshes: readonly GridMesh[] = [];
 	private lines?: Lines;
+	private view?: HorizonView;
 
 	/** Keeps the batch attached to the renderer's three.js scene across compatible updates. */
-	sync(scene: THREE.Scene, city: CityScene, surface?: TerrainSurface): void {
+	sync(scene: THREE.Scene, city: CityScene, surface?: TerrainSurface, view?: HorizonView): void {
+		if (this.view !== view) this.dispose();
 		if (!surface) return void this.dispose();
 		const meshes = city.children.filter((node) => node instanceof Grid).map((grid) => grid.mesh);
 		if (!meshes.length) return void this.dispose();
@@ -33,24 +37,26 @@ export class GridOverlay {
 			return;
 		const positions: number[] = [];
 		const drawn = meshes.length > 1 ? new Set<string>() : undefined;
-		for (const mesh of meshes) appendMesh(positions, surface, mesh, drawn);
-		this.upload(scene, positions);
+		const ground = view ? drapeSurface(surface, view.pool.spacing) : surface;
+		for (const mesh of meshes) appendMesh(positions, ground, mesh, drawn);
+		this.upload(scene, positions, view);
+		this.view = view;
 		this.meshes = meshes;
 		this.surface = surface;
 	}
 
 	/** Releases the batch and cached snapshots on removal or renderer teardown. */
 	dispose(): void {
-		if (!this.lines) return;
-		this.lines.removeFromParent();
-		this.lines.geometry.dispose();
-		this.lines.material.dispose();
+		this.view = undefined;
+		this.lines?.removeFromParent();
+		this.lines?.geometry.dispose();
+		this.lines?.material.dispose();
 		this.lines = undefined;
 		this.meshes = [];
 		this.surface = undefined;
 	}
 
-	private upload(scene: THREE.Scene, positions: number[]): void {
+	private upload(scene: THREE.Scene, positions: number[], view?: HorizonView): void {
 		if (!positions.length) {
 			if (this.lines) this.lines.visible = false;
 			return;
@@ -60,7 +66,7 @@ export class GridOverlay {
 			this.lines.geometry.getAttribute('position').array.length < positions.length
 		) {
 			this.dispose();
-			this.lines = createLines(positions.length);
+			this.lines = createLines(positions.length, view);
 			scene.add(this.lines);
 		}
 		const { geometry } = this.lines;
@@ -72,7 +78,7 @@ export class GridOverlay {
 	}
 }
 
-function createLines(length: number): Lines {
+function createLines(length: number, view?: HorizonView): Lines {
 	const geometry = new THREE.BufferGeometry();
 	const capacity = Math.ceil((length * style.headroom) / POSITION_STRIDE);
 	const position = new THREE.BufferAttribute(
@@ -85,6 +91,7 @@ function createLines(length: number): Lines {
 		fog: false,
 		toneMapped: false
 	});
+	if (view) material.colorNode = view.fade(color(style.color).rgb, positionGeometry.xz, true);
 	const lines = new THREE.LineSegments(geometry, material);
 	// A single world batch has no static bounding sphere across river ticks.
 	lines.frustumCulled = false;

@@ -1,35 +1,23 @@
-/** Binds one CPU surface to tiled ground and water draws sharing a single elevation texture. */
+/** Binds a finite raster or a streaming array to the same ground and water draws. */
 
-import {
-	instanceIndex,
-	ivec2,
-	textureLoad,
-	uniform,
-	varying,
-	vec2,
-	vec3,
-	vertexIndex
-} from 'three/tsl';
+import { context, highpModelViewMatrix, uniform, varying, vec3 } from 'three/tsl';
 import * as THREE from 'three/webgpu';
 import type { TerrainSurface } from '../sim/terrain/terrain-surface.ts';
+import { horizonSpacing, tileCells } from './terrain-horizon.ts';
 import { groundTint, waterTint, wireTint } from './terrain-material.ts';
+import { type HorizonView, tileWindow } from './terrain-window.ts';
 
-interface TerrainTiles {
-	/** Reference used to skip identical uploads on unrelated scene changes. */
-	readonly surface: TerrainSurface;
-	/** Uploads a compatible surface in place. Returns false when layout or wetness changed. */
-	update(nextSurface: TerrainSurface): boolean;
-	/** Removes both draws and releases all shared allocations exactly once. */
-	dispose(): void;
-}
+type TileMesh = THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicNodeMaterial>;
+type TileWindow = ReturnType<typeof tileWindow>;
 
-/** Tile width in cells, contour opacity and triangle overlay at startup. */
-const defaults = { tileCells: 32, contours: 0.55, wireframe: false } as const;
+/** Contour opacity and triangle overlay at startup. */
+const defaults = { contours: 0.55, wireframe: false } as const;
 
-/** Renderer-owned live uniforms. Changes never invalidate CPU terrain or tile resources. */
+/** Renderer-owned live uniforms and the current tile allocation. */
 export class TerrainStyle {
 	private readonly opacity = uniform(defaults.contours);
 	private readonly overlay = uniform(Number(defaults.wireframe));
+	private tiles?: TerrainTiles;
 
 	/** Contour opacity from transparent to opaque. */
 	get contours(): number {
@@ -48,109 +36,119 @@ export class TerrainStyle {
 		this.overlay.value = Number(visible);
 	}
 
-	/** @internal Creates the two draws only when a new surface becomes active. */
-	attach(scene: THREE.Scene, surface: TerrainSurface): TerrainTiles {
-		const { tileCells } = defaults;
+	/** Reuses compatible layouts and shares the current view with the finite grid. */
+	sync(
+		scene: THREE.Scene,
+		surface: TerrainSurface | undefined,
+		radius: number | null
+	): HorizonView | undefined {
+		if (!surface) {
+			this.dispose();
+			return;
+		}
+		if (!this.tiles?.update(surface, radius)) {
+			this.dispose();
+			this.tiles = this.attach(scene, surface, radius);
+		}
+		return this.tiles.window.view;
+	}
+
+	/** Only horizon mode needs a camera update between scene changes. */
+	track(camera: THREE.Camera, scene: THREE.Scene): void {
+		this.tiles?.track(camera, scene);
+	}
+
+	/** Releases the active draws once, keeping the style reusable across scenes. */
+	dispose(): void {
+		this.tiles?.dispose();
+		this.tiles = undefined;
+	}
+
+	private attach(scene: THREE.Scene, surface: TerrainSurface, radius: number | null): TerrainTiles {
 		const geometry = new THREE.PlaneGeometry(tileCells, tileCells, tileCells, tileCells);
-		const texture = elevationTexture(surface);
-		const { address, point, heights, inside, tiles } = tileNodes(surface, texture);
+		const spacing = horizonSpacing(surface.spacing, radius ?? 0);
+		const window = tileWindow(geometry, surface, radius, spacing);
+		const { address, point, heights, inside, view } = window;
 		const depth = varying(heights.y.sub(heights.x));
-		const land = groundTint(varying(heights.x), depth, surface.wet, this.opacity);
+		const land = groundTint(varying(heights.x), depth, window.wet, this.opacity);
 		const mesh = (height: THREE.Node<'float'>, tint: THREE.Node<'vec3'>) => {
 			const material = new THREE.MeshBasicNodeMaterial({ fog: false, toneMapped: false });
 			material.positionNode = vec3(point.x, height, point.y);
-			material.colorNode = wireTint(tint, varying(address), this.overlay);
+			const ink = wireTint(tint, varying(address), this.overlay);
+			material.colorNode = view ? view.fade(ink, varying(point)) : ink;
+			// Combine the snapped origin and inverse camera in float64 before upload.
+			if (view) material.contextNode = context({ modelViewMatrix: highpModelViewMatrix });
 			const layer = new THREE.Mesh(geometry, material);
-			layer.count = tiles * tiles;
-			// Instance placement and vertical displacement happen in the vertex shader.
+			layer.count = window.count;
 			layer.frustumCulled = false;
 			return layer;
 		};
 		const ground = mesh(heights.x, land);
-		ground.material.maskNode = inside;
+		if (inside) ground.material.maskNode = inside;
 		const water = mesh(heights.y, waterTint(depth));
-		water.material.maskNode = inside.and(depth.greaterThan(0));
-		water.visible = surface.wet;
+		const submerged = depth.greaterThan(0);
+		water.material.maskNode = inside ? inside.and(submerged) : submerged;
+		water.visible = window.wet;
 		scene.add(ground, water);
-		return ownTiles(surface, ground, water, texture);
+		return new TerrainTiles(surface, window, ground, water);
 	}
 }
 
-type TileMesh = THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicNodeMaterial>;
+/** Owns both draws and their shared allocations for one compatible layout. */
+class TerrainTiles {
+	private disposed = false;
 
-/** Releases material bindings before the geometry and texture shared between layers. */
-function ownTiles(
-	surface: TerrainSurface,
-	ground: TileMesh,
-	water: TileMesh,
-	texture: THREE.DataTexture
-): TerrainTiles {
-	let currentSurface = surface;
-	let disposed = false;
-	return {
-		get surface(): TerrainSurface {
-			return currentSurface;
-		},
-		update(nextSurface: TerrainSurface): boolean {
-			if (disposed || !compatibleLayout(currentSurface, nextSurface)) return false;
-			const pixels = texture.image.data;
-			if (!(pixels instanceof Float32Array)) return false;
-			pixels.set(nextSurface.pack());
-			texture.needsUpdate = true;
-			water.visible = nextSurface.wet;
-			currentSurface = nextSurface;
+	/** Retains the snapshot for phase and field identity checks on subsequent frames. */
+	constructor(
+		private surface: TerrainSurface,
+		readonly window: TileWindow,
+		private readonly ground: TileMesh,
+		private readonly water: TileMesh
+	) {}
+
+	/** A8 structural update. Streaming layers update in place on the next camera pass. */
+	update(next: TerrainSurface, radius: number | null): boolean {
+		const { view, texture, wet } = this.window;
+		if ((view?.pool.radius ?? null) !== radius) return false;
+		if (view) {
+			if (next.waterEnabled !== wet || next.spacing !== this.surface.spacing) return false;
+			this.surface = next;
 			return true;
-		},
-		dispose() {
-			if (disposed) return;
-			disposed = true;
-			ground.removeFromParent();
-			water.removeFromParent();
-			ground.material.dispose();
-			water.material.dispose();
-			ground.geometry.dispose();
-			texture.dispose();
 		}
-	};
-}
+		if (next === this.surface) return true;
+		if (
+			next.size !== this.surface.size ||
+			next.spacing !== this.surface.spacing ||
+			next.wet !== wet
+		)
+			return false;
+		const pixels = texture.image.data;
+		if (!(pixels instanceof Float32Array)) return false;
+		pixels.set(next.pack());
+		texture.needsUpdate = true;
+		this.surface = next;
+		return true;
+	}
 
-function compatibleLayout(current: TerrainSurface, next: TerrainSurface): boolean {
-	return (
-		current.cells === next.cells &&
-		current.size === next.size &&
-		current.spacing === next.spacing &&
-		current.wet === next.wet
-	);
-}
+	/** Moves both layers together without mutating the caller's camera or scene graph. */
+	track(camera: THREE.Camera, scene: THREE.Scene): void {
+		const { view } = this.window;
+		if (!view) return;
+		view.track(camera, this.surface, scene);
+		this.ground.position.copy(view.pool.origin);
+		this.water.position.copy(view.pool.origin);
+		this.ground.count = this.water.count = view.pool.count;
+	}
 
-/** Computes integer lattice addresses, collapsing excess vertices on incomplete edge tiles. */
-function tileNodes(surface: TerrainSurface, texture: THREE.DataTexture) {
-	const { cells, size, spacing } = surface;
-	const { tileCells } = defaults;
-	const tiles = Math.ceil(cells / tileCells);
-	const tile = vec2(instanceIndex.mod(tiles), instanceIndex.div(tiles)).floor();
-	const vertices = tileCells + 1;
-	const local = vec2(vertexIndex.mod(vertices), vertexIndex.div(vertices)).floor();
-	const address = tile.mul(tileCells).add(local).min(cells);
-	const point = address.sub(cells / 2).mul(spacing);
-	const heights = textureLoad(texture, ivec2(address), 0).rg;
-	const inside = varying(point)
-		.abs()
-		.lessThanEqual(vec2(size / 2))
-		.all();
-	return { address, point, heights, inside, tiles };
-}
-
-/** RG32F, one texel per vertex. Filtering would change the CPU triangle contract. */
-function elevationTexture(surface: TerrainSurface): THREE.DataTexture {
-	const side = surface.cells + 1;
-	const texture = new THREE.DataTexture(
-		surface.pack(),
-		side,
-		side,
-		THREE.RGFormat,
-		THREE.FloatType
-	);
-	texture.needsUpdate = true;
-	return texture;
+	/** Releases material bindings before the geometry and texture shared between layers. */
+	dispose(): void {
+		if (this.disposed) return;
+		this.disposed = true;
+		this.ground.removeFromParent();
+		this.water.removeFromParent();
+		this.ground.material.dispose();
+		this.water.material.dispose();
+		this.ground.geometry.dispose();
+		this.window.texture.dispose();
+	}
 }
