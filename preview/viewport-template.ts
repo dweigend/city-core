@@ -1,4 +1,4 @@
-/** Sets up a CityScene viewport with its camera, GUI, frame loop, and teardown. */
+/** Sets up a CityScene viewport and shares renderer start, panels and teardown with lab viewers. */
 
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GUI } from 'three/addons/libs/lil-gui.module.min.js';
@@ -51,7 +51,8 @@ export async function createCityTemplate(options: CityTemplateOptions = {}): Pro
 	const container = options.container ?? document.getElementById(defaults.containerId);
 	if (!container) throw new Error(`Missing #${defaults.containerId}`);
 	const scene = new CityScene(options);
-	const renderer = await startRenderer(container);
+	const renderer = new CityRenderer({ container });
+	await startRenderer(renderer, () => renderer.dispose());
 	const { camera, controls } = buildCamera(renderer);
 	const panels = mountViewportPanels(container, options.title ?? defaults.title);
 	const { gui, stats } = panels;
@@ -59,21 +60,46 @@ export async function createCityTemplate(options: CityTemplateOptions = {}): Pro
 	const stopResize = watchResize(container, renderer, camera);
 	const viewport = { scene, renderer, camera, controls, gui, stats };
 	const stopFrames = startFrameLoop(viewport, () => void dispose());
-
-	let disposal: Promise<void> | undefined;
-	function dispose(): Promise<void> {
-		disposal ??= (async () => {
-			stopFrames();
-			stopResize();
-			scene.pause();
-			controls.dispose();
-			panels.dispose();
-			await renderer.dispose();
-		})();
-		return disposal;
-	}
-
+	const dispose = releaseOnce(async () => {
+		stopFrames();
+		stopResize();
+		scene.pause();
+		controls.dispose();
+		panels.dispose();
+		await renderer.dispose();
+	});
 	return { ...viewport, dispose };
+}
+
+/**
+ * Starts a mounted renderer and returns the element hosting its canvas. Awaits `release` and
+ * rethrows when the start fails, a newer run removed the canvas or `isWebGPU` reports false.
+ */
+export async function startRenderer(
+	renderer: { readonly domElement: HTMLCanvasElement; init(): Promise<unknown> },
+	release: () => Promise<void>,
+	isWebGPU?: () => boolean
+): Promise<HTMLElement> {
+	try {
+		await renderer.init();
+		const host = renderer.domElement.parentElement;
+		if (!host?.isConnected) throw new DOMException('Run stopped', 'AbortError');
+		if (isWebGPU && !isWebGPU()) throw new Error('WebGPU is required');
+		return host;
+	} catch (error) {
+		await release();
+		throw error;
+	}
+}
+
+/** Shares one teardown across calls, then drops it: a cached editor module keeps its disposer. */
+export function releaseOnce(release: (() => Promise<void>) | undefined): () => Promise<void> {
+	let disposal: Promise<void> | undefined;
+	return () => {
+		disposal ??= release?.() ?? Promise.resolve();
+		release = undefined;
+		return disposal;
+	};
 }
 
 /** Applies the current layout and subsequent breakpoint changes until the caller unsubscribes. */
@@ -109,23 +135,7 @@ export function mountViewportPanels(
 	return { gui, stats, dispose };
 }
 
-async function startRenderer(container: HTMLElement): Promise<CityRenderer> {
-	const renderer = new CityRenderer({ container });
-	try {
-		await renderer.init();
-		// A newer run may have removed this canvas while the backend was starting.
-		if (!renderer.domElement.isConnected) throw new DOMException('Run stopped', 'AbortError');
-	} catch (error) {
-		await renderer.dispose();
-		throw error;
-	}
-	return renderer;
-}
-
-function buildCamera(renderer: CityRenderer): {
-	camera: THREE.PerspectiveCamera;
-	controls: OrbitControls;
-} {
+function buildCamera(renderer: CityRenderer) {
 	const camera = new THREE.PerspectiveCamera(defaults.fieldOfView, 1, defaults.near, defaults.far);
 	camera.position.set(...defaults.cameraPosition);
 	const controls = new OrbitControls(camera, renderer.domElement);

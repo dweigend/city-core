@@ -5,6 +5,7 @@ import {
 	CityScene,
 	Grid,
 	type GridAdaptOptions,
+	type GridStyle,
 	type Ring,
 	type RiverPattern,
 	Terrain
@@ -34,12 +35,12 @@ const ranges = {
 	spacing: [1, 8, 0.5],
 	relief: [0, 140, 1],
 	sea: [-20, 50, 0.5],
+	grade: [0.15, 0.6, 0.01],
 	fraction: [0, 1, 0.01]
 } as const;
 
 /** Two districts in meters sharing the central north-south seam. */
 const districts = { width: 192, depth: 160, townCell: 16, terraceCell: 30, organic: 0.55 };
-const gradeRange = [0.15, 0.6, 0.01] as const;
 const initialGrade = 0.35;
 
 const dispose = await mount();
@@ -72,7 +73,11 @@ async function mount(): Promise<() => Promise<void>> {
 	const jump = flight.add(viewer.flight, 'jump').name('Jump +2 km');
 	jump.disable(!cityRenderer.horizon);
 	landscapeControls(viewer.gui.addFolder('Landscape'), cityScene, riverTerrain);
-	gridControls(viewer.gui.addFolder('Grid'), cityScene);
+	const cityGrid = cityDistricts();
+	const grid = viewer.gui.addFolder('Grid');
+	gridControls(grid, cityScene, cityGrid);
+	viewer.showGridMetrics(grid, cityGrid);
+	gridStyleControls(grid.addFolder('Grid style'), cityRenderer.gridStyle);
 	clockControls(viewer.gui.addFolder('Clock'), cityScene);
 	const surface = viewer.gui.addFolder('Surface');
 	surface.add(cityRenderer.terrainStyle, 'contours', ...ranges.fraction).name('Contours');
@@ -118,25 +123,17 @@ function coastControls(folder: GUI, terrain: Terrain): void {
 	const coast = { flooded: terrain.sea !== null, level: terrain.sea ?? 0 };
 	const flood = () => terrain.setValues({ sea: coast.flooded ? coast.level : null });
 	folder.add(coast, 'flooded').name('Sea').onChange(flood);
-	folder
-		.add(coast, 'level', ...ranges.sea)
-		.name('Sea level (m)')
-		.onFinishChange(flood);
+	folder.add(coast, 'level', ...ranges.sea).name('Sea level (m)').onFinishChange(flood);
 }
 
 /** Animate the scene clock. The viewer pauses it on disposal. */
 function clockControls(folder: GUI, cityScene: CityScene): void {
-	const actions = {
-		play: () => cityScene.play(),
-		pause: () => cityScene.pause(),
-		step: () => cityScene.tick(clock.advance),
-		reset: () => cityScene.reset()
-	};
+	const advance = () => cityScene.tick(clock.advance);
 	folder.add(cityScene, 'step').name('Scene step').disable().listen();
-	folder.add(actions, 'play').name('Play');
-	folder.add(actions, 'pause').name('Pause');
-	folder.add(actions, 'step').name(`Step (+${clock.advance})`);
-	folder.add(actions, 'reset').name('Reset');
+	folder.add(cityScene, 'play').name('Play');
+	folder.add(cityScene, 'pause').name('Pause');
+	folder.add({ advance }, 'advance').name(`Step (+${clock.advance})`);
+	folder.add(cityScene, 'reset').name('Reset');
 }
 
 /** Districts keep fixed addresses when the visible terrain window changes. */
@@ -166,8 +163,7 @@ function cityDistricts(): Grid {
 }
 
 /** Toggle the stitched root and replace only its adaptation settings while the river moves. */
-function gridControls(folder: GUI, cityScene: CityScene): void {
-	const cityGrid = cityDistricts();
+function gridControls(folder: GUI, cityScene: CityScene, cityGrid: Grid): void {
 	const settings: Required<GridAdaptOptions> & { visible: boolean; slopes: boolean } = {
 		visible: false,
 		terrain: 'height',
@@ -188,10 +184,16 @@ function gridControls(folder: GUI, cityScene: CityScene): void {
 			else cityGrid.removeFromParent();
 		});
 	folder.add(settings, 'terrain', ['height', 'none']).name('Adapt terrain').onChange(adapt);
-	folder.add(settings, 'shore', ['morph', 'none']).name('Shore morph').onChange(adapt);
+	folder.add(settings, 'shore', ['none', 'morph', 'clip']).name('Shore').onChange(adapt);
 	folder.add(settings, 'slopes').name('Snap slopes').onChange(adapt);
-	folder
-		.add(settings, 'maxGrade', ...gradeRange)
-		.name('Max grade')
-		.onChange(adapt);
+	folder.add(settings, 'maxGrade', ...ranges.grade).name('Max grade').onChange(adapt);
+}
+
+/** Live A8 uniforms: dragging changes shader inputs only and never rebuilds the grid. */
+function gridStyleControls(folder: GUI, gridStyle: GridStyle): void {
+	folder.add(gridStyle, 'opacity', ...ranges.fraction).name('Opacity');
+	folder.add(gridStyle, 'borderOpacity', ...ranges.fraction).name('Borders');
+	folder.add(gridStyle, 'seamOpacity', ...ranges.fraction).name('Seams');
+	folder.add(gridStyle, 'interiorOpacity', ...ranges.fraction).name('Interior');
+	folder.add(gridStyle, 'adaptedOpacity', ...ranges.fraction).name('Adapted');
 }

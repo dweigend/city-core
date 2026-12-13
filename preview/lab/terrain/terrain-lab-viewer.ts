@@ -3,14 +3,23 @@
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import type { GUI } from 'three/addons/libs/lil-gui.module.min.js';
 import { OrthographicCamera, Vector3 } from 'three/webgpu';
-import type { CityRenderer, CityScene, Terrain } from '#lib';
-import { frameTimeDecimals, mobileWidth, mountViewportPanels } from '../../viewport-template.ts';
+import type { CityRenderer, CityScene, Grid, Terrain } from '#lib';
+import {
+	frameTimeDecimals,
+	mobileWidth,
+	mountViewportPanels,
+	releaseOnce,
+	startRenderer
+} from '../../viewport-template.ts';
+import { watchGridMetrics } from './terrain-lab-grid-metrics.ts';
 
 interface TerrainViewer {
 	/** Shared lil-gui panel for the running script. */
 	readonly gui: GUI;
 	/** Continuous forward flight and a single jump along the current heading. */
 	readonly flight: { flying: boolean; jump(): void };
+	/** Adds live Cells, Edges and Adapt (ms) readouts for a root grid to a folder. */
+	showGridMetrics(folder: GUI, grid: Grid): void;
 	/** Cancels frames and releases the panels, orbit, observer and renderer once. */
 	dispose(): Promise<void>;
 }
@@ -36,10 +45,15 @@ export async function mountTerrainViewer(
 	cityScene: CityScene,
 	terrain: Terrain
 ): Promise<TerrainViewer> {
-	const container = await startRenderer(cityRenderer);
+	const container = await startRenderer(
+		cityRenderer,
+		() => cityRenderer.dispose(),
+		() => cityRenderer.backend === 'webgpu'
+	);
 	const panels = mountViewportPanels(container, 'Generative Terrain', viewport.panel);
 	const orbit = mountOrbit(container, cityRenderer, terrain);
 	const metrics = rendererMetrics(panels.gui);
+	const grid = watchGridMetrics(terrain);
 	const dispose = releaseOnce(async () => {
 		cancelAnimationFrame(frame);
 		orbit.dispose();
@@ -51,6 +65,7 @@ export async function mountTerrainViewer(
 	function render(now: number): void {
 		if (!cityRenderer.domElement.isConnected) return void dispose();
 		frame = requestAnimationFrame(render);
+		grid.update();
 		cityRenderer.render(cityScene, orbit.update((now - previous) / travel.milliseconds));
 		metrics.drawCalls = cityRenderer.stats.drawCalls;
 		metrics.frameMs = now - previous;
@@ -58,32 +73,7 @@ export async function mountTerrainViewer(
 		panels.stats.update();
 	}
 	let frame = requestAnimationFrame(render);
-	return { gui: panels.gui, flight: orbit.flight, dispose };
-}
-
-/** Releases the owned canvas if initialization fails or the shell has already unmounted. */
-async function startRenderer(cityRenderer: CityRenderer): Promise<HTMLElement> {
-	const container = cityRenderer.domElement.parentElement;
-	try {
-		if (!container) throw new Error('Missing terrain viewport');
-		await cityRenderer.init();
-		if (!container.isConnected) throw new DOMException('Run stopped', 'AbortError');
-		if (cityRenderer.backend !== 'webgpu') throw new Error('WebGPU is required');
-		return container;
-	} catch (error) {
-		await cityRenderer.dispose();
-		throw error;
-	}
-}
-
-/** Drops the closure after teardown so cached editor modules release their renderer. */
-function releaseOnce(release: (() => Promise<void>) | undefined): () => Promise<void> {
-	let pending: Promise<void> | undefined;
-	return () => {
-		pending ??= release?.() ?? Promise.resolve();
-		release = undefined;
-		return pending;
-	};
+	return { gui: panels.gui, flight: orbit.flight, showGridMetrics: grid.show, dispose };
 }
 
 /** Displays actual frame intervals including time between submissions. */

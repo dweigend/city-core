@@ -3,7 +3,12 @@
 import type { GUI } from 'three/addons/libs/lil-gui.module.min.js';
 import * as THREE from 'three/webgpu';
 import type { Grid } from '#lib';
-import { frameTimeDecimals, mountViewportPanels } from '../../viewport-template.ts';
+import {
+	frameTimeDecimals,
+	mountViewportPanels,
+	releaseOnce,
+	startRenderer
+} from '../../viewport-template.ts';
 import { mountCamera, mountPicker, panelWidth } from './grid-lab-camera.ts';
 import { drawGrid } from './grid-lab-drawing.ts';
 import { type GridInspection, inspectGrid } from './grid-lab-inspector.ts';
@@ -36,7 +41,7 @@ export async function createGridViewer(grid: Grid, child: Grid): Promise<GridVie
 	if (!container) throw new Error('Missing playground viewport');
 	const inspect = () => inspectGrid(grid.mesh, [grid.pattern, child.pattern]);
 	const initial = inspect();
-	const renderer = await startRenderer(container);
+	const renderer = await mountRenderer(container);
 	const scene = new THREE.Scene();
 	scene.background = new THREE.Color(BACKGROUND_COLOR);
 	const orbit = mountCamera(container, renderer, initial.mesh);
@@ -54,16 +59,6 @@ export async function createGridViewer(grid: Grid, child: Grid): Promise<GridVie
 
 	await startFrames(renderer, scene, orbit, panel, dispose);
 	return { gui: panel.gui, setFrames: view.setFrames, dispose };
-}
-
-// Imported editor modules keep their exported disposer even after the blob URL is revoked.
-function releaseOnce(release: (() => Promise<void>) | undefined): () => Promise<void> {
-	let disposal: Promise<void> | undefined;
-	return () => {
-		disposal ??= release?.() ?? Promise.resolve();
-		release = undefined;
-		return disposal;
-	};
 }
 
 function startFrames(
@@ -86,21 +81,18 @@ function startFrames(
 	});
 }
 
-async function startRenderer(container: HTMLElement): Promise<THREE.WebGPURenderer> {
+/** Appends a bare three.js canvas. A failed start removes it and keeps the original error. */
+async function mountRenderer(container: HTMLElement): Promise<THREE.WebGPURenderer> {
 	const renderer = new THREE.WebGPURenderer({ antialias: true });
 	container.append(renderer.domElement);
-	try {
-		await renderer.init();
-		if (!renderer.domElement.isConnected) throw new DOMException('Run stopped', 'AbortError');
-		if (!(renderer.backend instanceof THREE.WebGPUBackend)) throw new Error('WebGPU is required');
-		return renderer;
-	} catch (error) {
+	const release = async () => {
 		renderer.domElement.remove();
 		await renderer.dispose().catch(() => {
-			// A rejected initialization also rejects disposal. Preserve the original error.
+			// A rejected initialization also rejects disposal.
 		});
-		throw error;
-	}
+	};
+	await startRenderer(renderer, release, () => renderer.backend instanceof THREE.WebGPUBackend);
+	return renderer;
 }
 
 function mountPanels(container: HTMLElement, initial: GridInspection['metrics']) {

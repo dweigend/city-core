@@ -132,28 +132,48 @@ const cityGrid = new Grid({
 	adapt: { terrain: 'height', shore: 'morph', maxGrade: 0.35 }
 });
 cityScene.add(cityGrid);
+cityGrid.setValues({ adapt: { terrain: 'height', shore: 'clip' } }); // Drop flooded cells.
 cityGrid.setValues({ adapt: { terrain: 'height' } }); // Keep only vertical draping.
 cityGrid.setValues({ adapt: {} }); // Restore the planar mesh.
 ```
 
 Only the root Grid accepts active `adapt` settings. A supplied object replaces the previous settings.
-Both modes default to `'none'`. Omit `maxGrade` to disable slope snapping. Its unit is rise per
-horizontal meter, with a finite minimum of zero. JSON omits inactive settings.
+`adapt.terrain` is `'none' | 'height'` and `adapt.shore` is `'none' | 'morph' | 'clip'`. Both
+default to `'none'`. Omit `maxGrade` to disable slope snapping. Its unit is rise per horizontal
+meter, with a finite minimum of zero. JSON omits inactive settings.
 
 `height` samples the ground at each ring vertex, frame corner and `point(key, u, v)` location.
-Outside the window, height queries clamp to the nearest terrain boundary. Shore and grade snapping
-move shared XZ vertices within their incident cells. A detached tree or a scene without Terrain
-uses the original planar mesh. With Terrain present, CityRenderer always drapes the visible grid
-lines on the ground, even when CPU elevation sampling is off.
+Outside the window, height queries clamp to the nearest terrain boundary. `shore: 'morph'` and
+grade snapping move shared XZ vertices within their incident cells. `shore: 'clip'` drops every
+cell that is underwater at its ring center or at half or more of its ring vertices. An edge
+facing a dropped cell becomes an open border, `cellAt` returns `undefined` over the water and
+`cell(key)` throws `RangeError` for a dropped address. Every new terrain surface adapts the
+stitched planar mesh again, so a migrating river never accumulates drift. A detached tree or a
+scene without Terrain uses the original planar mesh.
+
+With Terrain present, CityRenderer always drapes the visible grid lines on the ground, even when
+CPU elevation sampling is off. Draping runs on the GPU: edges are split along the terrain
+triangles once per mesh, terrain size and spacing, and the vertex shader reads ground and water
+elevation from the terrain's height texture. A terrain change that leaves the mesh untouched
+uploads no grid buffers. Lines fade out under water.
 
 ### Render and save
 
 `init()` and `dispose()` are async; `renderer.backend` returns `'webgpu' | 'webgl2' | null`. Live terrain appearance uniforms (`renderer.terrainStyle.contours`, `renderer.terrainStyle.wireframe`) update without rebuilding CPU terrain snapshots.
 
+`renderer.gridStyle` holds the live uniforms of the grid lines: `visible`, the overall `opacity`
+and one opacity per edge class. Every opacity is in [0, 1]; other values throw `RangeError`.
+Setting one changes a shader input only and never rebuilds grid or terrain data.
+`borderOpacity` covers edges without a neighbor (outer border, authored gap, clipped shoreline),
+`seamOpacity` edges between districts, `interiorOpacity` edges inside a district and
+`adaptedOpacity` seam or interior edges with an endpoint moved by shore or slope adaptation.
+`meshEdgeClasses(grid.mesh)` returns the same class per half-edge as an `EDGE_CLASS_*` value.
+
 ```ts
 const renderer = new CityRenderer({ canvas });
 await renderer.init();
 renderer.render(scene, camera);
+renderer.gridStyle.interiorOpacity = 0.3; // Quieter parcel lines, no rebuild.
 
 scene.addEventListener('change', () => renderer.render(scene, camera));
 const copy = CityScene.fromJSON(scene.toJSON());
