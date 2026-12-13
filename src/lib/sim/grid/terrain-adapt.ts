@@ -1,29 +1,30 @@
-/** Adapts the validated planar mesh once per sibling surface, preserving all welded indices. */
+/** Adapts the validated planar mesh once per sibling surface, always from the stitched source. */
 
 import { findSceneTerrain } from '../terrain/terrain.ts';
 import type { TerrainSurface } from '../terrain/terrain-surface.ts';
-import { frameCell } from './cell-frame.ts';
+import { type AdaptLayout, type Contact, packMesh } from './adapted-mesh.ts';
 import type { Grid } from './city-grid.ts';
 import type { GridSnapshot } from './district-mesh.ts';
-import { type GridMesh, type GridPoint, POSITION_STRIDE } from './grid-mesh.ts';
+import type { GridMesh, GridPoint } from './grid-mesh.ts';
 import type { GridAdaptOptions } from './grid-options.ts';
 import { meshPoints, meshSides, verifyAdaptation } from './mesh-boundary.ts';
-import { distance, mix, onEdge, type Point, type Ring } from './planar-geometry.ts';
+import { distance, midpoint, mix, onEdge, type Point, type Ring } from './planar-geometry.ts';
 import { PointPool } from './point-pool.ts';
-import { groundHeight, nearestCrossing } from './terrain-trace.ts';
+import { clipShore } from './shore-clip.ts';
+import { groundHeight, nearestCrossing, terrainTrace } from './terrain-trace.ts';
 import { validRing } from './vertex-snap.ts';
 
 export interface AdaptedSnapshot extends GridSnapshot {
-	/** Identity of the stitched planar source, before any XZ or elevation change. */
+	/** Identity of the stitched planar source, before any XZ, elevation or clipping change. */
 	readonly base: GridMesh;
-	/** Immutable sibling surface used for snapping and optional draping. */
+	/** Immutable sibling surface used for snapping, clipping and optional draping. */
 	readonly surface: TerrainSurface;
 	/** Immutable neighborhoods and precision reused across moving river phases. */
-	readonly layout: ReturnType<typeof planarLayout>;
+	readonly layout: AdaptLayout;
 }
 
-interface Contact {
-	/** Adjacent vertices, incident faces and neighboring stops across a district border. */
+interface Adjacency {
+	/** Adjacent vertices, incident cells and neighboring stops across a district border. */
 	readonly neighbors: number[];
 	readonly faces: number[];
 	readonly seam: number[];
@@ -32,8 +33,10 @@ interface Contact {
 }
 
 /** Limit opposing moves to less than one edge, leaving space even at full strength. */
-const travelShare = 0.4;
-const damping = [1, 0.5, 0.25, 0.125] as const;
+const TRAVEL_SHARE = 0.4;
+
+/** Successively weaker fractions of a move, tried until every incident face stays valid. */
+const DAMPING = [1, 0.5, 0.25, 0.125] as const;
 
 /** Pulls from the original mesh on every cache miss so successive ticks never accumulate drift. */
 export function adaptGrid(
@@ -47,22 +50,16 @@ export function adaptGrid(
 	const base = snapshot.mesh;
 	if (cached?.base === base && cached.surface === surface) return cached;
 	const drape = adapt.terrain === 'height' ? surface : undefined;
-	const layout = cached?.base === base ? cached.layout : planarLayout(base, adapt);
-	const { original, faces, contacts, epsilon } = layout;
-	const points = [...original];
-	if (contacts) {
-		const targets = contacts.map((contact, i) =>
-			snapTarget(contact, original, i, surface, adapt, epsilon)
-		);
-		targets.forEach((target, i) => {
-			if (!target) return;
-			const incident = contacts[i].faces.map((cell) => faces[cell]);
-			moveVertex(points, original, i, target, incident, epsilon);
-		});
-		verifyAdaptation(base, original, points);
-	}
-	const mesh = packMesh(base, points, layout, drape);
-	return { ...snapshot, base, surface, drape, layout, mesh };
+	const layout =
+		cached?.base === base && sameRaster(cached.surface, surface)
+			? cached.layout
+			: planarLayout(base, adapt, surface);
+	const packed = packMesh(base, snapVertices(base, layout, surface, adapt), layout, drape);
+	const mesh = adapt.shore === 'clip' ? clipShore(packed, surface) : packed;
+	// Clipping renumbers cells, so their addresses need a matching lookup.
+	const indices =
+		mesh === packed ? snapshot.indices : new Map(mesh.cellKeys.map((key, cell) => [key, cell]));
+	return { ...snapshot, base, surface, drape, layout, mesh, indices };
 }
 
 /** The bilinear XZ frame can cross many triangles. Sample ground at the actual query point. */
@@ -70,19 +67,33 @@ export function terrainPoint(surface: TerrainSurface, point: GridPoint): GridPoi
 	return { ...point, y: groundHeight(surface, point.x, point.z) };
 }
 
-/** Build adjacency only for XZ adaptation. A height-only grid has no probes. */
-function planarLayout(base: GridMesh, adapt: GridAdaptOptions) {
+/** Probe traces follow raster lines only, so a moving river reuses them at a fixed pitch. */
+function sameRaster(first: TerrainSurface, second: TerrainSurface): boolean {
+	return first.size === second.size && first.spacing === second.spacing;
+}
+
+/** Builds adjacency and probes only for XZ snapping. Height and clip alone need neither. */
+function planarLayout(
+	base: GridMesh,
+	adapt: GridAdaptOptions,
+	surface: TerrainSurface
+): AdaptLayout {
 	const original = meshPoints(base);
 	const epsilon = new PointPool(original).epsilon;
 	const faces = base.cellKeys.map((_, cell) =>
 		Array.from(base.cellVertex.subarray(base.cellStart[cell], base.cellStart[cell + 1]))
 	);
-	const snap = adapt.shore === 'morph' || adapt.maxGrade !== undefined;
-	return { original, faces, epsilon, contacts: snap ? indexContacts(base) : undefined };
+	if (adapt.shore !== 'morph' && adapt.maxGrade === undefined) return { original, faces, epsilon };
+	const contacts = indexAdjacency(base).map((adjacency, vertex) => ({
+		neighbors: adjacency.neighbors,
+		faces: adjacency.faces,
+		traces: probeTraces(adjacency, original, vertex, surface, epsilon)
+	}));
+	return { original, faces, epsilon, contacts };
 }
 
-function indexContacts(mesh: GridMesh): Contact[] {
-	const contacts: Contact[] = mesh.vertexKeys.map(() => ({
+function indexAdjacency(mesh: GridMesh): Adjacency[] {
+	const adjacency: Adjacency[] = mesh.vertexKeys.map(() => ({
 		neighbors: [],
 		faces: [],
 		seam: [],
@@ -91,93 +102,95 @@ function indexContacts(mesh: GridMesh): Contact[] {
 	const districts = new Uint16Array(mesh.twin.length);
 	for (const { cell, side } of meshSides(mesh)) districts[side] = mesh.district[cell];
 	for (const { cell, side, twin, start, end } of meshSides(mesh)) {
-		const contact = contacts[start];
-		contact.faces.push(cell);
-		contact.neighbors.push(end);
+		const vertex = adjacency[start];
+		vertex.faces.push(cell);
+		vertex.neighbors.push(end);
 		if (twin < 0) {
-			contact.pinned = true;
-			contacts[end].pinned = true;
-		} else if (districts[side] !== districts[twin]) contact.seam.push(end);
+			vertex.pinned = true;
+			adjacency[end].pinned = true;
+		} else if (districts[side] !== districts[twin]) vertex.seam.push(end);
 	}
-	return contacts;
+	return adjacency;
 }
 
 /** Only probe along a straight seam at shared stops. Junctions and seam corners are fixed. */
-function snapTarget(
-	contact: Contact,
+function probeTraces(
+	adjacency: Adjacency,
 	points: Ring,
 	vertex: number,
 	surface: TerrainSurface,
-	adapt: GridAdaptOptions,
 	epsilon: number
-): Point | undefined {
-	if (contact.pinned) return;
+): Point[][] {
+	const { neighbors, seam, pinned } = adjacency;
+	if (pinned) return [];
 	const start = points[vertex];
-	const { neighbors, seam } = contact;
-	if (
-		seam.length &&
-		(seam.length !== 2 || !onEdge(start, [points[seam[0]], points[seam[1]]], epsilon))
-	)
-		return;
+	const straight = seam.length === 2 && onEdge(start, [points[seam[0]], points[seam[1]]], epsilon);
+	if (seam.length && !straight) return [];
+	return (seam.length ? seam : neighbors).map((index) =>
+		terrainTrace(surface, start, midpoint(start, points[index]))
+	);
+}
+
+/** Moves each free vertex toward its nearest crossing. Without probes the source is returned. */
+function snapVertices(
+	base: GridMesh,
+	layout: AdaptLayout,
+	surface: TerrainSurface,
+	adapt: GridAdaptOptions
+): Ring {
+	const { original, contacts } = layout;
+	if (!contacts) return original;
+	const points = [...original];
+	const targets = contacts.map((contact, vertex) =>
+		snapTarget(contact, layout, vertex, surface, adapt)
+	);
+	targets.forEach((target, vertex) => {
+		if (target) moveVertex(points, layout, contacts[vertex], vertex, target);
+	});
+	verifyAdaptation(base, original, points);
+	return points;
+}
+
+/** Travels toward the nearest crossing by a share of the shortest incident edge. */
+function snapTarget(
+	contact: Contact,
+	layout: AdaptLayout,
+	vertex: number,
+	surface: TerrainSurface,
+	adapt: GridAdaptOptions
+): Point | undefined {
+	const { original: points, epsilon } = layout;
+	const start = points[vertex];
 	let crossing: ReturnType<typeof nearestCrossing>;
-	for (const index of seam.length ? seam : neighbors) {
-		const middle = mix(start, points[index], 0.5);
-		crossing = nearestCrossing(surface, adapt, start, middle, crossing);
+	for (const trace of contact.traces) {
+		crossing = nearestCrossing(surface, adapt, start, trace, epsilon, crossing);
 	}
-	if (!crossing || crossing.offset <= epsilon) return;
-	const shortest = Math.min(...neighbors.map((index) => distance(start, points[index])));
-	return mix(start, crossing.point, Math.min(1, (travelShare * shortest) / crossing.offset));
+	if (!crossing) return;
+	const shortest = Math.min(...contact.neighbors.map((index) => distance(start, points[index])));
+	return mix(start, crossing.point, Math.min(1, (TRAVEL_SHARE * shortest) / crossing.offset));
 }
 
 /** Check already accepted neighbors in Float32 precision against the original area budget. */
 function moveVertex(
 	points: Point[],
-	original: Ring,
+	layout: AdaptLayout,
+	contact: Contact,
 	vertex: number,
-	target: Point,
-	incident: number[][],
-	epsilon: number
+	target: Point
 ): void {
-	const start = original[vertex];
-	const accepts = (face: number[]) =>
-		validRing(
-			face.map((i) => points[i]),
-			face.map((i) => original[i]),
-			epsilon
-		);
-	for (const strength of damping) {
+	const start = layout.original[vertex];
+	for (const strength of DAMPING) {
 		const [x, z] = mix(start, target, strength);
 		points[vertex] = [Math.fround(x), Math.fround(z)];
-		if (incident.every(accepts)) return;
+		if (facesValid(points, layout, contact)) return;
 	}
 	points[vertex] = start;
 }
 
-/** Reframe moved faces. Reuse each welded corner height, sampling synthetic frame corners separately. */
-function packMesh(
-	base: GridMesh,
-	points: Point[],
-	layout: ReturnType<typeof planarLayout>,
-	drape?: TerrainSurface
-): GridMesh {
-	const { faces, epsilon } = layout;
-	const position = base.position.slice();
-	const frame = base.frame.slice();
-	const heights = new Map<Point, number>();
-	const height = ([x, z]: Point) =>
-		drape ? groundHeight(drape, Math.fround(x), Math.fround(z)) : 0;
-	points.forEach((point, index) => {
-		const y = height(point);
-		heights.set(point, y);
-		position.set([point[0], y, point[1]], index * POSITION_STRIDE);
-	});
-	const corners = faces.flatMap((face, cell) => {
-		const ring = face.map((index) => points[index]);
-		return frameCell({ key: base.cellKeys[cell], ring }, epsilon).frame;
-	});
-	corners.forEach((point, index) => {
-		const y = heights.get(point) ?? height(point);
-		frame.set([point[0], y, point[1]], index * POSITION_STRIDE);
-	});
-	return Object.freeze({ ...base, position, frame });
+function facesValid(points: Ring, layout: AdaptLayout, contact: Contact): boolean {
+	const { original, faces, epsilon } = layout;
+	const ringOf = (source: Ring, cell: number) => faces[cell].map((index) => source[index]);
+	return contact.faces.every((cell) =>
+		validRing(ringOf(points, cell), ringOf(original, cell), epsilon)
+	);
 }

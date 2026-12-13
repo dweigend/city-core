@@ -3,7 +3,7 @@
 import { clamp } from 'three/src/math/MathUtils.js';
 import type { TerrainSurface } from '../terrain/terrain-surface.ts';
 import type { GridAdaptOptions } from './grid-options.ts';
-import { distance, mix, type Point } from './planar-geometry.ts';
+import { distance, midpoint, mix, type Point } from './planar-geometry.ts';
 
 interface Crossing {
 	/** World-space position on the probed edge. */
@@ -15,12 +15,20 @@ interface Crossing {
 }
 
 /** Halvings of one triangle interval, finer than Float32 coordinate precision. */
-const bisections = 24;
+const BISECTIONS = 24;
+
+/** X and Z components of a point. */
+const AXES = [0, 1] as const;
 
 /** Clamps both axes for vertices outside the finite ground window. */
 export function groundHeight(surface: TerrainSurface, x: number, z: number): number {
-	const radius = surface.size / 2;
-	return surface.sample(clamp(x, -radius, radius), clamp(z, -radius, radius)).height;
+	return clampedSample(surface, x, z).height;
+}
+
+/** True where the water table lies above the ground. Always dry without a water source. */
+export function submerged(surface: TerrainSurface, x: number, z: number): boolean {
+	const { height, level } = clampedSample(surface, x, z);
+	return level !== null && height < level;
 }
 
 /** Clips to the square, then splits at raster rows, columns and the u + v = 1 diagonals. */
@@ -28,7 +36,7 @@ export function terrainTrace(surface: TerrainSurface, start: Point, end: Point):
 	const radius = surface.size / 2;
 	let enter = 0;
 	let leave = 1;
-	for (const axis of [0, 1]) {
+	for (const axis of AXES) {
 		const delta = end[axis] - start[axis];
 		if (!delta && Math.abs(start[axis]) > radius) return [];
 		if (!delta) continue;
@@ -40,63 +48,75 @@ export function terrainTrace(surface: TerrainSurface, start: Point, end: Point):
 	if (enter >= leave) return [];
 	const first = mix(start, end, enter);
 	const last = mix(start, end, leave);
-	const stops = new Set([0, 1]);
+	const stops = [0, 1];
 	const { spacing } = surface;
 	addStops(stops, first[0], last[0], spacing);
 	addStops(stops, first[1], last[1], spacing);
 	addStops(stops, first[0] + first[1], last[0] + last[1], spacing);
-	return [...stops]
-		.sort((firstStop, lastStop) => firstStop - lastStop)
+	stops.sort((firstStop, lastStop) => firstStop - lastStop);
+	return stops
+		.filter((fraction, i) => fraction !== stops[i - 1])
 		.map((fraction) => {
 			const [x, z] = mix(first, last, fraction);
 			return [clamp(x, -radius, radius), clamp(z, -radius, radius)];
 		});
 }
 
-/** Finds the closest crossing toward an adjacent vertex, including dry-to-dry river cuts. */
+/** Walks a trace from its vertex to the closest crossing beyond the weld distance. */
 export function nearestCrossing(
 	surface: TerrainSurface,
 	adapt: GridAdaptOptions,
 	start: Point,
-	end: Point,
+	trace: readonly Point[],
+	epsilon: number,
 	best?: Crossing
 ): Crossing | undefined {
-	const trace = terrainTrace(surface, start, end);
 	if (!trace.length) return best;
-	let previous = trace[0];
 	const morph = adapt.shore === 'morph';
 	const threshold = adapt.maxGrade ?? Infinity;
+	const exceeds = (point: Point) =>
+		threshold < Infinity && surface.sample(...point).grade > threshold;
+	let previous = trace[0];
 	let clearance = shoreDistance(surface, previous, morph);
-	let steep = surface.sample(...previous).grade > threshold;
-	for (const point of trace.slice(1)) {
-		const offset = distance(start, previous);
-		if (best && offset > best.offset) return best;
-		const next = shoreDistance(surface, point, morph);
-		const bank = bankCrossing(surface, previous, point, clearance, next);
-		const slope =
-			threshold < Infinity && surface.sample(...mix(previous, point, 0.5)).grade > threshold;
-		if (steep !== slope) best = chooseSlope(previous, offset, best);
-		if (bank) return chooseBank(start, bank, best);
+	let steep = exceeds(previous);
+	for (let i = 1; i < trace.length; i++) {
+		if (best && distance(start, previous) > best.offset) return best;
+		const next = shoreDistance(surface, trace[i], morph);
+		const slope = exceeds(midpoint(previous, trace[i]));
+		if (steep !== slope) best = nearer(crossingAt(start, previous, false), epsilon, best);
+		const bank = bankCrossing(surface, previous, trace[i], clearance, next);
+		const shore = bank && crossingAt(start, bank, true);
+		// A dry-to-dry river cut still has its far bank ahead of a crossing at the vertex.
+		if (shore && shore.offset > epsilon) return nearer(shore, epsilon, best);
 		steep = slope;
-		previous = point;
+		previous = trace[i];
 		clearance = next;
 	}
 	// The two half-edge probes can meet exactly on a raster break.
-	if (threshold === Infinity) return best;
-	const endSteep = surface.sample(...previous).grade > threshold;
-	if (steep === endSteep) return best;
-	return chooseSlope(previous, distance(start, previous), best);
+	if (steep === exceeds(previous)) return best;
+	return nearer(crossingAt(start, previous, false), epsilon, best);
 }
 
-function chooseSlope(point: Point, offset: number, best?: Crossing): Crossing {
-	if (best && best.offset <= offset) return best;
-	return { point, offset, shore: false };
+function clampedSample(surface: TerrainSurface, x: number, z: number) {
+	const radius = surface.size / 2;
+	return surface.sample(clamp(x, -radius, radius), clamp(z, -radius, radius));
 }
 
-function addStops(stops: Set<number>, start: number, end: number, pitch: number): void {
+function crossingAt(start: Point, point: Point, shore: boolean): Crossing {
+	return { point, offset: distance(start, point), shore };
+}
+
+/** A crossing within the weld distance is the vertex itself and never hides a farther one. */
+function nearer(candidate: Crossing, epsilon: number, best?: Crossing): Crossing | undefined {
+	if (candidate.offset <= epsilon) return best;
+	if (!best || candidate.offset < best.offset) return candidate;
+	return candidate.shore && !best.shore && candidate.offset === best.offset ? candidate : best;
+}
+
+function addStops(stops: number[], start: number, end: number, pitch: number): void {
 	const first = Math.floor(Math.min(start, end) / pitch) + 1;
 	const limit = Math.max(start, end) / pitch;
-	for (let i = first; i < limit; i++) stops.add((i * pitch - start) / (end - start));
+	for (let i = first; i < limit; i++) stops.push((i * pitch - start) / (end - start));
 }
 
 function shoreDistance(surface: TerrainSurface, point: Point, enabled = true): number {
@@ -117,16 +137,10 @@ function bankCrossing(
 	if (next === 0) return end;
 	const wet = clearance < 0;
 	if (wet === next < 0) return;
-	for (let i = 0; i < bisections; i++) {
-		const middle = mix(start, end, 0.5);
+	for (let i = 0; i < BISECTIONS; i++) {
+		const middle = midpoint(start, end);
 		if (shoreDistance(surface, middle) < 0 === wet) start = middle;
 		else end = middle;
 	}
-	return mix(start, end, 0.5);
-}
-
-function chooseBank(start: Point, point: Point, best?: Crossing): Crossing {
-	const offset = distance(start, point);
-	if (best && (offset > best.offset || (offset === best.offset && best.shore))) return best;
-	return { point, offset, shore: true };
+	return midpoint(start, end);
 }

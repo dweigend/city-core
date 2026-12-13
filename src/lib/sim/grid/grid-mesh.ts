@@ -14,7 +14,7 @@ export interface GridMesh {
 	readonly cellStart: Uint32Array;
 	/** Origin vertex per half-edge, in counterclockwise ring order. */
 	readonly cellVertex: Uint32Array;
-	/** Opposite half-edge or -1 on the outer boundary. */
+	/** Opposite half-edge, or -1 on an outer border, authored gap or clipped shoreline. */
 	readonly twin: Int32Array;
 	/** Four XYZ points per cell in UV order, 12 floats in meters. */
 	readonly frame: Float32Array;
@@ -26,6 +26,8 @@ export interface GridMesh {
 	readonly cellKeys: readonly string[];
 	/** Welded XZ coordinate key per vertex. */
 	readonly vertexKeys: readonly string[];
+	/** One per vertex shifted in XZ by terrain adaptation. Absent on a planar mesh. */
+	readonly vertexMoved?: Uint8Array;
 }
 
 export interface GridPoint {
@@ -53,18 +55,18 @@ export interface GridCell {
 /** XYZ components per packed vertex. */
 export const POSITION_STRIDE = 3;
 
+/** Floats per packed cell frame, four XYZ corners. */
+export const FRAME_STRIDE = 4 * POSITION_STRIDE;
+
 /** Assigns one index to each welded point and pairs oppositely directed half-edges. */
 export function buildMesh(cells: readonly MeshCell[], districtKeys: string[]): GridMesh {
 	const vertices = new Map<Point, number>();
 	const position: number[] = [];
-	const cellVertex: number[] = [];
+	const cellVertex = cells
+		.flatMap((cell) => cell.ring)
+		.map((point) => indexVertex(point, vertices, position));
 	const cellStart = [0];
-	for (const cell of cells) {
-		for (const point of cell.ring) {
-			cellVertex.push(indexVertex(point, vertices, position));
-		}
-		cellStart.push(cellVertex.length);
-	}
+	for (const { ring } of cells) cellStart.push(cellStart[cellStart.length - 1] + ring.length);
 	return Object.freeze({
 		position: Float32Array.from(position),
 		cellVertex: Uint32Array.from(cellVertex),
@@ -76,15 +78,6 @@ export function buildMesh(cells: readonly MeshCell[], districtKeys: string[]): G
 		cellKeys: Object.freeze(cells.map((cell) => cell.key)),
 		vertexKeys: Object.freeze(Array.from(vertices.keys(), String))
 	});
-}
-
-/** Finds the first containing ring by mesh index, or -1 outside the grid. */
-export function locateCell(mesh: GridMesh, x: number, z: number): number {
-	if (!Number.isFinite(x) || !Number.isFinite(z)) return -1;
-	for (let cell = 0; cell < mesh.cellKeys.length; cell++) {
-		if (insideRing(mesh, cell, x, z)) return cell;
-	}
-	return -1;
 }
 
 /** Reads the full topology of a cell, including neighbors across subdivided sides. */
@@ -126,8 +119,6 @@ export function sampleCell(mesh: GridMesh, cell: number, u: number, v: number): 
 	return { x, y, z };
 }
 
-const FRAME_STRIDE = 4 * POSITION_STRIDE;
-
 function pointAt(buffer: Float32Array, offset: number): GridPoint {
 	return { x: buffer[offset], y: buffer[offset + 1], z: buffer[offset + 2] };
 }
@@ -163,26 +154,6 @@ function pairTwins(starts: number[], vertices: number[]): Int32Array {
 		twins[twin] = side;
 	}
 	return twins;
-}
-
-function insideRing(mesh: GridMesh, cell: number, x: number, z: number): boolean {
-	const { position, cellStart, cellVertex } = mesh;
-	const limit = cellStart[cell + 1];
-	let start = POSITION_STRIDE * cellVertex[limit - 1];
-	let inside = false;
-	for (let side = cellStart[cell]; side < limit; side++) {
-		const end = POSITION_STRIDE * cellVertex[side];
-		const startX = position[start];
-		const startZ = position[start + 2];
-		const endX = position[end];
-		const endZ = position[end + 2];
-		const cross = (endX - startX) * (z - startZ) - (endZ - startZ) * (x - startX);
-		if (cross === 0 && (x - startX) * (x - endX) <= 0 && (z - startZ) * (z - endZ) <= 0)
-			return true;
-		if (startZ > z !== endZ > z && cross > 0 === endZ > startZ) inside = !inside;
-		start = end;
-	}
-	return inside;
 }
 
 function sideCell(mesh: GridMesh, side: number): number {

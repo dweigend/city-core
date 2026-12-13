@@ -1,6 +1,7 @@
 /** Owns district inputs and the root mesh shared by all grids in a district tree. */
 
 import { CityNode, type CityNodeJSON, defineKind } from '../city-node.ts';
+import { locateCell } from './cell-lookup.ts';
 import { cellIndex, compileDistricts, type GridSnapshot, plannedSeed } from './district-mesh.ts';
 import * as geometry from './grid-mesh.ts';
 import * as options from './grid-options.ts';
@@ -99,9 +100,8 @@ export class Grid extends CityNode {
 		if (inputs.adapt && this.parent instanceof Grid)
 			throw new RangeError('Only a root Grid may set adapt');
 		if (!Object.keys(patch).length) return this;
-		if (name && name !== this.name && this.parent?.children.some((node) => node.name === name)) {
+		if (name && name !== this.name && this.parent?.children.some((node) => node.name === name))
 			throw new RangeError('name must be unique among siblings');
-		}
 		this.prepared = Object.keys(patch).every((key) => key === 'adapt')
 			? this.rootGrid.snapshot
 			: this.compile(new Set(), name, options.resolveGridValues(inputs));
@@ -120,7 +120,7 @@ export class Grid extends CityNode {
 	/** Returns a district-qualified address, or undefined outside the root. */
 	cellAt(x: number, z: number): string | undefined {
 		const mesh = this.mesh;
-		return mesh.cellKeys[geometry.locateCell(mesh, x, z)];
+		return mesh.cellKeys[locateCell(mesh, x, z)];
 	}
 
 	/** Reads a ring and its neighbors. An unknown address throws RangeError. */

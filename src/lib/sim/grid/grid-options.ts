@@ -187,11 +187,11 @@ function readAdapt(value: unknown): GridAdaptOptions | undefined {
 	const { terrain = 'none', shore = 'none', maxGrade } = value;
 	if (terrain !== 'none' && terrain !== 'height')
 		throw new RangeError('adapt.terrain must be none or height');
-	if (shore !== 'none' && shore !== 'morph')
-		throw new RangeError('adapt.shore must be none or morph');
+	if (shore !== 'none' && shore !== 'morph' && shore !== 'clip')
+		throw new RangeError('adapt.shore must be none, morph or clip');
 	const inputs: GridAdaptOptions = {
 		...(terrain === 'height' && { terrain }),
-		...(shore === 'morph' && { shore }),
+		...(shore !== 'none' && { shore }),
 		...(maxGrade !== undefined && {
 			maxGrade: validateNumber('adapt.maxGrade', maxGrade, { type: 'number', min: 0 })
 		})

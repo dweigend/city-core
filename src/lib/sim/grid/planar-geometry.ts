@@ -13,6 +13,9 @@ export interface Bounds {
 
 export const tolerance = 1e-8;
 
+/** Fraction of a segment at its halfway point. */
+const HALFWAY = 0.5;
+
 /** Returns the displacement from the origin to the point. */
 export function subtract(point: Point, origin: Point): Point {
 	return [point[0] - origin[0], point[1] - origin[1]];
@@ -36,6 +39,11 @@ export function turn(start: Point, middle: Point, end: Point): number {
 /** Interpolates along a directed segment, with endpoints at zero and one. */
 export function mix(start: Point, end: Point, fraction: number): Point {
 	return [start[0] + fraction * (end[0] - start[0]), start[1] + fraction * (end[1] - start[1])];
+}
+
+/** Returns the point halfway along a segment. */
+export function midpoint(start: Point, end: Point): Point {
+	return mix(start, end, HALFWAY);
 }
 
 /** Averages vertex positions with equal weight. */

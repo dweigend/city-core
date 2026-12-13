@@ -89,8 +89,8 @@ export type PolygonsOptions = CommonOptions & {
 export interface GridAdaptOptions {
 	/** Sample ground elevation in meters. Defaults to 'none'. */
 	readonly terrain?: 'none' | 'height';
-	/** Attract nearby corners to the waterline. Defaults to 'none'. */
-	readonly shore?: 'none' | 'morph';
+	/** 'morph' pulls nearby corners to the waterline, 'clip' drops submerged cells. Default 'none'. */
+	readonly shore?: 'none' | 'morph' | 'clip';
 	/** Nonnegative rise per horizontal meter at the slope boundary. Omit to disable. */
 	readonly maxGrade?: number;
 }
