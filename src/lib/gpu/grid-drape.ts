@@ -12,7 +12,7 @@ export interface DrapeSample {
 	readonly gradient: THREE.Node<'vec2'>;
 }
 
-/** Shares the finite crop's texture. A streaming window gets one owned copy of the grid's area. */
+/** Shares the finite crop's texture. A streaming window gets one owned copy at pool spacing. */
 export class GridDrape {
 	private readonly texture: THREE.DataTexture;
 	private readonly cells: number;
@@ -28,9 +28,11 @@ export class GridDrape {
 		this.spacing = lattice.spacing;
 	}
 
-	/** True while the texture still has the window's layout and the lattice's dimensions. */
+	/** True while the texture still matches the window layout, lattice dimensions and pitch. */
 	fits(window: TileWindow, lattice: TerrainSurface): boolean {
-		return window === this.window && lattice.cells === this.cells;
+		return (
+			window === this.window && lattice.cells === this.cells && lattice.spacing === this.spacing
+		);
 	}
 
 	/** A8 heights upload in place. The finite crop's texture is refreshed by its tiles. */

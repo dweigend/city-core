@@ -38,7 +38,11 @@ export function packMesh(
 		drapeHeights(buffers.position, drape);
 		drapeHeights(buffers.frame, drape);
 	}
-	return Object.freeze({ ...base, ...buffers, ...(vertexMoved && { vertexMoved }) });
+	return Object.freeze({
+		...base,
+		...buffers,
+		...(vertexMoved ? { vertexMoved } : { planarSource: base })
+	});
 }
 
 /** Writes shifted XZ positions, reframes every cell touching one and flags the vertices. */

@@ -50,10 +50,14 @@ export function edgesFit(
 	return sameMeshes(edges, meshes);
 }
 
-/** Identity comparison of the traced root snapshots. */
+/** Identity comparison of the traced root XZ topologies (height-only draping reuses planarSource). */
 export function sameMeshes(edges: GridEdges | undefined, meshes: readonly GridMesh[]): boolean {
 	if (edges?.meshes.length !== meshes.length) return false;
-	return meshes.every((mesh, i) => mesh === edges.meshes[i]);
+	return meshes.every((mesh, i) => planarIdentity(mesh) === planarIdentity(edges.meshes[i]));
+}
+
+function planarIdentity(mesh: GridMesh): GridMesh {
+	return mesh.planarSource ?? mesh;
 }
 
 /** A8 structure upload. Elevations stay out of the buffers, so terrain ticks never return here. */

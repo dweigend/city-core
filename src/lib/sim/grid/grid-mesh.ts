@@ -28,6 +28,8 @@ export interface GridMesh {
 	readonly vertexKeys: readonly string[];
 	/** One per vertex shifted in XZ by terrain adaptation. Absent on a planar mesh. */
 	readonly vertexMoved?: Uint8Array;
+	/** Planar source identity when XZ vertices and topology stayed identical across draping. */
+	readonly planarSource?: GridMesh;
 }
 
 export interface GridPoint {
