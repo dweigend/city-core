@@ -58,8 +58,8 @@ const channel = {
 	flare: 0.55 // maximum fractional bank widening
 } as const;
 
-/** Island spacing in meters, opening threshold and branch width as fractions. */
-const islands = { spacing: 174, onset: 0.25, width: 0.6, turn: 2 * Math.PI } as const;
+/** Island spacing in meters, golden-ratio² cluster period (incommensurate with spacing) and branch shape as fractions. */
+const islands = { spacing: 174, beat: 2.618, onset: 0.25, width: 0.6, turn: 2 * Math.PI } as const;
 
 /** Resolves the shape once per landscape without consuming the river course's random stream. */
 export function riverShape(seed: number, { riverPattern, relief }: TerrainInputs): RiverShape {
@@ -103,10 +103,11 @@ function fraction(seed: number, key: string): number {
 	return hashSeed(seed, 'terrain', key) / selection.seedRange;
 }
 
-/** Merges both branches over a finite reach between consecutive islands. */
+/** Groups island openings into clusters separated by single-thread reaches. */
 function islandOpening(downstream: number, phase: number): number {
 	const angle = (islands.turn * downstream) / islands.spacing + phase;
-	return smoothstep((1 + Math.cos(angle)) / 2, islands.onset, 1);
+	const cluster = (1 + Math.cos(angle / islands.beat)) / 2;
+	return smoothstep((cluster * (1 + Math.cos(angle))) / 2, islands.onset, 1);
 }
 
 /** Positive side means an inside shoal. The opposite bank cuts down more steeply. */

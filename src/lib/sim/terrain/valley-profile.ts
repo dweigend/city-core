@@ -30,7 +30,7 @@ const banks = {
 const rock = {
 	warpScale: 182,
 	displacement: 23,
-	outcrop: 14,
+	outcrop: 42,
 	gain: 0.015,
 	onset: [0.07, 0.29],
 	shoulder: [0, 0.16]

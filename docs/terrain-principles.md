@@ -48,9 +48,9 @@ Pointwise noise fields provide organic relief everywhere and scale effortlessly 
 
 ### Relief detail and appearance
 
-`roughness` controls transverse distortion, side hollows and a 14 m outcrop octave gated to the walls. Broad ridges and the primary drainage network remain visible at zero roughness. The lower floodplain stays clear of outcrop detail.
+`roughness` controls transverse distortion, side hollows and a 42 m outcrop octave gated to the walls. Broad ridges and the primary drainage network remain visible at zero roughness. The lower floodplain stays clear of outcrop detail.
 
-`terrain-material.ts` lights smooth terrain normals from the northwest at 45°. Warm sun and cool ambient light (0.42) reveal the valley walls. Meadow green gives way to warm sage with increasing clearance above the water table, or absolute elevation when water is disabled. Steep slopes expose slate. A narrow gravel band marks the shore. Interpolated depth alone shades water from turquoise to deep blue.
+`terrain-material.ts` lights smooth terrain normals from the northwest at 45°. Warm sun and cool ambient light (0.42) reveal the valley walls. Meadow green gives way to warm sage with increasing clearance above the water table, or absolute elevation when water is disabled. Steep slopes expose neutral warm-grey rock. A narrow gravel band marks the shore. Interpolated depth alone shades water from turquoise to deep blue.
 
 Index contours mark every 25 m of absolute elevation. Finer 5 m contours fade first as `fwidth` grows. The two masks combine by maximum so index lines keep the same weight where both intervals coincide. The lab inherits `cityRenderer.terrainStyle.contours = 0.55`. Contours and wireframe both update through uniforms without rebuilding the terrain.
 
@@ -99,7 +99,7 @@ Index contours mark every 25 m of absolute elevation. Finer 5 m contours fade fi
 | `terraces` | ratio (`0..1`) | `0` | Blends valley cross-section from smooth ramp to two calm buildable terrace benches. |
 | `roughness` | ratio (`0..1`) | `0.55` | Strength of wall distortion, secondary hollows and outcrop detail. |
 | `runoff` | ratio (`0..1`) | `0` | Activates and scales the carved generative river channel (`0` disables the river). |
-| `sinuosity` | ratio (`0..1`) | `0` | Controls excess guide length up to 32%, scaled by the pattern. |
+| `sinuosity` | ratio (`0..1`) | `0` | Controls excess guide length up to 32% at bend-train peaks, scaled by the pattern; calm reaches retain 35% of bend amplitude. |
 | `riverPattern` | string | `'auto'` | Picks by seed and relief or accepts `'meander'`, `'bend'`, `'braided'` or `'straight'`. |
 | `sea` | `number \| null` (m) | `null` | Optional horizontal sea level datum (`null` = disabled). |
 | `mobility` | ratio (`0..1`) | `0` | Closed-form river meander migration speed driven by `cityScene.tick(n)`. |
@@ -111,9 +111,9 @@ Index contours mark every 25 m of absolute elevation. Finer 5 m contours fade fi
 | `waterAt(x, z)` | `number \| null` (m) | — | Water elevation in meters on wet points, `null` on dry land. |
 | `shoreAt(x, z)` | `number \| null` (m) | — | Signed vertical clearance `ground - water` (`< 0` wet, `0` shoreline, `null` when no water source exists). |
 
-All patterns share the same calibrated guide and bank profile. A bend adds odd third harmonics to the heading. Braided reaches open two channels around dry bars where the shared water level permits. The straight guide retains the long valley drift.
+All patterns share the same calibrated guide and bank profile. A bend adds odd third harmonics to the heading. Braided reaches group island openings into clusters separated by single-thread reaches where the shared water level permits. The straight guide retains the long valley drift.
 
-For a moving channel the guide advances by `(0.25 × mobility × step) mod period` meters. A hyperbolic tangent limits lateral motion to 12 m. Confinement derived from local valley width narrows the channel and reduces both fixed and moving offsets in gorges. Guide curvature shapes inner shoals and outer cut banks. Terraces stay fixed. A dry or stationary channel reuses its surface across ticks.
+For a moving channel the guide advances by `(0.25 × mobility × step) mod period` meters. A hyperbolic tangent limits lateral motion to 12 m. Confinement derived from local valley width and a seeded bend-train envelope narrow gorges and alternate bend trains with calmer reaches for both fixed and moving offsets. Guide curvature shapes inner shoals and outer cut banks. Terraces stay fixed. A dry or stationary channel reuses its surface across ticks.
 
 ---
 

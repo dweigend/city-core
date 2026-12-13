@@ -10,7 +10,7 @@ type Tint = Node<'vec3'>;
 const land = {
 	meadow: 0x609d80,
 	upland: 0xc8be83,
-	cliff: 0x909ca4,
+	cliff: 0xa69f90,
 	gravel: 0xe6d4ad,
 	highland: 48,
 	bank: 1.5,
