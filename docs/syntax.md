@@ -93,9 +93,33 @@ scene.add(paths);
 paths.connect(a, b, { kind: 'bridge' });
 ```
 
+### Generative terrain
+
+```ts
+const cityScene = new CityScene({ seed: 42 });
+const valleyTerrain = new Terrain({ name: 'watershed' });
+cityScene.add(valleyTerrain);
+
+valleyTerrain.setValues({
+	size: 512,
+	spacing: 2,
+	relief: 72,
+	terraces: 0.36,
+	roughness: 0.55,
+	runoff: 0.68,
+	sinuosity: 0.83,
+	sea: 3
+});
+
+valleyTerrain.heightAt(0, 0);
+valleyTerrain.gradeAt(0, 0);
+valleyTerrain.waterAt(0, 0);
+valleyTerrain.shoreAt(0, 0);
+```
+
 ### Render and save
 
-`init()` and `dispose()` are async; `renderer.backend` returns `'webgpu' | 'webgl2' | null`.
+`init()` and `dispose()` are async; `renderer.backend` returns `'webgpu' | 'webgl2' | null`. Live terrain appearance uniforms (`renderer.terrainStyle.contours`, `renderer.terrainStyle.wireframe`) update without rebuilding CPU terrain snapshots.
 
 ```ts
 const renderer = new CityRenderer({ canvas });

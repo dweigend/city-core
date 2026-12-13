@@ -3,6 +3,7 @@
 import * as THREE from 'three/webgpu';
 import type { ChangeListener } from '../sim/city-node.ts';
 import type { CityScene } from '../sim/city-scene.ts';
+import { findSceneTerrain } from '../sim/terrain/terrain.ts';
 import {
 	buildBoxes,
 	buildGround,
@@ -11,6 +12,7 @@ import {
 	defaults as stageDefaults,
 	syncBlocks
 } from './renderer-stage.ts';
+import { TerrainStyle } from './terrain-tiles.ts';
 
 export interface CityRendererOptions {
 	/** Caller-owned canvas. If omitted, the renderer creates one. */
@@ -30,6 +32,7 @@ export interface RenderStats {
 	readonly frameMs: number;
 }
 
+/** Pixel ratio cap, fallback CSS pixels, exposure multiplier and fog distances in meters. */
 export const defaults = {
 	maxPixelRatio: 2,
 	canvasWidth: 800,
@@ -46,6 +49,12 @@ export class CityRenderer {
 	readonly threeScene: THREE.Scene;
 	readonly domElement: HTMLCanvasElement;
 
+	private readonly terrain = new TerrainStyle();
+	/** A8 live appearance controls, retained when switching scenes. */
+	readonly terrainStyle: Pick<TerrainStyle, 'contours' | 'wireframe'> = this.terrain;
+
+	private readonly ground = buildGround();
+	private terrainTiles?: ReturnType<TerrainStyle['attach']>;
 	private lastFrame: RenderStats = Object.freeze({ drawCalls: 0, frameMs: 0 });
 	private readonly blocks = buildBoxes(defaults.blocks.capacity);
 	private readonly disposables: Disposable[] = [];
@@ -103,6 +112,8 @@ export class CityRenderer {
 		if (this.disposal) return this.disposal;
 		this.watched?.removeEventListener('change', this.markDirty);
 		this.watched = null;
+		this.terrainTiles?.dispose();
+		this.terrainTiles = undefined;
 		this.blocks.dispose();
 		for (const item of this.disposables) item.dispose();
 		this.disposables.length = 0;
@@ -148,7 +159,7 @@ export class CityRenderer {
 		scene.background = new THREE.Color(background);
 		scene.fog = new THREE.Fog(background, defaults.fogNear, defaults.fogFar);
 		const lights = buildLights();
-		const ground = buildGround();
+		const ground = this.ground;
 		scene.add(lights.group, ground.group, this.blocks);
 		this.disposables.push(
 			...lights.disposables,
@@ -168,6 +179,12 @@ export class CityRenderer {
 		}
 		// Change events keep static instance buffers off the per-frame path.
 		if (!this.dirty) return;
+		const surface = findSceneTerrain(scene)?.currentSurface();
+		if (surface !== this.terrainTiles?.surface) {
+			this.terrainTiles?.dispose();
+			this.terrainTiles = surface ? this.terrain.attach(this.threeScene, surface) : undefined;
+			this.ground.group.visible = !surface;
+		}
 		syncBlocks(this.blocks, scene);
 		this.dirty = false;
 	}

@@ -1,0 +1,76 @@
+/** Explore a watershed. Drag to orbit and scroll to inspect the contours. */
+
+import { CityScene, Terrain, CityRenderer } from 'city-core';
+import type { GUI } from 'three/addons/libs/lil-gui.module.min.js';
+import { mountTerrainViewer } from 'terrain-lab-viewer';
+
+/** Demo seed, dimensions in meters and normalized landform controls. */
+const sceneSeed = 42;
+const uplands = { size: 512, spacing: 2, relief: 72, terraces: 0.36, roughness: 0.55 };
+const watershed = { runoff: 0.68, sinuosity: 0.83, sea: 3 };
+
+/** Slider bounds and increments in meters, unitless fractions or integer seeds. */
+const ranges = {
+	seed: [0, 9999, 1],
+	size: [128, 1024, 16],
+	spacing: [1, 8, 0.5],
+	relief: [0, 140, 1],
+	sea: [-20, 50, 0.5],
+	fraction: [0, 1, 0.01]
+} as const;
+
+const dispose = await mount();
+export { dispose };
+
+/** Comment out both edits for flat ground, or just the second for dry relief. */
+async function mount(): Promise<() => Promise<void>> {
+	const cityScene = new CityScene({ seed: sceneSeed });
+	const riverTerrain = new Terrain({ name: 'watershed' });
+	cityScene.add(riverTerrain);
+	riverTerrain.setValues(uplands);
+	riverTerrain.setValues(watershed);
+
+	const container = document.getElementById('viewport');
+	if (!container) throw new Error('Missing #viewport');
+	const cityRenderer = new CityRenderer({ container });
+	const viewer = await mountTerrainViewer(cityRenderer, cityScene, riverTerrain);
+	landscapeControls(viewer.gui.addFolder('Landscape'), cityScene, riverTerrain);
+	const surface = viewer.gui.addFolder('Surface');
+	surface.add(cityRenderer.terrainStyle, 'contours', ...ranges.fraction).name('Contours');
+	surface.add(cityRenderer.terrainStyle, 'wireframe').name('Wireframe');
+	return viewer.dispose;
+}
+
+/** Commit structural changes on release so dragging never rebuilds intermediate rasters. */
+function landscapeControls(folder: GUI, cityScene: CityScene, terrain: Terrain): void {
+	const settings = { ...terrain.toJSON(), seed: cityScene.seed };
+	folder
+		.add(settings, 'seed', ...ranges.seed)
+		.name('Seed')
+		.onFinishChange((seed: number) => cityScene.setValues({ seed }));
+	folder.add({ reroll: () => terrain.reroll() }, 'reroll').name('Reroll');
+
+	const sliders = [
+		['size', 'Size (m)', ranges.size],
+		['spacing', 'Spacing (m)', ranges.spacing],
+		['relief', 'Relief (m)', ranges.relief],
+		['terraces', 'Terraces', ranges.fraction],
+		['roughness', 'Roughness', ranges.fraction],
+		['runoff', 'Runoff', ranges.fraction],
+		['sinuosity', 'Sinuosity', ranges.fraction]
+	] as const;
+	for (const [key, label, [min, max, step]] of sliders) {
+		folder
+			.add(settings, key, min, max, step)
+			.name(label)
+			.onFinishChange(() => terrain.setValues({ [key]: settings[key] }));
+	}
+
+	const coast = { flooded: terrain.sea !== null, level: terrain.sea ?? 0 };
+	const flood = () => terrain.setValues({ sea: coast.flooded ? coast.level : null });
+	folder.add(coast, 'flooded').name('Sea').onChange(flood);
+	folder
+		.add(coast, 'level', ...ranges.sea)
+		.name('Sea level (m)')
+		.onFinishChange(flood);
+}

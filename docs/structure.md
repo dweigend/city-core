@@ -21,6 +21,7 @@ city-core/
 │   ├── script-runner.ts       Script runner and cleanup queue
 │   ├── default-scene-script.txt Default playground script
 │   ├── lab/grid/     Grid verification page, editable script and WebGPU inspection viewer
+│   ├── lab/terrain/  Terrain verification page, editable script and WebGPU viewer
 │   ├── app.html      HTML shell for the preview app
 │   └── app.d.ts      SvelteKit app types
 ├── static/           Static files served only by the preview app (e.g. favicon.svg)
@@ -31,9 +32,10 @@ city-core/
 ## Folder rules
 
 ### `src/lib/sim/` — Headless simulations
-- **Belongs here:** domain classes (`CityScene` in `city-scene.ts`, `CityNode` in `city-node.ts`, `Grid` in `grid/city-grid.ts`, later `Terrain`, `Space`, `House`, ...), JSON boundary validation (`node-json.ts`), pure simulation functions, input validation (`value-validation.ts`), deterministic seeded random/hashing (`seeded-random.ts`), plain data structures and typed arrays.
+- **Belongs here:** domain classes (`CityScene` in `city-scene.ts`, `CityNode` in `city-node.ts`, `Terrain` in `terrain/terrain.ts`, `Grid` in `grid/city-grid.ts`, later `Space`, `House`, ...), JSON boundary validation (`node-json.ts`), pure simulation functions, input validation (`value-validation.ts`), deterministic seeded random/hashing (`seeded-random.ts`), plain data structures and typed arrays.
 - **Must NOT go here:** `Object3D`, meshes, renderers, lights, cameras, TSL, `three/addons/*`, `three/webgpu`, `three/tsl`, browser globals (`window`, `document`, `navigator`, `requestAnimationFrame`), `Math.random()`, Svelte files, or imports from `src/lib/gpu/`, `preview/`, or `experiments/`.
 - **Allowed three.js imports (B2):** `three/src/math`, `extras/curves`, `Curve.computeFrenetFrames`, `ShapeUtils`, `Earcut`.
+- **`terrain/`** owns the generative world-space `O(1)` terrain surface (`Terrain`, `terrain-inputs.ts`, `terrain-surface.ts`, `landforms.ts`, `massif-uplifts.ts`, `water-sine-meander.ts`, `noise-simplex-2d.ts`). `Terrain` exposes `heightAt`, `gradeAt`, `waterAt`, `shoreAt`, immutable surface snapshots (`currentSurface()`), and `findSceneTerrain(node)` for sibling resolution. Its world-space composition combines a calibrated sine-generated meander guide, asymmetric floodplain and terraces, corridor-gated elliptical massifs, and multi-octave world-space geological detail (`roughness` masked by `uplandMask`).
 - **`grid/`** owns square, equilateral triangle, regular hexagon, Cartesian, staggered bands, sinusoidal contour, concentric polar, flexible `'quad'` districts (`organic`, `relaxSteps`), Voronoi and polygon districts. The clipped districts supply fitted stops before flexible districts generate their cells. Lattices, warped charts, polar rings, Voronoi cells and authored parcels share the same tile clipper.
   - `rectangular-pattern.ts` supplies square and Cartesian tiles to `lattice-clipping.ts`. `organic-blocks.ts` builds the relaxed blocks used by `quad-pattern.ts` and `organic-polygons.ts`. Each pattern owns its cell addresses. `block-boundary.ts` pairs real contacts into coarse edges and split points for flexible blocks. Two flexible neighbors share one subdivision at the finer spacing.
   - `region-boundary.ts` retains source edges when splitting borders. `border-fitting.ts` fits clipped tiles to the outline. `border-chain.ts` aligns their contacts and stitches the final union after flexible districts are filled. `vertex-snap.ts` validates all incident faces together for a pooled midpoint or a one-sided contraction. `cell-frame.ts` partitions genuine reentrant cuts before fitting and derives frames from the final rings. `constrained-triangulation.ts` restores collinear stops before `triangle-refinement.ts` grades the interior. `mesh-boundary.ts` checks exposed edges and T-junctions before `district-mesh.ts` publishes a snapshot with its key-to-index map.
@@ -60,6 +62,8 @@ Editable scripts may import the virtual modules `'city-core'`, `'city-template'`
 
 The Grid lab at `/lab/grid` binds `grid-lab-viewer` for its editable `grid-lab-script.txt`. The script owns the CityScene and context-sensitive `lil-gui` controls for both districts. Each district supports all ten implemented planar patterns (`square`, `quad`, `triangle`, `hex`, `voronoi`, `polygons`, `cartesian`, `bands`, `contour`, `polar`) with per-pattern options (`cellSize`, `cellDepth`, `rotation`, `sectors`, `origin`, `organic`, `relaxSteps`). The **Reroll** button calls `grid.reroll()` for `quad`, `voronoi` and generated `polygons`. It is separate from `GridOptions`. The viewer mounts into the shell’s `#viewport` and owns its orthographic camera, picking, mesh diagnostics and WebGPU layers. Earcut triangulates the full cell rings when structural edits replace the drawing. Hover and selection update TSL uniforms. The exported disposer releases the viewer before each rerun.
 
+The Terrain lab at `/lab/terrain` binds `terrain-lab-viewer` for its editable `terrain-lab-script.txt`. The script creates a `CityScene`, `Terrain`, and `CityRenderer` directly from `'city-core'`, exposing `lil-gui` controls for seed/reroll, generative terrain options (`size`, `spacing`, `relief`, `terraces`, `roughness`, `runoff`, `sinuosity`, `sea`), and live `cityRenderer.terrainStyle` uniforms (`contours`, `wireframe`). The exported disposer releases the WebGPU renderer, OrbitControls, and panels before each rerun.
+
 ### `static/` — Static preview assets
 - **Belongs here:** static files served directly by SvelteKit for the preview app (such as `favicon.svg`).
 - **Must NOT go here:** library code, runtime simulation data, or assets imported by `src/lib/`.
@@ -69,7 +73,7 @@ The Grid lab at `/lab/grid` binds `grid-lab-viewer` for its editable `grid-lab-s
 - **Must NOT go here:** anything imported by `src/` or `preview/`, or anything expected to be committed.
 
 ### `docs/` — Documentation
-- **Belongs here:** `coding-standards.md`, `code-template.md`, `syntax.md`, `structure.md`, `grid.md`, `index.html` (verified `city-reference` functions), and `reference.html` (candidates).
+- **Belongs here:** `coding-standards.md`, `code-template.md`, `syntax.md`, `structure.md`, `grid.md`, `terrain-principles.md`, `index.html` (verified `city-reference` functions), and `reference.html` (candidates).
 - **Must NOT go here:** executable source code imported by the library or preview app.
 
 ## Dependencies (`package.json`)
