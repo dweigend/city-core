@@ -5,10 +5,9 @@ import * as THREE from 'three/webgpu';
 import type { TerrainSurface } from '../sim/terrain/terrain-surface.ts';
 import { tileCells } from './terrain-horizon.ts';
 import { groundTint, waterTint, wireTint } from './terrain-material.ts';
-import { type HorizonView, tileWindow } from './terrain-window.ts';
+import { type TileWindow, tileWindow } from './terrain-window.ts';
 
 type TileMesh = THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicNodeMaterial>;
-type TileWindow = ReturnType<typeof tileWindow>;
 
 /** Contour opacity and triangle overlay at startup. */
 const defaults = { contours: 0.55, wireframe: false } as const;
@@ -36,12 +35,12 @@ export class TerrainStyle {
 		this.overlay.value = Number(visible);
 	}
 
-	/** Reuses compatible layouts and shares the current view with the finite grid. */
+	/** Reuses compatible layouts and shares the current window with the grid overlay. */
 	sync(
 		scene: THREE.Scene,
 		surface: TerrainSurface | undefined,
 		radius: number | null
-	): HorizonView | undefined {
+	): TileWindow | undefined {
 		if (!surface) {
 			this.dispose();
 			return;
@@ -50,7 +49,7 @@ export class TerrainStyle {
 			this.dispose();
 			this.tiles = this.attach(scene, surface, radius);
 		}
-		return this.tiles.window.view;
+		return this.tiles.window;
 	}
 
 	/** Only horizon mode needs a camera update between scene changes. */

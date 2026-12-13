@@ -1,11 +1,20 @@
-/** Builds the preview lighting, ground, and instanced placeholder meshes. */
+/** Builds the renderer backend, canvas mount, scene, lighting and fallback ground. */
 
 import * as THREE from 'three/webgpu';
-import type { CityScene } from '../sim/city-scene.ts';
-import { rng } from '../sim/seeded-random.ts';
 
 export type Disposable = THREE.BufferGeometry | THREE.Material | THREE.DirectionalLight;
-type Boxes = THREE.InstancedMesh<THREE.BoxGeometry, THREE.MeshStandardNodeMaterial>;
+
+export interface CanvasSize {
+	/** Fallback drawing surface in CSS pixels for a container without layout. */
+	readonly width: number;
+	readonly height: number;
+}
+
+export interface FogRange {
+	/** Linear fog start and end in meters from the camera. */
+	readonly near: number;
+	readonly far: number;
+}
 
 interface StageGroup {
 	/** Objects attached to the renderer's scene. */
@@ -41,29 +50,8 @@ export const defaults = {
 		lineHeight: 0.01,
 		centerLineColor: 0x394254,
 		lineColor: 0x2e3544
-	},
-	layout: {
-		capacity: 64,
-		initialCount: 5,
-		perStep: 2,
-		growthSteps: 12,
-		growthPerStep: 0.05,
-		spacing: 1.55,
-		rotationSpread: 0.5,
-		center: { footprint: 1.6, footprintSpread: 0.7, height: 2.4, heightSpread: 2.2 },
-		outer: { footprint: 0.75, footprintSpread: 0.85, height: 0.7, heightSpread: 2.6 }
-	},
-	blocks: {
-		roughness: 0.65,
-		metalness: 0.1,
-		lightnessSpread: 0.08
 	}
 } as const;
-
-const GOLDEN_ANGLE = 2.399963229728653;
-const transform = new THREE.Object3D();
-const PALETTE = [0xd8c3a5, 0x8e9aaf, 0xc87d65, 0x7393a7, 0xb5b8a3];
-const instanceColor = new THREE.Color();
 
 /** Selects the backend and stage lighting settings once at construction. */
 export function configureRenderer(
@@ -79,6 +67,35 @@ export function configureRenderer(
 	renderer.toneMapping = THREE.ACESFilmicToneMapping;
 	renderer.toneMappingExposure = exposure;
 	return renderer;
+}
+
+/** Adopts the container's size. Returns it only when the generated canvas was appended to it. */
+export function mountCanvas(
+	renderer: THREE.WebGPURenderer,
+	container: HTMLElement | undefined,
+	generated: boolean,
+	fallback: CanvasSize
+): HTMLElement | undefined {
+	renderer.domElement.style.display = 'block';
+	if (!container) return;
+	renderer.setSize(
+		container.clientWidth || fallback.width,
+		container.clientHeight || fallback.height
+	);
+	if (!generated) return;
+	container.appendChild(renderer.domElement);
+	return container;
+}
+
+/** Assembles the static stage around the caller's draws and lists what to dispose with it. */
+export function buildScene(ground: StageGroup, blocks: THREE.Mesh, fog: FogRange) {
+	const scene = new THREE.Scene();
+	scene.background = new THREE.Color(defaults.background);
+	scene.fog = new THREE.Fog(defaults.background, fog.near, fog.far);
+	const lights = buildLights();
+	scene.add(lights.group, ground.group, blocks);
+	const disposables: Disposable[] = [...lights.disposables, ...ground.disposables];
+	return { scene, disposables: disposables.concat(blocks.geometry, blocks.material) };
 }
 
 /** Builds static lighting. Disposing the directional lights frees their shadow maps. */
@@ -131,66 +148,4 @@ export function buildGround(): StageGroup {
 		group: new THREE.Group().add(plane, guide),
 		disposables: [geometry, material, guide.geometry, guide.material]
 	};
-}
-
-/** Allocates capacity for a single draw. The renderer owns mesh, geometry and material. */
-export function buildBoxes(count: number): Boxes {
-	const geometry = new THREE.BoxGeometry(1, 1, 1);
-	const material = new THREE.MeshStandardNodeMaterial({
-		roughness: defaults.blocks.roughness,
-		metalness: defaults.blocks.metalness
-	});
-	const mesh = new THREE.InstancedMesh(geometry, material, count);
-	mesh.castShadow = true;
-	mesh.receiveShadow = true;
-	mesh.count = 0;
-	return mesh;
-}
-
-/** Rewrites matrices, colors and bounds once per dirty scene (A8 structure change). */
-export function syncBlocks(mesh: Boxes, scene: CityScene): void {
-	const { capacity, initialCount, perStep, growthSteps, growthPerStep, spacing } = defaults.layout;
-	// Placeholder blocks illustrate the clock until the scene has its own children.
-	const count =
-		scene.children.length > 0 ? 0 : Math.min(capacity, initialCount + scene.step * perStep);
-	const nextRandom = rng(scene.seed);
-	const angleOffset = nextRandom() * Math.PI * 2;
-	const growth = 1 + Math.min(scene.step, growthSteps) * growthPerStep;
-
-	for (let i = 0; i < count; i++) {
-		const radius = spacing * Math.sqrt(i);
-		const angle = angleOffset + i * GOLDEN_ANGLE;
-		const size = blockSize(i === 0, nextRandom);
-		const height = size.height * growth;
-		transform.position.set(Math.cos(angle) * radius, height / 2, Math.sin(angle) * radius);
-		transform.rotation.set(0, (nextRandom() - 0.5) * defaults.layout.rotationSpread, 0);
-		transform.scale.set(size.width, height, size.depth);
-		writeInstance(mesh, i, nextRandom);
-	}
-	finishInstances(mesh, count);
-}
-
-function blockSize(isCenter: boolean, nextRandom: () => number) {
-	const size = isCenter ? defaults.layout.center : defaults.layout.outer;
-	return {
-		width: size.footprint + nextRandom() * size.footprintSpread,
-		depth: size.footprint + nextRandom() * size.footprintSpread,
-		height: size.height + nextRandom() * size.heightSpread
-	};
-}
-
-function writeInstance(mesh: THREE.InstancedMesh, index: number, nextRandom: () => number): void {
-	transform.updateMatrix();
-	mesh.setMatrixAt(index, transform.matrix);
-	const color = PALETTE[Math.floor(nextRandom() * PALETTE.length)];
-	const lightness = (nextRandom() - 0.5) * defaults.blocks.lightnessSpread;
-	mesh.setColorAt(index, instanceColor.setHex(color).offsetHSL(0, 0, lightness));
-}
-
-function finishInstances(mesh: THREE.InstancedMesh, count: number): void {
-	mesh.count = count;
-	mesh.visible = count > 0;
-	mesh.computeBoundingSphere();
-	mesh.instanceMatrix.needsUpdate = true;
-	if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
 }

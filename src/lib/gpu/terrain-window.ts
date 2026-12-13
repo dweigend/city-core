@@ -74,6 +74,23 @@ export class HorizonView {
 	}
 }
 
+/** Either addressing scheme with its heights texture, discriminated by the streaming view. */
+export type TileWindow = ReturnType<typeof tileWindow>;
+
+/** Uploads a surface's RG32F raster once per layout. The caller owns disposal. */
+export function heightTexture(surface: TerrainSurface): THREE.DataTexture {
+	const side = surface.cells + 1;
+	const texture = new THREE.DataTexture(
+		surface.pack(),
+		side,
+		side,
+		THREE.RGFormat,
+		THREE.FloatType
+	);
+	texture.needsUpdate = true;
+	return texture;
+}
+
 /** Selects only the addressing scheme. Both layouts feed the same RG32F vertex displacement. */
 export function tileWindow(
 	geometry: THREE.PlaneGeometry,
@@ -105,15 +122,7 @@ export function tileWindow(
 /** Collapses excess vertices on incomplete tiles and crops partial cells at the exact boundary. */
 function finiteWindow(surface: TerrainSurface, local: THREE.Node<'vec2'>) {
 	const { cells, size, spacing } = surface;
-	const side = cells + 1;
-	const texture = new THREE.DataTexture(
-		surface.pack(),
-		side,
-		side,
-		THREE.RGFormat,
-		THREE.FloatType
-	);
-	texture.needsUpdate = true;
+	const texture = heightTexture(surface);
 	const tiles = Math.ceil(cells / tileCells);
 	const tile = vec2(instanceIndex.mod(tiles), instanceIndex.div(tiles)).floor();
 	const address = tile.mul(tileCells).add(local).min(cells);

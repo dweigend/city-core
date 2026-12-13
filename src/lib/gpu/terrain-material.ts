@@ -29,6 +29,9 @@ const light = {
 /** Water colors in sRGB and saturation depth in meters. */
 const water = { shallows: 0x63c1bb, deep: 0x235a80, saturation: 4 } as const;
 
+/** Fade band in lines per pixel, shared by minor contours and the grid's parcel lines. */
+export const minorFade = [0.09, 0.28] as const;
+
 /** Intervals in meters, index width in pixels and fade bands in intervals per pixel. */
 const lines = {
 	midpoint: 0.5,
@@ -39,8 +42,7 @@ const lines = {
 	ink: 0x302d28,
 	wire: 0x1c3135,
 	plateau: [0.00001, 0.0001],
-	distant: [0.32, 0.8],
-	minorFade: [0.09, 0.28]
+	distant: [0.32, 0.8]
 } as const;
 
 /** Measure height above the local water table where present. Contours use absolute elevation. */
@@ -58,7 +60,7 @@ export function groundTint(
 	const shore = waterEnabled ? smoothstep(-land.bank, 0, depth) : 0;
 	const relief = mix(stone, color(land.gravel), shore).mul(illumination(normal));
 	const major = lineCoverage(height.div(lines.major), lines.indexWidth);
-	const minor = lineCoverage(height.div(lines.minor), 1, lines.minorFade);
+	const minor = lineCoverage(height.div(lines.minor), 1, minorFade);
 	const ink = major.max(minor.mul(lines.minorOpacity)).mul(contours);
 	return mix(relief, color(lines.ink), ink);
 }

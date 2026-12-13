@@ -5,14 +5,14 @@ import type { ChangeListener } from '../sim/city-node.ts';
 import type { CityScene } from '../sim/city-scene.ts';
 import { findSceneTerrain } from '../sim/terrain/terrain.ts';
 import { GridOverlay } from './grid-overlay.ts';
+import type { GridStyle } from './grid-style.ts';
+import { defaults as blockDefaults, buildBoxes, syncBlocks } from './placeholder-blocks.ts';
 import {
-	buildBoxes,
 	buildGround,
-	buildLights,
+	buildScene,
 	configureRenderer,
 	type Disposable,
-	defaults as stageDefaults,
-	syncBlocks
+	mountCanvas
 } from './renderer-stage.ts';
 import { checkedHorizon } from './terrain-horizon.ts';
 import { TerrainStyle } from './terrain-tiles.ts';
@@ -45,7 +45,7 @@ export const defaults = {
 	exposure: 1.05,
 	fogNear: 70,
 	fogFar: 180,
-	blocks: stageDefaults.layout
+	blocks: blockDefaults.layout
 } as const;
 
 /** Owns the three.js backend, stage resources and one scene subscription. */
@@ -59,12 +59,15 @@ export class CityRenderer {
 	readonly terrainStyle: Pick<TerrainStyle, 'contours' | 'wireframe'> = this.terrain;
 
 	private readonly grid = new GridOverlay();
+	/** A8 live line opacities and visibility of the grid overlay, retained across scenes. */
+	readonly gridStyle: GridStyle = this.grid.style;
+
 	private readonly ground = buildGround();
 	private radius: number | null = null;
 	private lastFrame: RenderStats = Object.freeze({ drawCalls: 0, frameMs: 0 });
 	private readonly blocks = buildBoxes(defaults.blocks.capacity);
-	private readonly disposables: Disposable[] = [];
-	private ownedContainer?: HTMLElement;
+	private readonly disposables: readonly Disposable[];
+	private readonly ownedContainer?: HTMLElement;
 	private disposal?: Promise<void>;
 	private watched: CityScene | null = null;
 	private dirty = true;
@@ -82,8 +85,12 @@ export class CityRenderer {
 			defaults.exposure
 		);
 		this.domElement = this.renderer.domElement;
-		this.mountCanvas(options);
-		this.threeScene = this.buildScene();
+		const fallback = { width: defaults.canvasWidth, height: defaults.canvasHeight };
+		this.ownedContainer = mountCanvas(this.renderer, options.container, !options.canvas, fallback);
+		const fog = { near: defaults.fogNear, far: defaults.fogFar };
+		const stage = buildScene(this.ground, this.blocks, fog);
+		this.threeScene = stage.scene;
+		this.disposables = stage.disposables;
 	}
 
 	/** Camera-tracking radius in meters. Updates the draw layout on the next render. */
@@ -121,6 +128,7 @@ export class CityRenderer {
 		const start = performance.now();
 		this.syncScene(scene);
 		this.terrain.track(camera, this.threeScene);
+		this.grid.track();
 		this.renderer.info.reset();
 		this.renderer.render(this.threeScene, camera);
 		this.lastFrame = Object.freeze({
@@ -138,43 +146,12 @@ export class CityRenderer {
 		this.terrain.dispose();
 		this.blocks.dispose();
 		for (const item of this.disposables) item.dispose();
-		this.disposables.length = 0;
 		if (this.domElement.parentElement === this.ownedContainer) this.domElement.remove();
 		this.disposal = this.renderer.dispose().catch((error: unknown) => {
 			// Three.js rethrows a failed init from dispose().
 			if (this.renderer.initialized) throw error;
 		});
 		return this.disposal;
-	}
-
-	private mountCanvas({ canvas, container }: CityRendererOptions): void {
-		this.domElement.style.display = 'block';
-		if (!container) return;
-		if (!canvas) {
-			container.appendChild(this.domElement);
-			this.ownedContainer = container;
-		}
-		this.renderer.setSize(
-			container.clientWidth || defaults.canvasWidth,
-			container.clientHeight || defaults.canvasHeight
-		);
-	}
-
-	private buildScene(): THREE.Scene {
-		const scene = new THREE.Scene();
-		const background = stageDefaults.background;
-		scene.background = new THREE.Color(background);
-		scene.fog = new THREE.Fog(background, defaults.fogNear, defaults.fogFar);
-		const lights = buildLights();
-		const ground = this.ground;
-		scene.add(lights.group, ground.group, this.blocks);
-		this.disposables.push(
-			...lights.disposables,
-			...ground.disposables,
-			this.blocks.geometry,
-			this.blocks.material
-		);
-		return scene;
 	}
 
 	private syncScene(scene: CityScene): void {
@@ -188,8 +165,8 @@ export class CityRenderer {
 		if (!this.dirty) return;
 		const surface = findSceneTerrain(scene)?.currentSurface();
 		this.ground.group.visible = !surface;
-		const view = this.terrain.sync(this.threeScene, surface, this.radius);
-		this.grid.sync(this.threeScene, scene, surface, view);
+		const tiles = this.terrain.sync(this.threeScene, surface, this.radius);
+		this.grid.sync(this.threeScene, scene, surface, tiles);
 		syncBlocks(this.blocks, scene);
 		this.dirty = false;
 	}
