@@ -122,7 +122,7 @@ pre { margin: 0; white-space: pre-wrap; }
 <h2>Candidates</h2>
 <p>Status: 🔴 not created · 🟡 file exists, not checked · 🟢 file exists, type check passed</p>
 <p>Order: basics (random, noise, geometry) → structure (grid, graph) → ground (terrain, water) → growth and shape → GPU (deform, surface).</p>
-<p>100 functions: Random (3) · Noise (2) · Geometry (17) · Grid (11) · Graph (17) · Terrain (6) · Water (16) · Growth (19) · Shape (8) · Surface (fragment) (1)</p>
+<p>101 functions: Random (3) · Noise (2) · Geometry (18) · Grid (11) · Graph (17) · Terrain (6) · Water (16) · Growth (19) · Shape (8) · Surface (fragment) (1)</p>
 <table>
 <thead>
 <tr>
@@ -505,6 +505,21 @@ pre { margin: 0; white-space: pre-wrap; }
 <td><a href="https://github.com/gkjohnson/three-bvh-csg/blob/main/src/core/HalfEdgeMap.js#L66">three-bvh-csg (Garrett Johnson)</a><br>src/core/HalfEdgeMap.js · JavaScript · MIT</td>
 <td></td>
 <td>Delaunator halfedges for planar triangulations</td>
+</tr>
+<tr>
+<td>🟢</td>
+<td>T5</td>
+<td>geometry-clip-polyhedron.ts</td>
+<td>clipPolyhedron</td>
+<td>cpu</td>
+<td>Clips a convex 3D polyhedron against one half-space and closes the cut with a new cap face.</td>
+<td>Operates in Float64 meters on flat vertex and face-loop typed arrays. Returns the input unchanged when fully inside or null when fully cut away.</td>
+<td>Build 3D power-Voronoi, BCC, and FCC cells and slice organic volumes at horizontal floor datums.</td>
+<td>Do not use it on concave polyhedra or general boolean differences without convex decomposition.</td>
+<td><pre>clipped = clipPolyhedron(cell, normal, offset)</pre></td>
+<td><a href="https://github.com/chr1shr/voro/blob/master/src/cell.cc">Voro++ (Chris Rycroft)</a><br>src/cell.cc · C++ · BSD-3-Clause</td>
+<td>Rycroft 2009, Chaos 19, 041111</td>
+<td>CGAL Nef_polyhedron_3</td>
 </tr>
 <tr><th colspan="13">Grid</th></tr>
 <tr>

@@ -71,6 +71,17 @@ pre { margin: 0; white-space: pre-wrap; }
 <td><pre>offset ← sineMeander(wavelength, length ratio, phase)(downstream distance)</pre></td>
 <td><a href="https://pubs.usgs.gov/pp/0422h/report.pdf#page=10">USGS Professional Paper 422-H</a><br>Equation 10 · Mathematics</td>
 </tr>
+<tr>
+<td>geometry-clip-polyhedron.ts</td>
+<td>clipPolyhedron</td>
+<td>cpu</td>
+<td>Clips a convex 3D polyhedron against one half-space and closes the cut with a new cap face.</td>
+<td>Operates in Float64 meters on flat vertex and face-loop typed arrays. Returns the input unchanged when fully inside or null when fully cut away.</td>
+<td>Build 3D power-Voronoi, BCC, and FCC cells and slice organic volumes at horizontal floor datums.</td>
+<td>Do not use it on concave polyhedra or general boolean differences without convex decomposition.</td>
+<td><pre>clipped = clipPolyhedron(cell, normal, offset)</pre></td>
+<td><a href="https://github.com/chr1shr/voro/blob/master/src/cell.cc">Voro++ (Chris Rycroft)</a><br>src/cell.cc · C++ · BSD-3-Clause</td>
+</tr>
 </tbody>
 </table>
 </body>
