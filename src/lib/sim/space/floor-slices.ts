@@ -65,7 +65,9 @@ function sliceFloors(cell: ConvexCell, key: string, floorHeight: number): FloorS
 		if (!slab) continue;
 		const metrics = cellMetrics(slab);
 		if (metrics.volume <= minimumVolume) continue;
-		const tags = slab.tags.map((tag) => (tag.startsWith('power:') ? `${tag}@${floor}` : tag));
+		const tags = slab.tags.map((tag) =>
+			tag.startsWith('power:') || tag.startsWith('wall:') ? `${tag}@${floor}` : tag
+		);
 		slices.push({ cell: { ...slab, tags }, floor, metrics });
 	}
 	return slices;

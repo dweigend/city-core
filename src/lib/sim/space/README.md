@@ -95,39 +95,43 @@ export const { dispose } = await createSpaceLab(scene);
   If any zone is volumetric, even `stack` zones contribute Grid-centered sites
   to one weighted diagram. Thinning, weight fading and damped relaxation blend
   several rows across district seams. Each paired seam counts once.
-- **Exposed walls.** `reflectBand` mirrors nearby sites at outer walls and
-  exposed height steps. Overlapping neighboring volumes stay connected.
-  Reflected sites constrain the diagram and never own output cells.
+- **Conformal domain walls.** Active Grid footprints and vertical height bands
+  are decomposed into conformal strictly-convex 3D pieces (`footprint-polygons.ts`,
+  `convex-decomposition.ts`, `domain-pieces.ts`). Equal-height convex unions stay
+  a single piece with organic seams; concave footprints, holes and height steps
+  clip exact shared walls without reflection ghosts, holes or overhangs.
 - **Shared floors.** Keep `sliceFloors` uniform across a power diagram so
   adjacent faces have matching subdivisions. The lab applies it to the root
   and all zones together. The API stores it per zone. Pure stacks always use
   whole floors. Unsliced power cells take the floor of their centroid.
 - **Validation.** `validateSpaceComplex(space.complex)` returns an empty array
   for valid geometry. It checks finite coordinates, positive areas and volumes,
-  closure and reciprocal faces. Edge T-junction checks run separately in each
-  component connected by twins.
+  closure, reciprocal faces and global edge T-junctions.
 - **Round trip.** `CityScene.fromJSON(scene.toJSON())` restores the seed,
   inputs and tree. The next read rebuilds the geometry. Save the whole scene
   to preserve the Grid and Terrain that a standalone `Space.fromJSON` lacks.
 
 ## Module map
 
-| File                    | Responsibility                                                                            |
-| ----------------------- | ----------------------------------------------------------------------------------------- |
-| `space.ts`              | Owns the tree, edits, lazy root snapshot, fallback mesh and public queries.               |
-| `space-options.ts`      | Validates inputs, resolves inherited dimensions and omits defaults from JSON.             |
-| `space-zones.ts`        | Matches districts, rejects duplicate bindings and chooses the generator.                  |
-| `stack-cells.ts`        | Extrudes full-floor prisms or emits Grid-centered sites for mixed diagrams.               |
-| `power-sites.ts`        | Bounds districts, budgets sites and seeds weighted voronoi3d, bcc and fcc lattices.       |
-| `site-morph.ts`         | Finds seams, thins sites, fades weights, damps relaxation and reflects walls.             |
-| `power-cells.ts`        | Relaxes the global diagram, slices cells and enforces zone budgets.                       |
-| `power-neighbors.ts`    | Searches a site tree and clips against reachable weighted bisectors.                      |
-| `polyhedron.ts`         | Builds convex boxes and clips them by planes while preserving face tags.                  |
-| `polyhedron-metrics.ts` | Measures volumes, centroids, areas and normals and indexes edge junctions.                |
-| `floor-slices.ts`       | Cuts floor slabs, samples triangulated ground and classifies above, cut and buried cells. |
-| `space-packing.ts`      | Packs buffers, links twins by face tag and assigns orientations and roles.                |
-| `space-complex.ts`      | Defines snapshot contracts and validates cell and face topology.                          |
-| `space-queries.ts`      | Indexes keys and volumes, locates points and reads metrics and portal neighbors.          |
+| File                      | Responsibility                                                                            |
+| ------------------------- | ----------------------------------------------------------------------------------------- |
+| `space.ts`                | Owns the tree, edits, lazy root snapshot, fallback mesh and public queries.               |
+| `space-options.ts`        | Validates inputs, resolves inherited dimensions and omits defaults from JSON.             |
+| `space-zones.ts`          | Matches districts, rejects duplicate bindings and chooses the generator.                  |
+| `stack-cells.ts`          | Extrudes full-floor prisms or emits Grid-centered sites for mixed diagrams.               |
+| `power-sites.ts`          | Bounds districts, budgets sites and seeds weighted voronoi3d, bcc and fcc lattices.       |
+| `site-morph.ts`           | Finds seams, thins sites, fades weights and damps relaxation.                             |
+| `footprint-polygons.ts`   | Extracts simplified boundary loops and assigns holes per region.                          |
+| `convex-decomposition.ts` | Triangulates concave loops with Earcut and merges strictly convex pieces.                 |
+| `domain-pieces.ts`        | Splits 2D pieces into vertical height bands and clips Voronoi cells to them.              |
+| `power-cells.ts`          | Relaxes the global diagram, clips to domain pieces, slices cells and enforces budgets.    |
+| `power-neighbors.ts`      | Searches a site tree and clips against reachable weighted bisectors.                      |
+| `polyhedron.ts`           | Builds convex boxes and clips them by planes while preserving face tags.                  |
+| `polyhedron-metrics.ts`   | Measures volumes, centroids, areas and normals and indexes edge junctions.                |
+| `floor-slices.ts`         | Cuts floor slabs, samples triangulated ground and classifies above, cut and buried cells. |
+| `space-packing.ts`        | Packs buffers, links twins by face tag and assigns orientations and roles.                |
+| `space-complex.ts`        | Defines snapshot contracts and validates cell and face topology.                          |
+| `space-queries.ts`        | Indexes keys and volumes, locates points and reads metrics and portal neighbors.          |
 
 ## Architecture boundaries
 

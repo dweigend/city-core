@@ -95,12 +95,10 @@ export function validateSpaceComplex(complex: SpaceComplex): string[] {
 	if (!complex.position.every(Number.isFinite)) errors.push('Vertex coordinates must be finite');
 	if (!complex.cellCenter.every(Number.isFinite)) errors.push('Cell centroids must be finite');
 	const points = readFacePoints(complex);
-	const component = connectedComponents(complex);
-	const stops = componentJunctions(complex, points, component);
+	const stops = indexEdgeJunctions(points);
 	complex.faceArea.forEach((area, face) => {
 		validateFace(complex, face, area, errors);
-		const check = stops[component[complex.faceCell[face]]];
-		if (hasTJunction(complex.faceStart, points, face, check))
+		if (hasTJunction(complex.faceStart, points, face, stops))
 			errors.push(`Face ${face} has an edge T-junction`);
 	});
 	complex.cellVolume.forEach((volume, cell) => {
@@ -134,57 +132,6 @@ function validateFace(complex: SpaceComplex, face: number, area: number, errors:
 		)
 	)
 		errors.push(`Face ${face} and twin ${opposite} must have opposing normals`);
-}
-
-function connectedComponents(complex: SpaceComplex): Int32Array {
-	const component = new Int32Array(complex.cellVolume.length).fill(-1);
-	let nextId = 0;
-	for (let start = 0; start < component.length; start++) {
-		if (component[start] < 0) visitComponent(complex, component, start, nextId++);
-	}
-	return component;
-}
-
-function visitComponent(
-	complex: SpaceComplex,
-	component: Int32Array,
-	start: number,
-	id: number
-): void {
-	const queue = [start];
-	component[start] = id;
-	for (let head = 0; head < queue.length; head++) {
-		enqueueNeighbors(complex, component, queue, queue[head], id);
-	}
-}
-
-function enqueueNeighbors(
-	{ cellStart, twin, faceCell }: SpaceComplex,
-	component: Int32Array,
-	queue: number[],
-	cell: number,
-	id: number
-): void {
-	for (let face = cellStart[cell]; face < cellStart[cell + 1]; face++) {
-		const other = twin[face] < 0 ? -1 : faceCell[twin[face]];
-		if (other < 0 || component[other] >= 0) continue;
-		component[other] = id;
-		queue.push(other);
-	}
-}
-
-function componentJunctions(
-	complex: SpaceComplex,
-	points: readonly Vec3[],
-	component: Int32Array
-): ReturnType<typeof indexEdgeJunctions>[] {
-	const groups: Vec3[][] = [];
-	complex.faceCell.forEach((cell, face) => {
-		const id = component[cell];
-		if (!groups[id]) groups[id] = [];
-		groups[id].push(...points.slice(complex.faceStart[face], complex.faceStart[face + 1]));
-	});
-	return groups.map(indexEdgeJunctions);
 }
 
 function readFacePoints({ position, faceVertex }: SpaceComplex): Vec3[] {
