@@ -107,7 +107,8 @@ export function morphSite(
 
 /** Uses full zone relaxation where active and a damped seam fade on the remaining passes. */
 export function morphStepFactor(site: MorphSite, step: number): number {
-	const local = step < site.zone.options.relaxSteps ? 1 : 0;
+	const local =
+		site.zone.options.pattern !== 'stack' && step < site.zone.options.relaxSteps ? 1 : 0;
 	return Math.max(local, step < morphSteps ? morphDamping * site.falloff : 0);
 }
 

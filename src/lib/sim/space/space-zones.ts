@@ -35,12 +35,9 @@ export function buildSpaceComplex(
 			zones.set(index, inputs);
 		});
 	}
-	const power = buildPowerCells(mesh, zones);
-	return packSpaceComplex(
-		[...buildStackCells(mesh, zones), ...power],
-		root.floorHeight,
-		mesh.districtKeys
-	);
+	const hasVolumetric = [...zones.values()].some(({ pattern }) => pattern !== 'stack');
+	const cells = hasVolumetric ? buildPowerCells(mesh, zones) : buildStackCells(mesh, zones);
+	return packSpaceComplex(cells, root.floorHeight, mesh.districtKeys);
 }
 
 function matchDistrict(

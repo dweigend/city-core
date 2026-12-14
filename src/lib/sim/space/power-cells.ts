@@ -46,7 +46,7 @@ export function buildPowerCells(
 	const extent = bounds(meshPoints(mesh));
 	const steps = Math.max(
 		sites.some(({ falloff }) => falloff > 0) ? morphSteps : 0,
-		...zones.map(({ options }) => options.relaxSteps)
+		...zones.map(({ options }) => (options.pattern === 'stack' ? 0 : options.relaxSteps))
 	);
 	const diagram = relaxField(sites, extent, edges, steps, reflectCaps);
 	return sliceDiagram(mesh, diagram.sites, diagram.cells);

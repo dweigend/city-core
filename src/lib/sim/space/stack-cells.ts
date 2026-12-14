@@ -2,15 +2,17 @@
 
 import { type GridMesh, POSITION_STRIDE } from '../grid/grid-mesh.ts';
 import { type Point, turn } from '../grid/planar-geometry.ts';
+import { hashSeed } from '../seeded-random.ts';
 import { floorIndexLimit, invalidFloor } from './floor-slices.ts';
 import { type Vec3, verticalBounds } from './polyhedron.ts';
+import type { LiveSite, PowerZone } from './power-sites.ts';
 import {
 	CELL_ZONE_ABOVE,
 	CELL_ZONE_BURIED,
 	CELL_ZONE_CUT,
 	type DraftCell
 } from './space-complex.ts';
-import type { SpaceInputs } from './space-options.ts';
+import { maxCellsPerZone, type SpaceInputs } from './space-options.ts';
 
 interface Column {
 	readonly key: string;
@@ -40,14 +42,67 @@ export function buildStackCells(
 		const districtIndex = mesh.district[index];
 		const zone = zones.get(districtIndex);
 		if (zone?.pattern !== 'stack') return [];
-		const sides = mesh.cellVertex.subarray(mesh.cellStart[index], mesh.cellStart[index + 1]);
-		const ring = Array.from(sides, (vertex): Vec3 => {
-			const offset = POSITION_STRIDE * vertex;
-			return [mesh.position[offset], mesh.position[offset + 1], mesh.position[offset + 2]];
-		});
-		const walls = Array.from(sides, (_, i) => wallTag(mesh, mesh.cellStart[index] + i));
+		const ring = readCellRing(mesh, index);
+		const start = mesh.cellStart[index];
+		const walls = Array.from({ length: ring.length }, (_, i) => wallTag(mesh, start + i));
 		return extrudeColumn({ key, districtIndex, ring, walls }, zone);
 	});
+}
+
+/** Emits Grid-centered 3D sites for a stack zone bordering a volumetric pattern. */
+export function buildStackSites(mesh: GridMesh, zone: PowerZone): LiveSite[] {
+	const { cellSize, floorHeight, height, depth, seed } = zone.options;
+	const pitch = Math.max(floorHeight, Math.round(cellSize / floorHeight) * floorHeight);
+	const districtSeed = hashSeed(seed, 'stack', zone.key);
+	const sites: LiveSite[] = [];
+	for (let index = 0; index < mesh.cellKeys.length; index++) {
+		if (mesh.district[index] !== zone.district) continue;
+		const ring = readCellRing(mesh, index);
+		const { center } = footprint(ring);
+		const [low, high] = verticalBounds({ vertices: ring });
+		const ground = (low + high) * midpoint;
+		appendStackColumn(sites, mesh.cellKeys[index], center, [low - depth, high + height], {
+			pitch,
+			ground,
+			districtSeed,
+			zone
+		});
+		if (sites.length > maxCellsPerZone)
+			throw new RangeError(`District "${zone.key}" exceeds maxCellsPerZone (${maxCellsPerZone})`);
+	}
+	return sites;
+}
+
+function readCellRing(mesh: GridMesh, index: number): Vec3[] {
+	const sides = mesh.cellVertex.subarray(mesh.cellStart[index], mesh.cellStart[index + 1]);
+	return Array.from(sides, (vertex): Vec3 => {
+		const offset = POSITION_STRIDE * vertex;
+		return [mesh.position[offset], mesh.position[offset + 1], mesh.position[offset + 2]];
+	});
+}
+
+function appendStackColumn(
+	sites: LiveSite[],
+	cellKey: string,
+	[x, z]: Point,
+	[bottom, top]: readonly [number, number],
+	context: { pitch: number; ground: number; districtSeed: number; zone: PowerZone }
+): void {
+	const start = Math.floor(bottom / context.pitch);
+	const end = Math.ceil(top / context.pitch);
+	for (let layer = start; layer < end; layer++) {
+		const y = (layer + midpoint) * context.pitch;
+		if (y < bottom || y > top) continue;
+		const key = `${cellKey}/${layer}`;
+		sites.push({
+			key,
+			position: [x, y, z],
+			weight: 0,
+			priority: hashSeed(context.districtSeed, 'stack', key),
+			ground: context.ground,
+			zone: context.zone
+		});
+	}
 }
 
 function wallTag(mesh: GridMesh, side: number): string {

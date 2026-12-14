@@ -9,6 +9,7 @@ import { hashSeed, rng } from '../seeded-random.ts';
 import { sampleGround } from './floor-slices.ts';
 import type { Bounds, Vec3 } from './polyhedron.ts';
 import { maxCellsPerZone, type SpaceInputs } from './space-options.ts';
+import { buildStackSites } from './stack-cells.ts';
 
 /** Seeded generator address, position in meters and power weight in square meters. */
 export interface PowerSite {
@@ -64,7 +65,7 @@ export function readPowerZones(
 	for (const { cell, start } of meshSides(mesh)) {
 		const district = mesh.district[cell];
 		const options = zones.get(district);
-		if (!options || options.pattern === 'stack') continue;
+		if (!options) continue;
 		const extent = districts.get(district) ?? new Box3();
 		extent.expandByPoint(point.fromArray(mesh.position, start * POSITION_STRIDE));
 		districts.set(district, extent);
@@ -82,7 +83,7 @@ export function readPowerZones(
 /** Enumerates every lattice bucket whose jitter can reach the district window. */
 export function buildPowerSites(mesh: GridMesh, zone: PowerZone): LiveSite[] {
 	const { pattern, cellSize, organic, weightSpread, seed } = zone.options;
-	if (pattern === 'stack') throw new RangeError('Power sites require a volumetric pattern');
+	if (pattern === 'stack') return buildStackSites(mesh, zone);
 	const { spacing, offsets } = lattice[pattern];
 	const pitch = cellSize * spacing;
 	const window = latticeWindow(zone.bounds, pitch, organic * half, offsets.length);
