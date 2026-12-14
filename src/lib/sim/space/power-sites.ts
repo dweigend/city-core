@@ -1,8 +1,9 @@
-/** Places stable, weighted sites on world-anchored cubic, BCC and FCC lattices. */
+/** Places stable, weighted sites on world-anchored cubic, BCC and FCC lattices and fixed seam sites. */
 
+import { distance, dot, midpoint, type Point, subtract } from '../grid/planar-geometry.ts';
 import { hashSeed, rng } from '../seeded-random.ts';
-import type { DistrictDomain } from './district-domain.ts';
-import type { Bounds, Vec3 } from './polyhedron.ts';
+import type { DistrictDomain, DistrictPart } from './district-domain.ts';
+import { type Bounds, planeTolerance, type Vec3 } from './polyhedron.ts';
 import { maxCellsPerZone, type SpaceInputs } from './space-options.ts';
 
 /** Seeded generator address, position in meters and power weight in square meters. */
@@ -13,6 +14,8 @@ export interface PowerSite {
 }
 
 const half = 0.5;
+const bayDepthRatio = 0.4;
+const weightMarginRatio = 0.01;
 const lattice = {
 	voronoi3d: { spacing: 1, offsets: [[0, 0, 0]] },
 	bcc: {
@@ -32,6 +35,13 @@ const lattice = {
 		]
 	}
 } as const;
+
+interface LatticeSettings {
+	readonly pitch: number;
+	readonly offset: Vec3;
+	readonly organic: number;
+	readonly spread: number;
+}
 
 /** Enumerates every lattice bucket whose jitter can reach the district window. */
 export function buildPowerSites(
@@ -75,6 +85,45 @@ export function tooManyCells(district: string): RangeError {
 	return new RangeError(`District "${district}" exceeds maxCellsPerZone (${maxCellsPerZone})`);
 }
 
+/** Builds one virtual generator per atomic Grid seam edge, with a common inward slope. */
+export function boundarySites(
+	part: DistrictPart,
+	sites: readonly PowerSite[],
+	cellSize: number
+): PowerSite[] {
+	const edges = part.planes.flatMap(({ seam, normal }) => (seam ? [{ ...seam, normal }] : []));
+	if (!edges.length) return [];
+	const [, low, , , high] = part.bounds;
+	const halfHeight = (high - low) * half;
+	const weight = sites.reduce((max, site) => Math.max(max, Math.abs(site.weight)), 0);
+	const bias = weight + halfHeight ** 2 + weightMarginRatio * cellSize ** 2;
+	const endpoints = edges.flatMap(({ edge }) => edge);
+	const slope = edges.reduce(
+		(max, { edge: [a, b], normal }) =>
+			Math.max(
+				max,
+				edgeSlope(
+					a,
+					b,
+					normal,
+					endpoints,
+					(bias + weight + (distance(a, b) * half) ** 2) / (bayDepthRatio * cellSize)
+				)
+			),
+		0
+	);
+	return edges.map(({ index, edge: [a, b], normal }) => {
+		const [x, z] = midpoint(a, b);
+		const shift = slope * half;
+		// Completing the square moves the site outward by K/2 and adds (K/2)² to its weight.
+		return {
+			key: `seam:${index}`,
+			position: [x + shift * normal[0], low + halfHeight, z + shift * normal[1]],
+			weight: shift ** 2 + (distance(a, b) * half) ** 2 + bias
+		};
+	});
+}
+
 function latticeWindow(bounds: Bounds, pitch: number, jitter: number, subCount: number) {
 	const [minX, minY, minZ, maxX, maxY, maxZ] = bounds;
 	const firstIndex = (value: number) => Math.floor(value / pitch - jitter);
@@ -92,17 +141,7 @@ function placeSite(
 	seed: number,
 	[x, y, z]: Vec3,
 	sub: number,
-	{
-		pitch,
-		offset,
-		organic,
-		spread
-	}: {
-		pitch: number;
-		offset: Vec3;
-		organic: number;
-		spread: number;
-	}
+	{ pitch, offset, organic, spread }: LatticeSettings
 ): PowerSite {
 	const key = `${x}:${y}:${z}:${sub}`;
 	const rngForSite = rng(hashSeed(seed, 'site', key));
@@ -126,4 +165,19 @@ function insideWindow(domain: DistrictDomain, [x, y, z]: Vec3): boolean {
 		y <= maxY &&
 		domain.contains(x, z)
 	);
+}
+
+function edgeSlope(
+	a: Point,
+	b: Point,
+	outward: Point,
+	endpoints: readonly Point[],
+	depthSlope: number
+): number {
+	return endpoints.reduce((slope, point) => {
+		const fromStart = subtract(point, a);
+		const inward = -dot(outward, fromStart);
+		if (inward <= planeTolerance) return slope;
+		return Math.max(slope, -dot(fromStart, subtract(point, b)) / inward);
+	}, depthSlope);
 }

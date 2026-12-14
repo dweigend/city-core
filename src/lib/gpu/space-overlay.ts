@@ -17,6 +17,8 @@ const look = {
 	order: { lattice: 0, volumes: 1, portals: 2 }
 } as const;
 
+const drawKeys = ['lattice', 'volumes', 'portals'] as const;
+
 interface SpaceDraws {
 	readonly group: THREE.Group;
 	readonly lattice: THREE.LineSegments<THREE.BufferGeometry, THREE.LineBasicNodeMaterial>;
@@ -59,11 +61,10 @@ export class SpaceOverlay {
 	/** Removes the group and releases its buffers and materials. Safe to repeat. */
 	dispose(): void {
 		if (!this.draws) return;
-		const { group, lattice, volumes, portals } = this.draws;
-		group.removeFromParent();
-		for (const draw of [lattice, volumes, portals]) {
-			draw.geometry.dispose();
-			draw.material.dispose();
+		this.draws.group.removeFromParent();
+		for (const key of drawKeys) {
+			this.draws[key].geometry.dispose();
+			this.draws[key].material.dispose();
 		}
 		this.draws = undefined;
 		this.complexes = [];
@@ -76,13 +77,10 @@ export class SpaceOverlay {
 			scene.add(this.draws.group);
 			return;
 		}
-		const { lattice, volumes, portals } = this.draws;
-		lattice.geometry.dispose();
-		volumes.geometry.dispose();
-		portals.geometry.dispose();
-		lattice.geometry = geometries.lattice;
-		volumes.geometry = geometries.volumes;
-		portals.geometry = geometries.portals;
+		for (const key of drawKeys) {
+			this.draws[key].geometry.dispose();
+			this.draws[key].geometry = geometries[key];
+		}
 	}
 }
 
@@ -96,9 +94,10 @@ function createDraws(style: SpaceStyleUniforms, geometries: SpaceGeometries): Sp
 		transparent: true,
 		depthTest: true,
 		depthWrite: true,
-		side: THREE.DoubleSide
+		side: THREE.DoubleSide,
+		polygonOffset: true,
+		polygonOffsetFactor: look.volumeOffset
 	});
-	Object.assign(solids, { polygonOffset: true, polygonOffsetFactor: look.volumeOffset });
 	solids.colorNode = vertexColor();
 	solids.opacityNode = style.opacityNode;
 	solids.maskNode = style.sectionMask();
@@ -117,10 +116,9 @@ function createDraws(style: SpaceStyleUniforms, geometries: SpaceGeometries): Sp
 	const lattice = new THREE.LineSegments(geometries.lattice, lines);
 	const volumes = new THREE.Mesh(geometries.volumes, solids);
 	const portals = new THREE.Mesh(geometries.portals, teal);
-	lattice.renderOrder = look.order.lattice;
-	volumes.renderOrder = look.order.volumes;
-	portals.renderOrder = look.order.portals;
-	return { group: new THREE.Group().add(lattice, volumes, portals), lattice, volumes, portals };
+	const draws = { lattice, volumes, portals };
+	for (const key of drawKeys) draws[key].renderOrder = look.order[key];
+	return { group: new THREE.Group().add(lattice, volumes, portals), ...draws };
 }
 
 function sameSnapshots(next: readonly SpaceComplex[], previous: readonly SpaceComplex[]): boolean {

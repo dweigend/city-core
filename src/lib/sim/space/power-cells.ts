@@ -3,15 +3,9 @@
 import { locateCell } from '../grid/cell-lookup.ts';
 import type { GridMesh } from '../grid/grid-mesh.ts';
 import type { DistrictDomain } from './district-domain.ts';
-import { type FloorSlice, floorIndex, sliceFloors } from './floor-slices.ts';
-import { sampleGround } from './ground-height.ts';
-import {
-	type ConvexCell,
-	cellMetrics,
-	planeTolerance,
-	type Vec3,
-	verticalBounds
-} from './polyhedron.ts';
+import { createSlices, sampleGround, terrainZone } from './floor-slices.ts';
+import type { Vec3 } from './polyhedron.ts';
+import { cellMetrics } from './polyhedron-metrics.ts';
 import {
 	absorbTinyFragments,
 	type BlockPart,
@@ -21,12 +15,7 @@ import {
 } from './power-blocks.ts';
 import { buildSiteTree } from './power-neighbors.ts';
 import { buildPowerSites, type PowerSite, tooManyCells } from './power-sites.ts';
-import {
-	CELL_ZONE_ABOVE,
-	CELL_ZONE_BURIED,
-	CELL_ZONE_CUT,
-	type DraftCell
-} from './space-complex.ts';
+import type { DraftCell } from './space-complex.ts';
 import { maxCellsPerZone, type SpaceInputs } from './space-options.ts';
 
 /** Generates the power diagram of one occupied Grid district, with stable lattice addresses. */
@@ -154,20 +143,4 @@ function appendPart(
 		});
 		if (cells.length > maxCellsPerZone) throw tooManyCells(context.key);
 	});
-}
-
-function createSlices(
-	cell: ConvexCell,
-	key: string,
-	{ cellSize, floorHeight, sliceFloors: sliced }: SpaceInputs
-): FloorSlice[] {
-	if (sliced) return sliceFloors(cell, key, floorHeight, cellSize);
-	const metrics = cellMetrics(cell);
-	return [{ cell, metrics, floor: floorIndex(metrics.centroid[1], floorHeight) }];
-}
-
-function terrainZone(cell: ConvexCell, ground: number): number {
-	const [low, high] = verticalBounds(cell);
-	if (low >= ground - planeTolerance) return CELL_ZONE_ABOVE;
-	return high <= ground + planeTolerance ? CELL_ZONE_BURIED : CELL_ZONE_CUT;
 }

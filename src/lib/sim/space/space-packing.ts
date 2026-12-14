@@ -1,6 +1,6 @@
 /** Packs geometry and links reciprocal faces by exact generator provenance. */
 
-import { cellMetrics, faceMetrics } from './polyhedron.ts';
+import { cellMetrics, faceMetrics } from './polyhedron-metrics.ts';
 import {
 	type DraftCell,
 	FACE_ORIENTATION_CEILING,
@@ -12,7 +12,7 @@ import {
 	FACE_ROLE_SEAM,
 	type SpaceComplex
 } from './space-complex.ts';
-import { indexVolumeCells } from './volume-lookup.ts';
+import { indexVolumeCells } from './space-queries.ts';
 
 const noTwin = -1;
 const horizontalNormalTolerance = 8 * Number.EPSILON;

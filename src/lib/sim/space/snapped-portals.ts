@@ -1,10 +1,17 @@
 /** Restores exact power-face pairs when a floor snap absorbs a degenerate end slab. */
 
 import { Vector3 } from 'three/src/math/Vector3.js';
-import { area, type Point, type Ring } from '../grid/planar-geometry.ts';
-import { type FacePiece, type FaceReplacement, replaceFaces } from './face-replacement.ts';
-import { faceMetrics, type Vec3 } from './polyhedron.ts';
-import { clipConvexPolygon, uncoveredOutline } from './seam-outlines.ts';
+import { area, type Point } from '../grid/planar-geometry.ts';
+import type { Vec3 } from './polyhedron.ts';
+import { faceMetrics } from './polyhedron-metrics.ts';
+import {
+	applyReplacements,
+	type FaceReplacements,
+	type PortalFace,
+	pairPortals,
+	queueReplacement,
+	uncoveredPieces
+} from './portal-outlines.ts';
 import type { DraftCell } from './space-complex.ts';
 
 interface FaceRef {
@@ -13,13 +20,7 @@ interface FaceRef {
 	readonly tag: string;
 }
 
-interface ProjectedFace {
-	readonly ref: FaceRef;
-	readonly outline: Ring;
-	readonly shared: FacePiece[];
-}
-
-type Replacements = Map<number, Map<number, FaceReplacement>>;
+type PlaneFace = PortalFace & FaceRef;
 
 interface FaceFrame {
 	readonly project: (point: Vec3) => Point;
@@ -46,14 +47,12 @@ export function stitchSnappedPortals(cells: DraftCell[]): void {
 			byPlane.set(key, group);
 		});
 	});
-	const replacements: Replacements = new Map();
+	const replacements: FaceReplacements = new Map();
 	let sequence = 0;
 	for (const refs of byPlane.values()) {
 		sequence += stitchPlane(cells, refs, sequence, replacements);
 	}
-	replacements.forEach((faces, owner) => {
-		cells[owner] = replaceFaces(cells[owner], faces);
-	});
+	applyReplacements(cells, replacements);
 }
 
 function groupKey(cell: DraftCell, tag: string): string {
@@ -64,59 +63,33 @@ function stitchPlane(
 	cells: readonly DraftCell[],
 	refs: readonly FaceRef[],
 	start: number,
-	replacements: Replacements
+	replacements: FaceReplacements
 ): number {
 	if (refs.length < 2) return 0;
 	const reference = refs.reduce((best, ref) =>
 		faceArea(cells, ref) > faceArea(cells, best) ? ref : best
 	);
-	const frame = faceFrame(cells[reference.owner], reference.face);
-	const faces = refs.map((ref): ProjectedFace => {
+	const { project, lift } = faceFrame(cells[reference.owner], reference.face);
+	const faces = refs.map((ref): PlaneFace => {
 		const { vertices, faces } = cells[ref.owner];
-		return {
-			ref,
-			outline: faces[ref.face].map((index) => frame.project(vertices[index])),
-			shared: []
-		};
+		const outline = faces[ref.face].map((index) => project(vertices[index]));
+		return { ...ref, outline, portals: [] };
 	});
 	const positive = faces.filter(({ outline }) => area(outline) > 0);
 	const negative = faces.filter(({ outline }) => area(outline) < 0);
 	let count = 0;
-	for (const face of positive) count += intersectOpposites(face, negative, start + count);
-	for (const face of faces) queuePortals(replacements, face, frame);
-	return count;
-}
-
-function intersectOpposites(
-	first: ProjectedFace,
-	others: readonly ProjectedFace[],
-	start: number
-): number {
-	let count = 0;
-	for (const other of others) {
-		const outline = clipConvexPolygon(first.outline, other.outline);
-		if (!outline.length) continue;
-		const pairKey = `snapped-pair:${start + count++}`;
-		first.shared.push({ outline, pairKey, tag: first.ref.tag });
-		other.shared.push({ outline: [...outline].reverse(), pairKey, tag: other.ref.tag });
+	for (const face of positive) {
+		count += pairPortals(face, negative, start + count, ({ tag }, pair) => ({
+			tag,
+			pairKey: `snapped-pair:${pair}`
+		}));
+	}
+	for (const face of faces) {
+		if (!face.portals.length) continue;
+		const pieces = [...face.portals, ...uncoveredPieces(face, 'border:snap')];
+		queueReplacement(replacements, face, pieces, lift);
 	}
 	return count;
-}
-
-function queuePortals(
-	replacements: Replacements,
-	{ ref, outline, shared }: ProjectedFace,
-	{ lift }: FaceFrame
-): void {
-	if (!shared.length) return;
-	const outside = uncoveredOutline(
-		outline,
-		shared.map(({ outline }) => outline)
-	);
-	const pieces = [...shared, ...outside.map((outline) => ({ outline, tag: 'border:snap' }))];
-	const faces = replacements.get(ref.owner) ?? new Map<number, FaceReplacement>();
-	faces.set(ref.face, { pieces, lift });
-	replacements.set(ref.owner, faces);
 }
 
 function faceArea(cells: readonly DraftCell[], { owner, face }: FaceRef): number {

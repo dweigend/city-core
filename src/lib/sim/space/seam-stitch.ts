@@ -10,9 +10,17 @@ import {
 	type Ring,
 	subtract
 } from '../grid/planar-geometry.ts';
-import { type FacePiece, type FaceReplacement, replaceFaces } from './face-replacement.ts';
 import { planeTolerance, type Vec3 } from './polyhedron.ts';
-import { clipConvexPolygon, hasArea, splitOutline, uncoveredOutline } from './seam-outlines.ts';
+import {
+	applyReplacements,
+	type FaceReplacements,
+	hasArea,
+	type PortalFace,
+	pairPortals,
+	queueReplacement,
+	splitOutline,
+	uncoveredPieces
+} from './portal-outlines.ts';
 import { type SeamSegment, seamDistance } from './seam-segments.ts';
 import type { DraftCell } from './space-complex.ts';
 
@@ -21,7 +29,12 @@ interface SeamFace {
 	readonly face: number;
 	readonly outline: Ring;
 	readonly bounds: Bounds;
-	readonly portals: FacePiece[];
+}
+
+/** The part of a seam face inside the shared height band, plus the strips outside it. */
+interface BandFace extends PortalFace {
+	readonly bounds: Bounds;
+	readonly outside: readonly Ring[];
 }
 
 /** Stitches each finite seam against the current faces of its two owners. */
@@ -43,8 +56,7 @@ export function stitchSpaceSeams(
 		if (!first.length || !second.length) continue;
 		const low = collectFaces(cells, first, segment, 1);
 		const high = collectFaces(cells, second, segment, -1);
-		const count = stitchSegment(cells, segment, low, high, pairCount);
-		pairCount += count;
+		pairCount += stitchSegment(cells, segment, low, high, pairCount);
 	}
 	return cells;
 }
@@ -61,25 +73,21 @@ function collectFaces(
 	segment: SeamSegment,
 	direction: number
 ): SeamFace[] {
+	const onSeam = ([x, , z]: Vec3) =>
+		Math.abs(dot(subtract([x, z], segment.origin), segment.normal)) <= planeTolerance;
 	const faces: SeamFace[] = [];
 	for (const owner of owners) {
 		const { faces: loops, vertices, tags } = cells[owner];
 		loops.forEach((loop, face) => {
 			if (tags[face].startsWith('seam-pair:')) return;
 			const points = loop.map((index) => vertices[index]);
-			if (
-				!points.every(
-					([x, , z]) =>
-						Math.abs(dot(subtract([x, z], segment.origin), segment.normal)) <= planeTolerance
-				)
-			)
-				return;
+			if (!points.every(onSeam)) return;
 			const outline: Ring = points.map(([x, y, z]) => [seamDistance(segment, [x, z]), y]);
 			// The (tangent, up) cross product points into the first district.
 			if (!hasArea(outline) || area(outline) * direction >= 0) return;
 			const extent = bounds(outline);
 			if (extent.max[0] <= 0 || extent.min[0] >= segment.length) return;
-			faces.push({ owner, face, outline, bounds: extent, portals: [] });
+			faces.push({ owner, face, outline, bounds: extent });
 		});
 	}
 	return faces;
@@ -104,44 +112,35 @@ function stitchSegment(
 	const left = first.map((face) => enterBand(face, band));
 	const right = second.map((face) => enterBand(face, band));
 	let pairs = 0;
-	for (const face of left) pairs += matchPortals(face, right, pairCount + pairs);
-
+	for (const face of left) {
+		const opposites = right.filter((other) => overlaps(face.bounds, other.bounds, 0));
+		pairs += pairPortals(face, opposites, pairCount + pairs, (_, pair) => ({
+			tag: `seam-pair:${pair}`
+		}));
+	}
 	replaceMatchedFaces(cells, [...left, ...right], segment);
 	return pairs;
 }
 
 function replaceMatchedFaces(
 	cells: DraftCell[],
-	faces: readonly ReturnType<typeof enterBand>[],
+	faces: readonly BandFace[],
 	{ origin, tangent }: SeamSegment
 ): void {
 	const lift = ([s, y]: Point): Vec3 => [origin[0] + s * tangent[0], y, origin[1] + s * tangent[1]];
-	const changed = new Map<number, Map<number, FaceReplacement>>();
-	faces.forEach(({ face, middle, outside }) => {
-		if (!face.portals.length) return;
-		const remainders = [
-			...outside,
-			...uncoveredOutline(
-				middle,
-				face.portals.map(({ outline }) => outline)
-			)
-		];
-		const pieces = [
-			...remainders.map((outline) => ({ outline, tag: 'border:seam' })),
-			...face.portals
-		];
-		const replacements = changed.get(face.owner) ?? new Map<number, FaceReplacement>();
-		replacements.set(face.face, { pieces, lift });
-		changed.set(face.owner, replacements);
-	});
-	changed.forEach((replacements, owner) => {
-		cells[owner] = replaceFaces(cells[owner], replacements);
-	});
+	const replacements: FaceReplacements = new Map();
+	for (const face of faces) {
+		if (!face.portals.length) continue;
+		const strips = face.outside.map((outline) => ({ outline, tag: 'border:seam' }));
+		const remainders = uncoveredPieces(face, 'border:seam');
+		queueReplacement(replacements, face, [...strips, ...remainders, ...face.portals], lift);
+	}
+	applyReplacements(cells, replacements);
 }
 
-function enterBand(face: SeamFace, band: Ring) {
-	const { inside: middle, outside } = splitOutline(face.outline, band);
-	return { face, middle, outside };
+function enterBand({ owner, face, outline, bounds }: SeamFace, band: Ring): BandFace {
+	const { inside, outside } = splitOutline(outline, band);
+	return { owner, face, outline: inside, bounds, outside, portals: [] };
 }
 
 function heightBound(faces: readonly SeamFace[], top: boolean): number {
@@ -149,22 +148,4 @@ function heightBound(faces: readonly SeamFace[], top: boolean): number {
 		(bound, { bounds }) => (top ? Math.max(bound, bounds.max[1]) : Math.min(bound, bounds.min[1])),
 		top ? -Infinity : Infinity
 	);
-}
-
-function matchPortals(
-	first: ReturnType<typeof enterBand>,
-	opposites: readonly ReturnType<typeof enterBand>[],
-	start: number
-): number {
-	if (!first.middle.length) return 0;
-	let count = 0;
-	for (const second of opposites) {
-		if (!second.middle.length || !overlaps(first.face.bounds, second.face.bounds, 0)) continue;
-		const outline = clipConvexPolygon(first.middle, second.middle);
-		if (!outline.length) continue;
-		const tag = `seam-pair:${start + count++}`;
-		first.face.portals.push({ tag, outline });
-		second.face.portals.push({ tag, outline: [...outline].reverse() });
-	}
-	return count;
 }

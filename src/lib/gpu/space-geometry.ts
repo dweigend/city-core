@@ -54,28 +54,31 @@ interface FaceBuffers {
 
 /** Builds all three buffers in one pass per complex (A8 structure cadence). */
 export function buildSpaceGeometries(complexes: readonly SpaceComplex[]): SpaceGeometries {
-	const lattice = emptyBuffers();
-	const volumes = emptyBuffers();
-	const portals = emptyBuffers();
-	for (const complex of complexes) {
-		appendLattice(lattice, complex);
-		appendVolumes(volumes, complex);
-		appendPortals(portals, complex);
-	}
+	const buffers = { lattice: emptyBuffers(), volumes: emptyBuffers(), portals: emptyBuffers() };
+	for (const complex of complexes) appendComplex(buffers, complex);
 	return {
-		lattice: toGeometry(lattice),
-		volumes: toGeometry(volumes),
-		portals: toGeometry(portals)
+		lattice: toGeometry(buffers.lattice),
+		volumes: toGeometry(buffers.volumes),
+		portals: toGeometry(buffers.portals)
 	};
 }
 
-/** Draws a twin pair at its lower face: interior and seam portals share one reversed loop. */
-function appendLattice(buffers: FaceBuffers, complex: SpaceComplex): void {
+/**
+ * Lattice: each twin pair once at its lower face, so interior and seam portals share one loop.
+ * Volumes: faces without a twin. Portals: the lower face of each seam twin pair.
+ */
+function appendComplex(
+	{ lattice, volumes, portals }: Record<keyof SpaceGeometries, FaceBuffers>,
+	complex: SpaceComplex
+): void {
 	const { twin, faceRole } = complex;
 	for (let face = 0; face < twin.length; face++) {
-		if (twin[face] >= 0 && twin[face] < face) continue;
-		const base = appendLoop(buffers, complex, face, edgeInk(faceRole[face]));
-		appendOutline(buffers.index, base, buffers.position.length / xyz - base);
+		if (twin[face] < 0 || twin[face] >= face) {
+			const base = appendLoop(lattice, complex, face, edgeInk(faceRole[face]));
+			appendOutline(lattice.index, base, lattice.position.length / xyz - base);
+		}
+		if (twin[face] < 0) appendFill(volumes, complex, face, volumeFill(complex, face));
+		if (faceRole[face] === FACE_ROLE_SEAM && face < twin[face]) appendFill(portals, complex, face);
 	}
 }
 
@@ -83,20 +86,6 @@ function appendLattice(buffers: FaceBuffers, complex: SpaceComplex): void {
 function appendOutline(index: number[], base: number, corners: number): void {
 	for (let corner = 0; corner < corners; corner++)
 		index.push(base + corner, base + ((corner + 1) % corners));
-}
-
-function appendVolumes(buffers: FaceBuffers, complex: SpaceComplex): void {
-	const { twin } = complex;
-	for (let face = 0; face < twin.length; face++) {
-		if (twin[face] < 0) appendFill(buffers, complex, face, volumeFill(complex, face));
-	}
-}
-
-function appendPortals(buffers: FaceBuffers, complex: SpaceComplex): void {
-	const { twin, faceRole } = complex;
-	for (let face = 0; face < twin.length; face++) {
-		if (faceRole[face] === FACE_ROLE_SEAM && face < twin[face]) appendFill(buffers, complex, face);
-	}
 }
 
 /** Appends one face with its flat normal and triangles wound like its outward loop. */
@@ -143,7 +132,10 @@ function triangulateFace(complex: SpaceComplex, face: number): number[] {
 	const triangles = Earcut.triangulate(ring);
 	if (triangles.length === 0) return triangles;
 	const [first, second, third] = triangles;
-	const corners = [first, second, third].flatMap((corner) => ringPoint(ring, corner));
+	const corners = [first, second, third].flatMap((corner) => [
+		ring[uv * corner],
+		ring[uv * corner + 1]
+	]);
 	return Math.sign(ringArea(ring)) === Math.sign(ringArea(corners))
 		? triangles
 		: triangles.reverse();
@@ -154,10 +146,6 @@ function projectionAxes(normals: Float64Array, face: number): readonly [number, 
 	const [x, y, z] = normals.subarray(xyz * face, xyz * face + xyz).map(Math.abs);
 	if (x >= y && x >= z) return [1, 2];
 	return y >= z ? [2, 0] : [0, 1];
-}
-
-function ringPoint(ring: readonly number[], index: number): number[] {
-	return [ring[uv * index], ring[uv * index + 1]];
 }
 
 /** Twice the signed shoelace area of a flat 2D ring. */

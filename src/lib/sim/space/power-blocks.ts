@@ -1,6 +1,5 @@
 /** Clips regular and fixed Grid seam generators into the district's convex prisms. */
 
-import { boundarySites } from './boundary-sites.ts';
 import {
 	clipDistrictPart,
 	type DistrictDomain,
@@ -8,14 +7,15 @@ import {
 	partPolyhedron
 } from './district-domain.ts';
 import { minimumSliceVolume } from './floor-slices.ts';
-import { boxPolyhedron, type ConvexCell, cellMetrics } from './polyhedron.ts';
+import { boxPolyhedron, type ConvexCell } from './polyhedron.ts';
+import { cellMetrics } from './polyhedron-metrics.ts';
 import {
 	buildSiteTree,
 	clipPowerNeighbors,
 	clipPowerSites,
 	type SiteTree
 } from './power-neighbors.ts';
-import type { PowerSite } from './power-sites.ts';
+import { boundarySites, type PowerSite } from './power-sites.ts';
 
 /** One convex fragment owned by a generator. */
 export interface BlockPart {

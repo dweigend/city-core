@@ -3,7 +3,8 @@
 import { EDGE_CLASS_BORDER } from '../grid/edge-classes.ts';
 import { type GridMesh, POSITION_STRIDE } from '../grid/grid-mesh.ts';
 import { type Point, turn } from '../grid/planar-geometry.ts';
-import type { Vec3 } from './polyhedron.ts';
+import { floorIndexLimit, invalidFloor } from './floor-slices.ts';
+import { type Vec3, verticalBounds } from './polyhedron.ts';
 import type { SpaceBorders } from './seam-segments.ts';
 import {
 	CELL_ZONE_ABOVE,
@@ -28,7 +29,6 @@ interface FloorRange {
 }
 
 const floorEpsilon = 1e-7;
-const floorIndexLimit = 2 ** 31;
 const polygonAreaDivisor = 2;
 const polygonMomentDivisor = 3;
 const midpoint = 0.5;
@@ -99,18 +99,10 @@ function floorRange(
 	ring: readonly Vec3[],
 	{ height, depth, floorHeight }: SpaceInputs
 ): FloorRange {
-	let groundMin = Infinity;
-	let groundMax = -Infinity;
-	for (const [, y] of ring) {
-		groundMin = Math.min(groundMin, y);
-		groundMax = Math.max(groundMax, y);
-	}
+	const [groundMin, groundMax] = verticalBounds({ vertices: ring });
 	const start = Math.ceil((groundMin - depth) / floorHeight - floorEpsilon);
 	const end = Math.floor((groundMax + height) / floorHeight + floorEpsilon);
-	if (start < -floorIndexLimit || end > floorIndexLimit)
-		throw new RangeError(
-			'Grid elevations and Space dimensions exceed the signed floor index range'
-		);
+	if (start < -floorIndexLimit || end > floorIndexLimit) throw invalidFloor();
 	return {
 		start,
 		end,

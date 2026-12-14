@@ -2,8 +2,6 @@
 
 import { Vector3 } from 'three/src/math/Vector3.js';
 
-export { cellMetrics, faceMetrics } from './polyhedron-metrics.ts';
-
 /** XYZ coordinates of a point in meters or a direction. */
 export type Vec3 = readonly [x: number, y: number, z: number];
 
@@ -62,7 +60,9 @@ export function boxPolyhedron(
 }
 
 /** Bounds of a polyhedron along world Y, in meters. */
-export function verticalBounds({ vertices }: ConvexCell): readonly [number, number] {
+export function verticalBounds({
+	vertices
+}: Pick<ConvexCell, 'vertices'>): readonly [number, number] {
 	let low = Infinity;
 	let high = -Infinity;
 	for (const [, y] of vertices) {

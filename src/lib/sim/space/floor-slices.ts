@@ -1,20 +1,25 @@
-/** Clips power cells to world-Y floor intervals and absorbs tiny end slabs. */
+/** Clips power cells to world-Y floor intervals, absorbs tiny end slabs and samples the ground. */
 
+import { Earcut } from 'three/src/extras/Earcut.js';
+import { type GridMesh, POSITION_STRIDE } from '../grid/grid-mesh.ts';
+import { type Point, turn } from '../grid/planar-geometry.ts';
 import {
 	type ConvexCell,
-	cellMetrics,
 	clipPolyhedron,
+	planeTolerance,
 	type Vec3,
 	verticalBounds
 } from './polyhedron.ts';
-import type { CellMetrics } from './polyhedron-metrics.ts';
-import { maxCellsPerZone } from './space-options.ts';
+import { type CellMetrics, cellMetrics } from './polyhedron-metrics.ts';
+import { CELL_ZONE_ABOVE, CELL_ZONE_BURIED, CELL_ZONE_CUT } from './space-complex.ts';
+import { maxCellsPerZone, type SpaceInputs } from './space-options.ts';
 
 /** End slabs below this fraction of a nominal floor slab merge into the next slice. */
 const endSlabVolumeRatio = 1e-6;
 /** Smallest retained floor end slab, in cubic meters. */
 export const minimumSliceVolume = 1e-4;
-const floorIndexLimit = 2 ** 31;
+/** Exclusive bound of the signed floor index. */
+export const floorIndexLimit = 2 ** 31;
 const up: Vec3 = [0, 1, 0];
 const down: Vec3 = [0, -1, 0];
 
@@ -26,8 +31,29 @@ export interface FloorSlice {
 	readonly snapped?: boolean;
 }
 
+interface Corner {
+	readonly point: Point;
+	readonly height: number;
+}
+
+type Triangle = readonly [Corner, Corner, Corner];
+
+const triangleSize = 3;
+const surfaces = new WeakMap<GridMesh, Map<number, Triangle[]>>();
+
+/** Slices on the shared floor planes, or keeps the whole cell on the floor of its centroid. */
+export function createSlices(
+	cell: ConvexCell,
+	key: string,
+	{ cellSize, floorHeight, sliceFloors: sliced }: SpaceInputs
+): FloorSlice[] {
+	if (sliced) return sliceFloors(cell, key, floorHeight, cellSize);
+	const metrics = cellMetrics(cell);
+	return [{ cell, metrics, floor: floorIndex(metrics.centroid[1], floorHeight) }];
+}
+
 /** Slices a convex cell at absolute world datums, using exact floor provenance. */
-export function sliceFloors(
+function sliceFloors(
 	cell: ConvexCell,
 	key: string,
 	floorHeight: number,
@@ -57,6 +83,31 @@ export function sliceFloors(
 		slices.push({ cell: slab, floor, metrics, snapped });
 	}
 	return slices;
+}
+
+/** Samples the piecewise-linear ground height at a point in a surviving Grid ring. */
+export function sampleGround(
+	mesh: GridMesh,
+	cell: number,
+	x: number,
+	z: number
+): number | undefined {
+	const surface = surfaces.get(mesh) ?? new Map<number, Triangle[]>();
+	surfaces.set(mesh, surface);
+	const triangles = surface.get(cell) ?? triangulateRing(mesh, cell);
+	surface.set(cell, triangles);
+	for (const triangle of triangles) {
+		const height = sampleTriangle(triangle, [x, z]);
+		if (height !== undefined) return height;
+	}
+	return undefined;
+}
+
+/** Classifies a cell against the sampled ground height as CELL_ZONE_*. */
+export function terrainZone(cell: ConvexCell, ground: number): number {
+	const [low, high] = verticalBounds(cell);
+	if (low >= ground - planeTolerance) return CELL_ZONE_ABOVE;
+	return high <= ground + planeTolerance ? CELL_ZONE_BURIED : CELL_ZONE_CUT;
 }
 
 function sliceRange(cell: ConvexCell, floorHeight: number, minSlabVolume: number) {
@@ -103,6 +154,34 @@ export function containingFloor(y: number, floorHeight: number): number {
 	return floor;
 }
 
-function invalidFloor(): RangeError {
+/** Reports a floor index outside the signed 32-bit range. */
+export function invalidFloor(): RangeError {
 	return new RangeError('Grid elevations and Space dimensions exceed the signed floor index range');
+}
+
+function triangulateRing(mesh: GridMesh, cell: number): Triangle[] {
+	const sides = mesh.cellVertex.subarray(mesh.cellStart[cell], mesh.cellStart[cell + 1]);
+	const corners = Array.from(sides, (vertex): Corner => {
+		const index = vertex * POSITION_STRIDE;
+		return {
+			point: [mesh.position[index], mesh.position[index + 2]],
+			height: mesh.position[index + 1]
+		};
+	});
+	const indices = Earcut.triangulate(corners.flatMap(({ point }) => point));
+	const triangles: Triangle[] = [];
+	for (let i = 0; i < indices.length; i += triangleSize) {
+		triangles.push([corners[indices[i]], corners[indices[i + 1]], corners[indices[i + 2]]]);
+	}
+	return triangles;
+}
+
+function sampleTriangle([first, second, third]: Triangle, point: Point): number | undefined {
+	const base = turn(first.point, second.point, third.point);
+	if (base === 0) return undefined;
+	const u = turn(point, second.point, third.point) / base;
+	const v = turn(first.point, point, third.point) / base;
+	const w = 1 - u - v;
+	if (Math.min(u, v, w) < -planeTolerance) return undefined;
+	return u * first.height + v * second.height + w * third.height;
 }

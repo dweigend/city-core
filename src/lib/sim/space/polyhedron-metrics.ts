@@ -9,11 +9,10 @@ export interface CellMetrics {
 	readonly centroid: Vec3;
 }
 
-/** Outward unit normal, area in square meters, and vertex average in meters. */
+/** Outward unit normal and area in square meters. */
 export interface FaceMetrics {
 	readonly normal: Vec3;
 	readonly area: number;
-	readonly center: Vec3;
 }
 
 const tetrahedronVolumeDivisor = 6;
@@ -57,20 +56,11 @@ export function faceMetrics(vertices: readonly Vec3[], loop: readonly number[]):
 	const current = new Vector3();
 	const cross = new Vector3();
 	const areaVector = new Vector3();
-	const center = new Vector3();
 	for (const index of loop) {
 		current.fromArray(vertices[index]).sub(base);
 		areaVector.add(cross.crossVectors(previous, current));
-		center.add(current);
 		previous.copy(current);
 	}
 	const length = areaVector.length();
-	return {
-		normal: areaVector.normalize().toArray(),
-		area: length / triangleAreaDivisor,
-		center: center
-			.divideScalar(loop.length || 1)
-			.add(base)
-			.toArray()
-	};
+	return { normal: areaVector.normalize().toArray(), area: length / triangleAreaDivisor };
 }
