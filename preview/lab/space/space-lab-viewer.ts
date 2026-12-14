@@ -1,80 +1,118 @@
-/** Orbits a perspective camera around the Space lab and reports its cells, seams and frame cost. */
+/** Mounts the Space lab in #viewport and owns its renderer, orbit, frame loop and readouts. */
 
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import type { GUI } from 'three/addons/libs/lil-gui.module.min.js';
-import { PerspectiveCamera } from 'three/webgpu';
-import type { CityRenderer, CityScene, Space, SpaceComplex } from '#lib';
+import { Box3, PerspectiveCamera, Sphere, Vector3 } from 'three/webgpu';
 import {
-	frameTimeDecimals,
+	CityRenderer,
+	type CityScene,
+	type RenderStats,
+	type Ring,
+	Space,
+	type SpaceComplex
+} from '#lib';
+import {
+	mobileWidth,
 	mountViewportPanels,
 	releaseOnce,
 	startRenderer
 } from '../../viewport-template.ts';
+import { addSpaceControls } from './space-lab-controls.ts';
 
-interface SpaceViewer {
-	/** Shared lil-gui panel for the running script. */
-	readonly gui: GUI;
-	/** Cancels frames and releases the panels, orbit, observer and renderer once. */
-	dispose(): Promise<void>;
+/** Readouts shared with the lab panel for one running scene. */
+export interface SpaceMetrics extends RenderStats {
+	/** Number of packed cells. */
+	readonly cells: number;
+	/** Number of distinct portals between districts. */
+	readonly seamTwins: number;
+	/** Time spent deriving the current snapshot in milliseconds. */
+	readonly deriveMs: number;
+	/** Checks the cell budget and updates the readout before rendering. */
+	derive(): void;
 }
 
-/** Panel width in CSS pixels, field of view in degrees and camera pose and clip range in meters. */
+/** Panel width in CSS pixels, vertical field of view in degrees and camera pose and range in meters. */
 const viewport = {
 	title: 'Space · City Core',
 	panel: 236,
 	fieldOfView: 40,
 	near: 0.5,
 	far: 3000,
-	position: [150, 125, 175],
-	target: [0, 12, 0]
+	direction: [150, 113, 175],
+	/** Camera distance in bounding radii, leaving a margin at the default field of view. */
+	orbitRadii: 3.2,
+	/** Fallback bounding radius in meters when the scene starts without cells. */
+	fallbackRadius: 60
 } as const;
 
+/** Returns a counterclockwise district ring from opposite XZ corners in meters. */
+export function rect(minX: number, minZ: number, maxX: number, maxZ: number): Ring {
+	return [
+		[minX, minZ],
+		[maxX, minZ],
+		[maxX, maxZ],
+		[minX, maxZ]
+	];
+}
+
 /**
- * Starts the renderer in #viewport (WebGPU, or its WebGL2 fallback) and draws the scene every
- * frame. Export the returned dispose from the editor so each run tears down before the next.
+ * Draws the scene in #viewport with WebGPU or WebGL2. Export dispose from the editor to
+ * stop frames, disconnect the observer and release the panels, orbit and renderer once.
  */
-export async function mountSpaceViewer(
-	cityRenderer: CityRenderer,
-	cityScene: CityScene,
-	space: Space
-): Promise<SpaceViewer> {
-	const container = await startRenderer(cityRenderer, () => cityRenderer.dispose());
-	const panels = mountViewportPanels(container, viewport.title, viewport.panel);
-	const orbit = mountOrbit(container, cityRenderer);
-	const metrics = watchMetrics(panels.gui.addFolder('Metrics'), space);
+export async function createSpaceLab(
+	scene: CityScene,
+	title: string = viewport.title
+): Promise<{ dispose(): Promise<void> }> {
+	const space = scene.children.find((child) => child instanceof Space);
+	if (!space) throw new RangeError('The scene needs a direct Space child');
+	const container = document.getElementById('viewport');
+	if (!container) throw new Error('Missing #viewport');
+	const metrics = watchMetrics(space);
+	const renderer = new CityRenderer({ container });
+	const host = await startRenderer(renderer, () => renderer.dispose());
+	const panels = mountViewportPanels(host, title, viewport.panel);
+	const orbit = mountOrbit(host, renderer, space.complex);
 	const dispose = releaseOnce(async () => {
 		cancelAnimationFrame(frame);
 		orbit.dispose();
 		panels.dispose();
-		cityScene.pause();
-		await cityRenderer.dispose();
+		scene.pause();
+		await renderer.dispose();
 	});
-	let previous = performance.now();
-	function render(now: number): void {
-		if (!cityRenderer.domElement.isConnected) return void dispose();
-		frame = requestAnimationFrame(render);
-		metrics.update(now - previous, cityRenderer.stats.drawCalls);
+	addSpaceControls(panels.gui, scene, space, renderer.spaceStyle, metrics);
+	function render(): void {
+		if (!renderer.domElement.isConnected) return void dispose();
+		metrics.derive();
 		orbit.controls.update();
-		cityRenderer.render(cityScene, orbit.camera);
-		previous = now;
+		renderer.render(scene, orbit.camera);
+		Object.assign(metrics, renderer.stats);
 		panels.stats.update();
+		frame = requestAnimationFrame(render);
 	}
 	let frame = requestAnimationFrame(render);
-	return { gui: panels.gui, dispose };
+	return { dispose };
 }
 
 /** Keeps the camera aspect and drawing surface in step with the splitter and window. */
-function mountOrbit(container: HTMLElement, renderer: CityRenderer) {
+function mountOrbit(container: HTMLElement, renderer: CityRenderer, complex: SpaceComplex) {
 	const camera = new PerspectiveCamera(viewport.fieldOfView, 1, viewport.near, viewport.far);
-	camera.position.set(...viewport.position);
+	const bounds = complex.position.length
+		? new Box3().setFromArray(complex.position).getBoundingSphere(new Sphere())
+		: new Sphere(new Vector3(), viewport.fallbackRadius);
+	const distance = viewport.orbitRadii * Math.max(1, bounds.radius);
+	camera.position
+		.set(...viewport.direction)
+		.setLength(distance)
+		.add(bounds.center);
 	const controls = new OrbitControls(camera, renderer.domElement);
 	controls.enableDamping = true;
-	controls.target.set(...viewport.target);
+	controls.target.copy(bounds.center);
 	function resize(): void {
 		const width = Math.max(1, container.clientWidth);
 		const height = Math.max(1, container.clientHeight);
-		camera.aspect = width / height;
-		camera.updateProjectionMatrix();
+		const panel = window.innerWidth > mobileWidth ? viewport.panel : 0;
+		const available = Math.max(1, width - panel);
+		camera.zoom = Math.min(1, available / height);
+		camera.setViewOffset(available, height, 0, 0, width, height);
 		renderer.setSize(width, height);
 	}
 	const observer = new ResizeObserver(resize);
@@ -90,33 +128,19 @@ function mountOrbit(container: HTMLElement, renderer: CityRenderer) {
 	};
 }
 
-/**
- * Follows the snapshot by identity: the first read of a new complex times the derivation,
- * so the renderer reuses it in the same frame. The readouts go with their GUI.
- */
-function watchMetrics(folder: GUI, space: Space) {
-	const readout = { cells: 0, seamTwins: 0, deriveMs: 0, drawCalls: 0, frameMs: 0 };
-	folder.add(readout, 'cells').name('Cells').disable().listen();
-	folder.add(readout, 'seamTwins').name('Seam twins').disable().listen();
-	folder
-		.add(readout, 'deriveMs')
-		.name('Derive (ms)')
-		.decimals(frameTimeDecimals)
-		.disable()
-		.listen();
-	folder.add(readout, 'drawCalls').name('Draw calls').disable().listen();
-	folder.add(readout, 'frameMs').name('Frame (ms)').decimals(frameTimeDecimals).disable().listen();
+/** Time the first read, including edits that must check the cell budget before the next frame. */
+function watchMetrics(space: Space): SpaceMetrics {
 	let measured: SpaceComplex | undefined;
-	return {
-		update(frameMs: number, drawCalls: number): void {
-			Object.assign(readout, { frameMs, drawCalls });
-			const start = performance.now();
-			const complex = space.complex;
-			if (complex === measured) return;
-			measured = complex;
-			readout.deriveMs = performance.now() - start;
-			readout.cells = complex.cellKeys.length;
-			readout.seamTwins = complex.seamTwinCount;
-		}
-	};
+	const metrics = { cells: 0, seamTwins: 0, deriveMs: 0, drawCalls: 0, frameMs: 0, derive };
+	function derive(): void {
+		const start = performance.now();
+		const complex = space.complex;
+		if (complex === measured) return;
+		measured = complex;
+		metrics.deriveMs = performance.now() - start;
+		metrics.cells = complex.cellKeys.length;
+		metrics.seamTwins = complex.seamTwinCount;
+	}
+	derive();
+	return metrics;
 }

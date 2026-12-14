@@ -1,0 +1,15 @@
+/** Space Hello World. Edit to rebuild live. */
+
+import { CityScene, Space } from 'city-core';
+import { createSpaceLab } from 'space-lab-viewer';
+
+const scene = new CityScene({ seed: 42 });
+scene.add(new Space());
+
+// Level 2 — Comment out the line above and uncomment these four lines.
+// import { Grid, Terrain } from 'city-core';
+// scene.add(new Terrain({ relief: 30, sea: 3 }));
+// scene.add(new Grid({ adapt: { terrain: 'height', shore: 'clip' } }));
+// scene.add(new Space({ pattern: 'voronoi3d', height: 40, depth: 12, floorHeight: 4 }));
+
+export const { dispose } = await createSpaceLab(scene, 'Space · Hello World');

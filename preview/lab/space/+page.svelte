@@ -2,7 +2,7 @@
 <script lang="ts">
 	import { mountPlaygroundShell } from '../../playground-shell.ts';
 	import script from './space-lab-script.txt?raw';
-	import { mountSpaceViewer } from './space-lab-viewer.ts';
+	import { createSpaceLab, rect } from './space-lab-viewer.ts';
 
 	const title = 'Space · City Core';
 
@@ -12,7 +12,7 @@
 			title,
 			script,
 			filename: 'space.ts',
-			extraModules: { 'space-lab-viewer': { mountSpaceViewer } }
+			extraModules: { 'space-lab-viewer': { createSpaceLab, rect } }
 		});
 	}
 </script>
