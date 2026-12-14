@@ -1,7 +1,6 @@
 /** Packs geometry and links reciprocal faces by exact generator provenance. */
 
-import { defaults as gridDefaults } from '../grid/grid-options.ts';
-import { type Bounds, bounds } from '../grid/planar-geometry.ts';
+import type { Bounds } from '../grid/planar-geometry.ts';
 import { faceMetrics } from './polyhedron-metrics.ts';
 import {
 	type DraftCell,
@@ -18,18 +17,12 @@ import { indexVolumeCells } from './space-queries.ts';
 
 const noTwin = -1;
 const horizontalNormalTolerance = 8 * Number.EPSILON;
-const defaultBounds = bounds(gridDefaults.region);
-const fallbackBounds = Object.freeze({
-	min: Object.freeze(defaultBounds.min),
-	max: Object.freeze(defaultBounds.max)
-});
-
-/** Packs metric buffers and reciprocal faces. Standalone callers can use default Grid bounds. */
+/** Packs metric buffers, reciprocal faces and the source footprint bounds. */
 export function packSpaceComplex(
 	cells: readonly DraftCell[],
 	floorHeight: number,
 	districtKeys: readonly string[],
-	footprintBounds: Bounds = fallbackBounds
+	footprintBounds: Bounds
 ): SpaceComplex {
 	const complex = Object.freeze({
 		...packCells(cells),

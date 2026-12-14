@@ -6,7 +6,7 @@ import { frameTimeDecimals } from '../../viewport-template.ts';
 import { addGround } from './space-ground-controls.ts';
 import type { SpaceMetrics } from './space-lab-viewer.ts';
 
-type Edit = (apply: () => void) => boolean;
+type Edit = (apply: () => void, shared?: boolean) => boolean;
 type Control = { object: object; updateDisplay(): unknown };
 type SpaceKey = keyof typeof sliders | 'pattern' | 'sliceFloors';
 
@@ -37,9 +37,10 @@ export function addSpaceControls(
 	const rootPanel = gui.addFolder('Active Space').hide();
 	addMetrics(gui.addFolder('Metrics'), metrics);
 	const rootFolder = gui.addFolder('Space root');
-	const edit: Edit = (apply) => {
+	const edit: Edit = (apply, shared) => {
 		try {
 			apply();
+			if (shared) deriveOtherRoots(scene, metrics.root);
 			metrics.derive();
 			return true;
 		} catch (error) {
@@ -51,9 +52,14 @@ export function addSpaceControls(
 		metrics.root = root;
 		syncCeiling?.(root);
 	});
-	addGround(gui.addFolder('Grid & terrain').close(), scene, edit);
+	addGround(gui.addFolder('Grid & terrain').close(), scene, (apply) => edit(apply, true));
 	addStyle(gui.addFolder('Space style'), style, Boolean(syncCeiling));
 	return picker;
+}
+
+function deriveOtherRoots(scene: CityScene, selected: Space | undefined): void {
+	for (const node of scene.children)
+		if (node instanceof Space && node !== selected) void node.complex;
 }
 
 function watchRoots(
@@ -68,7 +74,6 @@ function watchRoots(
 	let current: Space | undefined;
 	let zones: readonly Space[] = [];
 	let refresh: (() => void)[] = [];
-
 	function sync(): void {
 		const roots = scene.children.filter((node) => node instanceof Space);
 		const root = roots.find((space) => space.id === selection.id) ?? roots[0];
@@ -92,7 +97,6 @@ function watchRoots(
 		for (const update of refresh) update();
 		onChange(root);
 	}
-
 	scene.addEventListener('change', sync);
 	sync();
 	return () => scene.removeEventListener('change', sync);

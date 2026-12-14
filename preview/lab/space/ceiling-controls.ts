@@ -2,6 +2,7 @@
 
 import type { GUI } from 'three/addons/libs/lil-gui.module.min.js';
 import type { CeilingOptions, CeilingPoint, Space, SpaceStyle } from '#lib';
+import { sameCeiling } from '#lib/sim/space/ceiling.ts';
 import { mountCeilingPanel } from './ceiling-panel.ts';
 import { mountCeilingPins } from './ceiling-pins.ts';
 
@@ -11,6 +12,7 @@ type NumberInput = Exclude<Input, 'pin'>;
 
 const newPinHeight = 24;
 const newPinRadius = 19;
+const pinSiteAttempts = 64;
 const turn = Math.PI * (3 - Math.sqrt(5));
 
 /** Binds the active root to the viewport's Ceiling folder and pin handles. */
@@ -20,6 +22,7 @@ export class CeilingControls {
 	private readonly pins: ReturnType<typeof mountCeilingPins>;
 	private readonly panel: ReturnType<typeof mountCeilingPanel>;
 	private root?: Space;
+	private confirmed?: Profile;
 	private selected = 0;
 	private draft?: { input: Input; ceiling: Profile };
 
@@ -33,7 +36,7 @@ export class CeilingControls {
 			select: (index) => this.select(index),
 			move: (point) => this.move('pin', point),
 			finish: () => this.finish('pin'),
-			cancel: () => this.sync(this.root)
+			cancel: () => this.resetGesture()
 		});
 		this.panel = mountCeilingPanel(folder, this.events.signal, {
 			enable: (active) => this.enable(active),
@@ -47,15 +50,15 @@ export class CeilingControls {
 		window.addEventListener('pointercancel', () => this.cancelSlider(), options);
 	}
 
-	/** Cancels any gesture and reads the root's confirmed inputs. */
+	/** Updates confirmed inputs and cancels gestures when their root or profile changes. */
 	sync(root: Space | undefined): void {
-		this.pins.stop();
-		if (this.draft && this.draft.input !== 'pin') this.panel.cancel();
-		this.clear();
+		const ceiling = root?.ceiling;
+		if (root === this.root && sameCeiling(ceiling, this.confirmed)) return;
 		if (root !== this.root) this.selected = 0;
 		this.root = root;
-		if (root?.ceiling) this.previous.set(root, root.ceiling);
-		this.show();
+		this.confirmed = ceiling;
+		if (root && ceiling) this.previous.set(root, ceiling);
+		this.resetGesture();
 	}
 
 	/** Clears a pending preview and releases pin and keyboard listeners. */
@@ -77,6 +80,13 @@ export class CeilingControls {
 		if (this.style.ceilingPreview !== null) this.style.ceilingPreview = null;
 	}
 
+	private resetGesture(): void {
+		this.pins.stop();
+		if (this.draft && this.draft.input !== 'pin') this.panel.cancel();
+		this.clear();
+		this.show();
+	}
+
 	private select(index: number): void {
 		this.clear();
 		this.selected = index;
@@ -87,11 +97,11 @@ export class CeilingControls {
 		if (event.key !== 'Escape' || !(this.pins.stop() || this.draft)) return;
 		event.preventDefault();
 		event.stopImmediatePropagation();
-		this.sync(this.root);
+		this.resetGesture();
 	}
 
 	private cancelSlider(): void {
-		if (this.draft && this.draft.input !== 'pin') this.sync(this.root);
+		if (this.draft && this.draft.input !== 'pin') this.resetGesture();
 	}
 
 	private preview(input: Input, ceiling: Profile): void {
@@ -102,7 +112,7 @@ export class CeilingControls {
 			this.draft = { input, ceiling };
 			this.show(ceiling);
 		} catch (error) {
-			this.sync(space);
+			this.resetGesture();
 			throw error;
 		}
 	}
@@ -135,7 +145,7 @@ export class CeilingControls {
 		try {
 			root?.setValues({ ceiling });
 		} finally {
-			this.sync(this.root);
+			this.resetGesture();
 		}
 	}
 
@@ -152,7 +162,9 @@ export class CeilingControls {
 		const root = this.root;
 		const ceiling = root?.ceiling;
 		if (!root || !ceiling) return;
-		const points = [...ceiling.points, newPoint(root, ceiling.points)];
+		const point = newPoint(root, ceiling.points);
+		if (!point) return;
+		const points = [...ceiling.points, point];
 		this.commit({ ...ceiling, points });
 		this.select(points.length - 1);
 	}
@@ -168,16 +180,19 @@ function hasSite(points: readonly CeilingPoint[], [x, , z]: CeilingPoint, except
 	return points.some(([otherX, , otherZ], i) => i !== except && otherX === x && otherZ === z);
 }
 
-function newPoint(root: Space, points: readonly CeilingPoint[]): CeilingPoint {
+function newPoint(root: Space, points: readonly CeilingPoint[]): CeilingPoint | undefined {
 	const { min, max } = root.complex.footprintBounds;
 	const centerX = min[0] / 2 + max[0] / 2;
 	const centerZ = min[1] / 2 + max[1] / 2;
 	const radius = Math.max(1, Math.min(newPinRadius, (max[0] - min[0]) / 3, (max[1] - min[1]) / 3));
-	let index = points.length;
-	let point: CeilingPoint;
-	do {
-		const angle = turn * index++;
-		point = [centerX + radius * Math.cos(angle), newPinHeight, centerZ + radius * Math.sin(angle)];
-	} while (hasSite(points, point));
-	return point;
+	for (let i = 0; i < pinSiteAttempts; i++) {
+		const angle = turn * (points.length + i);
+		const point: CeilingPoint = [
+			centerX + radius * Math.cos(angle),
+			newPinHeight,
+			centerZ + radius * Math.sin(angle)
+		];
+		if (!hasSite(points, point)) return point;
+	}
+	return undefined;
 }
