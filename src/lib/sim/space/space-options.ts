@@ -87,27 +87,20 @@ export function readSpaceOptions(input: unknown, previous: SpaceOptions = {}): S
 
 /** Checks constraints that can be resolved before a Space is attached. */
 export function validateDetachedSpace(inputs: SpaceOptions): void {
-	// A named basement-only zone can inherit depth from its root when it is added.
-	const inheritsBasement =
-		inputs.height === 0 &&
-		inputs.depth === undefined &&
-		inputs.floorHeight === undefined &&
-		Boolean(inputs.name || inputs.district);
-	if (!inheritsBasement) resolveSpaceInputs(inputs);
+	if (inputs.floorHeight !== undefined || !(inputs.name || inputs.district)) {
+		resolveSpaceInputs(inputs);
+		return;
+	}
+	if (inputs.height !== undefined && inputs.depth !== undefined)
+		validateExtent(inputs.height + inputs.depth);
 }
 
 /** Applies root defaults and checks the effective dimensions together. */
 export function resolveSpaceInputs(
 	inputs: SpaceOptions,
-	datum: SpaceDatum = defaults
+	{ height, depth, floorHeight }: SpaceDatum = defaults
 ): SpaceInputs {
-	const values = {
-		...defaults,
-		height: datum.height,
-		depth: datum.depth,
-		floorHeight: datum.floorHeight,
-		...inputs
-	};
+	const values = { ...defaults, height, depth, floorHeight, ...inputs };
 	const extent = values.height + values.depth;
 	validateExtent(extent);
 	if (extent / values.floorHeight > maxFloorsPerColumn)
@@ -118,14 +111,9 @@ export function resolveSpaceInputs(
 /** Keeps non-default inputs and overrides that differ from the inherited extent. */
 export function changedSpaceInputs(
 	inputs: Partial<SpaceInputs>,
-	datum: SpaceDatum = defaults
+	{ height, depth, floorHeight }: SpaceDatum = defaults
 ): Partial<SpaceInputs> {
-	const inherited = {
-		...defaults,
-		height: datum.height,
-		depth: datum.depth,
-		floorHeight: datum.floorHeight
-	};
+	const inherited = { ...defaults, height, depth, floorHeight };
 	return Object.fromEntries(
 		Object.entries(inputs).filter(([field, value]) => {
 			const key = field as keyof SpaceInputs;

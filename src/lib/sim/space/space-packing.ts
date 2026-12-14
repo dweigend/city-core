@@ -1,6 +1,6 @@
 /** Packs geometry and links reciprocal faces by exact generator provenance. */
 
-import { cellMetrics, faceMetrics } from './polyhedron-metrics.ts';
+import { faceMetrics } from './polyhedron-metrics.ts';
 import {
 	type DraftCell,
 	FACE_ORIENTATION_CEILING,
@@ -33,12 +33,6 @@ export function packSpaceComplex(
 }
 
 function packCells(cells: readonly DraftCell[]) {
-	const metrics = cells.map((cell) => {
-		const { center, volume } = cell;
-		if (center && volume !== undefined) return { centroid: center, volume };
-		const measured = cellMetrics(cell);
-		return { centroid: center ?? measured.centroid, volume: volume ?? measured.volume };
-	});
 	return {
 		position: Float64Array.from(cells.flatMap((cell) => cell.vertices).flat()),
 		cellStart: offsets(cells.map((cell) => cell.faces.length)),
@@ -46,8 +40,8 @@ function packCells(cells: readonly DraftCell[]) {
 		cellZone: Uint8Array.from(cells, (cell) => cell.zone),
 		cellDistrict: Uint16Array.from(cells, (cell) => cell.districtIndex),
 		cellFloor: Int32Array.from(cells, (cell) => cell.floor),
-		cellCenter: Float64Array.from(metrics.flatMap(({ centroid }) => centroid)),
-		cellVolume: Float64Array.from(metrics, ({ volume }) => volume)
+		cellCenter: Float64Array.from(cells.flatMap(({ center }) => center)),
+		cellVolume: Float64Array.from(cells, ({ volume }) => volume)
 	};
 }
 
@@ -73,24 +67,16 @@ function describeFace(cell: DraftCell, owner: number, base: number, index: numbe
 	const { normal, area } = faceMetrics(cell.vertices, loop);
 	return {
 		loop: loop.map((vertex) => base + vertex),
-		tag: cell.pairKeys?.[index] ?? twinKey(cell, cell.tags[index], normal[1]),
+		tag: twinKey(cell.tags[index]),
 		owner,
 		normal,
 		area,
-		orientation: cell.orientations?.[index] ?? faceOrientation(normal[1])
+		orientation: faceOrientation(normal[1])
 	};
 }
 
-/** Keeps power provenance canonical while distinguishing sliced and partitioned faces. */
-function twinKey(cell: DraftCell, tag: string, normalY: number): string | undefined {
-	if (tag.startsWith('power:')) {
-		const part = cell.part === undefined ? '' : `/${cell.part}`;
-		const floor =
-			cell.sliced && faceOrientation(normalY) === FACE_ORIENTATION_WALL ? `@${cell.floor}` : '';
-		return `${tag}${part}${floor}`;
-	}
-	if (tag.startsWith('floor:') || tag.startsWith('wall:') || tag.startsWith('seam-pair:'))
-		return tag;
+function twinKey(tag: string): string | undefined {
+	if (tag.startsWith('power:') || tag.startsWith('floor:') || tag.startsWith('wall:')) return tag;
 	return undefined;
 }
 

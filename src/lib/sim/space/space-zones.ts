@@ -1,21 +1,14 @@
 /** Resolves Grid district ownership and selects the Space generator. */
 
 import type { GridMesh } from '../grid/grid-mesh.ts';
-import { readDistrictDomains } from './district-domain.ts';
-import { refineSharedEdges } from './edge-refinement.ts';
-import { buildPowerCells, samplePowerSites } from './power-cells.ts';
-import { pieceInterfaces, readSpaceBorders } from './seam-segments.ts';
-import { stitchSpaceSeams } from './seam-stitch.ts';
-import { stitchSnappedPortals } from './snapped-portals.ts';
+import { buildPowerCells } from './power-cells.ts';
+import type { PowerZone } from './power-sites.ts';
 import type { Space } from './space.ts';
 import type { SpaceComplex } from './space-complex.ts';
-import type { SpaceInputs } from './space-options.ts';
 import { packSpaceComplex } from './space-packing.ts';
 import { buildStackCells } from './stack-cells.ts';
 
-interface ZoneInputs extends SpaceInputs {
-	readonly seed: number;
-}
+type ZoneInputs = PowerZone['options'];
 
 /** Builds a snapshot using the root's datum and the zones matched by Grid district key. */
 export function buildSpaceComplex(
@@ -42,33 +35,10 @@ export function buildSpaceComplex(
 			zones.set(index, inputs);
 		});
 	}
-	return packZones(mesh, zones, root.floorHeight);
-}
-
-function packZones(
-	mesh: GridMesh,
-	zones: ReadonlyMap<number, ZoneInputs>,
-	floorHeight: number
-): SpaceComplex {
-	const borders = readSpaceBorders(mesh);
-	const domains = readDistrictDomains(borders, zones);
-	const sampled = Array.from(domains).flatMap(([district, domain]) => {
-		const options = zones.get(district);
-		return options
-			? [{ district, domain, options, sites: samplePowerSites(domain, options, options.seed) }]
-			: [];
-	});
-	const cells = buildStackCells(borders, zones);
-	const partitioned = new Set<number>();
-	for (const { district, domain, options, sites } of sampled) {
-		if (domain.parts[0].key !== undefined) partitioned.add(district);
-		cells.push(...buildPowerCells(mesh, district, domain, options, sites));
-	}
-	stitchSnappedPortals(cells);
-	const segments = [...pieceInterfaces(borders, partitioned), ...borders.seams];
+	const power = buildPowerCells(mesh, zones);
 	return packSpaceComplex(
-		refineSharedEdges(stitchSpaceSeams(cells, segments)),
-		floorHeight,
+		[...buildStackCells(mesh, zones), ...power],
+		root.floorHeight,
 		mesh.districtKeys
 	);
 }

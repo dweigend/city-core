@@ -1,7 +1,7 @@
 /** Snapshot contracts of the packed cell complex and the checks of its closed, reciprocal topology. */
 
-import { type EdgeStops, indexEdgeStops } from './edge-refinement.ts';
-import type { Vec3 } from './polyhedron.ts';
+import type { ConvexCell, Vec3 } from './polyhedron.ts';
+import { indexEdgeJunctions } from './polyhedron-metrics.ts';
 
 /** Face that is neither a floor nor a ceiling. */
 export const FACE_ORIENTATION_WALL = 0;
@@ -66,17 +66,7 @@ export interface SpaceComplex {
 }
 
 /** Geometry and metadata from one generator cell, with local vertex indices. */
-export interface DraftCell {
-	/** XYZ coordinates in meters. */
-	readonly vertices: readonly Vec3[];
-	/** Outward face loops. */
-	readonly faces: readonly (readonly number[])[];
-	/** Exact provenance tag per face. */
-	readonly tags: readonly string[];
-	/** Optional orientation per face; omitted entries use the normal. */
-	readonly orientations?: readonly (number | undefined)[];
-	/** Explicit twin address for faces split by floor snapping. */
-	readonly pairKeys?: readonly (string | undefined)[];
+export interface DraftCell extends ConvexCell {
 	/** Stable cell address. Slices use a parent key followed by @ and the floor. */
 	readonly key: string;
 	/** Generator block or grid column address shared by its fragments and slices. */
@@ -87,16 +77,12 @@ export interface DraftCell {
 	readonly districtIndex: number;
 	/** Signed world-Y floor index. */
 	readonly floor: number;
-	/** Grid column owning a piece of a nonconvex district, if partitioned. */
-	readonly part?: string;
 	/** Whether a power cell has a world-datum slice. Omitted on stack cells. */
 	readonly sliced?: boolean;
-	/** Whether a degenerate end slab was absorbed at a snapped floor plane. */
-	readonly snapped?: boolean;
-	/** Exact centroid in meters when computed by the generator. */
-	readonly center?: Vec3;
-	/** Exact volume in cubic meters when computed by the generator. */
-	readonly volume?: number;
+	/** Exact centroid in meters. */
+	readonly center: Vec3;
+	/** Exact volume in cubic meters. */
+	readonly volume: number;
 }
 
 const xyzStride = 3;
@@ -109,10 +95,12 @@ export function validateSpaceComplex(complex: SpaceComplex): string[] {
 	if (!complex.position.every(Number.isFinite)) errors.push('Vertex coordinates must be finite');
 	if (!complex.cellCenter.every(Number.isFinite)) errors.push('Cell centroids must be finite');
 	const points = readFacePoints(complex);
-	const stops = indexEdgeStops(points);
+	const component = connectedComponents(complex);
+	const stops = componentJunctions(complex, points, component);
 	complex.faceArea.forEach((area, face) => {
 		validateFace(complex, face, area, errors);
-		if (hasTJunction(complex.faceStart, points, face, stops))
+		const check = stops[component[complex.faceCell[face]]];
+		if (hasTJunction(complex.faceStart, points, face, check))
 			errors.push(`Face ${face} has an edge T-junction`);
 	});
 	complex.cellVolume.forEach((volume, cell) => {
@@ -148,6 +136,57 @@ function validateFace(complex: SpaceComplex, face: number, area: number, errors:
 		errors.push(`Face ${face} and twin ${opposite} must have opposing normals`);
 }
 
+function connectedComponents(complex: SpaceComplex): Int32Array {
+	const component = new Int32Array(complex.cellVolume.length).fill(-1);
+	let nextId = 0;
+	for (let start = 0; start < component.length; start++) {
+		if (component[start] < 0) visitComponent(complex, component, start, nextId++);
+	}
+	return component;
+}
+
+function visitComponent(
+	complex: SpaceComplex,
+	component: Int32Array,
+	start: number,
+	id: number
+): void {
+	const queue = [start];
+	component[start] = id;
+	for (let head = 0; head < queue.length; head++) {
+		enqueueNeighbors(complex, component, queue, queue[head], id);
+	}
+}
+
+function enqueueNeighbors(
+	{ cellStart, twin, faceCell }: SpaceComplex,
+	component: Int32Array,
+	queue: number[],
+	cell: number,
+	id: number
+): void {
+	for (let face = cellStart[cell]; face < cellStart[cell + 1]; face++) {
+		const other = twin[face] < 0 ? -1 : faceCell[twin[face]];
+		if (other < 0 || component[other] >= 0) continue;
+		component[other] = id;
+		queue.push(other);
+	}
+}
+
+function componentJunctions(
+	complex: SpaceComplex,
+	points: readonly Vec3[],
+	component: Int32Array
+): ReturnType<typeof indexEdgeJunctions>[] {
+	const groups: Vec3[][] = [];
+	complex.faceCell.forEach((cell, face) => {
+		const id = component[cell];
+		if (!groups[id]) groups[id] = [];
+		groups[id].push(...points.slice(complex.faceStart[face], complex.faceStart[face + 1]));
+	});
+	return groups.map(indexEdgeJunctions);
+}
+
 function readFacePoints({ position, faceVertex }: SpaceComplex): Vec3[] {
 	return Array.from(faceVertex, (vertex): Vec3 => {
 		const offset = vertex * xyzStride;
@@ -159,12 +198,12 @@ function hasTJunction(
 	faceStart: Int32Array,
 	points: readonly Vec3[],
 	face: number,
-	stops: EdgeStops
+	stops: ReturnType<typeof indexEdgeJunctions>
 ): boolean {
 	const from = faceStart[face];
 	const to = faceStart[face + 1];
 	for (let i = from; i < to; i++) {
-		if (stops(points[i], points[i + 1 === to ? from : i + 1]).length) return true;
+		if (stops(points[i], points[i + 1 === to ? from : i + 1])) return true;
 	}
 	return false;
 }

@@ -1,11 +1,9 @@
 /** Extrudes Grid cell rings between consecutive world-Y floor planes. */
 
-import { EDGE_CLASS_BORDER } from '../grid/edge-classes.ts';
 import { type GridMesh, POSITION_STRIDE } from '../grid/grid-mesh.ts';
 import { type Point, turn } from '../grid/planar-geometry.ts';
 import { floorIndexLimit, invalidFloor } from './floor-slices.ts';
 import { type Vec3, verticalBounds } from './polyhedron.ts';
-import type { SpaceBorders } from './seam-segments.ts';
 import {
 	CELL_ZONE_ABOVE,
 	CELL_ZONE_BURIED,
@@ -35,7 +33,7 @@ const midpoint = 0.5;
 
 /** Emits prisms only in the selected districts, retaining the current Grid half-edges. */
 export function buildStackCells(
-	{ mesh, roles, seamKeys }: SpaceBorders,
+	mesh: GridMesh,
 	zones: ReadonlyMap<number, SpaceInputs>
 ): DraftCell[] {
 	return mesh.cellKeys.flatMap((key, index) => {
@@ -47,18 +45,14 @@ export function buildStackCells(
 			const offset = POSITION_STRIDE * vertex;
 			return [mesh.position[offset], mesh.position[offset + 1], mesh.position[offset + 2]];
 		});
-		const walls = Array.from(sides, (_, i) => {
-			const side = mesh.cellStart[index] + i;
-			const seam = seamKeys.get(side);
-			return seam === undefined ? wallTag(mesh, roles, side) : `seam:${seam}`;
-		});
+		const walls = Array.from(sides, (_, i) => wallTag(mesh, mesh.cellStart[index] + i));
 		return extrudeColumn({ key, districtIndex, ring, walls }, zone);
 	});
 }
 
-function wallTag(mesh: GridMesh, roles: Uint8Array, side: number): string {
-	if (roles[side] === EDGE_CLASS_BORDER) return `border:${side}`;
+function wallTag(mesh: GridMesh, side: number): string {
 	const twin = mesh.twin[side];
+	if (twin < 0) return `border:${side}`;
 	return `wall:${Math.min(side, twin)}:${Math.max(side, twin)}`;
 }
 

@@ -32,6 +32,7 @@ interface SpaceSource {
 type SpaceResult = SpaceSource & { readonly complex: SpaceComplex };
 type SpaceSnapshot = SpaceResult | (SpaceSource & { readonly error: unknown });
 let fallbackMesh: GridMesh | undefined;
+
 /** A root or district of headless 3D cells defined over a sibling Grid. */
 export class Space extends CityNode {
 	private inputs: Partial<SpaceInputs>;
@@ -90,7 +91,6 @@ export class Space extends CityNode {
 		}
 		return super.add(...nodes);
 	}
-
 	/** Applies a validated edit atomically and invalidates the root snapshot. */
 	override setValues(patch: SpaceOptions): this {
 		const { name = this.name, ...inputs } = readSpaceOptions(patch, this.inputs);
@@ -107,7 +107,6 @@ export class Space extends CityNode {
 		this.emitChange();
 		return this;
 	}
-
 	/** Returns the containing cell address, or undefined outside the Space volume. */
 	cellAt(x: number, y: number, z: number): string | undefined {
 		const { complex, mesh } = this.current;
@@ -189,6 +188,7 @@ function readFallbackMesh(): GridMesh {
 	fallbackMesh ??= new Grid().mesh;
 	return fallbackMesh;
 }
+
 function sameInputs(first: Partial<SpaceInputs>, second: Partial<SpaceInputs>): boolean {
 	return Object.keys({ ...first, ...second }).every(
 		(key) => first[key as keyof SpaceInputs] === second[key as keyof SpaceInputs]

@@ -46,8 +46,7 @@ export interface SpaceCell {
 const zoneNames: readonly SpaceZoneName[] = ['above', 'cut', 'buried'];
 interface VolumeCandidate {
 	readonly cell: number;
-	readonly minY: number;
-	readonly maxY: number;
+	readonly bounds: readonly [number, number];
 	readonly sliced: boolean;
 }
 
@@ -92,27 +91,31 @@ export function readSpaceNeighbors(complex: SpaceComplex, key: string): SpaceNei
 
 /**
  * Finds a stack cell through its Grid column and half-open floor interval.
- * With no Grid mesh, scans the half-spaces of convex cells.
+ * Volume cells may extend across the planar district that emitted their site.
  * Throws RangeError for nonfinite coordinates.
  */
 export function locateSpaceCell(
 	complex: SpaceComplex,
-	gridMesh: GridMesh | undefined,
+	gridMesh: GridMesh,
 	x: number,
 	y: number,
 	z: number
 ): string | undefined {
 	if (![x, y, z].every(Number.isFinite)) throw new RangeError('Space x, y and z must be finite');
-	if (!gridMesh)
-		return complex.cellKeys.find((_, cell) => containsVolume(complex, cell, { x, y, z }));
 	const column = locateCell(gridMesh, x, z);
-	if (column < 0) return undefined;
 	const district = gridMesh.district[column];
-	const volume = locateVolumeCell(complex, district, { x, y, z });
+	const point = { x, y, z };
+	const volume = locateVolumeCell(complex, district, point);
 	if (volume !== undefined) return volume;
 	const floor = containingFloor(y, complex.floorHeight);
 	const key = `${gridMesh.cellKeys[column]}@${floor}`;
-	return keyIndex(complex).has(key) ? key : undefined;
+	if (column >= 0 && keyIndex(complex).has(key)) return key;
+	for (const other of volumeIndexes.get(complex)?.keys() ?? []) {
+		if (other === district) continue;
+		const hit = locateVolumeCell(complex, other, point);
+		if (hit !== undefined) return hit;
+	}
+	return undefined;
 }
 
 /** Registers only volumetric cell ranges, leaving the stack lookup in the Grid index. */
@@ -122,8 +125,7 @@ export function indexVolumeCells(complex: SpaceComplex, cells: readonly DraftCel
 		const { districtIndex, sliced } = draft;
 		if (sliced === undefined) return;
 		const candidates = districts.get(districtIndex) ?? [];
-		const [minY, maxY] = verticalBounds(draft);
-		candidates.push({ cell, minY, maxY, sliced });
+		candidates.push({ cell, bounds: verticalBounds(draft), sliced });
 		districts.set(districtIndex, candidates);
 	});
 	volumeIndexes.set(complex, districts);
@@ -139,7 +141,11 @@ function locateVolumeCell(
 	if (!candidates) return undefined;
 	const floor = containingFloor(point.y, complex.floorHeight);
 	let boundary: string | undefined;
-	for (const { minY, maxY, cell, sliced } of candidates) {
+	for (const {
+		bounds: [minY, maxY],
+		cell,
+		sliced
+	} of candidates) {
 		if (point.y < minY - planeTolerance || point.y > maxY + planeTolerance) continue;
 		if (!containsVolume(complex, cell, point)) continue;
 		const key = complex.cellKeys[cell];

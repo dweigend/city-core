@@ -42,6 +42,7 @@ export {
 	type VoronoiOptions
 } from './sim/grid/index.ts';
 export { hashSeed, resolveSeed, rng } from './sim/seeded-random.ts';
+export { Space } from './sim/space/space.ts';
 export {
 	CELL_ZONE_ABOVE,
 	CELL_ZONE_BURIED,
@@ -53,21 +54,24 @@ export {
 	FACE_ROLE_INTERIOR,
 	FACE_ROLE_INTERNAL,
 	FACE_ROLE_SEAM,
+	type SpaceComplex,
+	validateSpaceComplex
+} from './sim/space/space-complex.ts';
+export {
 	maxCellsPerZone,
 	maxFloorsPerColumn,
-	Space,
-	type SpaceCell,
-	type SpaceComplex,
 	type SpaceInputs,
 	type SpaceJSON,
-	type SpaceNeighbors,
 	type SpaceOptions,
 	type SpacePattern,
-	type SpacePoint,
-	type SpaceZoneName,
-	spacePatterns,
-	validateSpaceComplex
-} from './sim/space/index.ts';
+	spacePatterns
+} from './sim/space/space-options.ts';
+export type {
+	SpaceCell,
+	SpaceNeighbors,
+	SpacePoint,
+	SpaceZoneName
+} from './sim/space/space-queries.ts';
 export { Terrain } from './sim/terrain/terrain.ts';
 export type {
 	RiverPattern,

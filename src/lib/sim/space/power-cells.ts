@@ -1,146 +1,124 @@
-/** Builds weighted 3D cells, Lloyd steps and optional world-datum slices for one district. */
+/** Derives one weighted 3D diagram across the volumetric districts and slices it on the world datum. */
 
+import { Vector3 } from 'three/src/math/Vector3.js';
 import { locateCell } from '../grid/cell-lookup.ts';
 import type { GridMesh } from '../grid/grid-mesh.ts';
-import type { DistrictDomain } from './district-domain.ts';
+import { meshPoints } from '../grid/mesh-boundary.ts';
+import { type Bounds, bounds } from '../grid/planar-geometry.ts';
 import { createSlices, sampleGround, terrainZone } from './floor-slices.ts';
-import type { Vec3 } from './polyhedron.ts';
+import { boxPolyhedron, type ConvexCell, minimumVolume } from './polyhedron.ts';
 import { cellMetrics } from './polyhedron-metrics.ts';
+import { buildSiteTree, clipPowerNeighbors } from './power-neighbors.ts';
+import { buildPowerSites, type PowerZone, readPowerZones, tooManyCells } from './power-sites.ts';
 import {
-	absorbTinyFragments,
-	type BlockPart,
-	buildBoundaryBlocks,
-	buildRegularBlocks,
-	preparePowerParts
-} from './power-blocks.ts';
-import { buildSiteTree } from './power-neighbors.ts';
-import { buildPowerSites, type PowerSite, tooManyCells } from './power-sites.ts';
+	keepInsideCaps,
+	type MorphSite,
+	morphSite,
+	morphStepFactor,
+	morphSteps,
+	readMorphEdges,
+	reflectBand,
+	thinSites
+} from './site-morph.ts';
 import type { DraftCell } from './space-complex.ts';
-import { maxCellsPerZone, type SpaceInputs } from './space-options.ts';
+import { maxCellsPerZone } from './space-options.ts';
 
-/** Generates the power diagram of one occupied Grid district, with stable lattice addresses. */
+/** Builds all occupied volumetric zones against the same global neighbor field. */
 export function buildPowerCells(
 	mesh: GridMesh,
-	district: number,
-	domain: DistrictDomain,
-	options: SpaceInputs,
-	sampled: readonly PowerSite[]
+	options: ReadonlyMap<number, PowerZone['options']>
 ): DraftCell[] {
-	let sites = sampled;
-	const parts = preparePowerParts(domain, sites, options.cellSize);
-	let tree = buildSiteTree(sites);
-	let blocks = buildRegularBlocks(sites, tree, domain, parts);
-	for (let step = 0; step < options.relaxSteps; step++) {
-		sites = sites.map((site, i) => relaxSite(site, blocks[i], domain));
-		tree = buildSiteTree(sites);
-		blocks = buildRegularBlocks(sites, tree, domain, parts);
-	}
-	const cells: DraftCell[] = [];
-	const context = { mesh, district, options, key: domain.key };
-	const localTrees = absorbTinyFragments(parts, sites, blocks, domain.key);
-	for (const [i, fragments] of blocks.entries()) {
-		const blockKey = `${domain.key}/${sites[i].key}`;
-		fragments.forEach((fragment) => {
-			appendPart(cells, fragment, blockKey, context);
-		});
-	}
-	for (const { site, block } of buildBoundaryBlocks(parts, tree, domain.key, localTrees)) {
-		appendPart(cells, block, `${domain.key}/${site.key}`, context, true);
-	}
-	return cells;
-}
-
-interface ZoneContext {
-	readonly mesh: GridMesh;
-	readonly district: number;
-	readonly options: SpaceInputs;
-	readonly key: string;
-}
-
-/** Enumerates and budgets sites before any zone starts clipping. */
-export function samplePowerSites(
-	domain: DistrictDomain,
-	options: SpaceInputs,
-	seed: number
-): PowerSite[] {
-	return buildPowerSites(limitPowerSites(domain, options), options, seed);
-}
-
-/** Bounds site enumeration by the expected number of slices per regular block. */
-function limitPowerSites(domain: DistrictDomain, options: SpaceInputs): DistrictDomain {
-	const [, low, , , high] = domain.bounds;
-	const floors = options.sliceFloors
-		? Math.ceil(high / options.floorHeight) - Math.floor(low / options.floorHeight)
-		: 1;
-	const estimatedSlices = Math.min(
-		floors,
-		Math.ceil((2 * options.cellSize) / options.floorHeight) + 1
+	const zones = readPowerZones(mesh, options);
+	if (!zones.length) return [];
+	const emitted = zones.flatMap((zone) => buildPowerSites(mesh, zone));
+	const maxCellSize = Math.max(...zones.map(({ options }) => options.cellSize));
+	const edges = readMorphEdges(mesh, zones);
+	const retained = zones.length === 1 ? emitted : thinSites(emitted, maxCellSize);
+	const occupied = new Set(retained.map(({ zone }) => zone));
+	const emptied = zones.find((zone) => !occupied.has(zone));
+	if (emptied) throw new RangeError(`Site thinning left zero sites in district "${emptied.key}"`);
+	const reflectCaps = zones.some(
+		({ bounds }) => bounds[1] !== zones[0].bounds[1] || bounds[4] !== zones[0].bounds[4]
 	);
-	const limit = maxCellsPerZone / estimatedSlices;
-	let accepted = 0;
-	return {
-		...domain,
-		contains(x, z) {
-			if (!domain.contains(x, z)) return false;
-			if (++accepted > limit) throw tooManyCells(domain.key);
-			return true;
-		}
+	const sites = retained.map((site) =>
+		morphSite(site, edges.get(site.zone.district) ?? [], maxCellSize, reflectCaps)
+	);
+	const extent = bounds(meshPoints(mesh));
+	const steps = Math.max(
+		sites.some(({ falloff }) => falloff > 0) ? morphSteps : 0,
+		...zones.map(({ options }) => options.relaxSteps)
+	);
+	const diagram = relaxField(sites, extent, edges, steps, reflectCaps);
+	return sliceDiagram(mesh, diagram.sites, diagram.cells);
+}
+
+function relaxField(
+	sites: readonly MorphSite[],
+	extent: Bounds,
+	edges: ReturnType<typeof readMorphEdges>,
+	steps: number,
+	reflectCaps: boolean
+) {
+	const diagram = (live: readonly MorphSite[], step = Infinity) => {
+		const tree = buildSiteTree([
+			...live,
+			...live.flatMap((site) => reflectBand(site, edges.get(site.zone.district) ?? [], reflectCaps))
+		]);
+		return live.map((site) =>
+			step === Infinity || morphStepFactor(site, step) > 0
+				? clipPowerNeighbors(siteBox(extent, site), site, tree)
+				: null
+		);
 	};
-}
-
-function relaxSite(
-	site: PowerSite,
-	parts: readonly BlockPart[],
-	domain: DistrictDomain
-): PowerSite {
-	let x = 0;
-	let y = 0;
-	let z = 0;
-	let total = 0;
-	for (const { cell } of parts) {
-		const { volume, centroid } = cellMetrics(cell);
-		x += centroid[0] * volume;
-		y += centroid[1] * volume;
-		z += centroid[2] * volume;
-		total += volume;
+	let live = sites;
+	for (let step = 0; step < steps; step++) {
+		const cells = diagram(live, step);
+		live = live.map((site, i) => relaxSite(site, cells[i], morphStepFactor(site, step)));
 	}
-	if (total <= 0) return site;
-	const position: Vec3 = [x / total, y / total, z / total];
-	return domain.contains(position[0], position[2]) ? { ...site, position } : site;
+	return { sites: live, cells: diagram(live) };
 }
 
-function appendPart(
-	cells: DraftCell[],
-	{ cell, part }: BlockPart,
-	blockKey: string,
-	context: ZoneContext,
-	boundary = false
-): void {
-	const partKey =
-		part === undefined || boundary ? blockKey : `${blockKey}.${encodeURIComponent(part)}`;
-	const slices = createSlices(cell, partKey, context.options);
-	slices.forEach(({ cell, floor, metrics, snapped }) => {
-		const { centroid, volume } = metrics;
-		const [x, , z] = centroid;
-		if (volume <= 0) return;
-		const column = locateCell(context.mesh, x, z);
-		if (context.mesh.district[column] !== context.district) return;
-		const ground = sampleGround(context.mesh, column, x, z);
-		if (ground === undefined) return;
-		const sliced = context.options.sliceFloors;
-		cells.push({
-			...cell,
-			key: sliced ? `${partKey}@${floor}` : partKey,
-			blockKey,
-			snapped,
-			sliced,
-			part,
-			floor,
-			districtIndex: context.district,
-			zone: terrainZone(cell, ground),
-			center: centroid,
-			volume
+function siteBox({ min, max }: Bounds, site: MorphSite): ConvexCell {
+	const [, low, , , high] = site.zone.bounds;
+	return boxPolyhedron([min[0], low, min[1], max[0], high, max[1]], 'border:bounds');
+}
+
+function relaxSite(site: MorphSite, cell: ConvexCell | null, factor: number): MorphSite {
+	if (!cell || factor === 0) return site;
+	const { centroid, volume } = cellMetrics(cell);
+	if (volume <= minimumVolume) return site;
+	const position = new Vector3(...site.position).lerp(new Vector3(...centroid), factor).toArray();
+	return { ...site, position: keepInsideCaps(position, site.zone) };
+}
+
+function sliceDiagram(
+	mesh: GridMesh,
+	sites: readonly MorphSite[],
+	cells: readonly (ConvexCell | null)[]
+): DraftCell[] {
+	const counts = new Map<PowerZone, number>();
+	return cells.flatMap((cell, i) => {
+		if (!cell) return [];
+		const site = sites[i];
+		const { zone } = site;
+		const drafts = createSlices(cell, site.key, zone.options).map(({ cell, floor, metrics }) => {
+			const [x, , z] = metrics.centroid;
+			const ground = sampleGround(mesh, locateCell(mesh, x, z), x, z) ?? site.ground;
+			return {
+				...cell,
+				key: zone.options.sliceFloors ? `${site.key}@${floor}` : site.key,
+				blockKey: site.key,
+				floor,
+				districtIndex: zone.district,
+				sliced: zone.options.sliceFloors,
+				zone: terrainZone(cell, ground),
+				center: metrics.centroid,
+				volume: metrics.volume
+			};
 		});
-		if (cells.length > maxCellsPerZone) throw tooManyCells(context.key);
+		const count = (counts.get(zone) ?? 0) + drafts.length;
+		if (count > maxCellsPerZone) throw tooManyCells(zone.key);
+		counts.set(zone, count);
+		return drafts;
 	});
 }

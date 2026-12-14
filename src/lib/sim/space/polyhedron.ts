@@ -28,6 +28,9 @@ interface ClipVertices {
 /** Distance in meters within which a vertex is treated as lying on a clip plane. */
 export const planeTolerance = 1e-7;
 
+/** Volume in cubic meters below which a clipped slab is degenerate. */
+export const minimumVolume = 1e-9;
+
 const minimumFaceSize = 3;
 const boxFaces = [
 	[0, 4, 6, 2],

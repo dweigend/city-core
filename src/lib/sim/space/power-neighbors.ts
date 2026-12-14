@@ -43,27 +43,13 @@ export function buildSiteTree(sites: readonly PowerSite[]): SiteTree {
 export function clipPowerNeighbors(
 	cell: ConvexCell,
 	site: PowerSite,
-	tree: SiteTree,
-	district: string
+	tree: SiteTree
 ): ConvexCell | null {
-	return visit(tree, { site, district, maxWeight: tree.maxWeight, cell, reach: reach(cell, site) })
-		.cell;
-}
-
-/** Clips against a small list of fixed generators using the same affine bisectors. */
-export function clipPowerSites(
-	cell: ConvexCell,
-	site: PowerSite,
-	others: readonly PowerSite[],
-	district: string
-): ConvexCell | null {
-	const maxWeight = others.reduce((max, other) => Math.max(max, other.weight), site.weight);
-	return clipLeaf(others, { site, district, maxWeight, cell, reach: reach(cell, site) }).cell;
+	return visit(tree, { site, maxWeight: tree.maxWeight, cell, reach: reach(cell, site) }).cell;
 }
 
 interface Search {
 	readonly site: PowerSite;
-	readonly district: string;
 	readonly maxWeight: number;
 	readonly cell: ConvexCell | null;
 	readonly reach: number;
@@ -103,7 +89,7 @@ function clipSite(
 	search: Search,
 	{ other, difference, gap }: { other: PowerSite; difference: Vector3; gap: number }
 ): Search {
-	const { site, district, cell } = search;
+	const { site, cell } = search;
 	if (!cell || beyondReach(search, gap)) return search;
 	if (gap === 0) {
 		const wins =
@@ -119,7 +105,9 @@ function clipSite(
 		cell,
 		normal.toArray(),
 		offset,
-		`power:${district}:${keys.join('|')}`
+		other.void
+			? 'border:wall'
+			: `power:${keys.map((key) => key.replaceAll('%', '%25').replaceAll('|', '%7C')).join('|')}`
 	);
 	if (clipped === cell) return search;
 	return { ...search, cell: clipped, reach: clipped ? reach(clipped, site) : 0 };
