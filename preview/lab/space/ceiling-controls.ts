@@ -2,7 +2,6 @@
 
 import type { GUI } from 'three/addons/libs/lil-gui.module.min.js';
 import type { CeilingOptions, CeilingPoint, Space, SpaceStyle } from '#lib';
-import { sameCeiling } from '#lib/sim/space/ceiling.ts';
 import { mountCeilingPanel } from './ceiling-panel.ts';
 import { mountCeilingPins } from './ceiling-pins.ts';
 
@@ -53,7 +52,7 @@ export class CeilingControls {
 	/** Updates confirmed inputs and cancels gestures when their root or profile changes. */
 	sync(root: Space | undefined): void {
 		const ceiling = root?.ceiling;
-		if (root === this.root && sameCeiling(ceiling, this.confirmed)) return;
+		if (root === this.root && ceiling === this.confirmed) return;
 		if (root !== this.root) this.selected = 0;
 		this.root = root;
 		this.confirmed = ceiling;
