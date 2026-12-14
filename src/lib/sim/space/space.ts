@@ -13,7 +13,8 @@ import {
 	type SpaceInputs,
 	type SpaceJSON,
 	type SpaceOptions,
-	type SpacePattern
+	type SpacePattern,
+	validateDetachedSpace
 } from './space-options.ts';
 import {
 	locateSpaceCell,
@@ -24,25 +25,24 @@ import {
 } from './space-queries.ts';
 import { buildSpaceComplex } from './space-zones.ts';
 
-interface SpaceSnapshot {
+interface SpaceSource {
 	readonly mesh: GridMesh;
 	readonly seed: number;
-	readonly complex: SpaceComplex;
 }
+type SpaceResult = SpaceSource & { readonly complex: SpaceComplex };
+type SpaceSnapshot = SpaceResult | (SpaceSource & { readonly error: unknown });
 let fallbackMesh: GridMesh | undefined;
-
 /** A root or district of headless 3D cells defined over a sibling Grid. */
 export class Space extends CityNode {
 	private inputs: Partial<SpaceInputs>;
 	private snapshot: SpaceSnapshot | undefined;
-
 	/** Creates detached Space with validated metric defaults. */
 	constructor(options: SpaceOptions = {}) {
 		const { name, ...inputs } = readSpaceOptions(options);
+		validateDetachedSpace(inputs);
 		super({ name }, kind);
 		this.inputs = inputs;
 	}
-
 	get pattern(): SpacePattern {
 		return this.values.pattern;
 	}
@@ -74,14 +74,13 @@ export class Space extends CityNode {
 	get district(): string | undefined {
 		return this.inputs.district;
 	}
-
 	/** One frozen snapshot shared by the root and all of its zones. */
 	get complex(): SpaceComplex {
 		return this.current.complex;
 	}
-
 	/** Adds zones after validating the batch and the inherited floor datum. */
 	override add(...nodes: CityNode[]): this {
+		if (!nodes.length) return this;
 		const datum = this.root.values;
 		for (const node of nodes) {
 			if (!(node instanceof Space)) throw new RangeError('Space children must be Space instances');
@@ -119,7 +118,6 @@ export class Space extends CityNode {
 	cell(key: string): SpaceCell {
 		return readSpaceCell(this.complex, key);
 	}
-
 	/** Returns the cells connected through the specified cell's portals. */
 	neighbors(key: string): SpaceNeighbors {
 		return readSpaceNeighbors(this.complex, key);
@@ -152,21 +150,25 @@ export class Space extends CityNode {
 		return resolveSpaceInputs(this.inputs, datum);
 	}
 
-	private get current(): SpaceSnapshot {
+	private get current(): SpaceResult {
 		const root = this.root;
 		const grid = findSceneGrid(root);
 		const mesh = grid?.mesh ?? readFallbackMesh();
 		const seed = root.seed;
 		if (root.snapshot?.mesh !== mesh || root.snapshot.seed !== seed)
-			root.snapshot = {
-				mesh,
-				seed,
-				complex: buildSpaceComplex(root, mesh, grid !== undefined, (zone) => ({
-					...zone.values,
-					seed: zone.seed
-				}))
-			};
+			root.snapshot = root.derive({ mesh, seed }, grid !== undefined);
+		if ('error' in root.snapshot) throw root.snapshot.error;
 		return root.snapshot;
+	}
+
+	private derive(source: SpaceSource, bound: boolean): SpaceSnapshot {
+		try {
+			const readInputs = (zone: Space) => ({ ...zone.values, seed: zone.seed });
+			const complex = buildSpaceComplex(this, source.mesh, bound, readInputs);
+			return { ...source, complex };
+		} catch (error) {
+			return { ...source, error };
+		}
 	}
 
 	private validateZones(datum: SpaceDatum, except?: CityNode): void {
@@ -176,7 +178,6 @@ export class Space extends CityNode {
 	}
 }
 const kind = 'Space';
-
 /** Finds the first direct Grid of the closest ancestor scene. */
 function findSceneGrid(node: CityNode): Grid | undefined {
 	let ancestor = node.parent;

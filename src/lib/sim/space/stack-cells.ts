@@ -75,6 +75,7 @@ function extrudeColumn(column: Column, options: SpaceInputs): DraftCell[] {
 		const floor = start + i;
 		return {
 			key: `${key}@${floor}`,
+			blockKey: key,
 			vertices: [
 				...atHeight(ring, floor * floorHeight),
 				...atHeight(ring, (floor + 1) * floorHeight)

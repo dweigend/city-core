@@ -16,7 +16,7 @@ export const FACE_ROLE_BORDER = 0;
 export const FACE_ROLE_INTERIOR = 1;
 /** Portal across a district boundary. */
 export const FACE_ROLE_SEAM = 2;
-/** Portal between slices of the same block or column. */
+/** Portal between slices or fragments of the same block or column. */
 export const FACE_ROLE_INTERNAL = 3;
 /** Cell entirely at or above the local ground range. */
 export const CELL_ZONE_ABOVE = 0;
@@ -80,6 +80,8 @@ export interface DraftCell {
 	readonly pairKeys?: readonly (string | undefined)[];
 	/** Stable cell address. Slices use a parent key followed by @ and the floor. */
 	readonly key: string;
+	/** Generator block or grid column address shared by its fragments and slices. */
+	readonly blockKey: string;
 	/** Terrain relationship as CELL_ZONE_*. */
 	readonly zone: number;
 	/** Index into districtKeys. */

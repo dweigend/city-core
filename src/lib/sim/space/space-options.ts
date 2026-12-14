@@ -62,7 +62,7 @@ export const maxFloorsPerColumn = 1024;
 /** Maximum generated cells per volumetric zone. */
 export const maxCellsPerZone = 12000;
 
-/** Validates a complete prospective edit and retains only authored fields. */
+/** Validates authored fields. Explicit undefined clears a Space override. */
 export function readSpaceOptions(input: unknown, previous: SpaceOptions = {}): SpaceOptions {
 	if (!isRecord(input)) throw new RangeError('Space options must be a plain object');
 	for (const key of Reflect.ownKeys(input)) {
@@ -71,13 +71,28 @@ export function readSpaceOptions(input: unknown, previous: SpaceOptions = {}): S
 	}
 	const { pattern, ...fields } = input;
 	const checked = validatePatch(fields, rules, 'Space') as Omit<SpaceOptions, 'pattern'>;
-	const next = { ...previous, ...checked };
-	if (pattern !== undefined) next.pattern = readPattern(pattern);
-	if (Object.hasOwn(fields, 'district')) next.district = checked.district;
+	const retained = Object.fromEntries(
+		Object.entries(previous).filter(
+			([key]) => !Object.hasOwn(input, key) || input[key] !== undefined
+		)
+	);
+	const parsedPattern = pattern === undefined ? {} : { pattern: readPattern(pattern) };
+	const next: SpaceOptions = { ...retained, ...checked, ...parsedPattern };
 	if (next.district !== undefined && !next.district.trim())
 		throw new RangeError('district must be a non-empty path');
-	resolveSpaceInputs(next);
+	if (next.floorHeight === 0) throw new RangeError('floorHeight must be greater than zero');
+	if (next.cellSize === 0) throw new RangeError('cellSize must be greater than zero');
 	return next;
+}
+
+/** Checks constraints that can be resolved before a Space is attached. */
+export function validateDetachedSpace(inputs: SpaceOptions): void {
+	if (inputs.floorHeight !== undefined) {
+		resolveSpaceInputs(inputs);
+		return;
+	}
+	if (inputs.height !== undefined && inputs.depth !== undefined)
+		validateExtent(inputs.height + inputs.depth);
 }
 
 /** Applies root defaults and checks the effective dimensions together. */
@@ -93,11 +108,9 @@ export function resolveSpaceInputs(
 		...inputs
 	};
 	const extent = values.height + values.depth;
-	if (!Number.isFinite(extent) || extent <= 0)
-		throw new RangeError('height + depth must be finite and greater than zero');
-	if (values.floorHeight <= 0 || extent / values.floorHeight > maxFloorsPerColumn)
-		throw new RangeError(`floorHeight must be positive with at most ${maxFloorsPerColumn} floors`);
-	if (values.cellSize <= 0) throw new RangeError('cellSize must be greater than zero');
+	validateExtent(extent);
+	if (extent / values.floorHeight > maxFloorsPerColumn)
+		throw new RangeError(`height + depth must span at most ${maxFloorsPerColumn} floors`);
 	return values;
 }
 
@@ -135,6 +148,11 @@ const rules = {
 	sliceFloors: { type: 'boolean' },
 	district: { type: 'string' }
 } as const satisfies ValueSchema;
+
+function validateExtent(extent: number): void {
+	if (!Number.isFinite(extent) || extent <= 0)
+		throw new RangeError('height + depth must be finite and greater than zero');
+}
 
 function readPattern(value: unknown): SpacePattern {
 	const pattern = spacePatterns.find((candidate) => candidate === value);

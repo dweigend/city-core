@@ -1,4 +1,4 @@
-/** Clips power cells to world-Y floor intervals and culls degenerate slabs. */
+/** Clips power cells to world-Y floor intervals and absorbs tiny end slabs. */
 
 import {
 	type ConvexCell,
@@ -10,10 +10,8 @@ import {
 import type { CellMetrics } from './polyhedron-metrics.ts';
 import { maxCellsPerZone } from './space-options.ts';
 
-/** Maximum distance in meters at which a near-endpoint floor cut can be degenerate. */
-const floorSnapTolerance = 1e-3;
-/** Minimum representable slab volume in cubic meters. */
-const minCellVolume = 1e-10;
+/** End slabs below this fraction of a nominal floor slab merge into the next slice. */
+const endSlabVolumeRatio = 1e-6;
 const floorIndexLimit = 2 ** 31;
 const up: Vec3 = [0, 1, 0];
 const down: Vec3 = [0, -1, 0];
@@ -27,8 +25,14 @@ export interface FloorSlice {
 }
 
 /** Slices a convex cell at absolute world datums, using exact floor provenance. */
-export function sliceFloors(cell: ConvexCell, key: string, floorHeight: number): FloorSlice[] {
-	const { start, stop, snapBottom, snapTop } = sliceRange(cell, floorHeight);
+export function sliceFloors(
+	cell: ConvexCell,
+	key: string,
+	floorHeight: number,
+	cellSize: number
+): FloorSlice[] {
+	const minSlabVolume = endSlabVolumeRatio * cellSize * cellSize * floorHeight;
+	const { start, stop, snapBottom, snapTop } = sliceRange(cell, floorHeight, minSlabVolume);
 	if (stop - start > maxCellsPerZone)
 		throw new RangeError(`Cell "${key}" exceeds maxCellsPerZone (${maxCellsPerZone})`);
 	const slices: FloorSlice[] = [];
@@ -43,35 +47,33 @@ export function sliceFloors(cell: ConvexCell, key: string, floorHeight: number):
 				: clipPolyhedron(capped, down, -floor * floorHeight, `floor:${key}:${floor}`);
 		if (!slab) continue;
 		const metrics = cellMetrics(slab);
-		if (metrics.volume <= minCellVolume) continue;
+		if (metrics.volume <= 0) continue;
 		const snapped = (floor === start && snapBottom) || (floor + 1 === stop && snapTop);
 		slices.push({ cell: slab, floor, metrics, snapped });
 	}
 	return slices;
 }
 
-function sliceRange(cell: ConvexCell, floorHeight: number) {
+function sliceRange(cell: ConvexCell, floorHeight: number, minSlabVolume: number) {
 	const [low, high] = verticalBounds(cell);
 	const first = floorIndex(low, floorHeight);
 	const last = Math.ceil(high / floorHeight);
 	const end = high > last * floorHeight ? last + 1 : last;
 	if (end > floorIndexLimit) throw invalidFloor();
 	const snapBottom =
-		end - first > 1 &&
-		snapsFloor(cell, up, (first + 1) * floorHeight - low, (first + 1) * floorHeight);
+		end - first > 1 && snapsFloor(cell, up, (first + 1) * floorHeight, minSlabVolume);
 	const snapTop =
 		end - first > 1 + Number(snapBottom) &&
-		snapsFloor(cell, down, high - (end - 1) * floorHeight, -(end - 1) * floorHeight);
+		snapsFloor(cell, down, -(end - 1) * floorHeight, minSlabVolume);
 	const start = first + Number(snapBottom);
 	const stop = end - Number(snapTop);
 	return { start, stop, snapBottom, snapTop };
 }
 
-/** A near-extremum cut that creates only a degenerate cap snaps to the cell's endpoint. */
-function snapsFloor(cell: ConvexCell, normal: Vec3, gap: number, offset: number): boolean {
-	if (gap > floorSnapTolerance) return false;
+/** Absorbs the cap by omitting its cut plane, keeping the full geometry and volume. */
+function snapsFloor(cell: ConvexCell, normal: Vec3, offset: number, minVolume: number): boolean {
 	const tip = clipPolyhedron(cell, normal, offset, 'snap');
-	return !tip || cellMetrics(tip).volume <= minCellVolume;
+	return !tip || cellMetrics(tip).volume <= minVolume;
 }
 
 /** Returns the signed index of the half-open interval containing a world height. */

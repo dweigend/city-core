@@ -7,7 +7,7 @@ import {
 	type GridPatch,
 	type Ring,
 	Space,
-	type SpacePattern,
+	type SpaceOptions,
 	type SpaceStyle,
 	spacePatterns,
 	Terrain
@@ -23,30 +23,23 @@ const districts = { width: 80, depth: 60, westCell: 16, eastCell: 20 };
 const uplands = { size: 256, relief: 30, sea: 3 };
 
 /** All planar Grid patterns a stack zone can extrude. */
-const gridPatterns: readonly Grid['pattern'][] = [
-	'square',
-	'quad',
-	'triangle',
-	'hex',
-	'voronoi',
-	'polygons',
-	'cartesian',
-	'bands',
-	'contour',
-	'polar'
-];
+const gridPatterns: readonly Grid['pattern'][] = ['square', 'quad', 'triangle', 'hex', 'voronoi',
+	'polygons', 'cartesian', 'bands', 'contour', 'polar'];
 
-/** Slider bounds [min, max, step] in meters, unit fractions or whole relaxation steps. */
 const ranges = {
-	floorHeight: [2, 8, 0.5],
-	height: [4, 96, 4],
-	depth: [0, 32, 4],
-	cellSize: [4, 24, 1],
 	fraction: [0, 1, 0.01],
-	relaxSteps: [0, 8, 1],
 	sea: [-10, 40, 0.5],
 	sectionX: [-80, 80, 1],
 	sectionY: [-32, 96, 1]
+} as const;
+const sliders = {
+	floorHeight: ['Floor height (m)', 2, 8, 0.5],
+	height: ['Height (m)', 4, 96, 4],
+	depth: ['Depth (m)', 0, 32, 4],
+	cellSize: ['Cell size (m)', 6, 24, 1],
+	organic: ['Organic', ...ranges.fraction],
+	weightSpread: ['Weight spread', ...ranges.fraction],
+	relaxSteps: ['Relax steps', 0, 8, 1]
 } as const;
 
 const dispose = await mount();
@@ -70,7 +63,7 @@ async function mount(): Promise<() => Promise<void>> {
 	rootControls(viewer.gui.addFolder('Space root'), space, [west, east]);
 	zoneControls(viewer.gui.addFolder('West zone'), west);
 	zoneControls(viewer.gui.addFolder('East zone').close(), east);
-	groundControls(viewer.gui.addFolder('Grid & terrain').close(), cityScene, grids);
+	groundControls(viewer.gui.addFolder('Grid & terrain').close(), cityScene, space, grids);
 	styleControls(viewer.gui.addFolder('Space style'), cityRenderer.spaceStyle);
 	return viewer.dispose;
 }
@@ -78,12 +71,8 @@ async function mount(): Promise<() => Promise<void>> {
 /** Zones bind to the districts named west and east by their own names. */
 function cityDistricts(cityScene: CityScene) {
 	const { width, depth, westCell, eastCell } = districts;
-	const region = (left: number, right: number): Ring => [
-		[left, -depth],
-		[right, -depth],
-		[right, depth],
-		[left, depth]
-	];
+	const region = (left: number, right: number): Ring =>
+		[[left, -depth], [right, -depth], [right, depth], [left, depth]];
 	const city = new Grid({ name: 'city', region: region(-width, width) });
 	const west = new Grid({
 		name: 'west',
@@ -99,23 +88,11 @@ function cityDistricts(cityScene: CityScene) {
 
 /** The root owns the shared floor datum and the extent its zones inherit. */
 function rootControls(folder: GUI, space: Space, zones: readonly Space[]): void {
-	const sliders = [
-		['floorHeight', 'Floor height (m)', ranges.floorHeight],
-		['height', 'Height (m)', ranges.height],
-		['depth', 'Depth (m)', ranges.depth]
-	] as const;
-	for (const [key, label, [min, max, step]] of sliders) {
-		folder
-			.add({ [key]: space[key] }, key, min, max, step)
-			.name(label)
-			.onFinishChange((value: number) => space.setValues({ [key]: value }));
-	}
+	addSliders(folder, space, 'floorHeight', 'height', 'depth');
 	folder
 		.add({ sliceFloors: space.sliceFloors }, 'sliceFloors')
 		.name('Slice floors')
-		.onChange((sliceFloors: boolean) => {
-			for (const node of [space, ...zones]) node.setValues({ sliceFloors });
-		});
+		.onChange(spaceEdit('sliceFloors', space, ...zones));
 }
 
 /** Commits on release, so dragging never derives intermediate complexes. */
@@ -123,49 +100,80 @@ function zoneControls(folder: GUI, zone: Space): void {
 	folder
 		.add({ pattern: zone.pattern }, 'pattern', spacePatterns)
 		.name('Pattern')
-		.onChange((pattern: SpacePattern) => zone.setValues({ pattern }));
-	const sliders = [
-		['cellSize', 'Cell size (m)', ranges.cellSize],
-		['height', 'Height (m)', ranges.height],
-		['depth', 'Depth (m)', ranges.depth],
-		['organic', 'Organic', ranges.fraction],
-		['weightSpread', 'Weight spread', ranges.fraction],
-		['relaxSteps', 'Relax steps', ranges.relaxSteps]
-	] as const;
-	for (const [key, label, [min, max, step]] of sliders) {
-		folder
-			.add({ [key]: zone[key] }, key, min, max, step)
-			.name(label)
-			.onFinishChange((value: number) => zone.setValues({ [key]: value }));
+		.onChange(spaceEdit('pattern', zone));
+	addSliders(folder, zone, 'cellSize', 'height', 'depth', 'organic', 'weightSpread', 'relaxSteps');
+}
+/** Commits numeric edits when the slider is released. */
+function addSliders(folder: GUI, space: Space, ...keys: (keyof typeof sliders)[]): void {
+	for (const key of keys) {
+		const [label, min, max, step] = sliders[key];
+		folder.add({ [key]: space[key] }, key, min, max, step).name(label)
+			.onFinishChange(spaceEdit(key, space));
 	}
+}
+
+/** Derives before the next frame and restores authored overrides if the edit exceeds a limit. */
+function spaceEdit<Key extends keyof SpaceOptions & keyof Space>(key: Key, ...nodes: Space[]) {
+	const previous = nodes.map((node) => (node.toJSON() as SpaceOptions)[key]);
+	return guardedEdit(key, nodes[0][key] as SpaceOptions[Key], (value) => {
+		nodes.forEach((node) => node.setValues({ [key]: value }));
+		void nodes[0].complex;
+		previous.fill(value);
+	}, () => {
+		nodes.forEach((node, i) => node.setValues({ [key]: previous[i] }));
+		return nodes[0][key] as SpaceOptions[Key];
+	});
+}
+/** Restores both the model and the GUI before the next viewport frame. */
+function guardedEdit<Value>(
+	key: string, previous: Value, apply: (value: Value) => void,
+	restore = (value: Value) => { apply(value); return value; }
+) {
+	return function (this: { object: object; updateDisplay(): unknown }, value: Value): void {
+		try {
+			apply(value);
+			previous = value;
+		} catch (error) {
+			if (!(error instanceof RangeError)) throw error;
+			Object.assign(this.object, { [key]: restore(previous) });
+			this.updateDisplay();
+		}
+	};
 }
 
 /** Stack zones extrude the district cells; terrain drops flooded cells with shore clipping. */
 function groundControls(
 	folder: GUI,
 	cityScene: CityScene,
+	space: Space,
 	grids: ReturnType<typeof cityDistricts>
 ): void {
 	for (const district of [grids.west, grids.east]) {
 		folder
 			.add({ pattern: district.pattern }, 'pattern', gridPatterns)
 			.name(`${district.name} grid`)
-			.onChange((pattern: Grid['pattern']) => district.setValues({ pattern } as GridPatch));
+			.onChange(guardedEdit('pattern', district.pattern, (pattern) => {
+				district.setValues({ pattern } as GridPatch);
+				void space.complex;
+			}));
 	}
 	const terrain = new Terrain({ name: 'uplands', ...uplands });
 	const ground = { clip: false, sea: uplands.sea };
 	function applyGround(): void {
-		if (!ground.clip) {
-			terrain.removeFromParent();
-			grids.city.setValues({ adapt: {} });
-			return;
-		}
-		if (!terrain.parent) cityScene.add(terrain);
-		terrain.setValues({ sea: ground.sea });
-		grids.city.setValues({ adapt: { terrain: 'height', shore: 'clip' } });
+		if (!ground.clip) terrain.removeFromParent();
+		if (ground.clip && !terrain.parent) cityScene.add(terrain);
+		if (ground.clip) terrain.setValues({ sea: ground.sea });
+		grids.city.setValues({ adapt: ground.clip ? { terrain: 'height', shore: 'clip' } : {} });
+		void space.complex;
 	}
-	folder.add(ground, 'clip').name('Terrain + clip').onChange(applyGround);
-	folder.add(ground, 'sea', ...ranges.sea).name('Sea (m)').onFinishChange(applyGround);
+	folder.add(ground, 'clip').name('Terrain + clip').onChange(guardedEdit('clip', ground.clip, (clip) => {
+		ground.clip = clip;
+		applyGround();
+	}));
+	folder.add(ground, 'sea', ...ranges.sea).name('Sea (m)').onFinishChange(guardedEdit('sea', ground.sea, (sea) => {
+		ground.sea = sea;
+		applyGround();
+	}));
 }
 
 /** Live A8 uniforms and draw switches: nothing here rebuilds a buffer. */

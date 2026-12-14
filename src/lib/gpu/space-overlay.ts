@@ -1,6 +1,6 @@
 /** Draws every root Space of a scene as cell lattice, solid volumes and translucent seam portals. */
 
-import { vertexColor } from 'three/tsl';
+import { context, highpModelViewMatrix, vertexColor } from 'three/tsl';
 import * as THREE from 'three/webgpu';
 import type { CityScene } from '../sim/city-scene.ts';
 import { Space } from '../sim/space/space.ts';
@@ -102,6 +102,9 @@ function createDraws(style: SpaceStyleUniforms, geometries: SpaceGeometries): Sp
 	Object.assign(teal, { side: THREE.DoubleSide, polygonOffset: true });
 	teal.polygonOffsetFactor = look.portalOffset;
 	teal.maskNode = style.sectionMask();
+	for (const material of [lines, solids, teal]) {
+		material.contextNode = context({ modelViewMatrix: highpModelViewMatrix });
+	}
 	const lattice = new THREE.LineSegments(geometries.lattice, lines);
 	const volumes = new THREE.Mesh(geometries.volumes, solids);
 	const portals = new THREE.Mesh(geometries.portals, teal);

@@ -41,7 +41,7 @@ export function buildPowerCells(
 	options: SpaceInputs,
 	seed: number
 ): DraftCell[] {
-	let sites = buildPowerSites(domain, options, seed);
+	let sites = buildPowerSites(limitPowerSites(domain, options), options, seed);
 	let blocks = buildBlocks(sites, domain);
 	for (let step = 0; step < options.relaxSteps; step++) {
 		sites = sites.map((site, i) => relaxSite(site, blocks[i], domain));
@@ -63,6 +63,24 @@ interface ZoneContext {
 	readonly mesh: GridMesh;
 	readonly district: number;
 	readonly options: SpaceInputs;
+}
+
+/** Stops enumerating sites once their worst-case slices and fragments exceed the budget. */
+function limitPowerSites(domain: DistrictDomain, options: SpaceInputs): DistrictDomain {
+	const [, low, , , high] = domain.bounds;
+	const floors = options.sliceFloors
+		? Math.ceil(high / options.floorHeight) - Math.floor(low / options.floorHeight)
+		: 1;
+	const limit = maxCellsPerZone / (floors * domain.parts.length);
+	let accepted = 0;
+	return {
+		...domain,
+		contains(x, z) {
+			if (!domain.contains(x, z)) return false;
+			if (++accepted > limit) throw tooManyCells(domain.key);
+			return true;
+		}
+	};
 }
 
 function buildBlocks(sites: readonly PowerSite[], domain: DistrictDomain): BlockPart[][] {
@@ -118,17 +136,15 @@ function relaxSite(
 function appendParts(
 	cells: DraftCell[],
 	parts: readonly BlockPart[],
-	key: string,
+	blockKey: string,
 	context: ZoneContext
 ): void {
 	for (const { cell, part } of parts) {
-		const partKey = part === undefined ? key : `${key}.${encodeURIComponent(part)}`;
+		const partKey = part === undefined ? blockKey : `${blockKey}.${encodeURIComponent(part)}`;
 		const slices = createSlices(cell, partKey, context.options);
 		slices.forEach(({ cell, floor, metrics, snapped }) => {
-			const {
-				centroid: [x, , z],
-				volume
-			} = metrics;
+			const { centroid, volume } = metrics;
+			const [x, , z] = centroid;
 			if (volume <= 0) return;
 			const column = locateCell(context.mesh, x, z);
 			if (context.mesh.district[column] !== context.district) return;
@@ -138,13 +154,14 @@ function appendParts(
 			cells.push({
 				...cell,
 				key: sliced ? `${partKey}@${floor}` : partKey,
+				blockKey,
 				snapped,
 				sliced,
 				part,
 				floor,
 				districtIndex: context.district,
 				zone: terrainZone(cell, ground),
-				center: metrics.centroid,
+				center: centroid,
 				volume
 			});
 		});
@@ -154,9 +171,9 @@ function appendParts(
 function createSlices(
 	cell: ConvexCell,
 	key: string,
-	{ floorHeight, sliceFloors: sliced }: SpaceInputs
+	{ cellSize, floorHeight, sliceFloors: sliced }: SpaceInputs
 ): FloorSlice[] {
-	if (sliced) return sliceFloors(cell, key, floorHeight);
+	if (sliced) return sliceFloors(cell, key, floorHeight, cellSize);
 	const metrics = cellMetrics(cell);
 	return [{ cell, metrics, floor: floorIndex(metrics.centroid[1], floorHeight) }];
 }

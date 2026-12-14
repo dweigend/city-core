@@ -118,11 +118,7 @@ function linkTwins(faces: readonly { tag?: string; owner: number }[], cells: rea
 
 function linkedRole(first: DraftCell, second: DraftCell): number {
 	if (first.districtIndex !== second.districtIndex) return FACE_ROLE_SEAM;
-	return blockKey(first.key) === blockKey(second.key) ? FACE_ROLE_INTERNAL : FACE_ROLE_INTERIOR;
-}
-function blockKey(key: string): string {
-	const slice = key.lastIndexOf('@');
-	return slice < 0 ? key : key.slice(0, slice);
+	return first.blockKey === second.blockKey ? FACE_ROLE_INTERNAL : FACE_ROLE_INTERIOR;
 }
 
 function faceOrientation(normalY: number): number {
