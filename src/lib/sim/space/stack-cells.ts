@@ -1,9 +1,10 @@
 /** Extrudes Grid cell rings between consecutive world-Y floor planes. */
 
-import { classifyEdges, EDGE_CLASS_BORDER } from '../grid/edge-classes.ts';
+import { EDGE_CLASS_BORDER } from '../grid/edge-classes.ts';
 import { type GridMesh, POSITION_STRIDE } from '../grid/grid-mesh.ts';
 import { type Point, turn } from '../grid/planar-geometry.ts';
 import type { Vec3 } from './polyhedron.ts';
+import type { SpaceBorders } from './seam-segments.ts';
 import {
 	CELL_ZONE_ABOVE,
 	CELL_ZONE_BURIED,
@@ -34,20 +35,23 @@ const midpoint = 0.5;
 
 /** Emits prisms only in the selected districts, retaining the current Grid half-edges. */
 export function buildStackCells(
-	mesh: GridMesh,
+	{ mesh, roles, seamKeys }: SpaceBorders,
 	zones: ReadonlyMap<number, SpaceInputs>
 ): DraftCell[] {
-	const { roles } = classifyEdges(mesh);
 	return mesh.cellKeys.flatMap((key, index) => {
 		const districtIndex = mesh.district[index];
 		const zone = zones.get(districtIndex);
-		if (!zone) return [];
+		if (zone?.pattern !== 'stack') return [];
 		const sides = mesh.cellVertex.subarray(mesh.cellStart[index], mesh.cellStart[index + 1]);
 		const ring = Array.from(sides, (vertex): Vec3 => {
 			const offset = POSITION_STRIDE * vertex;
 			return [mesh.position[offset], mesh.position[offset + 1], mesh.position[offset + 2]];
 		});
-		const walls = Array.from(sides, (_, i) => wallTag(mesh, roles, mesh.cellStart[index] + i));
+		const walls = Array.from(sides, (_, i) => {
+			const side = mesh.cellStart[index] + i;
+			const seam = seamKeys.get(side);
+			return seam === undefined ? wallTag(mesh, roles, side) : `seam:${seam}`;
+		});
 		return extrudeColumn({ key, districtIndex, ring, walls }, zone);
 	});
 }
@@ -79,7 +83,7 @@ function extrudeColumn(column: Column, options: SpaceInputs): DraftCell[] {
 			tags: [
 				`floor:${key}:${floor}`,
 				`floor:${key}:${floor + 1}`,
-				...walls.map((tag) => `${tag}:${floor}`)
+				...walls.map((tag) => (tag.startsWith('wall:') ? `${tag}:${floor}` : tag))
 			],
 			districtIndex,
 			zone: floorZone(floor, buried, clear),

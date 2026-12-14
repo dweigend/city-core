@@ -1,7 +1,6 @@
 /** Clips convex Float64 polyhedra while preserving the generator provenance of each face. */
 
 import { Vector3 } from 'three/src/math/Vector3.js';
-import { area, distance, mix, type Point, type Ring, turn } from '../grid/planar-geometry.ts';
 
 export { cellMetrics, faceMetrics } from './polyhedron-metrics.ts';
 
@@ -62,16 +61,15 @@ export function boxPolyhedron(
 	};
 }
 
-/** Intersects two convex rings and returns an open ring or an empty array. */
-export function clipConvexPolygon(subject: Ring, clip: Ring): Point[] {
-	const clipArea = area(clip);
-	if (area(subject) === 0 || clipArea === 0) return [];
-	const boundary = clipArea < 0 ? [...clip].reverse() : clip;
-	const result = boundary.reduce<Point[]>(
-		(polygon, start, i) => keepLeft(polygon, start, boundary[(i + 1) % boundary.length]),
-		[...subject]
-	);
-	return area(result) === 0 ? [] : result;
+/** Bounds of a polyhedron along world Y, in meters. */
+export function verticalBounds({ vertices }: ConvexCell): readonly [number, number] {
+	let low = Infinity;
+	let high = -Infinity;
+	for (const [, y] of vertices) {
+		low = Math.min(low, y);
+		high = Math.max(high, y);
+	}
+	return [low, high];
 }
 
 /**
@@ -178,21 +176,5 @@ function addCapEdges(
 		if (!onPlane.has(start) || !onPlane.has(end)) return;
 		if (next.get(start) === end) next.delete(start);
 		else next.set(end, start);
-	});
-}
-
-function keepLeft(polygon: Ring, start: Point, end: Point): Point[] {
-	const tolerance = planeTolerance * distance(start, end);
-	const signedArea = (point: Point) => {
-		const signed = turn(start, end, point);
-		return Math.abs(signed) <= tolerance ? 0 : signed;
-	};
-	return polygon.flatMap((point, i) => {
-		const next = polygon[(i + 1) % polygon.length];
-		const first = signedArea(point);
-		const second = signedArea(next);
-		const kept = first >= 0 ? [point] : [];
-		const crosses = first < 0 ? second > 0 : first > 0 && second < 0;
-		return crosses ? [...kept, mix(point, next, first / (first - second))] : kept;
 	});
 }

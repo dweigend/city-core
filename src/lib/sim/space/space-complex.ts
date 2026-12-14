@@ -1,6 +1,6 @@
 /** Packs cell geometry and provenance-linked portals into a single snapshot. */
 
-import { cellMetrics, faceMetrics, type Vec3 } from './polyhedron.ts';
+import type { Vec3 } from './polyhedron.ts';
 
 export { validateSpaceComplex } from './complex-validation.ts';
 
@@ -76,6 +76,8 @@ export interface DraftCell {
 	readonly tags: readonly string[];
 	/** Optional orientation per face; omitted entries use the normal. */
 	readonly orientations?: readonly (number | undefined)[];
+	/** Explicit twin address for faces split by floor snapping. */
+	readonly pairKeys?: readonly (string | undefined)[];
 	/** Stable cell address. Slices use a parent key followed by @ and the floor. */
 	readonly key: string;
 	/** Terrain relationship as CELL_ZONE_*. */
@@ -84,117 +86,14 @@ export interface DraftCell {
 	readonly districtIndex: number;
 	/** Signed world-Y floor index. */
 	readonly floor: number;
+	/** Grid column owning a piece of a nonconvex district, if partitioned. */
+	readonly part?: string;
+	/** Whether a power cell has a world-datum slice. Omitted on stack cells. */
+	readonly sliced?: boolean;
+	/** Whether a degenerate end slab was absorbed at a snapped floor plane. */
+	readonly snapped?: boolean;
 	/** Exact centroid in meters when computed by the generator. */
 	readonly center?: Vec3;
 	/** Exact volume in cubic meters when computed by the generator. */
 	readonly volume?: number;
-}
-
-const noTwin = -1;
-const horizontalNormalTolerance = 8 * Number.EPSILON;
-/** Packs metric buffers and links each pair of faces by its exact generator tag. */
-export function packSpaceComplex(
-	cells: readonly DraftCell[],
-	floorHeight: number,
-	districtKeys: readonly string[]
-): SpaceComplex {
-	return Object.freeze({
-		...packCells(cells),
-		...packFaces(cells),
-		floorHeight,
-		districtKeys: Object.freeze([...districtKeys])
-	});
-}
-
-function packCells(cells: readonly DraftCell[]) {
-	const metrics = cells.map((cell) => {
-		const { center, volume } = cell;
-		if (center && volume !== undefined) return { centroid: center, volume };
-		const measured = cellMetrics(cell);
-		return { centroid: center ?? measured.centroid, volume: volume ?? measured.volume };
-	});
-	return {
-		position: Float64Array.from(cells.flatMap((cell) => cell.vertices.flat())),
-		cellStart: offsets(cells.map((cell) => cell.faces.length)),
-		cellKeys: Object.freeze(cells.map((cell) => cell.key)),
-		cellZone: Uint8Array.from(cells, (cell) => cell.zone),
-		cellDistrict: Uint16Array.from(cells, (cell) => cell.districtIndex),
-		cellFloor: Int32Array.from(cells, (cell) => cell.floor),
-		cellCenter: Float64Array.from(metrics.flatMap(({ centroid }) => centroid)),
-		cellVolume: Float64Array.from(metrics, ({ volume }) => volume)
-	};
-}
-
-function packFaces(cells: readonly DraftCell[]) {
-	const vertexStart = offsets(cells.map((cell) => cell.vertices.length));
-	const faces = cells.flatMap((cell, owner) =>
-		cell.faces.map((_, i) => describeFace(cell, owner, vertexStart[owner], i))
-	);
-	const faceCell = Int32Array.from(faces, ({ owner }) => owner);
-	return {
-		faceStart: offsets(faces.map(({ loop }) => loop.length)),
-		faceVertex: Int32Array.from(faces.flatMap(({ loop }) => loop)),
-		faceCell,
-		faceNormal: Float64Array.from(faces.flatMap(({ normal }) => normal)),
-		faceArea: Float64Array.from(faces, ({ area }) => area),
-		faceOrientation: Uint8Array.from(faces, ({ orientation }) => orientation),
-		...linkTwins(faces, cells)
-	};
-}
-
-function describeFace(cell: DraftCell, owner: number, base: number, index: number) {
-	const loop = cell.faces[index];
-	const { normal, area } = faceMetrics(cell.vertices, loop);
-	return {
-		loop: loop.map((vertex) => base + vertex),
-		tag: cell.tags[index],
-		owner,
-		normal,
-		area,
-		orientation: cell.orientations?.[index] ?? faceOrientation(normal[1])
-	};
-}
-
-function linkTwins(faces: readonly { tag: string; owner: number }[], cells: readonly DraftCell[]) {
-	const open = new Map<string, number>();
-	const twin = new Int32Array(faces.length).fill(noTwin);
-	const faceRole = new Uint8Array(faces.length).fill(FACE_ROLE_BORDER);
-	let seamTwinCount = 0;
-	faces.forEach(({ tag, owner }, face) => {
-		const other = open.get(tag);
-		if (other === undefined) {
-			open.set(tag, face);
-			return;
-		}
-		open.delete(tag);
-		twin[face] = other;
-		twin[other] = face;
-		const role = linkedRole(cells[owner], cells[faces[other].owner]);
-		faceRole[face] = faceRole[other] = role;
-		if (role === FACE_ROLE_SEAM) seamTwinCount++;
-	});
-	return { twin, faceRole, seamTwinCount };
-}
-
-function linkedRole(first: DraftCell, second: DraftCell): number {
-	if (first.districtIndex !== second.districtIndex) return FACE_ROLE_SEAM;
-	return blockKey(first.key) === blockKey(second.key) ? FACE_ROLE_INTERNAL : FACE_ROLE_INTERIOR;
-}
-function blockKey(key: string): string {
-	const slice = key.lastIndexOf('@');
-	return slice < 0 ? key : key.slice(0, slice);
-}
-
-function faceOrientation(normalY: number): number {
-	if (normalY >= 1 - horizontalNormalTolerance) return FACE_ORIENTATION_CEILING;
-	if (normalY <= -1 + horizontalNormalTolerance) return FACE_ORIENTATION_FLOOR;
-	return FACE_ORIENTATION_WALL;
-}
-
-function offsets(sizes: readonly number[]): Int32Array {
-	const result = new Int32Array(sizes.length + 1);
-	sizes.forEach((size, i) => {
-		result[i + 1] = result[i] + size;
-	});
-	return result;
 }

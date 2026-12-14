@@ -2,12 +2,13 @@
 
 import { locateCell } from '../grid/cell-lookup.ts';
 import { type GridMesh, POSITION_STRIDE } from '../grid/grid-mesh.ts';
-import { planeTolerance } from './polyhedron.ts';
+import { containingFloor } from './floor-slices.ts';
 import {
 	FACE_ORIENTATION_CEILING,
 	FACE_ORIENTATION_FLOOR,
 	type SpaceComplex
 } from './space-complex.ts';
+import { containsVolume, locateVolumeCell } from './volume-lookup.ts';
 
 /** World coordinates in meters. */
 export interface SpacePoint {
@@ -93,16 +94,15 @@ export function locateSpaceCell(
 	z: number
 ): string | undefined {
 	if (![x, y, z].every(Number.isFinite)) throw new RangeError('Space x, y and z must be finite');
-	if (!gridMesh) return complex.cellKeys.find((_, cell) => contains(complex, cell, { x, y, z }));
-	const column = gridMesh.cellKeys[locateCell(gridMesh, x, z)];
-	if (column === undefined) return undefined;
-	const { floorHeight } = complex;
-	const approximate = Math.floor(y / floorHeight);
-	// Compare against the same rounded datum used to construct the prism.
-	let floor = approximate;
-	if (y < approximate * floorHeight) floor--;
-	else if (y >= (approximate + 1) * floorHeight) floor++;
-	const key = `${column}@${floor}`;
+	if (!gridMesh)
+		return complex.cellKeys.find((_, cell) => containsVolume(complex, cell, { x, y, z }));
+	const column = locateCell(gridMesh, x, z);
+	if (column < 0) return undefined;
+	const district = gridMesh.district[column];
+	const volume = locateVolumeCell(complex, district, { x, y, z });
+	if (volume !== undefined) return volume;
+	const floor = containingFloor(y, complex.floorHeight);
+	const key = `${gridMesh.cellKeys[column]}@${floor}`;
 	return keyIndex(complex).has(key) ? key : undefined;
 }
 
@@ -118,18 +118,4 @@ function cellIndex(complex: SpaceComplex, key: string): number {
 	const index = keyIndex(complex).get(key);
 	if (index === undefined) throw new RangeError(`Unknown Space cell key: ${key}`);
 	return index;
-}
-
-function contains(complex: SpaceComplex, cell: number, point: SpacePoint): boolean {
-	const { cellStart, faceStart, faceVertex, faceNormal, position } = complex;
-	for (let face = cellStart[cell]; face < cellStart[cell + 1]; face++) {
-		const vertex = faceVertex[faceStart[face]] * POSITION_STRIDE;
-		const normal = face * POSITION_STRIDE;
-		const distance =
-			(point.x - position[vertex]) * faceNormal[normal] +
-			(point.y - position[vertex + 1]) * faceNormal[normal + 1] +
-			(point.z - position[vertex + 2]) * faceNormal[normal + 2];
-		if (distance > planeTolerance) return false;
-	}
-	return true;
 }

@@ -1,19 +1,29 @@
 /** Resolves Grid district ownership and selects the Space generator. */
 
 import type { GridMesh } from '../grid/grid-mesh.ts';
+import { readDistrictDomains } from './district-domain.ts';
+import { buildPowerCells } from './power-cells.ts';
+import { pieceInterfaces, readSpaceBorders } from './seam-segments.ts';
+import { stitchSpaceSeams } from './seam-stitch.ts';
+import { stitchSnappedPortals } from './snapped-portals.ts';
 import type { Space } from './space.ts';
-import { type DraftCell, packSpaceComplex, type SpaceComplex } from './space-complex.ts';
+import type { SpaceComplex } from './space-complex.ts';
 import type { SpaceInputs } from './space-options.ts';
+import { packSpaceComplex } from './space-packing.ts';
 import { buildStackCells } from './stack-cells.ts';
+
+interface ZoneInputs extends SpaceInputs {
+	readonly seed: number;
+}
 
 /** Builds a snapshot using the root's datum and the zones matched by Grid district key. */
 export function buildSpaceComplex(
 	root: Space,
 	mesh: GridMesh,
 	bound: boolean,
-	readInputs: (zone: Space) => SpaceInputs
+	readInputs: (zone: Space) => ZoneInputs
 ): SpaceComplex {
-	const zones = new Map<number, SpaceInputs>();
+	const zones = new Map<number, ZoneInputs>();
 	root.traverse((node) => {
 		const space = node as Space;
 		if (space === root && !space.district) return;
@@ -31,18 +41,27 @@ export function buildSpaceComplex(
 			zones.set(index, inputs);
 		});
 	}
-	return packSpaceComplex(buildZoneCells(mesh, zones), root.floorHeight, mesh.districtKeys);
+	return packZones(mesh, zones, root.floorHeight);
 }
 
-function buildZoneCells(mesh: GridMesh, zones: ReadonlyMap<number, SpaceInputs>): DraftCell[] {
-	for (const { pattern } of zones.values()) {
-		if (pattern !== 'stack') throw unsupportedPattern(pattern);
+function packZones(
+	mesh: GridMesh,
+	zones: ReadonlyMap<number, ZoneInputs>,
+	floorHeight: number
+): SpaceComplex {
+	const borders = readSpaceBorders(mesh);
+	const domains = readDistrictDomains(borders, zones);
+	const cells = buildStackCells(borders, zones);
+	const partitioned = new Set<number>();
+	for (const [district, domain] of domains) {
+		const options = zones.get(district);
+		if (!options) continue;
+		if (domain.parts[0].key !== undefined) partitioned.add(district);
+		cells.push(...buildPowerCells(mesh, district, domain, options, options.seed));
 	}
-	return buildStackCells(mesh, zones);
-}
-
-function unsupportedPattern(pattern: SpaceInputs['pattern']): Error {
-	return new Error(`Space pattern "${pattern}" is unavailable until S2`);
+	stitchSnappedPortals(cells);
+	const segments = [...pieceInterfaces(borders, partitioned), ...borders.seams];
+	return packSpaceComplex(stitchSpaceSeams(cells, segments), floorHeight, mesh.districtKeys);
 }
 
 function matchDistrict(

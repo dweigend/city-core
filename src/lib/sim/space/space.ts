@@ -29,7 +29,6 @@ interface SpaceSnapshot {
 	readonly seed: number;
 	readonly complex: SpaceComplex;
 }
-
 let fallbackMesh: GridMesh | undefined;
 
 /** A root or district of headless 3D cells defined over a sibling Grid. */
@@ -162,7 +161,10 @@ export class Space extends CityNode {
 			root.snapshot = {
 				mesh,
 				seed,
-				complex: buildSpaceComplex(root, mesh, grid !== undefined, (zone) => zone.values)
+				complex: buildSpaceComplex(root, mesh, grid !== undefined, (zone) => ({
+					...zone.values,
+					seed: zone.seed
+				}))
 			};
 		return root.snapshot;
 	}
@@ -173,7 +175,6 @@ export class Space extends CityNode {
 		});
 	}
 }
-
 const kind = 'Space';
 
 /** Finds the first direct Grid of the closest ancestor scene. */
@@ -187,13 +188,11 @@ function readFallbackMesh(): GridMesh {
 	fallbackMesh ??= new Grid().mesh;
 	return fallbackMesh;
 }
-
 function sameInputs(first: Partial<SpaceInputs>, second: Partial<SpaceInputs>): boolean {
 	return Object.keys({ ...first, ...second }).every(
 		(key) => first[key as keyof SpaceInputs] === second[key as keyof SpaceInputs]
 	);
 }
-
 defineKind(
 	kind,
 	(name, { kind, variation, children, ...fields }) => new Space({ ...fields, name })
