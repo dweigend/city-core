@@ -14,7 +14,6 @@ const look = {
 	portalOpacity: 0.42,
 	roughness: 0.82,
 	volumeOffset: 1,
-	portalOffset: -1,
 	order: { lattice: 0, volumes: 1, portals: 2 }
 } as const;
 
@@ -52,7 +51,8 @@ export class SpaceOverlay {
 		const { group, lattice, volumes, portals } = this.draws;
 		group.visible = this.style.visible;
 		lattice.visible = this.style.lattice && hasPrimitives(lattice.geometry);
-		volumes.visible = this.style.volumes && hasPrimitives(volumes.geometry);
+		volumes.visible =
+			this.style.volumes && this.style.opacity > 0 && hasPrimitives(volumes.geometry);
 		portals.visible = this.style.seamPortals && hasPrimitives(portals.geometry);
 	}
 
@@ -86,21 +86,30 @@ export class SpaceOverlay {
 	}
 }
 
-/** Unlit ink lines, lit translucent volumes and an offset teal portal layer, all cut by sections. */
+/** Unlit ink lines, lit depth-writing volumes and teal portals, all cut by sections. */
 function createDraws(style: SpaceStyleUniforms, geometries: SpaceGeometries): SpaceDraws {
 	const lines = new THREE.LineBasicNodeMaterial({ fog: false });
 	lines.colorNode = vertexColor();
 	lines.maskNode = style.sectionMask();
 	const solids = new THREE.MeshStandardNodeMaterial({ fog: false, roughness: look.roughness });
-	Object.assign(solids, { transparent: true, depthWrite: false, side: THREE.DoubleSide });
+	Object.assign(solids, {
+		transparent: true,
+		depthTest: true,
+		depthWrite: true,
+		side: THREE.DoubleSide
+	});
 	Object.assign(solids, { polygonOffset: true, polygonOffsetFactor: look.volumeOffset });
 	solids.colorNode = vertexColor();
 	solids.opacityNode = style.opacityNode;
 	solids.maskNode = style.sectionMask();
 	const teal = new THREE.MeshBasicNodeMaterial({ fog: false, color: look.portal });
-	Object.assign(teal, { transparent: true, opacity: look.portalOpacity, depthWrite: false });
-	Object.assign(teal, { side: THREE.DoubleSide, polygonOffset: true });
-	teal.polygonOffsetFactor = look.portalOffset;
+	Object.assign(teal, {
+		transparent: true,
+		opacity: look.portalOpacity,
+		depthTest: true,
+		depthWrite: false,
+		side: THREE.DoubleSide
+	});
 	teal.maskNode = style.sectionMask();
 	for (const material of [lines, solids, teal]) {
 		material.contextNode = context({ modelViewMatrix: highpModelViewMatrix });

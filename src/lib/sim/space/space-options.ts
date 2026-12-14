@@ -87,12 +87,13 @@ export function readSpaceOptions(input: unknown, previous: SpaceOptions = {}): S
 
 /** Checks constraints that can be resolved before a Space is attached. */
 export function validateDetachedSpace(inputs: SpaceOptions): void {
-	if (inputs.floorHeight !== undefined) {
-		resolveSpaceInputs(inputs);
-		return;
-	}
-	if (inputs.height !== undefined && inputs.depth !== undefined)
-		validateExtent(inputs.height + inputs.depth);
+	// A named basement-only zone can inherit depth from its root when it is added.
+	const inheritsBasement =
+		inputs.height === 0 &&
+		inputs.depth === undefined &&
+		inputs.floorHeight === undefined &&
+		Boolean(inputs.name || inputs.district);
+	if (!inheritsBasement) resolveSpaceInputs(inputs);
 }
 
 /** Applies root defaults and checks the effective dimensions together. */

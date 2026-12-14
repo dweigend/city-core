@@ -39,7 +39,7 @@ export class Space extends CityNode {
 	/** Creates detached Space with validated metric defaults. */
 	constructor(options: SpaceOptions = {}) {
 		const { name, ...inputs } = readSpaceOptions(options);
-		validateDetachedSpace(inputs);
+		validateDetachedSpace({ ...inputs, name });
 		super({ name }, kind);
 		this.inputs = inputs;
 	}

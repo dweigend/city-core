@@ -12,6 +12,8 @@ import { maxCellsPerZone } from './space-options.ts';
 
 /** End slabs below this fraction of a nominal floor slab merge into the next slice. */
 const endSlabVolumeRatio = 1e-6;
+/** Smallest retained floor end slab, in cubic meters. */
+export const minimumSliceVolume = 1e-4;
 const floorIndexLimit = 2 ** 31;
 const up: Vec3 = [0, 1, 0];
 const down: Vec3 = [0, -1, 0];
@@ -31,7 +33,10 @@ export function sliceFloors(
 	floorHeight: number,
 	cellSize: number
 ): FloorSlice[] {
-	const minSlabVolume = endSlabVolumeRatio * cellSize * cellSize * floorHeight;
+	const minSlabVolume = Math.max(
+		minimumSliceVolume,
+		endSlabVolumeRatio * cellSize * cellSize * floorHeight
+	);
 	const { start, stop, snapBottom, snapTop } = sliceRange(cell, floorHeight, minSlabVolume);
 	if (stop - start > maxCellsPerZone)
 		throw new RangeError(`Cell "${key}" exceeds maxCellsPerZone (${maxCellsPerZone})`);
@@ -60,11 +65,17 @@ function sliceRange(cell: ConvexCell, floorHeight: number, minSlabVolume: number
 	const last = Math.ceil(high / floorHeight);
 	const end = high > last * floorHeight ? last + 1 : last;
 	if (end > floorIndexLimit) throw invalidFloor();
+	// A convex cap contains a scaled copy of the cell about its extreme vertex.
+	const maxGap =
+		end - first > 1 ? (high - low) * Math.cbrt(minSlabVolume / cellMetrics(cell).volume) : 0;
+	const bottom = (first + 1) * floorHeight;
+	const top = (end - 1) * floorHeight;
 	const snapBottom =
-		end - first > 1 && snapsFloor(cell, up, (first + 1) * floorHeight, minSlabVolume);
+		end - first > 1 && bottom - low <= maxGap && snapsFloor(cell, up, bottom, minSlabVolume);
 	const snapTop =
 		end - first > 1 + Number(snapBottom) &&
-		snapsFloor(cell, down, -(end - 1) * floorHeight, minSlabVolume);
+		high - top <= maxGap &&
+		snapsFloor(cell, down, -top, minSlabVolume);
 	const start = first + Number(snapBottom);
 	const stop = end - Number(snapTop);
 	return { start, stop, snapBottom, snapTop };

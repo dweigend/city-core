@@ -3,7 +3,7 @@
 import { classifyEdges, EDGE_CLASS_INTERIOR, EDGE_CLASS_SEAM } from '../grid/edge-classes.ts';
 import type { GridMesh } from '../grid/grid-mesh.ts';
 import { meshPoints, meshSides } from '../grid/mesh-boundary.ts';
-import { distance, dot, type Point, subtract } from '../grid/planar-geometry.ts';
+import { distance, dot, type Edge, type Point, subtract } from '../grid/planar-geometry.ts';
 import { planeTolerance } from './polyhedron.ts';
 
 /** Grid topology read once when building a Space snapshot. */
@@ -19,6 +19,16 @@ export interface SpaceBorders {
 /** Directed half-edge of a Grid ring. */
 export type GridSide = ReturnType<typeof meshSides> extends Iterable<infer Side> ? Side : never;
 
+/** An atomic interval in the Grid seam and its canonical half-edge index. */
+export interface SeamEdge {
+	/** Lower of the reciprocal Grid half-edge indices, shared by both owners. */
+	readonly index: number;
+	/** Endpoints in segment order, in world XZ meters. */
+	readonly edge: Edge;
+	/** The two reciprocal Grid half-edges. */
+	readonly sides: readonly [number, number];
+}
+
 /** Frame of a shared vertical plane, oriented outward from the first owner. */
 export interface SeamSegment {
 	readonly key: string;
@@ -29,6 +39,8 @@ export interface SeamSegment {
 	readonly tangent: Point;
 	readonly normal: Point;
 	readonly length: number;
+	/** Grid intervals ordered along the segment tangent. */
+	readonly edges: readonly SeamEdge[];
 }
 
 /** Collects and joins straight seam edges using their ordered district pair. */
@@ -65,7 +77,7 @@ export function pieceInterfaces(
 		if (!districts.has(pair[0])) continue;
 		const parts = [mesh.cellKeys[side.cell], mesh.cellKeys[sides[side.twin].cell]] as const;
 		seams.push({
-			...seamFrame(mesh, points, side, side, pair),
+			...seamFrame(mesh, points, [side], pair),
 			parts
 		});
 	}
@@ -92,10 +104,9 @@ function joinEdges(
 		if (!pending.delete(edge)) continue;
 		const before = extendChain(points, pending, ends, edge, 'start');
 		const after = extendChain(points, pending, starts, edge, 'end');
-		const first = before.at(-1) ?? edge;
-		const last = after.at(-1) ?? edge;
-		const segment = seamFrame(mesh, points, first, last, owners(mesh, sides, edge));
-		markSides([...before, edge, ...after], segment.key, seamKeys);
+		const chain = [...before.reverse(), edge, ...after];
+		const segment = seamFrame(mesh, points, chain, owners(mesh, sides, edge));
+		markSides(chain, segment.key, seamKeys);
 		seams.push(segment);
 	}
 	return seams;
@@ -148,21 +159,27 @@ function markSides(edges: readonly GridSide[], key: string, seamKeys: Map<number
 function seamFrame(
 	mesh: GridMesh,
 	points: readonly Point[],
-	first: GridSide,
-	last: GridSide,
+	chain: readonly GridSide[],
 	districts: readonly [number, number]
 ): SeamSegment {
-	const origin = points[first.start];
-	const end = points[last.end];
+	const first = chain[0].start;
+	const last = chain[chain.length - 1].end;
+	const origin = points[first];
+	const end = points[last];
 	const length = distance(origin, end);
 	const normal = edgeNormal(origin, end);
 	return {
-		key: `${mesh.vertexKeys[first.start]}|${mesh.vertexKeys[last.end]}`,
+		key: `${mesh.vertexKeys[first]}|${mesh.vertexKeys[last]}`,
 		districts,
 		origin,
 		tangent: [-normal[1], normal[0]],
 		normal,
-		length
+		length,
+		edges: chain.map(({ side, twin, start, end }) => ({
+			index: Math.min(side, twin),
+			edge: [points[start], points[end]],
+			sides: [side, twin]
+		}))
 	};
 }
 

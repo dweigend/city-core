@@ -50,6 +50,17 @@ export function clipPowerNeighbors(
 		.cell;
 }
 
+/** Clips against a small list of fixed generators using the same affine bisectors. */
+export function clipPowerSites(
+	cell: ConvexCell,
+	site: PowerSite,
+	others: readonly PowerSite[],
+	district: string
+): ConvexCell | null {
+	const maxWeight = others.reduce((max, other) => Math.max(max, other.weight), site.weight);
+	return clipLeaf(others, { site, district, maxWeight, cell, reach: reach(cell, site) }).cell;
+}
+
 interface Search {
 	readonly site: PowerSite;
 	readonly district: string;
@@ -114,11 +125,11 @@ function clipSite(
 	return { ...search, cell: clipped, reach: clipped ? reach(clipped, site) : 0 };
 }
 
-/** The lower bound increases with gap because site.weight - maxWeight is nonpositive. */
+/** Minimizes the plane distance over all gaps beyond the subtree's near edge. */
 function beyondReach({ site, maxWeight, reach }: Search, gap: number): boolean {
-	return (
-		gap > 0 && ((gap ** 2 + site.weight - maxWeight) * midpoint) / gap > reach + planeTolerance
-	);
+	const weight = site.weight - maxWeight;
+	const nearest = weight > 0 ? Math.max(gap, Math.sqrt(weight)) : gap;
+	return nearest > 0 && ((nearest ** 2 + weight) * midpoint) / nearest > reach + planeTolerance;
 }
 
 function gapToBox({ min, max }: SiteTree, [x, y, z]: Vec3): number {

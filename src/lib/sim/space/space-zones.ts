@@ -2,7 +2,8 @@
 
 import type { GridMesh } from '../grid/grid-mesh.ts';
 import { readDistrictDomains } from './district-domain.ts';
-import { buildPowerCells } from './power-cells.ts';
+import { refineSharedEdges } from './edge-refinement.ts';
+import { buildPowerCells, samplePowerSites } from './power-cells.ts';
 import { pieceInterfaces, readSpaceBorders } from './seam-segments.ts';
 import { stitchSpaceSeams } from './seam-stitch.ts';
 import { stitchSnappedPortals } from './snapped-portals.ts';
@@ -51,17 +52,25 @@ function packZones(
 ): SpaceComplex {
 	const borders = readSpaceBorders(mesh);
 	const domains = readDistrictDomains(borders, zones);
+	const sampled = Array.from(domains).flatMap(([district, domain]) => {
+		const options = zones.get(district);
+		return options
+			? [{ district, domain, options, sites: samplePowerSites(domain, options, options.seed) }]
+			: [];
+	});
 	const cells = buildStackCells(borders, zones);
 	const partitioned = new Set<number>();
-	for (const [district, domain] of domains) {
-		const options = zones.get(district);
-		if (!options) continue;
+	for (const { district, domain, options, sites } of sampled) {
 		if (domain.parts[0].key !== undefined) partitioned.add(district);
-		cells.push(...buildPowerCells(mesh, district, domain, options, options.seed));
+		cells.push(...buildPowerCells(mesh, district, domain, options, sites));
 	}
 	stitchSnappedPortals(cells);
 	const segments = [...pieceInterfaces(borders, partitioned), ...borders.seams];
-	return packSpaceComplex(stitchSpaceSeams(cells, segments), floorHeight, mesh.districtKeys);
+	return packSpaceComplex(
+		refineSharedEdges(stitchSpaceSeams(cells, segments)),
+		floorHeight,
+		mesh.districtKeys
+	);
 }
 
 function matchDistrict(
