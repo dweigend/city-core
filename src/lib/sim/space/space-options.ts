@@ -2,6 +2,7 @@
 
 import type { CityNodeJSON, CityNodeOptions } from '../city-node.ts';
 import { type ValueSchema, validatePatch } from '../value-validation.ts';
+import { type CeilingOptions, ceilingToJSON, readCeiling, sameCeiling } from './ceiling.ts';
 
 export const spacePatterns = ['stack', 'voronoi3d', 'bcc', 'fcc'] as const;
 
@@ -30,10 +31,17 @@ export interface SpaceInputs {
 	readonly sliceFloors: boolean;
 	/** Full Grid district key or unique path suffix. */
 	readonly district?: string;
+	/** Absolute world-Y ceiling profile. Only the root sets it. */
+	readonly ceiling?: CeilingOptions | undefined;
 }
 
 /** Optional authored inputs; unspecified dimensions use the root defaults. */
 export type SpaceOptions = CityNodeOptions & Partial<SpaceInputs>;
+
+/** Authored options with a validated and normalized ceiling. */
+export type AuthoredSpaceOptions = Omit<SpaceOptions, 'ceiling'> & {
+	readonly ceiling?: Required<CeilingOptions>;
+};
 
 /** Space node inputs and descendants, with geometry rebuilt on demand. */
 export interface SpaceJSON extends CityNodeJSON, Partial<SpaceInputs> {
@@ -63,26 +71,44 @@ export const maxFloorsPerColumn = 1024;
 export const maxCellsPerZone = 12000;
 
 /** Validates authored fields. Explicit undefined clears a Space override. */
-export function readSpaceOptions(input: unknown, previous: SpaceOptions = {}): SpaceOptions {
+export function readSpaceOptions(
+	input: unknown,
+	previous: AuthoredSpaceOptions = {}
+): AuthoredSpaceOptions {
 	if (!isRecord(input)) throw new RangeError('Space options must be a plain object');
-	for (const key of Reflect.ownKeys(input)) {
-		if (typeof key !== 'string' || (key !== 'pattern' && !Object.hasOwn(rules, key)))
-			throw new RangeError(`Unknown property "${String(key)}" on Space`);
-	}
-	const { pattern, ...fields } = input;
-	const checked = validatePatch(fields, rules, 'Space') as Omit<SpaceOptions, 'pattern'>;
+	const { pattern, ceiling, ...fields } = input;
+	const parsedCeiling = Object.hasOwn(input, 'ceiling') ? readCeiling(ceiling) : previous.ceiling;
+	validateFields(input);
+	const checked = validatePatch(fields, rules, 'Space') as Omit<
+		AuthoredSpaceOptions,
+		'pattern' | 'ceiling'
+	>;
+	const { ceiling: _, ...priorFields } = previous;
 	const retained = Object.fromEntries(
-		Object.entries(previous).filter(
+		Object.entries(priorFields).filter(
 			([key]) => !Object.hasOwn(input, key) || input[key] !== undefined
 		)
 	);
 	const parsedPattern = pattern === undefined ? {} : { pattern: readPattern(pattern) };
-	const next: SpaceOptions = { ...retained, ...checked, ...parsedPattern };
+	const next: AuthoredSpaceOptions = {
+		...retained,
+		...checked,
+		...parsedPattern,
+		...(parsedCeiling && { ceiling: parsedCeiling })
+	};
 	if (next.district !== undefined && !next.district.trim())
 		throw new RangeError('district must be a non-empty path');
 	if (next.floorHeight === 0) throw new RangeError('floorHeight must be greater than zero');
 	if (next.cellSize === 0) throw new RangeError('cellSize must be greater than zero');
 	return next;
+}
+
+function validateFields(input: Record<string, unknown>): void {
+	for (const key of Reflect.ownKeys(input)) {
+		if (key === 'pattern' || key === 'ceiling') continue;
+		if (!Object.hasOwn(rules, key))
+			throw new RangeError(`Unknown property "${String(key)}" on Space`);
+	}
 }
 
 /** Checks constraints that can be resolved before a Space is attached. */
@@ -110,15 +136,29 @@ export function resolveSpaceInputs(
 
 /** Keeps non-default inputs and overrides that differ from the inherited extent. */
 export function changedSpaceInputs(
-	inputs: Partial<SpaceInputs>,
+	{ ceiling, ...inputs }: AuthoredSpaceOptions,
 	{ height, depth, floorHeight }: SpaceDatum = defaults
 ): Partial<SpaceInputs> {
 	const inherited = { ...defaults, height, depth, floorHeight };
-	return Object.fromEntries(
+	const fields = Object.fromEntries(
 		Object.entries(inputs).filter(([field, value]) => {
 			const key = field as keyof SpaceInputs;
 			return value !== defaults[key] || value !== inherited[key];
 		})
+	);
+	return { ...fields, ...(ceiling && { ceiling: ceilingToJSON(ceiling) }) };
+}
+
+/** Compares scalar inputs and the contents of the normalized ceiling. */
+export function sameSpaceInputs(
+	{ ceiling: firstCeiling, ...first }: AuthoredSpaceOptions,
+	{ ceiling: secondCeiling, ...second }: AuthoredSpaceOptions
+): boolean {
+	return (
+		sameCeiling(firstCeiling, secondCeiling) &&
+		Object.keys({ ...first, ...second }).every(
+			(key) => first[key as keyof typeof first] === second[key as keyof typeof second]
+		)
 	);
 }
 

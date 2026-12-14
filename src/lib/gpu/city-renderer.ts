@@ -4,6 +4,7 @@ import * as THREE from 'three/webgpu';
 import type { ChangeListener } from '../sim/city-node.ts';
 import type { CityScene } from '../sim/city-scene.ts';
 import { findSceneTerrain } from '../sim/terrain/terrain.ts';
+import { ceilingUniformBytes } from './ceiling-contours.ts';
 import { GridOverlay } from './grid-overlay.ts';
 import type { GridStyle } from './grid-style.ts';
 import { defaults as blockDefaults, buildBoxes, syncBlocks } from './placeholder-blocks.ts';
@@ -64,8 +65,8 @@ export class CityRenderer {
 	/** A8 live line opacities and visibility of the grid overlay, retained across scenes. */
 	readonly gridStyle: GridStyle = this.grid.style;
 
-	private readonly space = new SpaceOverlay();
-	/** A8 live switches, volume opacity and section planes of the Space overlay, retained across scenes. */
+	private readonly space = new SpaceOverlay(() => ceilingUniformBytes(this.renderer));
+	/** A8 Space appearance settings and a temporary ceiling preview for the current scene. */
 	readonly spaceStyle: SpaceStyle = this.space.style;
 
 	private readonly ground = buildGround();

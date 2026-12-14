@@ -1,6 +1,13 @@
 /** Resolves Grid district ownership and selects the Space generator. */
 
+import type { CityNode } from '../city-node.ts';
+import { CityScene } from '../city-scene.ts';
+import { Grid } from '../grid/city-grid.ts';
 import type { GridMesh } from '../grid/grid-mesh.ts';
+import { defaults as gridDefaults } from '../grid/grid-options.ts';
+import { meshPoints } from '../grid/mesh-boundary.ts';
+import { type Bounds, bounds } from '../grid/planar-geometry.ts';
+import { fitsCeiling } from './ceiling.ts';
 import { buildPowerCells } from './power-cells.ts';
 import type { PowerZone } from './power-sites.ts';
 import type { Space } from './space.ts';
@@ -9,14 +16,49 @@ import { packSpaceComplex } from './space-packing.ts';
 import { buildStackCells } from './stack-cells.ts';
 
 type ZoneInputs = PowerZone['options'];
+let fallbackMesh: GridMesh | undefined;
+
+/** Finds the first direct Grid of the closest ancestor scene. */
+export function findSceneGrid(node: CityNode): Grid | undefined {
+	let ancestor = node.parent;
+	while (ancestor && !(ancestor instanceof CityScene)) ancestor = ancestor.parent;
+	return ancestor?.children.find((child) => child instanceof Grid);
+}
+
+/** Reads the bound mesh, or uses the shared default flat Grid. */
+export function readSpaceGridMesh(grid: Grid | undefined): GridMesh {
+	if (grid) return grid.mesh;
+	fallbackMesh ??= new Grid().mesh;
+	return fallbackMesh;
+}
 
 /** Builds a snapshot using the root's datum and the zones matched by Grid district key. */
 export function buildSpaceComplex(
 	root: Space,
 	mesh: GridMesh,
-	bound: boolean,
+	grid: Grid | undefined,
 	readInputs: (zone: Space) => ZoneInputs
 ): SpaceComplex {
+	const zones = resolveZones(root, mesh, grid !== undefined, readInputs);
+	const footprintBounds = readFootprintBounds(mesh, grid);
+	const hasVolumetric = [...zones.values()].some(({ pattern }) => pattern !== 'stack');
+	if (hasVolumetric) validateSlices(mesh, zones);
+	const cells = hasVolumetric ? buildPowerCells(mesh, zones) : buildStackCells(mesh, zones);
+	const ceiling = root.ceiling;
+	return packSpaceComplex(
+		ceiling ? cells.filter((cell) => fitsCeiling(cell, ceiling)) : cells,
+		root.floorHeight,
+		mesh.districtKeys,
+		footprintBounds
+	);
+}
+
+function resolveZones(
+	root: Space,
+	mesh: GridMesh,
+	bound: boolean,
+	readInputs: (zone: Space) => ZoneInputs
+): Map<number, ZoneInputs> {
 	const zones = new Map<number, ZoneInputs>();
 	root.traverse((node) => {
 		const space = node as Space;
@@ -35,9 +77,24 @@ export function buildSpaceComplex(
 			zones.set(index, inputs);
 		});
 	}
-	const hasVolumetric = [...zones.values()].some(({ pattern }) => pattern !== 'stack');
-	const cells = hasVolumetric ? buildPowerCells(mesh, zones) : buildStackCells(mesh, zones);
-	return packSpaceComplex(cells, root.floorHeight, mesh.districtKeys);
+	return zones;
+}
+
+function validateSlices(mesh: GridMesh, zones: ReadonlyMap<number, ZoneInputs>): void {
+	const occupied = new Set(mesh.district);
+	const [first, ...others] = [...zones].filter(([district]) => occupied.has(district));
+	if (!first) return;
+	const conflict = others.find(([, inputs]) => inputs.sliceFloors !== first[1].sliceFloors);
+	if (conflict)
+		throw new RangeError(
+			`sliceFloors must match in power diagram districts "${mesh.districtKeys[first[0]]}" and "${mesh.districtKeys[conflict[0]]}"`
+		);
+}
+
+function readFootprintBounds(mesh: GridMesh, grid: Grid | undefined): Bounds {
+	const points = meshPoints(mesh);
+	const { min, max } = bounds(points.length ? points : (grid?.region ?? gridDefaults.region));
+	return Object.freeze({ min: Object.freeze(min), max: Object.freeze(max) });
 }
 
 function matchDistrict(

@@ -28,66 +28,114 @@ dimensionless controls are jitter (`organic`), site weight variation
 
 ## Three scenes
 
-Each example runs independently in either Space lab. The playground supplies
-`space-lab-viewer`. For headless use, omit that import and the final viewer call
-and supply XZ rings directly in place of `rect()`.
+Each example runs headlessly with the public `city-core` API.
 
-### Level 1 · Hello World
+### Hello World
 
-Open `/lab/space/simple`. The default `stack` pattern extrudes flat 10 m squares.
+The default stack extrudes flat 10 m squares. With no Grid in the scene, Space
+uses its default footprint.
 
 ```ts
 import { CityScene, Space } from 'city-core';
-import { createSpaceLab } from 'space-lab-viewer';
+
 const scene = new CityScene({ seed: 42 });
-scene.add(new Space());
-export const { dispose } = await createSpaceLab(scene, 'Space · Hello World');
+const space = new Space();
+scene.add(space);
+const key = space.cellAt(2, 2, 2);
+if (key) console.log(space.cell(key), space.neighbors(key));
 ```
 
-### Level 2 · Shoreline and basement
+### Ceiling Height Profile
 
-Replace the first example with this scene. Grid samples terrain heights and
-drops flooded cells. Space extends 12 m below ground. Enable **Cut Y** in
-**Space style** to inspect the interior.
+The two `[x, y, z]` tuples set absolute heights. The cell complex keeps the whole
+cells that fit under the profile.
 
 ```ts
-import { CityScene, Grid, Space, Terrain } from 'city-core';
-import { createSpaceLab } from 'space-lab-viewer';
+import { CityScene, Space } from 'city-core';
 
-const scene = new CityScene({ seed: 42 });
-scene.add(new Terrain({ relief: 30, sea: 3 }));
-scene.add(new Grid({ adapt: { terrain: 'height', shore: 'clip' } }));
-scene.add(new Space({ pattern: 'voronoi3d', height: 40, depth: 12, floorHeight: 4 }));
-
-export const { dispose } = await createSpaceLab(scene, 'Space · Hello World');
+const scene = new CityScene();
+const space = new Space({
+	ceiling: {
+		base: 8,
+		points: [
+			[-12, 24, 0],
+			[12, 16, 0]
+		]
+	}
+});
+scene.add(space);
+console.log(space.ceilingAt(-12, 0)); // 24
+space.setValues({ ceiling: { points: [] } }); // Flat at 4 m.
+space.setValues({ ceiling: undefined }); // Removes the ceiling.
 ```
 
-### Level 3 · Organic transition from voronoi3d to bcc
+### Advanced · Terrain, zones and a procedural skyline
 
-Open `/lab/space`. Each zone name matches a Grid district. An explicit
-`district` can also select a full key or a unique path suffix. The lattices
-meet across several rows of sites near X = 0.
+The west and east Space zones bind by name. Their lattices share a power
+diagram across the seam. The skyline samples terrain once to author absolute
+world-Y points. The resulting ceiling stays fixed when Terrain changes.
 
 ```ts
-import { CityScene, Grid, Space } from 'city-core';
-import { createSpaceLab, rect } from 'space-lab-viewer';
+import { type CeilingPoint, CityScene, Grid, Space, Terrain } from 'city-core';
 
 const scene = new CityScene({ seed: 42 });
-const grid = new Grid({ name: 'city' });
+const terrain = new Terrain({ relief: 24, sea: 3, runoff: 0.2 });
+const rectangle = (left: number, right: number) =>
+	[
+		[left, -18],
+		[right, -18],
+		[right, 18],
+		[left, 18]
+	] as const;
+const grid = new Grid({
+	name: 'city',
+	region: rectangle(-36, 36),
+	cellSize: 9,
+	adapt: { terrain: 'height', shore: 'clip' }
+});
 grid.add(
-	new Grid({ name: 'west', region: rect(-80, -30, 0, 30), cellSize: 16 }),
-	new Grid({ name: 'east', region: rect(0, -30, 80, 30), cellSize: 20 })
+	new Grid({ name: 'west', region: rectangle(-36, 0), cellSize: 9 }),
+	new Grid({ name: 'east', region: rectangle(0, 36), cellSize: 9 })
 );
-
-const space = new Space({ height: 40, floorHeight: 4 });
+scene.add(terrain, grid);
+const points = [-24, -12, 0, 12, 24].map(
+	(x): CeilingPoint => [x, terrain.heightAt(x, 0) + 22 + 7 * Math.cos(x / 12), 0]
+);
+const space = new Space({ height: 36, depth: 8, ceiling: { base: 16, points } });
 space.add(
-	new Space({ name: 'west', pattern: 'voronoi3d', cellSize: 10 }),
-	new Space({ name: 'east', pattern: 'bcc', cellSize: 10 })
+	new Space({ name: 'west', pattern: 'voronoi3d' }),
+	new Space({ name: 'east', pattern: 'bcc' })
 );
-scene.add(grid, space);
-
-export const { dispose } = await createSpaceLab(scene);
+scene.add(space);
+const restored = CityScene.fromJSON(scene.toJSON());
 ```
+
+## Ceiling contract
+
+- Only the root can author a profile. Its zones inherit `ceiling` and
+  `ceilingAt(x, z)`. A zone rejects every own `ceiling` patch, including
+  `undefined`. Clear a detached Space's ceiling before attaching it as a zone.
+- Profiles require dense triplets of finite world coordinates, distinct XZ
+  sites and an optional finite `base` (4 m by default). At a site's XZ, the
+  field returns the site's Y. Elsewhere the background weight is 1 and each
+  site contributes weight `1 / (d * (1 + d))`, where `d` is squared horizontal
+  distance divided by 21². Queries require finite XZ even with no active ceiling.
+- Setting `ceiling` replaces its frozen copy atomically. An equal replacement
+  keeps the snapshot and emits no change. `undefined` removes the profile.
+  `{ points: [] }` keeps an active flat ceiling. JSON omits the base at 4 m and
+  stores the profile only on the root.
+- Space checks each generated cell, including basement floors and unsliced
+  power fragments, before packing. It keeps a cell if its highest vertex is
+  at or below the field at the cell's XZ centroid, within plane tolerance.
+  The centroid can fall outside a concave ring. The criterion permits vertices
+  to cross the field away from the centroid and may leave gaps in a column.
+  Surviving keys, floors and reciprocal portals are preserved. A face exposed
+  by a removed neighbor becomes a border.
+- If every cell is removed, `cellAt` returns `undefined` and the snapshot
+  still carries the Grid's XZ bounds. The optional renderer contour shows the
+  continuous field over that rectangle. A fully empty Grid uses its region
+  bounds. A renderer preview affects only its designated root and does not
+  change the Space complex or scene JSON.
 
 ## Invariants
 
@@ -100,10 +148,10 @@ export const { dispose } = await createSpaceLab(scene);
   `convex-decomposition.ts`, `domain-pieces.ts`). Equal-height convex unions stay
   a single piece with organic seams; concave footprints, holes and height steps
   clip exact shared walls without reflection ghosts, holes or overhangs.
-- **Shared floors.** Keep `sliceFloors` uniform across a power diagram so
-  adjacent faces have matching subdivisions. The lab applies it to the root
-  and all zones together. The API stores it per zone. Pure stacks always use
-  whole floors. Unsliced power cells take the floor of their centroid.
+- **Shared floors.** Active zones sharing a power diagram must use the same
+  `sliceFloors` value so adjacent faces have matching subdivisions. A mismatch
+  throws `RangeError` naming the conflicting Grid districts. Pure stacks always
+  use whole floors. Unsliced power cells take the floor of their centroid.
 - **Validation.** `validateSpaceComplex(space.complex)` returns an empty array
   for valid geometry. It checks finite coordinates, positive areas and volumes,
   closure, reciprocal faces and global edge T-junctions.
@@ -115,9 +163,10 @@ export const { dispose } = await createSpaceLab(scene);
 
 | File                      | Responsibility                                                                            |
 | ------------------------- | ----------------------------------------------------------------------------------------- |
-| `space.ts`                | Owns the tree, edits, lazy root snapshot, fallback mesh and public queries.               |
+| `space.ts`                | Owns the tree, edits, root ceiling, lazy snapshot and public queries.                     |
+| `ceiling.ts`              | Validates and samples the ceiling and checks whole-cell fit.                              |
 | `space-options.ts`        | Validates inputs, resolves inherited dimensions and omits defaults from JSON.             |
-| `space-zones.ts`          | Matches districts, rejects duplicate bindings and chooses the generator.                  |
+| `space-zones.ts`          | Binds the Grid, checks slicing, selects the generator and filters cells before packing.   |
 | `stack-cells.ts`          | Extrudes full-floor prisms or emits Grid-centered sites for mixed diagrams.               |
 | `power-sites.ts`          | Bounds districts, budgets sites and seeds weighted voronoi3d, bcc and fcc lattices.       |
 | `site-morph.ts`           | Finds seams, thins sites, fades weights and damps relaxation.                             |
@@ -130,7 +179,7 @@ export const { dispose } = await createSpaceLab(scene);
 | `polyhedron-metrics.ts`   | Measures volumes, centroids, areas and normals and indexes edge junctions.                |
 | `floor-slices.ts`         | Cuts floor slabs, samples triangulated ground and classifies above, cut and buried cells. |
 | `space-packing.ts`        | Packs buffers, links twins by face tag and assigns orientations and roles.                |
-| `space-complex.ts`        | Defines snapshot contracts and validates cell and face topology.                          |
+| `space-complex.ts`        | Defines snapshot contracts, including the Grid bounds, and validates topology.            |
 | `space-queries.ts`        | Indexes keys and volumes, locates points and reads metrics and portal neighbors.          |
 
 ## Architecture boundaries

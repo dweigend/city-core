@@ -42,6 +42,7 @@ export {
 	type VoronoiOptions
 } from './sim/grid/index.ts';
 export { hashSeed, resolveSeed, rng } from './sim/seeded-random.ts';
+export type { CeilingOptions, CeilingPoint } from './sim/space/ceiling.ts';
 export { Space } from './sim/space/space.ts';
 export {
 	CELL_ZONE_ABOVE,

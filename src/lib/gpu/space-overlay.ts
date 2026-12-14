@@ -1,10 +1,12 @@
-/** Draws every root Space of a scene as cell lattice, solid volumes and translucent seam portals. */
+/** Draws Space cells, seam portals and optional ceiling contours for each scene. */
 
 import { context, highpModelViewMatrix, vertexColor } from 'three/tsl';
 import * as THREE from 'three/webgpu';
 import type { CityScene } from '../sim/city-scene.ts';
+import type { CeilingOptions } from '../sim/space/ceiling.ts';
 import { Space } from '../sim/space/space.ts';
 import type { SpaceComplex } from '../sim/space/space-complex.ts';
+import { CeilingContours, headlessUniformBytes } from './ceiling-contours.ts';
 import { buildSpaceGeometries, type SpaceGeometries } from './space-geometry.ts';
 import { SpaceStyleUniforms } from './space-style.ts';
 
@@ -26,29 +28,49 @@ interface SpaceDraws {
 	readonly portals: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicNodeMaterial>;
 }
 
+interface RootSnapshot {
+	readonly complex: SpaceComplex;
+	readonly ceiling: Required<CeilingOptions> | undefined;
+	contours?: CeilingContours;
+}
+
 /**
- * A8 cadence: buffers are rebuilt only when a root Space publishes a new complex snapshot.
- * Switches gate the three draws per frame; opacity and section planes are uniforms.
+ * A8 cadence: cell buffers follow complex snapshots, and ceiling edits update uniforms.
+ * Each contour belongs to its root. Switches, opacity and sections remain renderer-local.
  */
 export class SpaceOverlay {
 	/** Live switches and uniforms, retained across scenes and rebuilds. */
 	readonly style = new SpaceStyleUniforms();
 	private complexes: readonly SpaceComplex[] = [];
+	private city?: CityScene;
+	private roots = new Map<Space, RootSnapshot>();
 	private draws?: SpaceDraws;
+
+	/** Accepts an active backend uniform-byte budget, queried when a contour is mounted. */
+	constructor(private readonly uniformBytes: () => number = () => headlessUniformBytes) {}
 
 	/** Reads the snapshots of direct Space children and rebuilds buffers when any reference changed. */
 	sync(scene: THREE.Scene, city: CityScene): void {
-		const complexes = city.children
-			.filter((child): child is Space => child instanceof Space)
-			.map((space) => space.complex);
-		if (!complexes.length) return void this.dispose();
-		if (this.draws && sameSnapshots(complexes, this.complexes)) return;
-		this.mount(scene, buildSpaceGeometries(complexes));
+		if (this.city && this.city !== city) this.dispose();
+		this.city = city;
+		const spaces = city.children.filter((child): child is Space => child instanceof Space);
+		if (!spaces.length) {
+			this.dispose();
+			return;
+		}
+		this.prune(new Set(spaces));
+		const roots = new Map(spaces.map((space) => [space, this.snapshot(space)]));
+		const complexes = Array.from(roots.values(), ({ complex }) => complex);
+		if (!this.draws || !sameSnapshots(complexes, this.complexes))
+			this.mount(scene, buildSpaceGeometries(complexes));
+		this.roots = roots;
 		this.complexes = complexes;
 	}
 
-	/** Per frame without uploads: applies the live switches and skips draws without primitives. */
+	/** Applies live switches and the current draft without rebuilding cell geometry. */
 	track(): void {
+		const preview = this.style.ceilingPreview;
+		if (preview && !this.roots.has(preview.space)) this.style.ceilingPreview = null;
 		if (!this.draws) return;
 		const { group, lattice, volumes, portals } = this.draws;
 		group.visible = this.style.visible;
@@ -56,10 +78,16 @@ export class SpaceOverlay {
 		volumes.visible =
 			this.style.volumes && this.style.opacity > 0 && hasPrimitives(volumes.geometry);
 		portals.visible = this.style.seamPortals && hasPrimitives(portals.geometry);
+		for (const [space, snapshot] of this.roots) {
+			const ceiling = preview?.space === space ? preview.ceiling : snapshot.ceiling;
+			this.trackContour(snapshot, group, ceiling);
+		}
 	}
 
 	/** Removes the group and releases its buffers and materials. Safe to repeat. */
 	dispose(): void {
+		this.city = undefined;
+		this.prune();
 		if (!this.draws) return;
 		this.draws.group.removeFromParent();
 		for (const key of drawKeys) {
@@ -68,6 +96,36 @@ export class SpaceOverlay {
 		}
 		this.draws = undefined;
 		this.complexes = [];
+	}
+
+	private snapshot(space: Space): RootSnapshot {
+		return { ...this.roots.get(space), complex: space.complex, ceiling: space.ceiling };
+	}
+
+	private prune(retained?: ReadonlySet<Space>): void {
+		const preview = this.style.ceilingPreview;
+		if (preview && !retained?.has(preview.space)) this.style.ceilingPreview = null;
+		for (const [space, { contours }] of this.roots) {
+			if (retained?.has(space)) continue;
+			contours?.dispose();
+			this.roots.delete(space);
+		}
+	}
+
+	private trackContour(
+		snapshot: RootSnapshot,
+		group: THREE.Group,
+		ceiling: Required<CeilingOptions> | undefined
+	): void {
+		if (!this.style.visible || !this.style.ceilingContours || !ceiling) {
+			snapshot.contours?.hide();
+			return;
+		}
+		if (!snapshot.contours) {
+			snapshot.contours = new CeilingContours(this.style, this.uniformBytes());
+			group.add(snapshot.contours.mesh);
+		}
+		snapshot.contours.update(ceiling, snapshot.complex.footprintBounds);
 	}
 
 	/** Swaps the buffers of retained draws, or creates the draws on first use. */

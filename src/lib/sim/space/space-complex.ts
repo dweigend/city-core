@@ -1,5 +1,6 @@
 /** Snapshot contracts of the packed cell complex and the checks of its closed, reciprocal topology. */
 
+import type { Bounds } from '../grid/planar-geometry.ts';
 import type { ConvexCell, Vec3 } from './polyhedron.ts';
 import { indexEdgeJunctions } from './polyhedron-metrics.ts';
 
@@ -61,6 +62,8 @@ export interface SpaceComplex {
 	readonly cellVolume: Float64Array;
 	/** World-Y floor spacing in meters. */
 	readonly floorHeight: number;
+	/** World-XZ bounds of the bound Grid before ceiling filtering, in meters. */
+	readonly footprintBounds: Bounds;
 	/** Number of distinct twin pairs across district boundaries. */
 	readonly seamTwinCount: number;
 }

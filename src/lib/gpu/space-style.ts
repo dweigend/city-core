@@ -1,11 +1,13 @@
-/** Holds the live switches, volume opacity and section planes of the Space overlay. */
+/** Holds the live Space switches, volume opacity, section planes and ceiling preview. */
 
 import { positionWorld, uniform } from 'three/tsl';
 import type * as THREE from 'three/webgpu';
+import { type CeilingOptions, readCeiling } from '../sim/space/ceiling.ts';
+import { Space } from '../sim/space/space.ts';
 
 /** Live appearance of the Space overlay. Switches gate draws, the rest are A8 uniforms. */
 export interface SpaceStyle {
-	/** Draws the overlay. A hidden overlay skips all three draw calls. */
+	/** Draws the overlay. A hidden overlay skips all its draws. */
 	visible: boolean;
 	/** Draws the cell edges. */
 	lattice: boolean;
@@ -13,6 +15,10 @@ export interface SpaceStyle {
 	volumes: boolean;
 	/** Draws the shared faces between districts. */
 	seamPortals: boolean;
+	/** Draws the continuous ceiling surface for each root with a profile. Defaults to false. */
+	ceilingContours: boolean;
+	/** Temporary renderer-local profile for one root. Null uses confirmed profiles only. */
+	ceilingPreview: { readonly space: Space; readonly ceiling: CeilingOptions } | null;
 	/** Opacity of the volume draw from transparent to opaque, in [0, 1]. */
 	opacity: number;
 	/** Keeps world x <= sectionX in meters. Null disables the cut. */
@@ -21,12 +27,13 @@ export interface SpaceStyle {
 	sectionY: number | null;
 }
 
-/** Startup appearance: everything visible, slightly translucent volumes, no sections. */
+/** Startup appearance: visible cells, slightly translucent volumes, no contours or sections. */
 export const defaults = {
 	visible: true,
 	lattice: true,
 	volumes: true,
 	seamPortals: true,
+	ceilingContours: false,
 	opacity: 0.85,
 	sectionX: null,
 	sectionY: null
@@ -35,7 +42,8 @@ export const defaults = {
 /** Float values of a section switch uniform. WGSL uniform buffers cannot hold booleans. */
 const sectionSwitch = { off: 0, on: 1 } as const;
 
-type DrawSwitch = 'visible' | 'lattice' | 'volumes' | 'seamPortals';
+type DrawSwitch = 'visible' | 'lattice' | 'volumes' | 'seamPortals' | 'ceilingContours';
+type CeilingPreview = { readonly space: Space; readonly ceiling: Required<CeilingOptions> };
 
 /** Renderer-local uniforms. Materials release their bindings on disposal. No owned textures. */
 export class SpaceStyleUniforms implements SpaceStyle {
@@ -45,8 +53,10 @@ export class SpaceStyleUniforms implements SpaceStyle {
 		visible: defaults.visible,
 		lattice: defaults.lattice,
 		volumes: defaults.volumes,
-		seamPortals: defaults.seamPortals
+		seamPortals: defaults.seamPortals,
+		ceilingContours: defaults.ceilingContours
 	};
+	private preview: CeilingPreview | null = null;
 	private readonly sectionXNode = uniform(0);
 	private readonly sectionYNode = uniform(0);
 	private readonly sectionXActive = uniform(sectionSwitch.off);
@@ -78,6 +88,20 @@ export class SpaceStyleUniforms implements SpaceStyle {
 	}
 	set seamPortals(value: boolean) {
 		this.switches.seamPortals = checkedSwitch('seamPortals', value);
+	}
+
+	get ceilingContours(): boolean {
+		return this.switches.ceilingContours;
+	}
+	set ceilingContours(value: boolean) {
+		this.switches.ceilingContours = checkedSwitch('ceilingContours', value);
+	}
+
+	get ceilingPreview(): CeilingPreview | null {
+		return this.preview;
+	}
+	set ceilingPreview(value: SpaceStyle['ceilingPreview']) {
+		this.preview = readPreview(value);
 	}
 
 	get opacity(): number {
@@ -116,6 +140,23 @@ export class SpaceStyleUniforms implements SpaceStyle {
 }
 
 type ScalarUniform = THREE.UniformNode<'float'>;
+
+function readPreview(value: SpaceStyle['ceilingPreview']): CeilingPreview | null {
+	if (value === null) return null;
+	if (
+		!value ||
+		typeof value !== 'object' ||
+		!(value.space instanceof Space) ||
+		value.space.parent instanceof Space
+	)
+		throw new RangeError('ceilingPreview.space must be a root Space');
+	const unknown = Reflect.ownKeys(value).find((key) => key !== 'space' && key !== 'ceiling');
+	if (unknown !== undefined)
+		throw new RangeError(`Unknown field ceilingPreview.${String(unknown)}`);
+	const ceiling = readCeiling(value.ceiling);
+	if (!ceiling) throw new RangeError('ceilingPreview.ceiling must be a ceiling profile');
+	return Object.freeze({ space: value.space, ceiling });
+}
 
 function checkedSwitch(property: DrawSwitch, value: boolean): boolean {
 	if (typeof value !== 'boolean') throw new RangeError(`${property} must be a boolean`);

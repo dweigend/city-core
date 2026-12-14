@@ -93,10 +93,39 @@ Child zones bind to one Grid district by `district` (full key or unique path suf
 `name`, and may override `pattern`, `height`, `depth`, `cellSize` (10), `organic` (0.5),
 `weightSpread` (0.25), `relaxSteps` (2) and `sliceFloors` (true). `pattern` is `'stack'` (default,
 extrudes the actual Grid cells, including concave and shore-clipped ones), `'voronoi3d'`,
-`'bcc'` or `'fcc'`. Neighboring zones share conformal seam faces, also at unequal heights.
+`'bcc'` or `'fcc'`. Active zones in one power diagram must use the same `sliceFloors` value.
+A mismatch throws a `RangeError` that identifies the districts when Space builds its snapshot.
+Pure stacks always use whole floors. Neighboring zones share conformal seam faces, also at
+unequal heights.
 Keys are `district:cell@floor` for stacks and `zone/i:j:k:sub@floor` for volumetric patterns.
 Only the root may set `floorHeight`; invalid inputs throw `RangeError`. `toJSON()` keeps
 non-default inputs only. `denseHeight` and `lowHeight` belong to Layer 5 `City`, not to `Space`.
+
+### Limit Space with a ceiling
+
+```ts
+const space = new Space({
+	height: 32,
+	ceiling: { base: 8, points: [[-12, 24, 0], [12, 16, 0]] }
+});
+space.ceilingAt(-12, 0); // 24 m world Y.
+space.setValues({ ceiling: { points: [] } }); // Flat ceiling at 4 m.
+space.setValues({ ceiling: undefined }); // Removes the ceiling.
+```
+
+`CeilingOptions.points` is a dense list of `CeilingPoint` tuples `[x, y, z]` in absolute
+world meters. Coordinates and `base` must be finite, and XZ sites must be distinct. The field
+returns the authored Y at each site and blends the site heights with the background height
+using an influence length of 21 m. Terrain elevation does not shift the field.
+
+Only a root Space may set `ceiling`. Zones inherit the root's frozen profile and reject any own
+`ceiling` patch. Replacing a profile is atomic, and equal replacements preserve the snapshot
+and emit no change. `ceilingAt(x, z)` always validates finite XZ and returns `undefined` when
+inactive. The filter keeps each whole cell whose highest vertex fits the field sampled at
+its XZ centroid, including basement cells and unsliced power fragments. The Grid and generated
+height limits still apply. JSON holds the root's authored profile, omits the default base of
+4 m and retains `{ points: [] }` for an active flat ceiling. Save the whole scene for a round trip
+with its Grid and Terrain.
 
 ### Paths and bridges
 
@@ -190,13 +219,22 @@ Opacity changes update uniforms. Invalid visibility or opacity throws `RangeErro
 `adaptedOpacity` seam or interior edges with an endpoint moved by shore or slope adaptation.
 `meshEdgeClasses(grid.mesh)` returns the same class per half-edge as an `EDGE_CLASS_*` value.
 
-`renderer.spaceStyle` controls the three Space draws of every root `Space`: `visible`, `lattice`
+`renderer.spaceStyle` controls the Space overlay. `visible`, `lattice`
 (cell edges, seams in copper), `volumes` (outer boundary faces colored by terrain zone) and
 `seamPortals` (one translucent side of every seam twin) are boolean draw switches. `opacity` in
 [0, 1] (default 0.85) sets the volume opacity. `sectionX` and `sectionY` keep world points at or
 below the given meters, `null` (default) disables the cut. All of them are live uniforms or
-switches; buffers rebuild only when a `space.complex` snapshot changes. Invalid values throw
-`RangeError`.
+switches. Cell buffers rebuild when a `space.complex` snapshot changes. Invalid values throw
+`RangeError`. Set `ceilingContours = true` to show the continuous ceiling surface (off by default).
+The surface obeys the same sections and spans the Grid's world-XZ bounding rectangle, including
+gaps or fully filtered volumes. A fully empty Grid uses its authored region bounds.
+
+Set `renderer.spaceStyle.ceilingPreview = { space, ceiling }` for a temporary profile on one
+root. The renderer copies the profile and updates contour uniforms without editing Space or its
+JSON. Set `ceilingPreview = null` to return to the confirmed profile. Preview references are
+cleared on removal, scene switch or renderer disposal. Contours use a tessellated float32
+surface. Coordinates and base outside finite float32, or point counts beyond the active
+backend's uniform block capacity, raise `RangeError` when the contour is drawn.
 
 ```ts
 const renderer = new CityRenderer({ canvas });

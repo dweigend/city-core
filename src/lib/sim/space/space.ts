@@ -1,11 +1,12 @@
 /** Owns the Space subtree and rebuilds its cell complex from the current Grid on demand. */
 
 import { CityNode, defineKind } from '../city-node.ts';
-import { CityScene } from '../city-scene.ts';
-import { Grid } from '../grid/city-grid.ts';
+import type { Grid } from '../grid/city-grid.ts';
 import type { GridMesh } from '../grid/grid-mesh.ts';
+import { type CeilingOptions, sampleCeiling } from './ceiling.ts';
 import type { SpaceComplex } from './space-complex.ts';
 import {
+	type AuthoredSpaceOptions,
 	changedSpaceInputs,
 	readSpaceOptions,
 	resolveSpaceInputs,
@@ -14,6 +15,7 @@ import {
 	type SpaceJSON,
 	type SpaceOptions,
 	type SpacePattern,
+	sameSpaceInputs,
 	validateDetachedSpace
 } from './space-options.ts';
 import {
@@ -23,7 +25,7 @@ import {
 	type SpaceCell,
 	type SpaceNeighbors
 } from './space-queries.ts';
-import { buildSpaceComplex } from './space-zones.ts';
+import { buildSpaceComplex, findSceneGrid, readSpaceGridMesh } from './space-zones.ts';
 
 interface SpaceSource {
 	readonly mesh: GridMesh;
@@ -31,11 +33,10 @@ interface SpaceSource {
 }
 type SpaceResult = SpaceSource & { readonly complex: SpaceComplex };
 type SpaceSnapshot = SpaceResult | (SpaceSource & { readonly error: unknown });
-let fallbackMesh: GridMesh | undefined;
 
 /** A root or district of headless 3D cells defined over a sibling Grid. */
 export class Space extends CityNode {
-	private inputs: Partial<SpaceInputs>;
+	private inputs: AuthoredSpaceOptions;
 	private snapshot: SpaceSnapshot | undefined;
 	/** Creates detached Space with validated metric defaults. */
 	constructor(options: SpaceOptions = {}) {
@@ -75,11 +76,15 @@ export class Space extends CityNode {
 	get district(): string | undefined {
 		return this.inputs.district;
 	}
+	/** Frozen root ceiling, inherited by every zone. */
+	get ceiling(): Required<CeilingOptions> | undefined {
+		return this.root.inputs.ceiling;
+	}
 	/** One frozen snapshot shared by the root and all of its zones. */
 	get complex(): SpaceComplex {
 		return this.current.complex;
 	}
-	/** Adds zones after validating the batch and the inherited floor datum. */
+	/** Adds zones after checking the whole batch for root-only inputs and valid extents. */
 	override add(...nodes: CityNode[]): this {
 		if (!nodes.length) return this;
 		const datum = this.root.values;
@@ -87,25 +92,33 @@ export class Space extends CityNode {
 			if (!(node instanceof Space)) throw new RangeError('Space children must be Space instances');
 			if (node.inputs.floorHeight !== undefined)
 				throw new RangeError('Only a root Space may set floorHeight');
+			if (node.inputs.ceiling !== undefined)
+				throw new RangeError('Only a root Space may set ceiling');
 			node.validateZones(datum);
 		}
 		return super.add(...nodes);
 	}
 	/** Applies a validated edit atomically and invalidates the root snapshot. */
 	override setValues(patch: SpaceOptions): this {
-		const { name = this.name, ...inputs } = readSpaceOptions(patch, this.inputs);
 		const root = this.root;
+		if (root !== this && patch && Object.hasOwn(patch, 'ceiling'))
+			throw new RangeError('Only a root Space may set ceiling');
+		const { name = this.name, ...inputs } = readSpaceOptions(patch, this.inputs);
 		if (root !== this && inputs.floorHeight !== undefined)
 			throw new RangeError('Only a root Space may set floorHeight');
 		const values = resolveSpaceInputs(inputs, root === this ? undefined : root.values);
 		if (root === this) this.validateZones(values, this);
 		if (name && name !== this.name && this.parent?.children.some((child) => child.name === name))
 			throw new RangeError('name must be unique among siblings');
-		if (name === this.name && sameInputs(this.inputs, inputs)) return this;
+		if (name === this.name && sameSpaceInputs(this.inputs, inputs)) return this;
 		this.inputs = inputs;
 		if (name !== this.name) return super.setValues({ name });
 		this.emitChange();
 		return this;
+	}
+	/** Returns the ceiling's world Y at finite world XZ, or undefined when inactive. */
+	ceilingAt(x: number, z: number): number | undefined {
+		return sampleCeiling(this.ceiling, x, z);
 	}
 	/** Returns the containing cell address, or undefined outside the Space volume. */
 	cellAt(x: number, y: number, z: number): string | undefined {
@@ -152,18 +165,18 @@ export class Space extends CityNode {
 	private get current(): SpaceResult {
 		const root = this.root;
 		const grid = findSceneGrid(root);
-		const mesh = grid?.mesh ?? readFallbackMesh();
+		const mesh = readSpaceGridMesh(grid);
 		const seed = root.seed;
 		if (root.snapshot?.mesh !== mesh || root.snapshot.seed !== seed)
-			root.snapshot = root.derive({ mesh, seed }, grid !== undefined);
+			root.snapshot = root.derive({ mesh, seed }, grid);
 		if ('error' in root.snapshot) throw root.snapshot.error;
 		return root.snapshot;
 	}
 
-	private derive(source: SpaceSource, bound: boolean): SpaceSnapshot {
+	private derive(source: SpaceSource, grid: Grid | undefined): SpaceSnapshot {
 		try {
 			const readInputs = (zone: Space) => ({ ...zone.values, seed: zone.seed });
-			const complex = buildSpaceComplex(this, source.mesh, bound, readInputs);
+			const complex = buildSpaceComplex(this, source.mesh, grid, readInputs);
 			return { ...source, complex };
 		} catch (error) {
 			return { ...source, error };
@@ -177,23 +190,6 @@ export class Space extends CityNode {
 	}
 }
 const kind = 'Space';
-/** Finds the first direct Grid of the closest ancestor scene. */
-function findSceneGrid(node: CityNode): Grid | undefined {
-	let ancestor = node.parent;
-	while (ancestor && !(ancestor instanceof CityScene)) ancestor = ancestor.parent;
-	return ancestor?.children.find((child) => child instanceof Grid);
-}
-
-function readFallbackMesh(): GridMesh {
-	fallbackMesh ??= new Grid().mesh;
-	return fallbackMesh;
-}
-
-function sameInputs(first: Partial<SpaceInputs>, second: Partial<SpaceInputs>): boolean {
-	return Object.keys({ ...first, ...second }).every(
-		(key) => first[key as keyof SpaceInputs] === second[key as keyof SpaceInputs]
-	);
-}
 defineKind(
 	kind,
 	(name, { kind, variation, children, ...fields }) => new Space({ ...fields, name })
