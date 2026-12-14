@@ -14,6 +14,8 @@ import {
 	type Disposable,
 	mountCanvas
 } from './renderer-stage.ts';
+import { SpaceOverlay } from './space-overlay.ts';
+import type { SpaceStyle } from './space-style.ts';
 import { checkedHorizon } from './terrain-horizon.ts';
 import { TerrainStyle } from './terrain-tiles.ts';
 
@@ -61,6 +63,10 @@ export class CityRenderer {
 	private readonly grid = new GridOverlay();
 	/** A8 live line opacities and visibility of the grid overlay, retained across scenes. */
 	readonly gridStyle: GridStyle = this.grid.style;
+
+	private readonly space = new SpaceOverlay();
+	/** A8 live switches, volume opacity and section planes of the Space overlay, retained across scenes. */
+	readonly spaceStyle: SpaceStyle = this.space.style;
 
 	private readonly ground = buildGround();
 	private radius: number | null = null;
@@ -139,6 +145,7 @@ export class CityRenderer {
 		this.syncScene(scene);
 		this.terrain.track(camera, this.threeScene);
 		this.grid.track();
+		this.space.track();
 		this.renderer.info.reset();
 		this.renderer.render(this.threeScene, camera);
 		this.lastFrame = Object.freeze({
@@ -153,6 +160,7 @@ export class CityRenderer {
 		this.watched?.removeEventListener('change', this.markDirty);
 		this.watched = null;
 		this.grid.dispose();
+		this.space.dispose();
 		this.terrain.dispose();
 		this.blocks.dispose();
 		for (const item of this.disposables) item.dispose();
@@ -181,6 +189,7 @@ export class CityRenderer {
 		this.ground.group.visible = !surface;
 		const tiles = this.terrain.sync(this.threeScene, surface, this.radius);
 		this.grid.sync(this.threeScene, scene, surface, tiles);
+		this.space.sync(this.threeScene, scene);
 		syncBlocks(this.blocks, scene);
 		this.dirty = false;
 	}

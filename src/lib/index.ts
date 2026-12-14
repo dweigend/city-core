@@ -3,6 +3,7 @@
 export type { CityRendererOptions, RenderStats } from './gpu/city-renderer.ts';
 export { CityRenderer } from './gpu/city-renderer.ts';
 export type { GridStyle } from './gpu/grid-style.ts';
+export type { SpaceStyle } from './gpu/space-style.ts';
 export type {
 	ChangeEvent,
 	ChangeListener,

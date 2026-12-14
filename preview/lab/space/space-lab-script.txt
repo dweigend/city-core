@@ -1,0 +1,187 @@
+/** Two Space zones meet at a conformal 3D seam over a stitched Grid. Drag to orbit, cut to look inside. */
+
+import {
+	CityRenderer,
+	CityScene,
+	Grid,
+	type GridPatch,
+	type Ring,
+	Space,
+	type SpacePattern,
+	type SpaceStyle,
+	spacePatterns,
+	Terrain
+} from 'city-core';
+import { mountSpaceViewer } from 'space-lab-viewer';
+import type { GUI } from 'three/addons/libs/lil-gui.module.min.js';
+
+/** Demo seed and two districts in meters that share the north-south seam at x = 0. */
+const sceneSeed = 42;
+const districts = { width: 80, depth: 60, westCell: 16, eastCell: 20 };
+
+/** Optional ground: edge length, relief and sea level in meters. */
+const uplands = { size: 256, relief: 30, sea: 3 };
+
+/** All planar Grid patterns a stack zone can extrude. */
+const gridPatterns: readonly Grid['pattern'][] = [
+	'square',
+	'quad',
+	'triangle',
+	'hex',
+	'voronoi',
+	'polygons',
+	'cartesian',
+	'bands',
+	'contour',
+	'polar'
+];
+
+/** Slider bounds [min, max, step] in meters, unit fractions or whole relaxation steps. */
+const ranges = {
+	floorHeight: [2, 8, 0.5],
+	height: [4, 96, 4],
+	depth: [0, 32, 4],
+	cellSize: [4, 24, 1],
+	fraction: [0, 1, 0.01],
+	relaxSteps: [0, 8, 1],
+	sea: [-10, 40, 0.5],
+	sectionX: [-80, 80, 1],
+	sectionY: [-32, 96, 1]
+} as const;
+
+const dispose = await mount();
+
+export { dispose };
+
+/** Builds the scene graph, then binds each folder to the node it edits. */
+async function mount(): Promise<() => Promise<void>> {
+	const cityScene = new CityScene({ seed: sceneSeed });
+	const grids = cityDistricts(cityScene);
+	const space = new Space({ name: 'space' });
+	const west = new Space({ name: 'west', pattern: 'voronoi3d' });
+	const east = new Space({ name: 'east', pattern: 'bcc' });
+	space.add(west, east);
+	cityScene.add(space);
+
+	const container = document.getElementById('viewport');
+	if (!container) throw new Error('Missing #viewport');
+	const cityRenderer = new CityRenderer({ container });
+	const viewer = await mountSpaceViewer(cityRenderer, cityScene, space);
+	rootControls(viewer.gui.addFolder('Space root'), space, [west, east]);
+	zoneControls(viewer.gui.addFolder('West zone'), west);
+	zoneControls(viewer.gui.addFolder('East zone').close(), east);
+	groundControls(viewer.gui.addFolder('Grid & terrain').close(), cityScene, grids);
+	styleControls(viewer.gui.addFolder('Space style'), cityRenderer.spaceStyle);
+	return viewer.dispose;
+}
+
+/** Zones bind to the districts named west and east by their own names. */
+function cityDistricts(cityScene: CityScene) {
+	const { width, depth, westCell, eastCell } = districts;
+	const region = (left: number, right: number): Ring => [
+		[left, -depth],
+		[right, -depth],
+		[right, depth],
+		[left, depth]
+	];
+	const city = new Grid({ name: 'city', region: region(-width, width) });
+	const west = new Grid({
+		name: 'west',
+		pattern: 'square',
+		cellSize: westCell,
+		region: region(-width, 0)
+	});
+	const east = new Grid({ name: 'east', pattern: 'quad', cellSize: eastCell, region: region(0, width) });
+	city.add(west, east);
+	cityScene.add(city);
+	return { city, west, east };
+}
+
+/** The root owns the shared floor datum and the extent its zones inherit. */
+function rootControls(folder: GUI, space: Space, zones: readonly Space[]): void {
+	const sliders = [
+		['floorHeight', 'Floor height (m)', ranges.floorHeight],
+		['height', 'Height (m)', ranges.height],
+		['depth', 'Depth (m)', ranges.depth]
+	] as const;
+	for (const [key, label, [min, max, step]] of sliders) {
+		folder
+			.add({ [key]: space[key] }, key, min, max, step)
+			.name(label)
+			.onFinishChange((value: number) => space.setValues({ [key]: value }));
+	}
+	folder
+		.add({ sliceFloors: space.sliceFloors }, 'sliceFloors')
+		.name('Slice floors')
+		.onChange((sliceFloors: boolean) => {
+			for (const node of [space, ...zones]) node.setValues({ sliceFloors });
+		});
+}
+
+/** Commits on release, so dragging never derives intermediate complexes. */
+function zoneControls(folder: GUI, zone: Space): void {
+	folder
+		.add({ pattern: zone.pattern }, 'pattern', spacePatterns)
+		.name('Pattern')
+		.onChange((pattern: SpacePattern) => zone.setValues({ pattern }));
+	const sliders = [
+		['cellSize', 'Cell size (m)', ranges.cellSize],
+		['height', 'Height (m)', ranges.height],
+		['depth', 'Depth (m)', ranges.depth],
+		['organic', 'Organic', ranges.fraction],
+		['weightSpread', 'Weight spread', ranges.fraction],
+		['relaxSteps', 'Relax steps', ranges.relaxSteps]
+	] as const;
+	for (const [key, label, [min, max, step]] of sliders) {
+		folder
+			.add({ [key]: zone[key] }, key, min, max, step)
+			.name(label)
+			.onFinishChange((value: number) => zone.setValues({ [key]: value }));
+	}
+}
+
+/** Stack zones extrude the district cells; terrain drops flooded cells with shore clipping. */
+function groundControls(
+	folder: GUI,
+	cityScene: CityScene,
+	grids: ReturnType<typeof cityDistricts>
+): void {
+	for (const district of [grids.west, grids.east]) {
+		folder
+			.add({ pattern: district.pattern }, 'pattern', gridPatterns)
+			.name(`${district.name} grid`)
+			.onChange((pattern: Grid['pattern']) => district.setValues({ pattern } as GridPatch));
+	}
+	const terrain = new Terrain({ name: 'uplands', ...uplands });
+	const ground = { clip: false, sea: uplands.sea };
+	function applyGround(): void {
+		if (!ground.clip) {
+			terrain.removeFromParent();
+			grids.city.setValues({ adapt: {} });
+			return;
+		}
+		if (!terrain.parent) cityScene.add(terrain);
+		terrain.setValues({ sea: ground.sea });
+		grids.city.setValues({ adapt: { terrain: 'height', shore: 'clip' } });
+	}
+	folder.add(ground, 'clip').name('Terrain + clip').onChange(applyGround);
+	folder.add(ground, 'sea', ...ranges.sea).name('Sea (m)').onFinishChange(applyGround);
+}
+
+/** Live A8 uniforms and draw switches: nothing here rebuilds a buffer. */
+function styleControls(folder: GUI, style: SpaceStyle): void {
+	folder.add(style, 'visible').name('Visible');
+	folder.add(style, 'lattice').name('Lattice');
+	folder.add(style, 'volumes').name('Volumes');
+	folder.add(style, 'seamPortals').name('Seam portals');
+	folder.add(style, 'opacity', ...ranges.fraction).name('Opacity');
+	const sections = { cutX: false, sectionX: 0, cutY: false, sectionY: 24 };
+	function applySections(): void {
+		style.sectionX = sections.cutX ? sections.sectionX : null;
+		style.sectionY = sections.cutY ? sections.sectionY : null;
+	}
+	folder.add(sections, 'cutX').name('Cut X').onChange(applySections);
+	folder.add(sections, 'sectionX', ...ranges.sectionX).name('Section X (m)').onChange(applySections);
+	folder.add(sections, 'cutY').name('Cut Y').onChange(applySections);
+	folder.add(sections, 'sectionY', ...ranges.sectionY).name('Section Y (m)').onChange(applySections);
+}

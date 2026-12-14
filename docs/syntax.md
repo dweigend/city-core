@@ -69,14 +69,34 @@ const five = house.variants(5);
 ### Grid and space
 
 ```ts
-const scene = new CityScene();
+const scene = new CityScene({ seed: 42 });
 scene.add(new Terrain());
-scene.add(new Grid());
-const space = new Space({ denseHeight: 28, lowHeight: 9, refine: true });
+const cityGrid = new Grid({ name: 'city' });
+cityGrid.add(new Grid({ name: 'west', region: westRing }), new Grid({ name: 'east', region: eastRing }));
+scene.add(cityGrid);
+
+const space = new Space({ floorHeight: 4, height: 40, depth: 8 });
+space.add(
+	new Space({ name: 'west', pattern: 'voronoi3d', cellSize: 10 }),
+	new Space({ name: 'east', pattern: 'bcc', height: 24 })
+);
 scene.add(space);
 
-scene.add(new House({ align: { grid: false }, rotation: 0.4 }));
+const key = space.cellAt(-20, 6, 0); // Cell key, or undefined outside the volume.
+if (key) space.neighbors(key); // Cells across its portals.
+space.complex; // Frozen cell-face-twin snapshot for renderers and later content.
 ```
+
+All Space inputs are meters. The root owns the shared world-Y datum (`floorHeight`, default 4)
+and the default extent above the highest (`height`, 40) and below the lowest ground (`depth`, 0).
+Child zones bind to one Grid district by `district` (full key or unique path suffix) or by their
+`name`, and may override `pattern`, `height`, `depth`, `cellSize` (10), `organic` (0.5),
+`weightSpread` (0.25), `relaxSteps` (2) and `sliceFloors` (true). `pattern` is `'stack'` (default,
+extrudes the actual Grid cells, including concave and shore-clipped ones), `'voronoi3d'`,
+`'bcc'` or `'fcc'`. Neighboring zones share conformal seam faces, also at unequal heights.
+Keys are `district:cell@floor` for stacks and `zone/i:j:k:sub@floor` for volumetric patterns.
+Only the root may set `floorHeight`; invalid inputs throw `RangeError`. `toJSON()` keeps
+non-default inputs only. `denseHeight` and `lowHeight` belong to Layer 5 `City`, not to `Space`.
 
 ### Paths and bridges
 
@@ -170,11 +190,20 @@ Opacity changes update uniforms. Invalid visibility or opacity throws `RangeErro
 `adaptedOpacity` seam or interior edges with an endpoint moved by shore or slope adaptation.
 `meshEdgeClasses(grid.mesh)` returns the same class per half-edge as an `EDGE_CLASS_*` value.
 
+`renderer.spaceStyle` controls the three Space draws of every root `Space`: `visible`, `lattice`
+(cell edges, seams in copper), `volumes` (outer boundary faces colored by terrain zone) and
+`seamPortals` (one translucent side of every seam twin) are boolean draw switches. `opacity` in
+[0, 1] (default 0.85) sets the volume opacity. `sectionX` and `sectionY` keep world points at or
+below the given meters, `null` (default) disables the cut. All of them are live uniforms or
+switches; buffers rebuild only when a `space.complex` snapshot changes. Invalid values throw
+`RangeError`.
+
 ```ts
 const renderer = new CityRenderer({ canvas });
 await renderer.init();
 renderer.render(scene, camera);
 renderer.gridStyle.interiorOpacity = 0.3; // Quieter parcel lines, no rebuild.
+renderer.spaceStyle.sectionY = 12; // Cut the Space above 12 m, no rebuild.
 
 scene.addEventListener('change', () => renderer.render(scene, camera));
 const copy = CityScene.fromJSON(scene.toJSON());
