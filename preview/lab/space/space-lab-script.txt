@@ -1,20 +1,48 @@
-/** Two Space zones meeting in an organic multi-row 3D morph. Edit to rebuild live. */
+/** A ceiling across two Space zones with a shared seam. Edit to rebuild live. */
 
-import { CityScene, Grid, Space } from 'city-core';
-import { createSpaceLab, rect } from 'space-lab-viewer';
+import { type CeilingPoint, CityScene, Grid, Space } from 'city-core';
+import { createSpaceLab } from 'space-lab-viewer';
 
-const scene = new CityScene({ seed: 42 });
+const seed = 42;
+const extent = 36;
+const seam = 0;
+const westCellSize = 9;
+const eastCellSize = 12;
+const zoneCellSize = 10;
+const height = 44;
+const floorHeight = 4;
+const base = 13;
+const points: readonly CeilingPoint[] = [
+	[-24, 34.15, -12],
+	[0, 29, 10],
+	[23, 24, -10]
+];
+
+const scene = new CityScene({ seed });
 const grid = new Grid({ name: 'city' });
 grid.add(
-	new Grid({ name: 'west', region: rect(-80, -30, 0, 30), cellSize: 16 }),
-	new Grid({ name: 'east', region: rect(0, -30, 80, 30), cellSize: 20 })
+	new Grid({
+		name: 'west',
+		region: [[-extent, -extent], [seam, -extent], [seam, extent], [-extent, extent]],
+		cellSize: westCellSize
+	}),
+	new Grid({
+		name: 'east',
+		region: [[seam, -extent], [extent, -extent], [extent, extent], [seam, extent]],
+		cellSize: eastCellSize
+	})
 );
 
-const space = new Space({ height: 40, floorHeight: 4 });
+const space = new Space({ name: 'Districts', height, floorHeight, ceiling: { points, base } });
 space.add(
-	new Space({ name: 'west', pattern: 'voronoi3d', cellSize: 10 }),
-	new Space({ name: 'east', pattern: 'bcc', cellSize: 10 })
+	new Space({ name: 'west', pattern: 'voronoi3d', cellSize: zoneCellSize }),
+	new Space({ name: 'east', pattern: 'bcc', cellSize: zoneCellSize })
 );
 scene.add(grid, space);
 
-export const { dispose } = await createSpaceLab(scene);
+// Optional terrain
+// import { Terrain } from 'city-core';
+// scene.add(new Terrain({ size: 256, relief: 30, sea: 3 }));
+// grid.setValues({ adapt: { terrain: 'height', shore: 'clip' } });
+
+export const { dispose } = await createSpaceLab(scene, { editCeiling: true });

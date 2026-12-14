@@ -2,24 +2,20 @@
 
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { Box3, PerspectiveCamera, Sphere, Vector3 } from 'three/webgpu';
-import {
-	CityRenderer,
-	type CityScene,
-	type RenderStats,
-	type Ring,
-	Space,
-	type SpaceComplex
-} from '#lib';
+import { CityRenderer, type CityScene, type RenderStats, Space, type SpaceComplex } from '#lib';
 import {
 	mobileWidth,
 	mountViewportPanels,
 	releaseOnce,
 	startRenderer
 } from '../../viewport-template.ts';
+import { CeilingControls } from './ceiling-controls.ts';
 import { addSpaceControls } from './space-lab-controls.ts';
 
 /** Readouts shared with the lab panel for one running scene. */
 export interface SpaceMetrics extends RenderStats {
+	/** The root shown by the readouts and edited by the viewport controls. */
+	root: Space | undefined;
 	/** Number of packed cells. */
 	readonly cells: number;
 	/** Number of distinct portals between districts. */
@@ -44,52 +40,98 @@ const viewport = {
 	fallbackRadius: 60
 } as const;
 
-/** Returns a counterclockwise district ring from opposite XZ corners in meters. */
-export function rect(minX: number, minZ: number, maxX: number, maxZ: number): Ring {
-	return [
-		[minX, minZ],
-		[maxX, minZ],
-		[maxX, maxZ],
-		[minX, maxZ]
-	];
+interface SpaceLabOptions {
+	/** Visible heading for the viewport controls. */
+	readonly title?: string;
+	/** Shows ceiling controls and enables contours for authored profiles. */
+	readonly editCeiling?: boolean;
 }
 
-/**
- * Draws the scene in #viewport with WebGPU or WebGL2. Export dispose from the editor to
- * stop frames, disconnect the observer and release the panels, orbit and renderer once.
- */
+/** Draws the scene in #viewport. Export dispose from the editor to release it. */
 export async function createSpaceLab(
 	scene: CityScene,
-	title: string = viewport.title
+	options: SpaceLabOptions = {}
 ): Promise<{ dispose(): Promise<void> }> {
-	const space = scene.children.find((child) => child instanceof Space);
-	if (!space) throw new RangeError('The scene needs a direct Space child');
+	const initialRoot = scene.children.find((child) => child instanceof Space);
+	if (!initialRoot) throw new RangeError('The scene needs a direct Space child');
+	const metrics = watchMetrics();
+	metrics.root = initialRoot;
+	metrics.derive();
 	const container = document.getElementById('viewport');
 	if (!container) throw new Error('Missing #viewport');
-	const metrics = watchMetrics(space);
 	const renderer = new CityRenderer({ container });
 	const host = await startRenderer(renderer, () => renderer.dispose());
-	const panels = mountViewportPanels(host, title, viewport.panel);
-	const orbit = mountOrbit(host, renderer, space.complex);
+	const panels = mountViewportPanels(host, options.title ?? viewport.title, viewport.panel);
+	const orbit = mountOrbit(host, renderer, initialRoot.complex);
+	const run = mountScene(scene, renderer, orbit, panels, metrics, options.editCeiling === true);
+	return { dispose: run };
+}
+
+function mountScene(
+	scene: CityScene,
+	renderer: CityRenderer,
+	orbit: ReturnType<typeof mountOrbit>,
+	panels: ReturnType<typeof mountViewportPanels>,
+	metrics: SpaceMetrics,
+	editCeiling: boolean
+): () => Promise<void> {
+	const style = renderer.spaceStyle;
+	style.ceilingContours = editCeiling;
+	const ceiling = editCeiling
+		? new CeilingControls(panels.gui.addFolder('Ceiling'), style, {
+				canvas: renderer.domElement,
+				layer: renderer.threeScene,
+				camera: orbit.camera,
+				orbit: orbit.controls
+			})
+		: undefined;
+	const unbind = addSpaceControls(
+		panels.gui,
+		scene,
+		style,
+		metrics,
+		ceiling && ((root) => ceiling.sync(root))
+	);
+	const stop = runFrames(renderer, scene, orbit, panels, metrics, () => void dispose());
 	const dispose = releaseOnce(async () => {
-		cancelAnimationFrame(frame);
+		stop();
+		unbind();
+		ceiling?.dispose();
 		orbit.dispose();
 		panels.dispose();
 		scene.pause();
 		await renderer.dispose();
 	});
-	addSpaceControls(panels.gui, scene, space, renderer.spaceStyle, metrics);
+	return dispose;
+}
+
+function runFrames(
+	renderer: CityRenderer,
+	scene: CityScene,
+	orbit: ReturnType<typeof mountOrbit>,
+	panels: ReturnType<typeof mountViewportPanels>,
+	metrics: SpaceMetrics,
+	onStop: () => void
+): () => void {
 	function render(): void {
-		if (!renderer.domElement.isConnected) return void dispose();
-		metrics.derive();
-		orbit.controls.update();
-		renderer.render(scene, orbit.camera);
-		Object.assign(metrics, renderer.stats);
-		panels.stats.update();
+		if (!renderer.domElement.isConnected) {
+			onStop();
+			return;
+		}
+		try {
+			metrics.derive();
+			orbit.controls.update();
+			renderer.render(scene, orbit.camera);
+			Object.assign(metrics, renderer.stats);
+			panels.stats.update();
+		} catch (error) {
+			onStop();
+			throw error;
+		}
 		frame = requestAnimationFrame(render);
 	}
 	let frame = requestAnimationFrame(render);
-	return { dispose };
+	return () => cancelAnimationFrame(frame);
 }
 
 /** Keeps the camera aspect and drawing surface in step with the splitter and window. */
@@ -129,18 +171,25 @@ function mountOrbit(container: HTMLElement, renderer: CityRenderer, complex: Spa
 }
 
 /** Time the first read, including edits that must check the cell budget before the next frame. */
-function watchMetrics(space: Space): SpaceMetrics {
+function watchMetrics(): SpaceMetrics {
 	let measured: SpaceComplex | undefined;
-	const metrics = { cells: 0, seamTwins: 0, deriveMs: 0, drawCalls: 0, frameMs: 0, derive };
+	const metrics = {
+		root: undefined as Space | undefined,
+		cells: 0,
+		seamTwins: 0,
+		deriveMs: 0,
+		drawCalls: 0,
+		frameMs: 0,
+		derive
+	};
 	function derive(): void {
 		const start = performance.now();
-		const complex = space.complex;
+		const complex = metrics.root?.complex;
 		if (complex === measured) return;
 		measured = complex;
 		metrics.deriveMs = performance.now() - start;
-		metrics.cells = complex.cellKeys.length;
-		metrics.seamTwins = complex.seamTwinCount;
+		metrics.cells = complex?.cellKeys.length ?? 0;
+		metrics.seamTwins = complex?.seamTwinCount ?? 0;
 	}
-	derive();
 	return metrics;
 }

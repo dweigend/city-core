@@ -1,7 +1,7 @@
 <!-- Hosts the editable Space introduction and tears down its playground on navigation. -->
 <script lang="ts">
 	import { mountPlaygroundShell } from '../../../playground-shell.ts';
-	import { createSpaceLab, rect } from '../space-lab-viewer.ts';
+	import { createSpaceLab } from '../space-lab-viewer.ts';
 	import script from '../space-simple-script.txt?raw';
 
 	const title = 'Space · Hello World';
@@ -12,7 +12,7 @@
 			title,
 			script,
 			filename: 'space-simple.ts',
-			extraModules: { 'space-lab-viewer': { createSpaceLab, rect } }
+			extraModules: { 'space-lab-viewer': { createSpaceLab } }
 		});
 	}
 </script>

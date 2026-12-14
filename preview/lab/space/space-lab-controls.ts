@@ -1,8 +1,9 @@
 /** Builds scene-specific Space controls. The viewport panel owns and destroys all bindings. */
 
 import type { GUI } from 'three/addons/libs/lil-gui.module.min.js';
-import { type CityScene, Grid, Space, type SpaceStyle, spacePatterns, Terrain } from '#lib';
+import { type CityScene, Space, type SpaceStyle, spacePatterns } from '#lib';
 import { frameTimeDecimals } from '../../viewport-template.ts';
+import { addGround } from './space-ground-controls.ts';
 import type { SpaceMetrics } from './space-lab-viewer.ts';
 
 type Edit = (apply: () => void) => boolean;
@@ -10,22 +11,8 @@ type Control = { object: object; updateDisplay(): unknown };
 type SpaceKey = keyof typeof sliders | 'pattern' | 'sliceFloors';
 
 const sectionHeight = 24;
-const valley = { size: 256, relief: 30, sea: 3 };
-const gridPatterns: readonly Grid['pattern'][] = [
-	'square',
-	'quad',
-	'triangle',
-	'hex',
-	'voronoi',
-	'polygons',
-	'cartesian',
-	'bands',
-	'contour',
-	'polar'
-];
 const ranges = {
 	fraction: [0, 1, 0.01],
-	sea: [-10, 40, 0.5],
 	sectionX: [-90, 90, 1],
 	sectionY: [-32, 96, 1]
 } as const;
@@ -39,35 +26,92 @@ const sliders = {
 	relaxSteps: ['Relax steps', 0, 8, 1]
 } as const;
 
-/** Attaches folders to the supplied viewport GUI. No listeners outlive that panel. */
+/** Mounts the lab folders and keeps their inputs bound to the selected scene root. */
 export function addSpaceControls(
 	gui: GUI,
 	scene: CityScene,
-	root: Space,
 	style: SpaceStyle,
-	metrics: SpaceMetrics
-): void {
+	metrics: SpaceMetrics,
+	syncCeiling?: (root: Space | undefined) => void
+) {
+	const rootPanel = gui.addFolder('Active Space').hide();
 	addMetrics(gui.addFolder('Metrics'), metrics);
-	const zones = root.children.filter((node) => node instanceof Space);
-	const refresh: (() => void)[] = [];
+	const rootFolder = gui.addFolder('Space root');
 	const edit: Edit = (apply) => {
 		try {
 			apply();
 			metrics.derive();
+			return true;
 		} catch (error) {
 			if (!(error instanceof RangeError)) throw error;
 			return false;
 		}
-		for (const sync of refresh) sync();
-		return true;
 	};
-	addSpace(gui.addFolder('Space root'), root, zones, edit, refresh);
+	const picker = watchRoots(rootPanel, scene, rootFolder, edit, (root) => {
+		metrics.root = root;
+		syncCeiling?.(root);
+	});
+	addGround(gui.addFolder('Grid & terrain').close(), scene, edit);
+	addStyle(gui.addFolder('Space style'), style, Boolean(syncCeiling));
+	return picker;
+}
+
+function watchRoots(
+	panel: GUI,
+	scene: CityScene,
+	folder: GUI,
+	edit: Edit,
+	onChange: (root: Space | undefined) => void
+): () => void {
+	const selection = { id: 0 };
+	let listed: string[] = [];
+	let current: Space | undefined;
+	let zones: readonly Space[] = [];
+	let refresh: (() => void)[] = [];
+
+	function sync(): void {
+		const roots = scene.children.filter((node) => node instanceof Space);
+		const root = roots.find((space) => space.id === selection.id) ?? roots[0];
+		selection.id = root?.id ?? 0;
+		const names = roots.map((space, i) => `${i + 1}. ${space.name || 'Space'}`);
+		const entries = roots.map((space, i) => [names[i], space.id] as const);
+		const keys = entries.map(([name, id]) => `${id}:${name}`);
+		if (keys.length !== listed.length || keys.some((key, i) => key !== listed[i])) {
+			listed = keys;
+			panel.controllers[0]?.destroy();
+			const options = Object.fromEntries(entries);
+			if (roots.length > 1) panel.add(selection, 'id', options).name('Root').onChange(sync);
+		}
+		panel.show(roots.length > 1);
+		const nextZones = root?.children.filter((node) => node instanceof Space) ?? [];
+		if (root !== current || !sameZones(zones, nextZones)) {
+			current = root;
+			zones = nextZones;
+			refresh = bindRoot(folder, root, zones, edit);
+		}
+		for (const update of refresh) update();
+		onChange(root);
+	}
+
+	scene.addEventListener('change', sync);
+	sync();
+	return () => scene.removeEventListener('change', sync);
+}
+
+function sameZones(first: readonly Space[], second: readonly Space[]): boolean {
+	return first.length === second.length && first.every((space, i) => space === second[i]);
+}
+
+function bindRoot(folder: GUI, root: Space | undefined, zones: readonly Space[], edit: Edit) {
+	for (const entry of [...folder.children]) entry.destroy();
+	const refresh: (() => void)[] = [];
+	if (!root) return refresh;
+	addSpace(folder, root, zones, edit, refresh);
 	for (const zone of zones) {
 		const title = zone.name || zone.district || 'Space';
-		addSpace(gui.addFolder(`${title} zone`).close(), zone, [], edit, refresh);
+		addSpace(folder.addFolder(`${title} zone`).close(), zone, [], edit, refresh);
 	}
-	addGround(gui.addFolder('Grid & terrain').close(), scene, edit);
-	addStyle(gui.addFolder('Space style'), style);
+	return refresh;
 }
 
 /** Shows the measured snapshot and last render without triggering a derivation. */
@@ -83,7 +127,7 @@ function addMetrics(folder: GUI, data: SpaceMetrics): void {
 function addSpace(
 	folder: GUI,
 	space: Space,
-	zones: Space[],
+	zones: readonly Space[],
 	edit: Edit,
 	refresh: (() => void)[]
 ): void {
@@ -127,57 +171,13 @@ function spaceEdit(edit: Edit, key: SpaceKey, ...nodes: Space[]) {
 	};
 }
 
-/** Preserve the sibling order used for seeds when toggling an authored Terrain back on. */
-function addGround(folder: GUI, scene: CityScene, edit: Edit): void {
-	const original = scene.children;
-	const grid = original.find((node) => node instanceof Grid);
-	const terrain = original.find((node) => node instanceof Terrain) ?? new Terrain(valley);
-	const base = grid ?? new Grid();
-	const districts = base.children.filter((node) => node instanceof Grid);
-	if (grid && !districts.length) districts.push(grid);
-	for (const district of districts) addDistrict(folder, district, edit);
-	const ground = { clip: terrain.parent === scene, sea: terrain.sea ?? valley.sea };
-	const toggle = folder.add(ground, 'clip').name('Terrain + clip');
-	function setGround(active: boolean): void {
-		if (active) scene.add(...original, base, terrain);
-		else scene.remove(...(grid ? [terrain] : [terrain, base]));
-		base.setValues({ adapt: active ? { terrain: 'height', shore: 'clip' } : {} });
-	}
-	toggle.onChange((active) => {
-		if (edit(() => setGround(active))) return;
-		ground.clip = !active;
-		setGround(ground.clip);
-		toggle.updateDisplay();
-	});
-	const sea = folder.add(ground, 'sea', ...ranges.sea).name('Sea (m)');
-	sea.onFinishChange((value) => {
-		const previous = terrain.sea;
-		if (edit(() => terrain.setValues({ sea: value }))) return;
-		terrain.setValues({ sea: previous });
-		ground.sea = previous ?? valley.sea;
-		sea.updateDisplay();
-	});
-}
-
-/** Keep pattern-specific options if a new district layout exceeds the Space budget. */
-function addDistrict(folder: GUI, district: Grid, edit: Edit): void {
-	const model = { pattern: district.pattern };
-	const selector = folder.add(model, 'pattern', gridPatterns).name(district.name || 'Grid pattern');
-	selector.onChange((pattern) => {
-		const { kind, variation, children, ...previous } = district.toJSON();
-		if (edit(() => district.setValues({ pattern }))) return;
-		district.setValues({ pattern: 'square', ...previous });
-		model.pattern = district.pattern;
-		selector.updateDisplay();
-	});
-}
-
 /** Update only live uniforms and draw switches. */
-function addStyle(folder: GUI, style: SpaceStyle): void {
+function addStyle(folder: GUI, style: SpaceStyle, editCeiling: boolean): void {
 	folder.add(style, 'visible').name('Visible');
 	folder.add(style, 'lattice').name('Lattice');
 	folder.add(style, 'volumes').name('Volumes');
 	folder.add(style, 'seamPortals').name('Seam portals');
+	if (editCeiling) folder.add(style, 'ceilingContours').name('Contours');
 	folder.add(style, 'opacity', ...ranges.fraction).name('Opacity');
 	addSection(folder, style, 'X', 0);
 	addSection(folder, style, 'Y', sectionHeight);
