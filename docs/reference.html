@@ -779,18 +779,18 @@ pre { margin: 0; white-space: pre-wrap; }
 <td>Partial Refinement A* is another approach to incremental route refinement. (Note: direct PDF page link returned 404 at scan time; content verified in the paper.)</td>
 </tr>
 <tr>
-<td>🔴</td>
+<td>🟢</td>
 <td>T5</td>
 <td>graph-shortest-path-tree.ts</td>
 <td>shortestPathTree</td>
 <td>cpu</td>
 <td>Computes distances and predecessor information from one origin to all reachable nodes.</td>
-<td>Uses Dijkstra on nonnegative weights. NetworkX can record multiple equal-cost predecessors. Use a single finalized parent per node when a tree is required, especially with zero-weight edges.</td>
+<td>Uses Dijkstra on nonnegative weights. Records one finalized predecessor node and edge per vertex on flat CSR typed arrays with an optional cost cutoff.</td>
 <td>Precompute shortest walks from a market square and reuse the result for every reachable door.</td>
 <td>Avoid using the union of every tied predecessor edge as a tree or as a minimum construction-cost network.</td>
 <td><pre>distance, parents ← shortestPathTree(streetGraph, marketSquare, walkingCost)</pre></td>
 <td><a href="https://github.com/networkx/networkx/blob/main/networkx/algorithms/shortest_paths/weighted.py#L911">NetworkX</a><br>networkx/algorithms/shortest_paths/weighted.py / dijkstra_predecessor_and_distance · Python · BSD-3-Clause</td>
-<td></td>
+<td>Dijkstra 1959 &quot;A Note on Two Problems in Connexion with Graphs&quot;</td>
 <td>Boost Graph Library dijkstra_shortest_paths supports an explicit predecessor map.</td>
 </tr>
 <tr>
@@ -807,6 +807,21 @@ pre { margin: 0; white-space: pre-wrap; }
 <td><a href="https://perso.liris.cnrs.fr/egalin/Articles/2010-roads.pdf#page=4">Procedural Generation of Roads</a><br>2010-roads.pdf / sections 4.1 and 4.2, cost functions · Mathematical description · No code license stated</td>
 <td>Galin, Peytavie, Maréchal and Guérin 2010 &quot;Procedural Generation of Roads&quot;</td>
 <td>GRASS GIS r.walk for anisotropic pedestrian travel cost. Recast for checking walkable slopes on mesh geometry.</td>
+</tr>
+<tr>
+<td>🟢</td>
+<td>T5</td>
+<td>graph-disjoint-set.ts</td>
+<td>disjointSet</td>
+<td>cpu</td>
+<td>Maintains disjoint connected components over integer indices with path compression and weighted union.</td>
+<td>Operates on Uint32Array parent and weight tables over indices 0..size-1. Supports find, cycle-checking union, same-component test, and optional deterministic first-root union.</td>
+<td>Track merged landmasses during bridge placement or merge neighboring blocks into superblocks without cycles.</td>
+<td>Do not use it when edges must later be split or removed dynamically, or when shortest path distances are needed.</td>
+<td><pre>sets ← disjointSet(componentCount); merged ← sets.union(a, b)</pre></td>
+<td><a href="https://github.com/networkx/networkx/blob/main/networkx/utils/union_find.py">NetworkX</a><br>networkx/utils/union_find.py / UnionFind · Python · BSD-3-Clause</td>
+<td>Tarjan 1975 &quot;Efficiency of a Good But Not Linear Set Union Algorithm&quot;</td>
+<td>Dynamic connectivity structures (link-cut trees or Euler-tour trees) when edge deletions are required.</td>
 </tr>
 <tr>
 <td>🔴</td>
