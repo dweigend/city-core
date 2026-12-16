@@ -2,6 +2,7 @@
 
 import { clamp } from 'three/src/math/MathUtils.js';
 import type { TerrainSurface } from '../terrain/terrain-surface.ts';
+import { clampedSample, cropToTerrain } from '../terrain/waterline.ts';
 import type { GridAdaptOptions } from './grid-options.ts';
 import { distance, midpoint, mix, type Point } from './planar-geometry.ts';
 
@@ -13,9 +14,6 @@ interface Crossing {
 	/** Prefer water over a grade transition at equal distance. */
 	readonly shore: boolean;
 }
-
-/** X and Z components of a point. */
-const AXES = [0, 1] as const;
 
 /** Clamps both axes for vertices outside the finite ground window. */
 export function groundHeight(surface: TerrainSurface, x: number, z: number): number {
@@ -35,20 +33,9 @@ export function terrainTrace(
 	end: Point
 ): Point[] {
 	const radius = surface.size / 2;
-	let enter = 0;
-	let leave = 1;
-	for (const axis of AXES) {
-		const delta = end[axis] - start[axis];
-		if (!delta && Math.abs(start[axis]) > radius) return [];
-		if (!delta) continue;
-		const low = (-radius - start[axis]) / delta;
-		const high = (radius - start[axis]) / delta;
-		enter = Math.max(enter, Math.min(low, high));
-		leave = Math.min(leave, Math.max(low, high));
-	}
-	if (enter >= leave) return [];
-	const first = mix(start, end, enter);
-	const last = mix(start, end, leave);
+	const segment = cropToTerrain([start, end], radius);
+	if (!segment) return [];
+	const [first, last] = segment;
 	const stops = [0, 1];
 	const { spacing } = surface;
 	addStops(stops, first[0], last[0], spacing);
@@ -96,11 +83,6 @@ export function nearestCrossing(
 	// The two half-edge probes can meet exactly on a raster break.
 	if (steep === exceeds(previous)) return best;
 	return nearer(crossingAt(start, previous, false), epsilon, best);
-}
-
-function clampedSample(surface: TerrainSurface, x: number, z: number) {
-	const radius = surface.size / 2;
-	return surface.sample(clamp(x, -radius, radius), clamp(z, -radius, radius));
 }
 
 function crossingAt(start: Point, point: Point, shore: boolean): Crossing {

@@ -1,7 +1,5 @@
 /** Resolves Grid district ownership and selects the Space generator. */
 
-import type { CityNode } from '../city-node.ts';
-import { CityScene } from '../city-scene.ts';
 import { Grid } from '../grid/city-grid.ts';
 import type { GridMesh } from '../grid/grid-mesh.ts';
 import { defaults as gridDefaults } from '../grid/grid-options.ts';
@@ -17,13 +15,6 @@ import { buildStackCells } from './stack-cells.ts';
 
 type ZoneInputs = PowerZone['options'];
 let fallbackMesh: GridMesh | undefined;
-
-/** Finds the first direct Grid of the closest ancestor scene. */
-export function findSceneGrid(node: CityNode): Grid | undefined {
-	let ancestor = node.parent;
-	while (ancestor && !(ancestor instanceof CityScene)) ancestor = ancestor.parent;
-	return ancestor?.children.find((child) => child instanceof Grid);
-}
 
 /** Reads the bound mesh, or uses the shared default flat Grid. */
 export function readSpaceGridMesh(grid: Grid | undefined): GridMesh {

@@ -13,6 +13,8 @@ export const EDGE_CLASS_INTERIOR = 2;
 export const EDGE_CLASS_ADAPTED = 3;
 
 interface EdgeClassification {
+	/** Index of the cell to the left of each directed half-edge. */
+	readonly owner: Uint32Array;
 	/** Border, seam or interior before adaptation, for distance fading. */
 	readonly roles: Uint8Array;
 	/** Display classes including shifted edges. Both twins always match. */
@@ -27,9 +29,9 @@ export function meshEdgeClasses(mesh: GridMesh): Uint8Array {
 /** Retains district identity even when a moved endpoint changes the display class. */
 export function classifyEdges(mesh: GridMesh): EdgeClassification {
 	const { district, vertexMoved, twin } = mesh;
-	const owner = new Uint16Array(twin.length);
-	district.forEach((districtIndex, cell) => {
-		owner.fill(districtIndex, mesh.cellStart[cell], mesh.cellStart[cell + 1]);
+	const owner = new Uint32Array(twin.length);
+	district.forEach((_, cell) => {
+		owner.fill(cell, mesh.cellStart[cell], mesh.cellStart[cell + 1]);
 	});
 	const roles = new Uint8Array(twin.length);
 	const classes = vertexMoved ? new Uint8Array(twin.length) : roles;
@@ -38,8 +40,9 @@ export function classifyEdges(mesh: GridMesh): EdgeClassification {
 			classes[side] = roles[side] = EDGE_CLASS_BORDER;
 			continue;
 		}
-		roles[side] = owner[side] === owner[twin] ? EDGE_CLASS_INTERIOR : EDGE_CLASS_SEAM;
+		roles[side] =
+			district[owner[side]] === district[owner[twin]] ? EDGE_CLASS_INTERIOR : EDGE_CLASS_SEAM;
 		classes[side] = vertexMoved?.[start] || vertexMoved?.[end] ? EDGE_CLASS_ADAPTED : roles[side];
 	}
-	return { roles, classes };
+	return { owner, roles, classes };
 }

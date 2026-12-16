@@ -5,9 +5,12 @@ import type { ChangeListener } from '../sim/city-node.ts';
 import type { CityScene } from '../sim/city-scene.ts';
 import { findSceneTerrain } from '../sim/terrain/terrain.ts';
 import { ceilingUniformBytes } from './ceiling-contours.ts';
+import { FlowOverlay } from './flow-overlay.ts';
+import type { CityStyle, PathsStyle } from './flow-style.ts';
 import { GridOverlay } from './grid-overlay.ts';
 import type { GridStyle } from './grid-style.ts';
-import { defaults as blockDefaults, buildBoxes, syncBlocks } from './placeholder-blocks.ts';
+import { buildBoxes, syncBlocks } from './placeholder-blocks.ts';
+import { type CityRendererOptions, defaults, type RenderStats } from './renderer-options.ts';
 import {
 	buildGround,
 	buildScene,
@@ -19,37 +22,6 @@ import { SpaceOverlay } from './space-overlay.ts';
 import type { SpaceStyle } from './space-style.ts';
 import { checkedHorizon } from './terrain-horizon.ts';
 import { TerrainStyle } from './terrain-tiles.ts';
-
-export interface CityRendererOptions {
-	/** Streaming radius in meters. Zero or null (default) selects the finite terrain crop. */
-	readonly horizon?: number | null;
-	/** Caller-owned canvas. If omitted, the renderer creates one. */
-	readonly canvas?: HTMLCanvasElement;
-	/** Initial sizing reference and mount target for a created canvas. */
-	readonly container?: HTMLElement;
-	/** Enables multisampling at construction. Defaults to true. */
-	readonly antialias?: boolean;
-	/** Device pixels per CSS pixel. Automatic selection is capped at two. */
-	readonly pixelRatio?: number;
-}
-
-export interface RenderStats {
-	/** Draw calls submitted in the last frame. */
-	readonly drawCalls: number;
-	/** CPU milliseconds spent synchronizing and submitting the frame, excluding GPU completion. */
-	readonly frameMs: number;
-}
-
-/** Pixel ratio cap, fallback CSS pixels, exposure multiplier and fog distances in meters. */
-export const defaults = {
-	maxPixelRatio: 2,
-	canvasWidth: 800,
-	canvasHeight: 600,
-	exposure: 1.05,
-	fogNear: 70,
-	fogFar: 180,
-	blocks: blockDefaults.layout
-} as const;
 
 /** Owns the three.js backend, stage resources and one scene subscription. */
 export class CityRenderer {
@@ -69,6 +41,11 @@ export class CityRenderer {
 	/** A8 Space appearance settings and a temporary ceiling preview for the current scene. */
 	readonly spaceStyle: SpaceStyle = this.space.style;
 
+	private readonly flow = new FlowOverlay();
+	/** Live appearance of public paving and bridge markings. */
+	readonly pathsStyle: PathsStyle = this.flow.paths;
+	/** Live massing controls. These settings never edit Space or City. */
+	readonly cityStyle: CityStyle = this.flow.city;
 	private readonly ground = buildGround();
 	private radius: number | null = null;
 	private lastFrame: RenderStats = Object.freeze({ drawCalls: 0, frameMs: 0 });
@@ -147,6 +124,7 @@ export class CityRenderer {
 		this.terrain.track(camera, this.threeScene);
 		this.grid.track();
 		this.space.track();
+		this.flow.track();
 		this.renderer.info.reset();
 		this.renderer.render(this.threeScene, camera);
 		this.lastFrame = Object.freeze({
@@ -163,6 +141,8 @@ export class CityRenderer {
 		this.grid.dispose();
 		this.space.dispose();
 		this.terrain.dispose();
+		this.ground.sync(false);
+		this.flow.dispose();
 		this.blocks.dispose();
 		for (const item of this.disposables) item.dispose();
 		if (this.domElement.parentElement === this.ownedContainer) this.domElement.remove();
@@ -187,8 +167,9 @@ export class CityRenderer {
 		// Change events keep static instance buffers off the per-frame path.
 		if (!this.dirty) return;
 		const surface = findSceneTerrain(scene)?.currentSurface();
-		this.ground.group.visible = !surface;
-		const tiles = this.terrain.sync(this.threeScene, surface, this.radius);
+		const paving = this.flow.sync(this.renderer, this.threeScene, scene);
+		this.ground.sync(!surface, paving);
+		const tiles = this.terrain.sync(this.threeScene, surface, this.radius, paving);
 		this.grid.sync(this.threeScene, scene, surface, tiles);
 		this.space.sync(this.threeScene, scene);
 		syncBlocks(this.blocks, scene);

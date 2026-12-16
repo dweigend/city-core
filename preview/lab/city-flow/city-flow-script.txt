@@ -1,0 +1,41 @@
+/** A car-free river city. Try 18 m cells or change the shore to 'morph'. */
+
+import { City, CityScene, Paths, Terrain } from 'city-core';
+import { cityDistricts, createCityFlowLab } from 'city-flow-viewer';
+
+const scene = new CityScene({ seed: 42 });
+const districts = {
+	layout: 'river-nested',
+	patternA: 'quad',
+	patternB: 'polygons',
+	patternC: 'voronoi',
+	cellSize: 36,
+	shore: 'clip'
+} as const;
+
+const valley = new Terrain({
+	name: 'valley',
+	size: 256,
+	spacing: 4,
+	relief: 28,
+	sea: 3.5,
+	runoff: 0.65,
+	riverPattern: 'bend',
+	sinuosity: 0.72,
+	mobility: 0.85
+});
+
+const paths = new Paths({
+	laneWidth: 3.2,
+	maxWidth: 10,
+	quayWidth: 7,
+	bridgeWidth: 4,
+	bridgeSpan: 60,
+	maxGrade: 0.08
+});
+
+const city = new City();
+scene.add(valley, cityDistricts(districts), paths, city);
+
+const { dispose } = await createCityFlowLab(scene, districts);
+export { dispose };

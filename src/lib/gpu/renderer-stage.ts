@@ -1,7 +1,10 @@
 /** Builds the renderer backend, canvas mount, scene, lighting and fallback ground. */
 
+import { color } from 'three/tsl';
 import * as THREE from 'three/webgpu';
+import type { PavingMaterial } from './paving-material.ts';
 
+/** Stage-owned resources released by CityRenderer. */
 export type Disposable = THREE.BufferGeometry | THREE.Material | THREE.DirectionalLight;
 
 interface CanvasSize {
@@ -137,8 +140,13 @@ function buildLights(): StageGroup {
 	return { group: new THREE.Group().add(hemisphere, sun, rim), disposables: [sun, rim] };
 }
 
-/** Builds the fixed ground plane and grid once per renderer. */
-export function buildGround(): StageGroup {
+interface FlatGround extends StageGroup {
+	/** Reuses the fallback plane. Its original guide returns when Paths is removed. */
+	sync(visible: boolean, paving?: PavingMaterial): void;
+}
+
+/** Builds one reusable ground plane and guide. The stage owns their geometry and materials. */
+export function buildGround(): FlatGround {
 	const ground = defaults.ground;
 	const geometry = new THREE.PlaneGeometry(ground.size, ground.size);
 	const material = new THREE.MeshStandardNodeMaterial({
@@ -157,8 +165,30 @@ export function buildGround(): StageGroup {
 		ground.lineColor
 	);
 	guide.position.y = ground.lineHeight;
+	const group = new THREE.Group().add(plane, guide);
 	return {
-		group: new THREE.Group().add(plane, guide),
+		group,
+		sync: groundSync(group, plane, guide),
 		disposables: [geometry, material, guide.geometry, guide.material]
+	};
+}
+
+function groundSync(
+	group: THREE.Group,
+	plane: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshStandardNodeMaterial>,
+	guide: THREE.GridHelper
+) {
+	let active: PavingMaterial | undefined;
+	return (visible: boolean, paving?: PavingMaterial) => {
+		group.visible = visible;
+		const next = visible ? paving : undefined;
+		const scale = Math.max(1, (next?.extent ?? 0) / defaults.ground.size);
+		plane.scale.set(scale, scale, 1);
+		if (next === active) return;
+		active = next;
+		guide.visible = !next;
+		plane.material.colorNode = next?.ground(color(defaults.ground.color).rgb) ?? null;
+		plane.material.fog = !next;
+		plane.material.needsUpdate = true;
 	};
 }

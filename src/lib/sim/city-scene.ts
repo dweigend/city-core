@@ -151,6 +151,16 @@ export class CityScene extends CityNode {
 }
 
 const KIND = 'CityScene';
+
+/** Finds the first direct child of `type` on the nearest ancestor CityScene (or self). */
+export function findSceneChild<T extends CityNode>(
+	node: CityNode,
+	type: abstract new (...args: never[]) => T
+): T | undefined {
+	let current: CityNode | null = node;
+	while (current && !(current instanceof CityScene)) current = current.parent;
+	return current?.children.find((child): child is T => child instanceof type);
+}
 const SCENE_SCHEMA = {
 	name: { type: 'string' },
 	seed: { type: 'seed' },

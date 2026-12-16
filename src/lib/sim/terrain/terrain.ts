@@ -1,7 +1,7 @@
 /** Owns terrain inputs and lazily derives one shared surface for queries and rendering. */
 
 import { CityNode, defineKind } from '../city-node.ts';
-import { CityScene } from '../city-scene.ts';
+import { CityScene, findSceneChild } from '../city-scene.ts';
 import { hashSeed, defaults as seedDefaults } from '../seeded-random.ts';
 import {
 	defaults,
@@ -138,10 +138,9 @@ export class Terrain extends CityNode implements TerrainInputs {
 
 /** Resolves the nearest scene's first direct terrain. Null selects the caller's flat fallback. */
 export function findSceneTerrain(node: CityNode): Terrain | null {
-	return sceneOf(node)?.children.find((child) => child instanceof Terrain) ?? null;
+	return findSceneChild(node, Terrain) ?? null;
 }
 
-/** Detached terrain has no clock and evaluates at step zero. */
 function sceneOf(node: CityNode): CityScene | null {
 	let ancestor: CityNode | null = node;
 	while (ancestor && !(ancestor instanceof CityScene)) ancestor = ancestor.parent;

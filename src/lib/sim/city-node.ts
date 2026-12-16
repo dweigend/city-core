@@ -5,7 +5,7 @@ import { hashSeed, defaults as rngDefaults } from './seeded-random.ts';
 import { type ValueSchema, validatePatch, validateString } from './value-validation.ts';
 
 export type CityNodeOptions = {
-	/** Stable key unique among siblings. An empty name uses the child index. */
+	/** Stable key unique among siblings. An empty name uses the index among same-kind siblings. */
 	readonly name?: string;
 };
 
@@ -60,9 +60,9 @@ export class CityNode {
 	/** Derived from the parent, stable key and local reroll count. */
 	get seed(): number {
 		const parent = this.parent;
-		const seed = parent
-			? hashSeed(parent.seed, this.kind, this.name || parent.children.indexOf(this))
-			: this.ownSeed;
+		const key =
+			this.name || parent?.children.filter((child) => child.kind === this.kind).indexOf(this);
+		const seed = parent ? hashSeed(parent.seed, this.kind, key ?? 0) : this.ownSeed;
 		return this.variation === 0 ? seed : hashSeed(seed, 'reroll', this.variation);
 	}
 

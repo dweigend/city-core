@@ -2,6 +2,7 @@
 
 import { color, fwidth, mix, smoothstep, vec3 } from 'three/tsl';
 import type { Node } from 'three/webgpu';
+import type { PavingMaterial } from './paving-material.ts';
 
 type Scalar = Node<'float'>;
 type Tint = Node<'vec3'>;
@@ -51,7 +52,8 @@ export function groundTint(
 	depth: Scalar,
 	waterEnabled: boolean,
 	contours: Scalar,
-	normal: Tint
+	normal: Tint,
+	paving?: PavingMaterial
 ): Tint {
 	const altitude = smoothstep(0, land.highland, waterEnabled ? depth.negate() : height);
 	const grass = mix(color(land.meadow), color(land.upland), altitude);
@@ -62,7 +64,8 @@ export function groundTint(
 	const major = lineCoverage(height.div(lines.major), lines.indexWidth);
 	const minor = lineCoverage(height.div(lines.minor), 1, minorFade);
 	const ink = major.max(minor.mul(lines.minorOpacity)).mul(contours);
-	return mix(relief, color(lines.ink), ink);
+	const terrain = mix(relief, color(lines.ink), ink);
+	return paving ? paving.ground(terrain) : terrain;
 }
 
 /** Blends shallow banks into the channel using interpolated water depth. */

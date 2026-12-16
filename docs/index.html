@@ -82,6 +82,28 @@ pre { margin: 0; white-space: pre-wrap; }
 <td><pre>clipped = clipPolyhedron(cell, normal, offset)</pre></td>
 <td><a href="https://github.com/chr1shr/voro/blob/master/src/cell.cc">Voro++ (Chris Rycroft)</a><br>src/cell.cc · C++ · BSD-3-Clause</td>
 </tr>
+<tr>
+<td>graph-shortest-path-tree.ts</td>
+<td>shortestPathTree</td>
+<td>cpu</td>
+<td>Computes distances and predecessor information from one origin to all reachable nodes.</td>
+<td>Uses Dijkstra on nonnegative weights. Records one finalized predecessor node and edge per vertex on flat CSR typed arrays with an optional cost cutoff.</td>
+<td>Precompute shortest walks from a market square and reuse the result for every reachable door.</td>
+<td>Avoid using the union of every tied predecessor edge as a tree or as a minimum construction-cost network.</td>
+<td><pre>distance, parents ← shortestPathTree(streetGraph, marketSquare, walkingCost)</pre></td>
+<td><a href="https://github.com/networkx/networkx/blob/main/networkx/algorithms/shortest_paths/weighted.py#L911">NetworkX</a><br>networkx/algorithms/shortest_paths/weighted.py / dijkstra_predecessor_and_distance · Python · BSD-3-Clause</td>
+</tr>
+<tr>
+<td>graph-disjoint-set.ts</td>
+<td>disjointSet</td>
+<td>cpu</td>
+<td>Maintains disjoint connected components over integer indices with path compression and weighted union.</td>
+<td>Operates on Uint32Array parent and weight tables over indices 0..size-1. Supports find, cycle-checking union, same-component test, and optional deterministic first-root union.</td>
+<td>Track merged landmasses during bridge placement or merge neighboring blocks into superblocks without cycles.</td>
+<td>Do not use it when edges must later be split or removed dynamically, or when shortest path distances are needed.</td>
+<td><pre>sets ← disjointSet(componentCount); merged ← sets.union(a, b)</pre></td>
+<td><a href="https://github.com/networkx/networkx/blob/main/networkx/utils/union_find.py">NetworkX</a><br>networkx/utils/union_find.py / UnionFind · Python · BSD-3-Clause</td>
+</tr>
 </tbody>
 </table>
 </body>
