@@ -521,6 +521,21 @@ pre { margin: 0; white-space: pre-wrap; }
 <td>Rycroft 2009, Chaos 19, 041111</td>
 <td>CGAL Nef_polyhedron_3</td>
 </tr>
+<tr>
+<td>🔴</td>
+<td>T6</td>
+<td>geometry-place-piers-dp.ts</td>
+<td>placePiersDp</td>
+<td>cpu</td>
+<td>Selects minimum-cost support pier stations along a 1D elevated centerline subject to span limits and forbidden zones.</td>
+<td>Uses 1D dynamic programming over candidate ground stations with convex span cost and per-station footing cost. Skips water, streets, or blocked cells while honoring maximum clear span.</td>
+<td>Place slender piers under elevated skywalks and river bridges so ground stays unsealed wherever possible.</td>
+<td>Do not use it as a structural engineering solver or for 2D/3D cable-stayed load redistribution.</td>
+<td><pre>stations ← placePiersDp(pathStations, groundClearance, maxSpan, footingCost)</pre></td>
+<td>own (1D dynamic programming design approved by David)</td>
+<td>—</td>
+<td>Greedy equal-spacing placement when ground has no forbidden zones or varying footing cost.</td>
+</tr>
 <tr><th colspan="13">Grid</th></tr>
 <tr>
 <td>🔴</td>
@@ -957,6 +972,81 @@ pre { margin: 0; white-space: pre-wrap; }
 <td><a href="https://github.com/graphology/graphology/blob/master/src/metrics/centrality/edge-betweenness.js#L35">Graphology</a><br>src/metrics/centrality/edge-betweenness.js / abstractEdgeBetweennessCentrality · JavaScript · MIT</td>
 <td>Brandes 2001 &quot;A Faster Algorithm for Betweenness Centrality&quot;</td>
 <td>NetworkX edge_betweenness_centrality. depthmapX angular segment analysis offers space-syntax choice and integration.</td>
+</tr>
+<tr>
+<td>🔴</td>
+<td>T5</td>
+<td>graph-greedy-spanner.ts</td>
+<td>greedySpanner</td>
+<td>cpu</td>
+<td>Builds a sparse t-spanner over weighted point pairs by inserting edges in increasing cost order only when the existing detour exceeds t.</td>
+<td>Guarantees every pair is reachable within stretch factor t while keeping total length close to a minimum spanning tree. Works on metric or graph-weighted candidate links.</td>
+<td>Generate sparse tree-like elevated skywalk topologies with occasional shortcuts when no external simulation supplies the network.</td>
+<td>Do not use it when exact shortest-path links are required between every pair or when edges must honor capacity limits.</td>
+<td><pre>links ← greedySpanner(anchorNodes, candidatePairs, stretchFactor)</pre></td>
+<td><a href="https://doi.org/10.1007/BF02189308">Althöfer et al. 1993</a><br>Discrete &amp; Computational Geometry 9(1), pp. 81–100 · Pseudocode · Published paper, no open code license stated</td>
+<td>Althöfer, Das, Dobkin, Joseph and Soares 1993 &quot;On Sparse Spanners of Weighted Graphs&quot;</td>
+<td>Kruskal MST for pure trees (t = ∞); Yao or Theta graphs for geometric spanners.</td>
+</tr>
+<tr>
+<td>🔴</td>
+<td>T5</td>
+<td>graph-reuse-discount-route.ts</td>
+<td>reuseDiscountRoute</td>
+<td>cpu</td>
+<td>Routes a sequence of terminal pairs through a weighted graph while discounting the cost of edges already used by earlier routes.</td>
+<td>Encourages paths to bundle onto shared trunks and skywalk corridors using a fixed reuse discount factor α ∈ (0, 1] and deterministic pair ordering.</td>
+<td>Bundle elevated walkways and utility runs into shared multi-level corridors and junction decks instead of parallel clutter.</td>
+<td>Do not use it when routing order independence is required or when shared corridors have strict capacity ceilings.</td>
+<td><pre>routes ← reuseDiscountRoute(spaceGraph, anchorPairs, baseCost, reuseDiscount)</pre></td>
+<td><a href="https://doi.org/10.1109/SFCS.2000.892121">Meyerson, Munagala &amp; Plotkin 2000</a><br>FOCS 2000, Cost-Distance: Two Metric Network Design · Mathematical description · No code license stated</td>
+<td>Meyerson, Munagala and Plotkin 2000 &quot;Cost-Distance: Two Metric Network Design&quot;</td>
+<td>Steiner tree approximations for single-source demand; negotiated congestion when iterative order-independent convergence is needed.</td>
+</tr>
+<tr>
+<td>🔴</td>
+<td>T5</td>
+<td>graph-lazy-theta-star.ts</td>
+<td>lazyThetaStar</td>
+<td>cpu</td>
+<td>Finds smooth any-angle shortest paths on a 3D grid by deferring line-of-sight checks until a node is expanded.</td>
+<td>Extends Theta* to 3D voxel or cell grids while performing only one line-of-sight check per expanded node, avoiding staircase artifacts along grid axes.</td>
+<td>Route diagonal elevated skywalks across open plazas or rivers in 3D Space when grid-aligned turns look too jagged.</td>
+<td>Do not use it when paths must strictly follow street corridors or when per-cell terrain/land-use costs vary sharply along straight shortcuts.</td>
+<td><pre>waypoints ← lazyThetaStar(voxelGrid, startCell, goalCell, lineOfSight)</pre></td>
+<td><a href="https://ojs.aaai.org/index.php/AAAI/article/view/7566">Nash, Koenig &amp; Tovey 2010</a><br>AAAI 2010, Lazy Theta* · Pseudocode · Published paper, no open code license stated</td>
+<td>Nash, Koenig and Tovey 2010 &quot;Lazy Theta*: Any-Angle Path Planning and Path Length Analysis in 3D&quot;</td>
+<td>A* with turn penalty and post-pass string-pulling on weighted cell graphs.</td>
+</tr>
+<tr>
+<td>🔴</td>
+<td>T5</td>
+<td>graph-steiner-kmb.ts</td>
+<td>steinerKmb</td>
+<td>cpu</td>
+<td>Approximates a minimum-cost Steiner tree connecting a subset of terminal nodes inside a larger weighted graph.</td>
+<td>Builds the metric closure over terminals, computes its MST, expands edges back to shortest paths, and prunes non-terminal leaves with a 2-approximation guarantee.</td>
+<td>Connect multi-building utility trunks (water, power, waste, food) across shared 3D corridors at low total build cost.</td>
+<td>Do not use it for pedestrian networks that need loops or bounded pairwise detours between anchors.</td>
+<td><pre>trunk ← steinerKmb(corridorGraph, terminalAnchors, edgeCost)</pre></td>
+<td><a href="https://github.com/networkx/networkx/blob/main/networkx/algorithms/approximation/steinertree.py">NetworkX</a><br>networkx/algorithms/approximation/steinertree.py / steiner_tree (kou) · Python · BSD-3-Clause</td>
+<td>Kou, Markowsky and Berman 1981 &quot;A Fast Algorithm for Steiner Trees&quot;</td>
+<td>Mehlhorn&#x27;s faster Voronoi-based Steiner approximation; greedy t-spanner when loops are desired.</td>
+</tr>
+<tr>
+<td>🔴</td>
+<td>T5</td>
+<td>graph-negotiated-congestion.ts</td>
+<td>negotiatedCongestion</td>
+<td>cpu</td>
+<td>Iteratively reroutes multiple nets in a graph using history-adjusted edge costs to balance sharing or avoid conflicts.</td>
+<td>Adapts PathFinder&#x27;s rip-up-and-reroute loop; inverted sharing weights reward bundling utility pipes into common shafts while respecting capacity caps.</td>
+<td>Co-route several utility networks (water, power, waste, transit) through shared 3D shafts and bridge ducts without order bias.</td>
+<td>Do not use it for real-time per-frame updates or when a single-pass greedy reuse discount already gives satisfactory bundling.</td>
+<td><pre>nets ← negotiatedCongestion(spaceGraph, utilityDemands, capacity, iterations)</pre></td>
+<td><a href="https://doi.org/10.1145/201310.201328">McMurchie &amp; Ebeling 1995</a><br>FPGA &#x27;95, PathFinder: A Negotiation-Based Performance-Driven Router · Algorithm description · No code license stated</td>
+<td>McMurchie and Ebeling 1995 &quot;PathFinder: A Negotiation-Based Performance-Driven Router for FPGAs&quot;</td>
+<td>Single-pass reuse-discount routing for fast interactive skywalk bundling.</td>
 </tr>
 <tr><th colspan="13">Terrain</th></tr>
 <tr>
