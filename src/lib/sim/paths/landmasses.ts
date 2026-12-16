@@ -28,7 +28,7 @@ export function landmasses(graph: Graph): Bank[] {
 	for (const node of graph.nodes) {
 		if (visited[node.index] || !node.links.length) continue;
 		const { bank, shore } = component(node, visited);
-		if (bank.area < minimumArea || (shore && bank.cells.size < minimumCells)) continue;
+		if (shore && (bank.area < minimumArea || bank.cells.size < minimumCells)) continue;
 		for (const vertex of bank.nodes) vertex.land = lands.length;
 		lands.push(bank);
 	}

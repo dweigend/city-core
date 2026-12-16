@@ -32,8 +32,9 @@ export class City extends CityNode {
 
 	/** Returns a stable empty snapshot without Paths. Never claims or edits Space cells. */
 	get snapshot(): CitySnapshot {
-		const paths = findSceneChild(this, Paths);
-		const space = findSceneChild(this, Space);
+		const siblings = this.parent?.children;
+		const paths = siblings?.find((node) => node instanceof Paths) ?? findSceneChild(this, Paths);
+		const space = siblings?.find((node) => node instanceof Space) ?? findSceneChild(this, Space);
 		const reservations = paths?.[planning] ?? emptyPlanning();
 		return this.cache.read(reservations, this.overrides, this.seed, space);
 	}
