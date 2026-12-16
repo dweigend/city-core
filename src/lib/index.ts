@@ -1,9 +1,14 @@
 /** Public entry point for the headless simulation, rendering, and seeded randomness. */
 
-export type { CityRendererOptions, RenderStats } from './gpu/city-renderer.ts';
 export { CityRenderer } from './gpu/city-renderer.ts';
+export type { CityStyle, PathsStyle } from './gpu/flow-style.ts';
 export type { GridStyle } from './gpu/grid-style.ts';
+export type { CityRendererOptions, RenderStats } from './gpu/renderer-options.ts';
 export type { SpaceStyle } from './gpu/space-style.ts';
+export type { CityBlock } from './sim/city/blocks.ts';
+export { City } from './sim/city/city.ts';
+export type { BlockOverrides, CityJSON, CityOptions } from './sim/city/city-options.ts';
+export type { CityChanges, CitySnapshot } from './sim/city/city-snapshot.ts';
 export type {
 	ChangeEvent,
 	ChangeListener,
@@ -41,6 +46,16 @@ export {
 	type TriangleOptions,
 	type VoronoiOptions
 } from './sim/grid/index.ts';
+export type { BridgeSection } from './sim/paths/bridge-axis.ts';
+export type { BridgeDeck } from './sim/paths/bridge-deck.ts';
+export type { Bridge, Bridgehead } from './sim/paths/bridge-seats.ts';
+export type { Landmass } from './sim/paths/landmasses.ts';
+export type { PathScope, PathsInputs, PathsJSON, PathsOptions } from './sim/paths/path-options.ts';
+export type { PathPlan } from './sim/paths/path-plan.ts';
+export type { PathTraffic } from './sim/paths/path-traffic.ts';
+export { Paths } from './sim/paths/paths.ts';
+export type { Junction, PathNetwork, Street } from './sim/paths/street-graph.ts';
+export type { StreetWidth } from './sim/paths/street-widths.ts';
 export { hashSeed, resolveSeed, rng } from './sim/seeded-random.ts';
 export type { CeilingOptions, CeilingPoint } from './sim/space/ceiling.ts';
 export { Space } from './sim/space/space.ts';

@@ -3,6 +3,7 @@
 import { context, highpModelViewMatrix, uniform, varying, vec3 } from 'three/tsl';
 import * as THREE from 'three/webgpu';
 import type { TerrainSurface } from '../sim/terrain/terrain-surface.ts';
+import type { PavingMaterial } from './paving-material.ts';
 import { tileCells } from './terrain-horizon.ts';
 import { groundTint, waterTint, wireTint } from './terrain-material.ts';
 import { type TileWindow, tileWindow } from './terrain-window.ts';
@@ -41,7 +42,8 @@ export class TerrainStyle {
 	sync(
 		scene: THREE.Scene,
 		surface: TerrainSurface | undefined,
-		radius: number | null
+		radius: number | null,
+		paving?: PavingMaterial
 	): TileWindow | undefined {
 		if (!surface) {
 			this.dispose();
@@ -51,6 +53,7 @@ export class TerrainStyle {
 			this.dispose();
 			this.tiles = this.attach(scene, surface, radius);
 		}
+		this.tiles.setPaving(paving);
 		return this.tiles.window;
 	}
 
@@ -70,12 +73,16 @@ export class TerrainStyle {
 		const window = tileWindow(geometry, surface, radius);
 		const { address, point, heights, inside, view, normal } = window;
 		const depth = varying(heights.y.sub(heights.x));
-		const land = groundTint(varying(heights.x), depth, surface.waterEnabled, this.opacity, normal);
-		const mesh = (height: THREE.Node<'float'>, tint: THREE.Node<'vec3'>) => {
+		const tint = (color: THREE.Node<'vec3'>) => {
+			const ink = wireTint(color, varying(address), this.overlay);
+			return view ? view.fade(ink, varying(point)) : ink;
+		};
+		const wet = surface.waterEnabled;
+		const land = (paving?: PavingMaterial) =>
+			tint(groundTint(varying(heights.x), depth, wet, this.opacity, normal, paving));
+		const mesh = (height: THREE.Node<'float'>) => {
 			const material = new THREE.MeshBasicNodeMaterial({ fog: false, toneMapped: false });
 			material.positionNode = vec3(point.x, height, point.y);
-			const ink = wireTint(tint, varying(address), this.overlay);
-			material.colorNode = view ? view.fade(ink, varying(point)) : ink;
 			// Combine the snapped origin and inverse camera in float64 before upload.
 			if (view) material.contextNode = context({ modelViewMatrix: highpModelViewMatrix });
 			const layer = new THREE.Mesh(geometry, material);
@@ -83,28 +90,40 @@ export class TerrainStyle {
 			layer.frustumCulled = false;
 			return layer;
 		};
-		const ground = mesh(heights.x, land);
+		const ground = mesh(heights.x);
 		if (inside) ground.material.maskNode = inside;
-		const water = mesh(heights.y, waterTint(depth));
+		const water = mesh(heights.y);
+		water.material.colorNode = tint(waterTint(depth));
 		const submerged = depth.greaterThan(0);
 		water.material.maskNode = inside ? inside.and(submerged) : submerged;
 		water.visible = surface.wet;
 		scene.add(ground, water);
-		return new TerrainTiles(surface, window, ground, water);
+		return new TerrainTiles(surface, window, ground, water, land);
 	}
 }
 
 /** Owns both draws and their shared allocations for one compatible layout. */
 class TerrainTiles {
 	private disposed = false;
+	private paving?: PavingMaterial;
 
 	/** Retains the snapshot for phase and field identity checks on subsequent frames. */
 	constructor(
 		private surface: TerrainSurface,
 		readonly window: TileWindow,
 		private readonly ground: TileMesh,
-		private readonly water: TileMesh
+		private readonly water: TileMesh,
+		private readonly land: (paving?: PavingMaterial) => THREE.Node<'vec3'>
 	) {}
+
+	/** Rebinds only the ground shader. The streamed pages and water draw remain resident. */
+	setPaving(paving?: PavingMaterial): void {
+		const { material } = this.ground;
+		if (material.colorNode && this.paving === paving) return;
+		this.paving = paving;
+		material.colorNode = this.land(paving);
+		material.needsUpdate = true;
+	}
 
 	/** A8 structural update. Streaming layers update in place on the next camera pass. */
 	update(next: TerrainSurface, radius: number | null): boolean {
