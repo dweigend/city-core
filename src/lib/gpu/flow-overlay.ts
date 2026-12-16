@@ -17,26 +17,24 @@ import { PavingMask } from './paving-mask.ts';
 import { type PavingMaterial, pavingMaterial } from './paving-material.ts';
 import { TriangleBatch, type Triangles } from './triangle-batch.ts';
 
-interface Drawing {
-	readonly mask: PavingMask;
-	readonly blocks?: Solids;
-	readonly bridges?: Solids;
-}
-
 const localLimit = 64;
 
-/** A8 structural changes follow snapshot identity. Styles are retained across scene switches. */
+/** A8 structural changes follow snapshot identity. Materials and same-size mask targets persist. */
 export class FlowOverlay {
 	readonly paths = new PathsUniforms();
 	readonly city = new CityUniforms();
+	private mask?: PavingMask;
 	private material?: PavingMaterial;
-	private drawing?: Drawing;
+	private blockMat?: MeshStandardNodeMaterial;
+	private bridgeMat?: MeshStandardNodeMaterial;
+	private blocks?: Solids;
+	private bridges?: Solids;
 	private source?: CityScene;
 	private view?: FlowView;
 
 	/** Reads the current snapshots only when the watched scene is dirty. */
 	sync(renderer: WebGPURenderer, stage: Scene, source: CityScene): PavingMaterial | undefined {
-		if (source !== this.source) this.clearDrawing();
+		if (source !== this.source) this.clearSolids();
 		const view = flowView(source);
 		if (!view) {
 			this.dispose();
@@ -44,10 +42,11 @@ export class FlowOverlay {
 		}
 		if (this.view?.city === view.city && this.view?.plan === view.plan) return this.material;
 		const changes = this.view && localChanges(this.view, view);
-		if (changes && this.drawing) update(this.drawing, renderer, view, changes);
-		else {
-			this.clearDrawing();
-			this.drawing = this.mount(renderer, stage, view);
+		if (changes && this.mask) {
+			this.mask.update(renderer, view, changes);
+			updateSolids(this.blocks, this.bridges, view, changes);
+		} else {
+			this.rebuild(renderer, stage, view);
 		}
 		this.view = view;
 		this.source = source;
@@ -56,47 +55,55 @@ export class FlowOverlay {
 
 	/** Visibility gates the draws. All other live settings are already material uniforms. */
 	track(): void {
-		const { blocks, bridges } = this.drawing ?? {};
-		if (blocks) blocks.show(this.city.visible && this.city.blockHeight > 0);
-		if (bridges) bridges.show(this.paths.visible && this.paths.opacity > 0);
+		this.blocks?.show(this.city.visible && this.city.blockHeight > 0);
+		this.bridges?.show(this.paths.visible && this.paths.opacity > 0);
 	}
 
 	/** Drops references to the observed scene and releases every owned allocation once. */
 	dispose(): void {
 		this.source = undefined;
+		this.clearSolids();
+		this.mask?.dispose();
+		this.mask = undefined;
+		this.blockMat?.dispose();
+		this.blockMat = undefined;
+		this.bridgeMat?.dispose();
+		this.bridgeMat = undefined;
 		this.material = undefined;
-		this.clearDrawing();
 	}
 
-	private clearDrawing(): void {
+	private clearSolids(): void {
 		this.view = undefined;
-		this.drawing?.bridges?.dispose();
-		this.drawing?.blocks?.dispose();
-		this.drawing?.mask.dispose();
-		this.drawing = undefined;
+		this.bridges?.dispose();
+		this.blocks?.dispose();
+		this.bridges = this.blocks = undefined;
 	}
 
-	private mount(renderer: WebGPURenderer, stage: Scene, view: FlowView): Drawing {
-		const mask = new PavingMask(renderer, view);
-		let blocks: Solids | undefined;
+	private rebuild(renderer: WebGPURenderer, stage: Scene, view: FlowView): void {
+		this.clearSolids();
 		try {
-			mask.draw(renderer);
-			if (this.material) this.material.bind(mask);
-			else this.material = pavingMaterial(mask, this.paths);
-			if (view.city)
-				blocks = new Solids(stage, view.blocks.map(blockSolid), blockMaterial(this.city));
-			const bridges = view.bridges.length
-				? new Solids(
-						stage,
-						view.bridges.map((bridge) => bridgeSolid(view, bridge)),
-						bridgeMaterial(this.material)
-					)
-				: undefined;
-			return { mask, blocks, bridges };
+			if (this.mask && this.material) {
+				this.mask.rebuild(renderer, view);
+				this.material.bind(this.mask);
+			} else {
+				this.mask = new PavingMask(renderer, view);
+				this.mask.draw(renderer);
+				this.material = pavingMaterial(this.mask, this.paths);
+			}
+			if (view.city) {
+				this.blockMat ??= blockMaterial(this.city);
+				this.blocks = new Solids(stage, view.blocks.map(blockSolid), this.blockMat);
+			}
+			if (view.bridges.length) {
+				this.bridgeMat ??= bridgeMaterial(this.material);
+				this.bridges = new Solids(
+					stage,
+					view.bridges.map((bridge) => bridgeSolid(view, bridge)),
+					this.bridgeMat
+				);
+			}
 		} catch (error) {
-			blocks?.dispose();
-			mask.dispose();
-			this.material = undefined;
+			this.dispose();
 			throw error;
 		}
 	}
@@ -116,31 +123,30 @@ function localChanges(previous: FlowView, view: FlowView): CityChanges | undefin
 	if (changes.cells.size + changes.edges.size <= localLimit) return changes;
 }
 
-function update(
-	drawing: Drawing,
-	renderer: WebGPURenderer,
+function updateSolids(
+	blocks: Solids | undefined,
+	bridges: Solids | undefined,
 	view: FlowView,
 	changes: CityChanges
 ): void {
-	drawing.mask.update(renderer, view, changes);
-	drawing.blocks?.replace([...changes.cells], (cell) => blockSolid(view.blocks[cell]));
-	if (!drawing.bridges || !changes.edges.size) return;
+	blocks?.replace([...changes.cells], (cell) => blockSolid(view.blocks[cell]));
+	if (!bridges || !changes.edges.size) return;
 	const indices = view.bridges.flatMap(({ deck }, index) => {
 		const ends = [deck.sections[0], deck.sections[deck.sections.length - 1]];
 		return ends.some(({ street }) => street !== undefined && changes.edges.has(street))
 			? [index]
 			: [];
 	});
-	drawing.bridges.replace(indices, (index) => bridgeSolid(view, view.bridges[index]));
+	bridges.replace(indices, (index) => bridgeSolid(view, view.bridges[index]));
 }
 
-/** One material and one packed draw with stable record slots. */
+/** One shared material and one packed draw with stable record slots. */
 class Solids {
 	private batch: TriangleBatch;
 	private readonly mesh: Mesh<BufferGeometry, MeshStandardNodeMaterial>;
 	private disposed = false;
 
-	/** Attaches a block or bridge draw. Geometry stays resident across live style changes. */
+	/** Attaches a block or bridge draw. The overlay owns the shared material lifetime. */
 	constructor(
 		stage: Scene,
 		private readonly records: Triangles[],
@@ -169,12 +175,11 @@ class Solids {
 		this.mesh.visible = visible && this.batch.geometry.drawRange.count > 0;
 	}
 
-	/** Detaches the draw and releases all of its buffers and material bindings. */
+	/** Detaches the draw and releases its vertex buffers once. */
 	dispose(): void {
 		if (this.disposed) return;
 		this.disposed = true;
 		this.mesh.removeFromParent();
 		this.batch.dispose();
-		this.mesh.material.dispose();
 	}
 }

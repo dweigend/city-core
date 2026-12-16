@@ -15,6 +15,7 @@ export interface Mouth {
 
 /** Center, trimmed ends and paint of one junction in world XZ. */
 export interface Hub {
+	readonly node: Junction;
 	readonly point: Vector2;
 	readonly half: number;
 	readonly code: number;
@@ -66,7 +67,7 @@ function centerHub(view: FlowView, chosen: ReadonlyMap<Street, Band>, node: Junc
 	const banks = streets.filter((edge) => edge.other < 0);
 	if (banks.length) insetBank(view, point, banks);
 	const arms: Mouth[] = [];
-	if (streets.length !== 1 || square) return { point, half, code, square, arms };
+	if (streets.length !== 1 || square) return { node, point, half, code, square, arms };
 	const [street] = streets;
 	if (banks.length && !node.links.some((link) => boundaryExit(link, street))) {
 		const rim = new Vector2(...node.point);
@@ -77,7 +78,7 @@ function centerHub(view: FlowView, chosen: ReadonlyMap<Street, Band>, node: Junc
 		const inland = new Vector2(...across(street, node).point);
 		point.lerp(inland, Math.min(0.35, (3 * half) / street.length));
 	}
-	return { point, half, code, square, arms };
+	return { node, point, half, code, square, arms };
 }
 
 function boundaryExit(edge: Street, arm: Street): boolean {

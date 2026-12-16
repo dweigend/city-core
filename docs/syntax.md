@@ -166,7 +166,7 @@ renderer.render(scene, camera);
 renderer.gridStyle.interiorOpacity = 0.3; // Quieter parcel lines, no rebuild.
 renderer.spaceStyle.sectionY = 12; // Cut the Space above 12 m, no rebuild.
 renderer.pathsStyle.colorMode = 'heat';
-renderer.cityStyle.blockHeight = 12;
+renderer.cityStyle.blockHeight = 12; // Renderer-only placeholder massing (never persisted in toJSON).
 
 scene.addEventListener('change', () => renderer.render(scene, camera));
 const copy = CityScene.fromJSON(scene.toJSON());

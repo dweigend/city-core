@@ -19,11 +19,11 @@ const resolution = { min: 512, max: 4096, margin: 4, perMeter: 8, perLane: 24 };
 
 /** Owns the render target, material pair and range-addressable mask geometry. */
 export class PavingMask {
-	readonly frame: MaskFrame;
-	readonly target: THREE.RenderTarget;
-	readonly paving: Paving;
+	frame: MaskFrame;
+	target: THREE.RenderTarget;
+	paving: Paving;
 	private batch: TriangleBatch;
-	private readonly camera: THREE.OrthographicCamera;
+	private readonly camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 2);
 	private readonly scene = new THREE.Scene();
 	private readonly mesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicNodeMaterial[]>;
 	private disposed = false;
@@ -31,25 +31,29 @@ export class PavingMask {
 	/** Allocates the vector records and MSAA target. Call draw after attaching to a renderer. */
 	constructor(renderer: THREE.WebGPURenderer, view: FlowView) {
 		this.frame = maskFrame(view);
-		const { center, pixels, size } = this.frame;
-		const radius = size / 2;
-		this.camera = new THREE.OrthographicCamera(-radius, radius, radius, -radius, 0, 2);
-		this.camera.position.set(center[0], -center[1], 1);
-		this.target = new THREE.RenderTarget(pixels, pixels, {
-			samples: samples(renderer),
-			depthBuffer: false,
-			generateMipmaps: true,
-			minFilter: THREE.LinearMipmapLinearFilter,
-			magFilter: THREE.LinearFilter
-		});
-		this.target.texture.name = 'City paving';
-		// In three.js r187 WebGL builds mip levels before resolving MSAA into the base level.
-		this.target.texture.mipmapsAutoUpdate = !(renderer.backend instanceof THREE.WebGLBackend);
+		fitCamera(this.camera, this.frame);
+		this.target = makeTarget(renderer, this.frame.pixels);
 		this.paving = new Paving(view);
 		this.batch = this.pack();
 		this.mesh = new THREE.Mesh(this.batch.geometry, [material(false), material(true)]);
 		this.mesh.frustumCulled = false;
 		this.scene.add(this.mesh);
+	}
+
+	/** Rebuilds mask geometry while reusing the RenderTarget whenever resolution is unchanged. */
+	rebuild(renderer: THREE.WebGPURenderer, view: FlowView): void {
+		const next = maskFrame(view);
+		if (next.pixels !== this.frame.pixels) {
+			this.target.dispose();
+			this.target = makeTarget(renderer, next.pixels);
+		}
+		this.frame = next;
+		fitCamera(this.camera, next);
+		this.paving = new Paving(view);
+		this.batch.dispose();
+		this.batch = this.pack();
+		this.mesh.geometry = this.batch.geometry;
+		this.draw(renderer);
 	}
 
 	/** Replaces local records when possible, then resolves the two mask layers on the GPU. */
@@ -114,6 +118,30 @@ function maskFrame({ rings, laneWidth }: FlowView): MaskFrame {
 	const pitch = Math.max(resolution.perMeter, resolution.perLane / laneWidth);
 	const pixels = THREE.MathUtils.clamp(Math.ceil(size * pitch), resolution.min, resolution.max);
 	return { size, pixels, center: midpoint(min, max) };
+}
+
+function fitCamera(camera: THREE.OrthographicCamera, { center, size }: MaskFrame): void {
+	const radius = size / 2;
+	camera.left = -radius;
+	camera.right = radius;
+	camera.top = radius;
+	camera.bottom = -radius;
+	camera.position.set(center[0], -center[1], 1);
+	camera.updateProjectionMatrix();
+}
+
+function makeTarget(renderer: THREE.WebGPURenderer, pixels: number): THREE.RenderTarget {
+	const target = new THREE.RenderTarget(pixels, pixels, {
+		samples: samples(renderer),
+		depthBuffer: false,
+		generateMipmaps: true,
+		minFilter: THREE.LinearMipmapLinearFilter,
+		magFilter: THREE.LinearFilter
+	});
+	target.texture.name = 'City paving';
+	// In three.js r187 WebGL builds mip levels before resolving MSAA into the base level.
+	target.texture.mipmapsAutoUpdate = !(renderer.backend instanceof THREE.WebGLBackend);
+	return target;
 }
 
 function samples(renderer: THREE.WebGPURenderer): number {

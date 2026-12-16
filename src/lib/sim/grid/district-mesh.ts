@@ -87,7 +87,8 @@ export function cellIndex(snapshot: GridSnapshot, key: string): number {
 /** Applies a proposed root name or variation to the original seed. */
 export function plannedSeed(root: Grid, ownSeed: number, name: string, variation: number): number {
 	if (!root.parent) return variation === 0 ? ownSeed : hashSeed(ownSeed, 'reroll', variation);
-	const key = name || root.parent.children.indexOf(root);
+	const key =
+		name || root.parent.children.filter((child) => child.kind === root.kind).indexOf(root);
 	return deriveChildSeed(root.parent.seed, key, variation);
 }
 

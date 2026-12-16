@@ -153,6 +153,8 @@ The [project rules](../../../../AGENTS.md) apply throughout. Terrain owns
 the signed ground samples and waterline. Grid owns addresses and half-edge
 owners. Space owns occupancy. Paths and City treat all three as read-only.
 Structural edits invalidate the affected CPU stages on demand. The renderer
-samples a world-XZ mask and uses live style uniforms without GPU readback.
+samples a world-XZ mask and uses live style uniforms without GPU readback;
+`cityStyle.blockHeight` and `courtyards` are renderer-only placeholder massing
+(not persisted in `toJSON()`), packed into one draw per kind via `TriangleBatch`.
 See [library syntax](../../../../docs/syntax.md) and the `/lab/city-flow`
 playground for the display controls.

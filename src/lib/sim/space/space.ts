@@ -1,8 +1,9 @@
 /** Owns the Space subtree and rebuilds its cell complex from the current Grid on demand. */
 
 import { CityNode, defineKind } from '../city-node.ts';
+import { findSceneChild } from '../city-scene.ts';
+import { Grid } from '../grid/city-grid.ts';
 import type { GridMesh } from '../grid/grid-mesh.ts';
-import { findSceneGrid, type Grid } from '../grid/index.ts';
 import { type CeilingOptions, sampleCeiling } from './ceiling.ts';
 import type { SpaceComplex } from './space-complex.ts';
 import {
@@ -164,7 +165,7 @@ export class Space extends CityNode {
 
 	private get current(): SpaceResult {
 		const root = this.root;
-		const grid = findSceneGrid(root);
+		const grid = findSceneChild(root, Grid);
 		const mesh = readSpaceGridMesh(grid);
 		const seed = root.seed;
 		if (root.snapshot?.mesh !== mesh || root.snapshot.seed !== seed)

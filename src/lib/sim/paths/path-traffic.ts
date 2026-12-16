@@ -1,5 +1,6 @@
 /** Publishes traffic on reserved streets without mutating earlier planning stages. */
 
+import { freezeSet } from '../value-validation.ts';
 import { type Bridge, type Bridgehead, bridgeheads } from './bridge-seats.ts';
 import { addResidents, finishDemand } from './demand.ts';
 import type { Landmass } from './landmasses.ts';
@@ -34,7 +35,7 @@ export function traffic(
 	const lands = routes.lands.map(({ area, cells, nodes }) =>
 		Object.freeze({
 			area,
-			cells,
+			cells: freezeSet(cells),
 			nodes: Object.freeze(nodes.map((node) => network.nodes[node.index]))
 		})
 	);
@@ -44,7 +45,7 @@ export function traffic(
 		unreachable,
 		lands: Object.freeze(lands),
 		anchors: Object.freeze(anchors),
-		spine: demand.spine,
+		spine: freezeSet(demand.spine),
 		bridgeheads: bridgeheads(network, bridges, source.surface)
 	});
 }

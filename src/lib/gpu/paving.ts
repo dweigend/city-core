@@ -59,10 +59,12 @@ export class Paving {
 			const edge = view.network.edges[index];
 			this.walks.resize(view, index);
 			const start = this.streets[index];
+			const run = this.walks.runs.get(edge);
 			replace(start, streetStrip(view, edge));
-			replace(start + this.marks, markedStrip(view, edge, this.walks.runs.get(edge)));
+			replace(start + this.marks, markedStrip(view, edge, run));
 			nodes.add(edge.from);
 			nodes.add(edge.to);
+			for (const hub of run?.joins ?? []) nodes.add(hub.node);
 		}
 		for (const node of nodes) {
 			const start = this.junctions[node.index];

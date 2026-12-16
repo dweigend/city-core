@@ -27,8 +27,8 @@ export function landmasses(graph: Graph): Bank[] {
 	const lands: Bank[] = [];
 	for (const node of graph.nodes) {
 		if (visited[node.index] || !node.links.length) continue;
-		const bank = component(node, visited);
-		if (bank.area < minimumArea || bank.cells.size < minimumCells) continue;
+		const { bank, shore } = component(node, visited);
+		if (bank.area < minimumArea || (shore && bank.cells.size < minimumCells)) continue;
 		for (const vertex of bank.nodes) vertex.land = lands.length;
 		lands.push(bank);
 	}
@@ -38,15 +38,17 @@ export function landmasses(graph: Graph): Bank[] {
 }
 
 /** The signed boundary sum excludes interior streets and counts each dry fragment once. */
-function component(origin: Vertex, visited: Uint8Array): Bank {
+function component(origin: Vertex, visited: Uint8Array): { bank: Bank; shore: boolean } {
 	const nodes = [origin];
 	const cells = new Set<number>();
 	const reference: Point = origin.point;
 	let area = 0;
+	let shore = false;
 	visited[origin.index] = 1;
 	for (const node of nodes) {
 		node.links.forEach((link) => {
 			const neighbor = across(link, node);
+			if (link.rank === 'quay') shore = true;
 			cells.add(link.cell);
 			if (link.other >= 0) cells.add(link.other);
 			else if (node === link.from) area += turn(reference, node.point, neighbor.point) / 2;
@@ -55,5 +57,5 @@ function component(origin: Vertex, visited: Uint8Array): Bank {
 			visited[neighbor.index] = 1;
 		});
 	}
-	return { nodes, cells, area };
+	return { bank: { nodes, cells, area }, shore };
 }

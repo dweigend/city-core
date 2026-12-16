@@ -60,7 +60,10 @@ function dryInterior(ring: Ring, surface: TerrainSurface, dry: (point: Point) =>
 	return true;
 }
 
-/** Caps roof height at Space's ceiling and contiguous floors without deleting blocks. */
+const boundTolerance = 1e-4;
+const boundSteps = 16;
+
+/** Caps roof height at Space's ceiling and contiguous volume without deleting blocks. */
 function roofAt(space: Space, ring: Ring, high: number): number | undefined {
 	const { floorHeight } = space.complex;
 	const site = center(ring);
@@ -68,10 +71,31 @@ function roofAt(space: Space, ring: Ring, high: number): number | undefined {
 	const limit = Math.min(ceiling(site), ...ring.map(ceiling));
 	const inside = (height: number) => space.cellAt(site[0], height, site[1]) !== undefined;
 	const firstClear = (containingFloor(high, floorHeight) + 1) * floorHeight;
+	let lowBound = high;
 	let top = Infinity;
 	if (inside(high)) top = firstClear;
-	else if (inside(firstClear)) top = firstClear + floorHeight;
-	while (top < limit && inside(top)) top += floorHeight;
-	const capped = Math.min(limit, top);
+	else if (inside(firstClear)) {
+		lowBound = firstClear;
+		top = firstClear + floorHeight;
+	}
+	while (top < limit && inside(top)) {
+		lowBound = top;
+		top += floorHeight;
+	}
+	let capped = Math.min(limit, top);
+	if (Number.isFinite(top) && capped > lowBound && !inside(capped - boundTolerance)) {
+		capped = bisectTop(lowBound, capped, inside);
+	}
 	return Number.isFinite(capped) ? Math.max(high, capped) : undefined;
+}
+
+function bisectTop(low: number, high: number, inside: (height: number) => boolean): number {
+	let bottom = low;
+	let top = high;
+	for (let step = 0; step < boundSteps; step++) {
+		const middle = (bottom + top) / 2;
+		if (inside(middle)) bottom = middle;
+		else top = middle;
+	}
+	return bottom;
 }
