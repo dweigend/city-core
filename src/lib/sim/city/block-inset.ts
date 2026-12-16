@@ -7,12 +7,13 @@ import {
 	edges,
 	midpoint,
 	mix,
+	normal,
 	type Point,
 	type Ring,
 	subtract,
-	turn
+	turn,
+	unit
 } from '../grid/planar-geometry.ts';
-import { normal, unit } from '../paths/planar-axis.ts';
 import type { Reservations } from '../paths/reservations.ts';
 import { decomposeOutersWithHoles } from '../space/convex-decomposition.ts';
 

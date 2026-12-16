@@ -8,7 +8,7 @@ type Site = readonly [x: number, z: number];
 type Bank = readonly [Site, Site];
 
 /** Ground elevation and signed distance above the water table in vertical meters. */
-export interface GroundSample {
+interface GroundSample {
 	readonly height: number;
 	/** Negative under water, infinite without a water source. */
 	readonly gap: number;

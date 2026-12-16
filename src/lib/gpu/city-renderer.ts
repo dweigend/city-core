@@ -120,12 +120,12 @@ export class CityRenderer {
 	render(scene: CityScene, camera: THREE.Camera): void {
 		this.requireActive();
 		const start = performance.now();
-		this.renderer.info.reset();
 		this.syncScene(scene);
 		this.terrain.track(camera, this.threeScene);
 		this.grid.track();
 		this.space.track();
 		this.flow.track();
+		this.renderer.info.reset();
 		this.renderer.render(this.threeScene, camera);
 		this.lastFrame = Object.freeze({
 			drawCalls: this.renderer.info.render.drawCalls,

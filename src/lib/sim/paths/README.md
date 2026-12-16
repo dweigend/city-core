@@ -138,7 +138,7 @@ city.setValues({ blocks: {} });
 | `paths.ts`, `path-options.ts`                            | Scene binding, validated inputs, local scope and JSON                 |
 | `path-plan.ts`, `path-traffic.ts`                        | Dry topology, routing, design and scoped reservations, resident trips |
 | `street-graph.ts`, `dry-streets.ts`, `landmasses.ts`     | Junctions, split dry edges and connected components                   |
-| `planar-axis.ts`, `bridge-axis.ts`                       | Local directions, span axes and ramp sections                         |
+| `bridge-axis.ts`                                         | Bridge span axes, approach offsets and ramp sections                  |
 | `bridge-sites.ts`, `crossings.ts`                        | Candidate sites, spanning forest and detour checks                    |
 | `bridge-deck.ts`, `bridge-seats.ts`                      | Surveyed deck profile, landings and passage clearance                 |
 | `walking-distance.ts`, `demand.ts`                       | Binary-heap Dijkstra, anchors, tributaries and saturation             |

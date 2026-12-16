@@ -77,6 +77,21 @@ export function validateString(key: string, value: unknown): string {
 	return value;
 }
 
+const immutable = (): never => {
+	throw new TypeError('Cannot mutate a frozen set');
+};
+
+/** Prevents runtime mutation of an exposed ReadonlySet snapshot. */
+export function freezeSet<T>(values: Iterable<T>): ReadonlySet<T> {
+	const set = new Set(values);
+	Object.defineProperties(set, {
+		add: { value: immutable },
+		delete: { value: immutable },
+		clear: { value: immutable }
+	});
+	return Object.freeze(set);
+}
+
 function validatePair(key: string, value: unknown, itemRule: NumberRule): number[] {
 	if (!Array.isArray(value) || value.length !== 2 || !(0 in value) || !(1 in value))
 		throw new RangeError(`${key} must be a pair`);

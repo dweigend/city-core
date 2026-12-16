@@ -5,6 +5,7 @@ import { type PathTraffic, residentialTraffic } from '../paths/path-traffic.ts';
 import type { StreetWidth } from '../paths/street-widths.ts';
 import type { Space } from '../space/space.ts';
 import type { SpaceComplex } from '../space/space-complex.ts';
+import { freezeSet } from '../value-validation.ts';
 import { blockAt, type CityBlock, civicSquares, vacant } from './blocks.ts';
 import type { BlockOverrides } from './city-options.ts';
 
@@ -114,7 +115,7 @@ function fitEdits(
 	for (const cell of changes.cells) {
 		const recut = plan.cells.has(cell) && !squares.has(cell);
 		const block = recut ? blockAt(base, plan, cell, space) : original.blocks[cell];
-		const role = overrides[block.key];
+		const role = Object.hasOwn(overrides, block.key) ? overrides[block.key] : undefined;
 		blocks[cell] = role ? vacant(block, role) : block;
 	}
 	return Object.freeze(blocks);
@@ -143,7 +144,11 @@ function changedCells(
 	const earlier = previous ? prior : undefined;
 	for (const key of new Set([...Object.keys(earlier ?? {}), ...Object.keys(next)])) {
 		const index = base.routes.source.indices.get(key);
-		if (index !== undefined && earlier?.[key] !== next[key]) cells.add(index);
+		if (index !== undefined && ownRole(earlier, key) !== ownRole(next, key)) cells.add(index);
 	}
-	return Object.freeze({ full: !previous, cells, edges });
+	return Object.freeze({ full: !previous, cells: freezeSet(cells), edges: freezeSet(edges) });
+}
+
+function ownRole(overrides: BlockOverrides | undefined, key: string) {
+	return overrides && Object.hasOwn(overrides, key) ? overrides[key] : undefined;
 }

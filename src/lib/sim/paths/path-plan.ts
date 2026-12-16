@@ -3,6 +3,7 @@
 import type { GridMesh } from '../grid/grid-mesh.ts';
 import { area, edgeKey, type Ring, tolerance } from '../grid/planar-geometry.ts';
 import type { TerrainSurface } from '../terrain/terrain-surface.ts';
+import { freezeSet } from '../value-validation.ts';
 import { seatBridges } from './bridge-seats.ts';
 import { connectBanks } from './crossings.ts';
 import { finishDemand, routeDemand } from './demand.ts';
@@ -137,8 +138,8 @@ function design(routes: Routes, inputs: PathsInputs, seed: number) {
 		...traffic(routes, shared),
 		...shared,
 		fronts: Object.freeze(fronts.map((list) => Object.freeze(list))),
-		changed: new Set<number>(),
-		cells: new Set<number>()
+		changed: emptySet,
+		cells: emptySet
 	});
 	return { routes, inputs, seed, plan, streets, width };
 }
@@ -170,5 +171,12 @@ function resize(base: Design, scope: PathScope): PathPlan {
 		cells.add(edge.cell);
 		if (edge.other >= 0) cells.add(edge.other);
 	}
-	return Object.freeze({ ...base.plan, widths: Object.freeze(widths), changed, cells });
+	return Object.freeze({
+		...base.plan,
+		widths: Object.freeze(widths),
+		changed: freezeSet(changed),
+		cells: freezeSet(cells)
+	});
 }
+
+const emptySet = freezeSet<number>([]);

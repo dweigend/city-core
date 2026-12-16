@@ -1,4 +1,9 @@
-/** Packs ordered triangle records into one draw and rewrites only changed vertex ranges. */
+/**
+ * Packs ordered triangle records into one draw and rewrites only changed vertex ranges.
+ *
+ * B1 note: THREE.BatchedMesh uses a single material and does not preserve arbitrary painter's
+ * draw order across multi-material record groups required by destination-alpha mask clipping.
+ */
 
 import { BufferAttribute, BufferGeometry, Color } from 'three/webgpu';
 

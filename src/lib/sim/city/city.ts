@@ -2,7 +2,6 @@
 
 import { CityNode, defineKind } from '../city-node.ts';
 import { emptyPlanning, Paths, planning } from '../paths/paths.ts';
-import { hashSeed } from '../seeded-random.ts';
 import { Space } from '../space/space.ts';
 import { validateString } from '../value-validation.ts';
 import {
@@ -23,11 +22,6 @@ export class City extends CityNode {
 		const blocks = readBlocks(options);
 		super(options, kind);
 		this.overrides = blocks;
-	}
-
-	override get seed(): number {
-		const seed = hashSeed(this.parent?.seed ?? this.ownSeed, 'city', this.name);
-		return this.rerollCount ? hashSeed(seed, 'reroll', this.rerollCount) : seed;
 	}
 
 	/** Authored uses only. Read snapshot.blocks for the complete fitted result. */

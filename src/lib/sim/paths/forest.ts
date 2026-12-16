@@ -1,4 +1,9 @@
-/** Disjoint sets for joining banks and, independently, for merging neighboring cells. */
+/**
+ * Disjoint sets for joining banks and, independently, for merging neighboring cells.
+ *
+ * Adapted from city-reference/graph-disjoint-set.ts (deterministic first-root mode).
+ * @source https://github.com/networkx/networkx/blob/main/networkx/utils/union_find.py
+ */
 
 /** Tracks component representatives without storing a second graph. */
 export class Forest {

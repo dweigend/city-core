@@ -19,7 +19,6 @@ import { TriangleBatch, type Triangles } from './triangle-batch.ts';
 
 interface Drawing {
 	readonly mask: PavingMask;
-	readonly material: PavingMaterial;
 	readonly blocks?: Solids;
 	readonly bridges?: Solids;
 }
@@ -30,29 +29,29 @@ const localLimit = 64;
 export class FlowOverlay {
 	readonly paths = new PathsUniforms();
 	readonly city = new CityUniforms();
+	private material?: PavingMaterial;
 	private drawing?: Drawing;
 	private source?: CityScene;
 	private view?: FlowView;
 
 	/** Reads the current snapshots only when the watched scene is dirty. */
 	sync(renderer: WebGPURenderer, stage: Scene, source: CityScene): PavingMaterial | undefined {
-		if (source !== this.source) this.dispose();
+		if (source !== this.source) this.clearDrawing();
 		const view = flowView(source);
 		if (!view) {
 			this.dispose();
 			return;
 		}
-		if (this.view?.city === view.city && this.view?.plan === view.plan)
-			return this.drawing?.material;
+		if (this.view?.city === view.city && this.view?.plan === view.plan) return this.material;
 		const changes = this.view && localChanges(this.view, view);
 		if (changes && this.drawing) update(this.drawing, renderer, view, changes);
 		else {
-			this.dispose();
+			this.clearDrawing();
 			this.drawing = this.mount(renderer, stage, view);
 		}
 		this.view = view;
 		this.source = source;
-		return this.drawing.material;
+		return this.material;
 	}
 
 	/** Visibility gates the draws. All other live settings are already material uniforms. */
@@ -65,6 +64,11 @@ export class FlowOverlay {
 	/** Drops references to the observed scene and releases every owned allocation once. */
 	dispose(): void {
 		this.source = undefined;
+		this.material = undefined;
+		this.clearDrawing();
+	}
+
+	private clearDrawing(): void {
 		this.view = undefined;
 		this.drawing?.bridges?.dispose();
 		this.drawing?.blocks?.dispose();
@@ -77,20 +81,22 @@ export class FlowOverlay {
 		let blocks: Solids | undefined;
 		try {
 			mask.draw(renderer);
-			const material = pavingMaterial(mask, this.paths);
+			if (this.material) this.material.bind(mask);
+			else this.material = pavingMaterial(mask, this.paths);
 			if (view.city)
 				blocks = new Solids(stage, view.blocks.map(blockSolid), blockMaterial(this.city));
 			const bridges = view.bridges.length
 				? new Solids(
 						stage,
 						view.bridges.map((bridge) => bridgeSolid(view, bridge)),
-						bridgeMaterial(material)
+						bridgeMaterial(this.material)
 					)
 				: undefined;
-			return { mask, material, blocks, bridges };
+			return { mask, blocks, bridges };
 		} catch (error) {
 			blocks?.dispose();
 			mask.dispose();
+			this.material = undefined;
 			throw error;
 		}
 	}
@@ -99,6 +105,7 @@ export class FlowOverlay {
 /** Changes are relative to the preceding city revision. A missed intermediate edit needs a rebuild. */
 function localChanges(previous: FlowView, view: FlowView): CityChanges | undefined {
 	if (view.network !== previous.network) return;
+	if (Boolean(view.city) !== Boolean(previous.city)) return;
 	if (!view.city || !previous.city) {
 		const edges = new Set([...previous.plan.changed, ...view.plan.changed]);
 		const cells = new Set([...previous.plan.cells, ...view.plan.cells]);

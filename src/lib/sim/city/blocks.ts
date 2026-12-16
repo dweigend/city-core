@@ -1,9 +1,10 @@
 /** Fits dry block footprints and reserves separated civic squares on the original street plan. */
 
-import { area, center, distance, type Ring } from '../grid/planar-geometry.ts';
+import { area, center, distance, type Point, type Ring } from '../grid/planar-geometry.ts';
 import type { Design, PathPlan } from '../paths/path-plan.ts';
 import { reservations } from '../paths/reservations.ts';
 import type { Space } from '../space/space.ts';
+import { freezeSet } from '../value-validation.ts';
 import { inset } from './block-inset.ts';
 import { surveyBlock } from './block-survey.ts';
 
@@ -60,13 +61,17 @@ export function civicSquares(plan: PathPlan, blocks: CityBlock[]): ReadonlySet<n
 	const candidates = blocks.flatMap((block) => squareSite(plan, blocks, block));
 	candidates.sort((left, right) => right.score - left.score);
 	const chosen = new Set<number>();
+	let first: Point | undefined;
+	let hasBank = false;
 	for (const { bank, point, cell } of candidates) {
-		if (chosen.size && (bank || distance(point, candidates[0].point) < square.gap)) continue;
+		if (first && ((bank && hasBank) || distance(point, first) < square.gap)) continue;
+		first ??= point;
+		hasBank ||= bank;
 		chosen.add(cell);
 		blocks[cell] = vacant(blocks[cell], 'plaza');
 		if (chosen.size === 2) break;
 	}
-	return chosen;
+	return freezeSet(chosen);
 }
 
 function squareSite(plan: PathPlan, blocks: CityBlock[], { cell, pieces, ring }: CityBlock) {

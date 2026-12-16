@@ -1,8 +1,8 @@
 /** Owns the Space subtree and rebuilds its cell complex from the current Grid on demand. */
 
 import { CityNode, defineKind } from '../city-node.ts';
-import type { Grid } from '../grid/city-grid.ts';
 import type { GridMesh } from '../grid/grid-mesh.ts';
+import { findSceneGrid, type Grid } from '../grid/index.ts';
 import { type CeilingOptions, sampleCeiling } from './ceiling.ts';
 import type { SpaceComplex } from './space-complex.ts';
 import {
@@ -25,7 +25,7 @@ import {
 	type SpaceCell,
 	type SpaceNeighbors
 } from './space-queries.ts';
-import { buildSpaceComplex, findSceneGrid, readSpaceGridMesh } from './space-zones.ts';
+import { buildSpaceComplex, readSpaceGridMesh } from './space-zones.ts';
 
 interface SpaceSource {
 	readonly mesh: GridMesh;

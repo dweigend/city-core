@@ -21,6 +21,23 @@ export function subtract(point: Point, origin: Point): Point {
 	return [point[0] - origin[0], point[1] - origin[1]];
 }
 
+/** Normalizes a displacement without inventing a heading at zero length. */
+export function unit([x, z]: Point): Point {
+	const scale = Math.hypot(x, z) || 1;
+	return [x / scale, z / scale];
+}
+
+/** Points along a segment from its first endpoint to its last. */
+export function direction(start: Point, end: Point): Point {
+	return unit(subtract(end, start));
+}
+
+/** Points into the cell on the left of an oriented half-edge. */
+export function normal(start: Point, end: Point): Point {
+	const [x, z] = direction(start, end);
+	return [-z, x];
+}
+
 /** Measures Euclidean distance in meters. */
 export function distance(start: Point, end: Point): number {
 	return Math.hypot(start[0] - end[0], start[1] - end[1]);

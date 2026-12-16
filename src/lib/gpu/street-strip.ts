@@ -1,8 +1,15 @@
 /** Tessellates a street or its marked walk at demand and stair transitions, once per edit. */
 
 import { MathUtils } from 'three/webgpu';
-import { dot, midpoint, mix, type Point, subtract } from '../sim/grid/planar-geometry.ts';
-import { direction, normal } from '../sim/paths/planar-axis.ts';
+import {
+	direction,
+	dot,
+	midpoint,
+	mix,
+	normal,
+	type Point,
+	subtract
+} from '../sim/grid/planar-geometry.ts';
 import type { Street } from '../sim/paths/street-graph.ts';
 import type { FlowView } from './flow-view.ts';
 import { Paint } from './paving-triangles.ts';

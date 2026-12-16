@@ -1,6 +1,6 @@
 /** Builds a minimum spanning forest of feasible crossings, then closes expensive detours. */
 
-import { distance, type Edge } from '../grid/planar-geometry.ts';
+import { direction, distance, type Edge } from '../grid/planar-geometry.ts';
 import type { TerrainSurface } from '../terrain/terrain-surface.ts';
 import { type Approach, bridgeAxis, ramp } from './bridge-axis.ts';
 import { type BridgeDeck, fitDeck } from './bridge-deck.ts';
@@ -9,7 +9,6 @@ import { weld } from './dry-streets.ts';
 import { Forest } from './forest.ts';
 import type { Bank } from './landmasses.ts';
 import type { PathsInputs } from './path-options.ts';
-import { direction } from './planar-axis.ts';
 import { addLink, addVertex, type Graph, type Street, type Vertex } from './street-graph.ts';
 import { walkingDistances } from './walking-distance.ts';
 

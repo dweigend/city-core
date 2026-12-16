@@ -35,8 +35,10 @@ export function surveyBlock(
 		if (!dryInterior(piece, surface, dry)) return;
 	}
 	if (!space) return { low, high };
-	const roofLimit = Math.min(...pieces.map((piece) => roofAt(space, piece, high)));
-	if (roofLimit > high) return { low, high, roofLimit };
+	const limits = pieces
+		.map((piece) => roofAt(space, piece, high))
+		.filter((value): value is number => value !== undefined);
+	return limits.length ? { low, high, roofLimit: Math.min(...limits) } : { low, high };
 }
 
 function dryInterior(ring: Ring, surface: TerrainSurface, dry: (point: Point) => boolean): boolean {
@@ -58,15 +60,18 @@ function dryInterior(ring: Ring, surface: TerrainSurface, dry: (point: Point) =>
 	return true;
 }
 
-/** Sample at the center and corners, then walk contiguous occupied floors at the center. */
-function roofAt(space: Space, ring: Ring, high: number): number {
+/** Caps roof height at Space's ceiling and contiguous floors without deleting blocks. */
+function roofAt(space: Space, ring: Ring, high: number): number | undefined {
 	const { floorHeight } = space.complex;
 	const site = center(ring);
 	const ceiling = (point: Point) => space.ceilingAt(...point) ?? Infinity;
 	const limit = Math.min(ceiling(site), ...ring.map(ceiling));
 	const inside = (height: number) => space.cellAt(site[0], height, site[1]) !== undefined;
-	if (!inside(high)) return high;
-	let top = (containingFloor(high, floorHeight) + 1) * floorHeight;
+	const firstClear = (containingFloor(high, floorHeight) + 1) * floorHeight;
+	let top = Infinity;
+	if (inside(high)) top = firstClear;
+	else if (inside(firstClear)) top = firstClear + floorHeight;
 	while (top < limit && inside(top)) top += floorHeight;
-	return Math.min(limit, top);
+	const capped = Math.min(limit, top);
+	return Number.isFinite(capped) ? Math.max(high, capped) : undefined;
 }

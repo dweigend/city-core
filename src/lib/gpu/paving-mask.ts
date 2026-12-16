@@ -9,7 +9,7 @@ import { Paving } from './paving.ts';
 import { TriangleBatch } from './triangle-batch.ts';
 
 /** Fixed crop independent of the camera, in world XZ meters. */
-export interface MaskFrame {
+interface MaskFrame {
 	readonly center: Point;
 	readonly size: number;
 	readonly pixels: number;

@@ -1,11 +1,18 @@
 /** Ranks opposing bank sites by actual shore gradient and connected inland approaches. */
 
 import { clamp } from 'three/src/math/MathUtils.js';
-import { distance, dot, type Edge, mix, type Point } from '../grid/planar-geometry.ts';
+import {
+	direction,
+	distance,
+	dot,
+	type Edge,
+	mix,
+	type Point,
+	unit
+} from '../grid/planar-geometry.ts';
 import type { TerrainSurface } from '../terrain/terrain-surface.ts';
 import { sampleGround, waterline } from '../terrain/waterline.ts';
 import type { Approach } from './bridge-axis.ts';
-import { direction, unit } from './planar-axis.ts';
 import { across, type Graph, type Link, type Vertex } from './street-graph.ts';
 import { rankProfile } from './street-widths.ts';
 

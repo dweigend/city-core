@@ -3,8 +3,7 @@
 import { CubicBezierCurve } from 'three/src/extras/curves/CubicBezierCurve.js';
 import { smoothstep } from 'three/src/math/MathUtils.js';
 import { Vector2 } from 'three/src/math/Vector2.js';
-import { dot, type Point } from '../grid/planar-geometry.ts';
-import { direction } from './planar-axis.ts';
+import { direction, dot, type Point } from '../grid/planar-geometry.ts';
 import { across, type Junction, type Street } from './street-graph.ts';
 import type { StreetWidth } from './street-widths.ts';
 
@@ -87,6 +86,7 @@ export function bridgeAxis(first: Approach, last: Approach, width: number): Brid
 	const end = seat(last, width);
 	const chord = end.point.clone().sub(start.point);
 	const handle = chord.length() / 3;
+	// No hardcoded C/S bend caps here: fitDeck() rejects folded rails and grade violations.
 	const curve = new CubicBezierCurve(
 		start.point,
 		start.point.clone().addScaledVector(start.tangent, handle),

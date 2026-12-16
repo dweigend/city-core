@@ -58,7 +58,7 @@ export function fitRamps(heads: readonly Bridgehead[], layout: WalkLayout): void
 }
 
 /** Checks only the closer half of the raised slab. The opposite landing may be passable. */
-export function beneath(head: Bridgehead, start: Point, end: Point, half: number): boolean {
+function beneath(head: Bridgehead, start: Point, end: Point, half: number): boolean {
 	const { deck, seat } = head;
 	const length = deck.sections[deck.sections.length - 1].at;
 	const middle = midpoint(start, end);

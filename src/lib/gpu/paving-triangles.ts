@@ -1,10 +1,9 @@
 /** Builds RGBA8 mask triangles in the offscreen camera's X, −Z plane at structural cadence. */
 
 import { ShapeUtils, Vector2 } from 'three/webgpu';
-import { distance, dot, type Point, type Ring } from '../sim/grid/planar-geometry.ts';
+import { distance, dot, normal, type Point, type Ring } from '../sim/grid/planar-geometry.ts';
 import { type BridgeSection, offset } from '../sim/paths/bridge-axis.ts';
 import type { Bridgehead } from '../sim/paths/bridge-seats.ts';
-import { normal } from '../sim/paths/planar-axis.ts';
 import { across } from '../sim/paths/street-graph.ts';
 import { sampleGround } from '../sim/terrain/waterline.ts';
 import type { FlowView } from './flow-view.ts';

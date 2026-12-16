@@ -12,9 +12,11 @@ import {
 	smoothstep,
 	texture,
 	textureLoad,
+	uniform,
+	uniformTexture,
 	vec2
 } from 'three/tsl';
-import type { Node } from 'three/webgpu';
+import { type Node, Vector2 } from 'three/webgpu';
 import type { PathsUniforms } from './flow-style.ts';
 import type { PavingMask } from './paving-mask.ts';
 import { ink, stairs } from './ribbon-selection.ts';
@@ -22,10 +24,12 @@ import { ink, stairs } from './ribbon-selection.ts';
 type Scalar = Node<'float'>;
 type Tint = Node<'vec3'>;
 
-/** Ground and deck shading functions share the mask's lifetime and own no resources. */
+/** Ground and deck shading functions stay stable across mask rebuilds by updating live bindings. */
 export interface PavingMaterial {
 	/** Minimum side for the flat fallback ground to cover the authored Grid. */
 	readonly extent: number;
+	/** Rebinds the underlying mask texture and world frame without recompiling shaders. */
+	bind(mask: PavingMask): void;
 	/** Composites dry street paint over the existing ground tint. */
 	ground(tint: Tint): Tint;
 	/** Blends ground demand into the deck palette at each ramp. */
@@ -37,12 +41,27 @@ const orange = 0xec6a22;
 const heatRadius = 5;
 const curb = 0.16;
 
-/** Creates TSL expressions once per mask, with no CPU pixel data or readback. */
+/** Creates TSL expressions once per overlay, updating texture and frame bindings in place. */
 export function pavingMaterial(mask: PavingMask, style: PathsUniforms): PavingMaterial {
-	const { flow, glow, code, coverage, exact } = sampleMask(mask, style);
-	const { center, size } = mask.frame;
+	const map = uniformTexture(mask.target.texture);
+	const center = uniform(new Vector2(...mask.frame.center));
+	const size = uniform(mask.frame.size);
+	const pixels = uniform(mask.frame.pixels);
+	const level = uniform(mipLevel(mask));
+	const { flow, glow, code, coverage, exact } = sampleMask(map, center, size, pixels, level, style);
+	let extent = maskExtent(mask);
 	return {
-		extent: size + 2 * Math.max(Math.abs(center[0]), Math.abs(center[1])),
+		get extent() {
+			return extent;
+		},
+		bind(next) {
+			map.value = next.target.texture;
+			center.value.set(...next.frame.center);
+			size.value = next.frame.size;
+			pixels.value = next.frame.pixels;
+			level.value = mipLevel(next);
+			extent = maskExtent(next);
+		},
 		ground(tint) {
 			const halo = glow.mul(style.warmth);
 			const rank = exact.r.div(exact.a.max(1 / 255)).clamp();
@@ -61,17 +80,26 @@ export function pavingMaterial(mask: PavingMask, style: PathsUniforms): PavingMa
 	};
 }
 
-function sampleMask(mask: PavingMask, style: PathsUniforms) {
-	const { pixels, center, size } = mask.frame;
-	const map = mask.target.texture;
-	const coordinates = positionWorld.xz
-		.sub(vec2(...center))
-		.div(size)
-		.add(0.5);
+function maskExtent({ frame: { center, size } }: PavingMask): number {
+	return size + 2 * Math.max(Math.abs(center[0]), Math.abs(center[1]));
+}
+
+function mipLevel({ frame: { pixels, size } }: PavingMask): number {
+	return Math.max(0, Math.log2((heatRadius * pixels) / size));
+}
+
+function sampleMask(
+	map: ReturnType<typeof uniformTexture>,
+	center: Node<'vec2'>,
+	size: Scalar,
+	pixels: Scalar,
+	level: Scalar,
+	style: PathsUniforms
+) {
+	const coordinates = positionWorld.xz.sub(center).div(size).add(0.5);
 	const inside = coordinates.sub(0.5).abs().lessThanEqual(vec2(0.5)).all();
 	const sample = texture(map, coordinates);
-	const level = Math.max(0, Math.log2((heatRadius * pixels) / size));
-	const nearby = texture(map, coordinates).level(float(level));
+	const nearby = texture(map, coordinates).level(level);
 	const flow = nearby.g.div(nearby.a.max(1 / 255)).clamp();
 	const glow = nearby.r
 		.div(nearby.a.max(1 / 255))
@@ -80,7 +108,7 @@ function sampleMask(mask: PavingMask, style: PathsUniforms) {
 		.div(ink.major - ink.stone)
 		.clamp();
 	// Filter coverage and ribbon edges. Class and tread direction use an unfiltered load.
-	const address = ivec2(coordinates.mul(pixels).clamp(0, pixels - 1));
+	const address = ivec2(coordinates.mul(pixels).clamp(0, pixels.sub(1)));
 	const exact = textureLoad(map, address, 0);
 	const code = sample.r.div(sample.a.max(1 / 255)).clamp();
 	const amount = sample.r

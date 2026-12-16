@@ -4,8 +4,7 @@ import { attribute, positionLocal, vec3 } from 'three/tsl';
 import { MeshStandardNodeMaterial, ShapeUtils, Vector2 } from 'three/webgpu';
 import { halfPlane } from '../sim/city/block-inset.ts';
 import type { CityBlock } from '../sim/city/blocks.ts';
-import { area, edges, type Point, type Ring } from '../sim/grid/planar-geometry.ts';
-import { normal } from '../sim/paths/planar-axis.ts';
+import { area, edges, normal, type Point, type Ring } from '../sim/grid/planar-geometry.ts';
 import type { CityUniforms } from './flow-style.ts';
 import { pigment, type Triangles } from './triangle-batch.ts';
 

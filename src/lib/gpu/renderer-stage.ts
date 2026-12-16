@@ -182,10 +182,10 @@ function groundSync(
 	return (visible: boolean, paving?: PavingMaterial) => {
 		group.visible = visible;
 		const next = visible ? paving : undefined;
-		if (next === active) return;
-		active = next;
 		const scale = Math.max(1, (next?.extent ?? 0) / defaults.ground.size);
 		plane.scale.set(scale, scale, 1);
+		if (next === active) return;
+		active = next;
 		guide.visible = !next;
 		plane.material.colorNode = next?.ground(color(defaults.ground.color).rgb) ?? null;
 		plane.material.fog = !next;

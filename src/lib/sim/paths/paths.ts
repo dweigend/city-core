@@ -2,8 +2,7 @@
 
 import { CityNode, defineKind } from '../city-node.ts';
 import { buildMesh } from '../grid/grid-mesh.ts';
-import { hashSeed } from '../seeded-random.ts';
-import { findSceneGrid } from '../space/space-zones.ts';
+import { findSceneGrid } from '../grid/index.ts';
 import { findSceneTerrain } from '../terrain/terrain.ts';
 import { defaults as terrainDefaults } from '../terrain/terrain-inputs.ts';
 import { surfaceCache } from '../terrain/terrain-surface.ts';
@@ -40,10 +39,6 @@ export class Paths extends CityNode implements PathsInputs {
 		this.local = readScope(options);
 	}
 
-	override get seed(): number {
-		const seed = hashSeed(this.parent?.seed ?? this.ownSeed, 'paths', this.name);
-		return this.rerollCount ? hashSeed(seed, 'reroll', this.rerollCount) : seed;
-	}
 	get laneWidth(): number {
 		return this.inputs.laneWidth;
 	}

@@ -1,8 +1,7 @@
 /** Places ribbon junctions in the original street reservations, smoothing short quay segments. */
 
 import { MathUtils, Vector2 } from 'three/webgpu';
-import { dot } from '../sim/grid/planar-geometry.ts';
-import { normal } from '../sim/paths/planar-axis.ts';
+import { dot, normal } from '../sim/grid/planar-geometry.ts';
 import { across, type Junction, type Street } from '../sim/paths/street-graph.ts';
 import type { FlowView } from './flow-view.ts';
 import { type Band, civic } from './ribbon-selection.ts';

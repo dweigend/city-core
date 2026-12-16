@@ -9,6 +9,7 @@ import {
 	type Edge,
 	midpoint,
 	mix,
+	normal,
 	onEdge,
 	type Point,
 	parameter,
@@ -17,7 +18,6 @@ import {
 import { groundHeight, submerged, terrainTrace } from '../grid/terrain-trace.ts';
 import type { TerrainSurface } from '../terrain/terrain-surface.ts';
 import { sampleGround, waterline } from '../terrain/waterline.ts';
-import { normal } from './planar-axis.ts';
 import {
 	addLink,
 	addVertex,
