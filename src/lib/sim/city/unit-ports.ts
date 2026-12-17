@@ -1,4 +1,7 @@
-/** Derives dry outward-facing facade, terrace, roof, and core ports for CPU CityUnits. */
+/**
+ * Derives dry outward-facing facade, terrace, roof, and core ports for CPU CityUnits.
+ * All ports are pure A3 derivations checked against waterline.ts (T3) so no port sits over water.
+ */
 
 import {
 	center,

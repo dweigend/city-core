@@ -1,4 +1,8 @@
-/** Neutral plain-data port, cross-section, and external link contracts shared across layers. */
+/**
+ * Neutral plain-data port, cross-section, and external link contracts shared across layers.
+ * Kept below Paths, City, and Skyways so dependencies always point down (A1) and external
+ * simulations such as city-library can consume topology-only refs without world coordinates.
+ */
 
 /** World-space 2D coordinate or unit direction in XZ meters. */
 export type Vec2 = readonly [number, number];

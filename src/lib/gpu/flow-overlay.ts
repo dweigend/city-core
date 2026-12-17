@@ -100,6 +100,7 @@ export class FlowOverlay {
 				this.mask.draw(renderer);
 				this.material = pavingMaterial(this.mask, this.paths);
 			}
+			// Active CPU massing supersedes renderer-only blockHeight placeholders (A7).
 			if (view.city?.units.length) {
 				this.unitMat ??= unitMaterial();
 				this.units = new Solids(stage, view.city.units.map(unitSolid), this.unitMat);

@@ -1,4 +1,8 @@
-/** Derives deterministic stepped CPU building massing from fitted CityBlock pieces. */
+/**
+ * Derives deterministic stepped CPU building massing from fitted CityBlock pieces.
+ * Keys follow `${block.key}#${pieceIndex}` (A6), landmass IDs reuse Paths' Landmass table (T3),
+ * and floor heights defer to sibling Space.floorHeight when present so elevated layers align.
+ */
 
 import {
 	area,

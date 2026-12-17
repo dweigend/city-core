@@ -1,4 +1,8 @@
-/** Builds static stepped CPU unit solids and optional directional port plates on TriangleBatch. */
+/**
+ * Builds static stepped CPU unit solids and optional directional port plates on TriangleBatch.
+ * Used when City.massing is active so CPU tier elevations replace renderer-only blockHeight (A7);
+ * port visibility is toggled live via cityStyle.ports without rebuilding GPU buffers (A8).
+ */
 
 import { attribute } from 'three/tsl';
 import { MeshStandardNodeMaterial, ShapeUtils, Vector2 } from 'three/webgpu';

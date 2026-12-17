@@ -1,4 +1,8 @@
-/** Derives dry ground docking ports along open streets for elevated off-ramps and access. */
+/**
+ * Derives dry ground docking ports along open street flanks for elevated off-ramps and access.
+ * Ports sit on the lateral street borders rather than the centerline so future ramps peel off
+ * tangentially without cutting across active pedestrian lanes.
+ */
 
 import type { Port } from '../ports.ts';
 import type { TerrainSurface } from '../terrain/terrain-surface.ts';

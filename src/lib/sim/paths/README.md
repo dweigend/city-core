@@ -33,9 +33,14 @@ lists defaults for `new Paths()` and the meaning of each setting.
 
 `City` accepts a `blocks` record keyed by Grid cell address. A value of
 `'plaza'` paves the cell and `'open'` leaves it unbuilt. A new record replaces
-the old one. Unmatched addresses remain dormant. The optional `name` on both
-nodes is a stable seed key. Invalid patches throw `RangeError` atomically.
-Equal patches preserve the snapshot and emit no change.
+the old one. Unmatched addresses remain dormant. `City` also accepts an
+optional `massing` object (`floorHeight` 4 m in `[2.5, 8]`, `minFloors` 2,
+`maxFloors` 12 in `[1, 40]`, `setbacks` true) to derive deterministic stepped
+CPU `snapshot.units` and dry outward `snapshot.ports` (`door`, `deck`, `roof`,
+`core`) while `paths.plan.ports` derives dry `'ground'` flank ports along open
+streets. The optional `name` on both nodes is a stable seed key. Invalid
+patches throw `RangeError` atomically. Equal patches preserve the snapshot and
+emit no change.
 
 ## Three scenes
 
@@ -143,9 +148,11 @@ city.setValues({ blocks: {} });
 | `bridge-deck.ts`, `bridge-seats.ts`                      | Surveyed deck profile, landings and passage clearance                 |
 | `walking-distance.ts`, `demand.ts`                       | Binary-heap Dijkstra, anchors, tributaries and saturation             |
 | `forest.ts`, `superblocks.ts`                            | Disjoint sets and dual-forest lane closures                           |
-| `street-widths.ts`, `reservations.ts`                    | Width shares, public frontage and corner cuts                         |
-| `../city/city.ts`, `city-options.ts`, `city-snapshot.ts` | City inputs, original survey, revisions and local edits               |
+| `street-widths.ts`, `reservations.ts`, `street-ports.ts` | Width shares, public frontage, corner cuts and dry ground ports       |
+| `../ports.ts`                                            | Neutral plain-data `Port`, `Section` and external `Link*` contracts   |
+| `../city/city.ts`, `city-options.ts`, `city-snapshot.ts` | City inputs, original survey, massing cache, revisions and edits      |
 | `../city/blocks.ts`, `block-inset.ts`, `block-survey.ts` | Squares, building footprints and sampled roof limits                  |
+| `../city/massing.ts`, `unit-ports.ts`                    | Seeded stepped CPU `CityUnit` tiers and outward dry unit ports        |
 
 ## Architecture boundaries
 
@@ -154,7 +161,9 @@ the signed ground samples and waterline. Grid owns addresses and half-edge
 owners. Space owns occupancy. Paths and City treat all three as read-only.
 Structural edits invalidate the affected CPU stages on demand. The renderer
 samples a world-XZ mask and uses live style uniforms without GPU readback;
-`cityStyle.blockHeight` and `courtyards` are renderer-only placeholder massing
-(not persisted in `toJSON()`), packed into one draw per kind via `TriangleBatch`.
-See [library syntax](../../../../docs/syntax.md) and the `/lab/city-flow`
-playground for the display controls.
+when `City.massing` is unset, `cityStyle.blockHeight` and `courtyards` drive
+renderer-only placeholder massing (not persisted in `toJSON()`), while active
+`City.massing` renders true CPU tiers and optional `cityStyle.ports` plates,
+packed into one draw per kind via `TriangleBatch`.
+See [library syntax](../../../../docs/syntax.md), `/lab/city-flow`, and
+`/lab/city-ports` for the display controls.
