@@ -1,4 +1,4 @@
-/** Composable multi-level Skyways core with shared reservations and live A8 loads (PR 1). */
+/** Composable multi-level Skyways showcase: gallery + spine + spiral + tags + live loads (PR 1-6). */
 
 import { City, CityScene, Paths, Skyways, Space, Terrain } from 'city-core';
 import { cityDistricts, createSkywaysLab, sampleRequests } from 'skyways-viewer';
@@ -29,11 +29,19 @@ const paths = new Paths({ laneWidth: 3.2, maxWidth: 10, quayWidth: 7, bridgeSpan
 const city = new City({ massing: { minFloors: 2, maxFloors: 14, setbacks: true } });
 scene.add(valley, cityDistricts(districts), space, paths, city);
 
-const { primary, secondary, loads } = sampleRequests(city);
-const skyways = new Skyways({ maxGrade: 0.06, headroom: 2.6, maxOutdoorRise: 1.5, width: 2.6 });
+const { primary, loads } = sampleRequests(city);
+const skyways = new Skyways({ maxGrade: 0.06, headroom: 2.6, maxOutdoorRise: 1.5, width: 2.4 });
 skyways.add(
-	new Skyways({ name: 'priority', pattern: 'requests', requests: primary }),
-	new Skyways({ name: 'secondary', pattern: 'requests', requests: secondary, loads })
+	new Skyways({ name: 'gallery', pattern: 'gallery', galleryLevel: 1 }),
+	new Skyways({ name: 'spine', pattern: 'spine', spineLevel: 2 }),
+	new Skyways({ name: 'spiral', pattern: 'spiral' }),
+	new Skyways({
+		name: 'tags',
+		pattern: 'tags',
+		tagRule: { from: '*', to: '*', skyDeck: true },
+		maxLinks: 18
+	}),
+	new Skyways({ name: 'requests', pattern: 'requests', requests: primary, loads })
 );
 scene.add(skyways);
 

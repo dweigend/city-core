@@ -147,7 +147,10 @@ function createLoadPulser(skyways: Skyways): () => void {
 	let phase = 0;
 	return () => {
 		phase += 1;
-		const target = (skyways.children[1] as Skyways | undefined) ?? skyways;
+		const target =
+			(skyways.children.find((c) => c instanceof Object && (c as Skyways).loads?.length) as
+				| Skyways
+				| undefined) ?? skyways;
 		const updated = target.loads.map((load, i) => ({
 			...load,
 			used: Math.round(load.capacity * (0.15 + 0.85 * Math.abs(Math.sin(phase * 0.9 + i * 0.7))))
