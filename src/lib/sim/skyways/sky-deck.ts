@@ -8,7 +8,7 @@ import { facingCos, rightXZ, unitXZ } from './chord.ts';
 import { type ClearanceWorld, checkPolygonClear } from './clearance.ts';
 import { roundPolygon2D } from './patch.ts';
 import type { SkywayWorldIndex } from './pattern-requests.ts';
-import type { SkywaysInputs, SkywayTagRule } from './skyway-options.ts';
+import type { SkywaysInputs } from './skyway-options.ts';
 import type { SkywayPad } from './skyway-plan.ts';
 
 /** Scored same-landmass candidate port pair for the 'tags' pattern. */
@@ -60,30 +60,25 @@ export function collectTagCandidates(
 			p.level >= deckLimits.candLevel
 	);
 	const out: TagCandidate[] = [];
-	for (let i = 0; i < ports.length; i++) collectFrom(ports[i], ports, i + 1, inputs, out);
+	for (let i = 0; i < ports.length; i++) {
+		const a = ports[i];
+		for (let j = i + 1; j < ports.length; j++) out.push(...maybePair(a, ports[j], inputs));
+	}
 	out.sort((u, v) => u.score - v.score || u.pairKey.localeCompare(v.pairKey));
 	return out;
 }
 
-function collectFrom(
-	a: Port,
-	ports: readonly Port[],
-	start: number,
-	inputs: SkywaysInputs,
-	out: TagCandidate[]
-): void {
-	for (let j = start; j < ports.length; j++) {
-		const cand = scorePair(a, ports[j], inputs);
-		if (cand) out.push(cand);
-	}
+function maybePair(a: Port, b: Port, inputs: SkywaysInputs): TagCandidate[] {
+	const cand = scorePair(a, b, inputs);
+	return cand ? [cand] : [];
 }
 
 function scorePair(a: Port, b: Port, inputs: SkywaysInputs): TagCandidate | undefined {
-	if (
-		a.unit === b.unit ||
-		a.landmass !== b.landmass ||
-		!matchesTagRule(a.tags, b.tags, inputs.tagRule)
-	)
+	if (a.unit === b.unit || a.landmass !== b.landmass) return undefined;
+	const has = (tags: readonly string[] | undefined, want: string) =>
+		want === '*' || want === 'any' || (tags?.includes(want) ?? false);
+	const { from, to } = inputs.tagRule;
+	if (!((has(a.tags, from) && has(b.tags, to)) || (has(a.tags, to) && has(b.tags, from))))
 		return undefined;
 	const dy = Math.abs(b.point[1] - a.point[1]);
 	const span = Math.hypot(b.point[0] - a.point[0], b.point[2] - a.point[2]);
@@ -96,18 +91,6 @@ function scorePair(a: Port, b: Port, inputs: SkywaysInputs): TagCandidate | unde
 	if (align < deckLimits.minFacing) return undefined;
 	const pairKey = a.unit < b.unit ? `${a.unit}|${b.unit}` : `${b.unit}|${a.unit}`;
 	return { a, b, pairKey, span, score: span - align * 12 + dy * 4 - (a.level + b.level) * 0.35 };
-}
-
-function matchesTagRule(
-	tagsA: readonly string[] | undefined,
-	tagsB: readonly string[] | undefined,
-	rule: Required<SkywayTagRule>
-): boolean {
-	const has = (tags: readonly string[] | undefined, want: string) =>
-		want === '*' || want === 'any' || (tags?.includes(want) ?? false);
-	return (
-		(has(tagsA, rule.from) && has(tagsB, rule.to)) || (has(tagsA, rule.to) && has(tagsB, rule.from))
-	);
 }
 
 /** Attempts to fit matched sky-deck Pads at both ends of an eligible tall-tower link. */

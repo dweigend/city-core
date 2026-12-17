@@ -92,6 +92,9 @@ export class Skyways extends CityNode implements SkywaysInputs {
 	get maxLinks(): number {
 		return this.values.maxLinks;
 	}
+	get galleryLevel(): number {
+		return this.values.galleryLevel;
+	}
 
 	/** Coordinate-free unit and ground walking topology for external simulations. */
 	get topology(): SkywayTopology {

@@ -78,7 +78,7 @@ export class SkywayReservations {
 	checkClash(
 		sections: readonly Section[],
 		clashGap: number,
-		ignoreOwner?: string,
+		ignoreOwner?: string | ReadonlySet<string>,
 		extraHalf = 0
 	): LinkReason | null {
 		for (let i = 1; i < sections.length; i++) {
@@ -112,10 +112,13 @@ function hitsPieces(
 	half: number,
 	pieces: readonly ReservedPiece[],
 	clashGap: number,
-	ignoreOwner?: string
+	ignoreOwner?: string | ReadonlySet<string>
 ): boolean {
 	for (const piece of pieces) {
-		if (ignoreOwner && piece.owner === ignoreOwner) continue;
+		if (
+			typeof ignoreOwner === 'string' ? piece.owner === ignoreOwner : ignoreOwner?.has(piece.owner)
+		)
+			continue;
 		const closest = closestSegmentsXZ(a, b, piece.a, piece.b);
 		if (closest.distance > half + piece.half + clashMargin) continue;
 		const ya = a[1] + (b[1] - a[1]) * closest.s;

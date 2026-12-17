@@ -66,7 +66,10 @@ function auditLayer(
 			endIgnoreUnit: unitOf(run.toPort)
 		});
 		recordHit(counts, hit);
-		if (seen.checkClash(run.sections, clashGap, run.key)) counts.clashes++;
+		const ignore = new Set<string>([run.key]);
+		if (run.fromPort?.endsWith('/out')) ignore.add(run.fromPort.slice(0, -4));
+		if (run.toPort?.endsWith('/out')) ignore.add(run.toPort.slice(0, -4));
+		if (seen.checkClash(run.sections, clashGap, ignore)) counts.clashes++;
 		seen.reserveRun(run);
 	}
 	for (const pad of layer.pads) {

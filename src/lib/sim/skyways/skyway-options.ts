@@ -16,58 +16,51 @@ import {
 } from './skyway-validate.ts';
 
 /** Supported elevated routing patterns implemented in city-core. */
-export const skywayPatterns = ['requests', 'tags'] as const;
+export const skywayPatterns = ['requests', 'tags', 'gallery'] as const;
 export type SkywayPattern = (typeof skywayPatterns)[number];
 
 /** Domain-agnostic tag-pair rule for the 'tags' pattern ('*' or 'any' matches any tag). */
 export interface SkywayTagRule {
 	readonly from: string;
 	readonly to: string;
-	/** Allow rounded facade-hugging sky-deck Pads between tall towers; defaults to true. */
 	readonly skyDeck?: boolean;
 }
 
 /** Shared physical defaults for elevated skyway decks and transitions. */
 export interface SkywayMetrics {
-	/** Maximum rise per horizontal meter, in [0.02, 0.12]. */
 	readonly maxGrade: number;
-	/** Minimum vertical headroom under and above decks in meters, in [2.6, 6]. */
 	readonly headroom: number;
-	/** Maximum vertical delta absorbed outdoors before requiring an internal core, in [0.2, 4]. */
 	readonly maxOutdoorRise: number;
-	/** Default walkway deck width in meters, in [1.5, 8]. */
 	readonly width: number;
-	/** Structural deck thickness below the walking surface in meters, in [0.15, 1]. */
 	readonly thickness: number;
-	/** Minimum horizontal chord span in meters, in [1, 40]. */
 	readonly minSpan: number;
-	/** Maximum horizontal chord span in meters, in [4, 160]. */
 	readonly maxSpan: number;
-	/** Minimum vertical clearance between crossing skyway decks in meters, in [3.5, 8]. */
 	readonly clashGap: number;
 }
 
+interface ExtraInts {
+	readonly minVerticalGap: number;
+	readonly maxLinks: number;
+	readonly galleryLevel: number;
+}
+
 /** Authored options accepted by new Skyways() and skyways.setValues(). */
-export interface SkywaysOptions extends CityNodeOptions, Partial<SkywayMetrics> {
+export interface SkywaysOptions
+	extends CityNodeOptions,
+		Partial<SkywayMetrics>,
+		Partial<ExtraInts> {
 	readonly pattern?: SkywayPattern;
 	readonly requests?: readonly LinkRequest[];
 	readonly loads?: readonly LinkLoad[];
-	/** Tag-pair rule for pattern: 'tags'; defaults to { from: '*', to: '*', skyDeck: true }. */
 	readonly tagRule?: SkywayTagRule;
-	/** Minimum vertical separation in whole floors for stacked 'tags' bridges, in [1, 10]. */
-	readonly minVerticalGap?: number;
-	/** Maximum bridges emitted by an automatic pattern layer, in [1, 120]. */
-	readonly maxLinks?: number;
 }
 
 /** Fully resolved inputs for one Skyways node. */
-export interface SkywaysInputs extends SkywayMetrics {
+export interface SkywaysInputs extends SkywayMetrics, ExtraInts {
 	readonly pattern: SkywayPattern;
 	readonly requests: readonly LinkRequest[];
 	readonly loads: readonly LinkLoad[];
 	readonly tagRule: Required<SkywayTagRule>;
-	readonly minVerticalGap: number;
-	readonly maxLinks: number;
 }
 
 /** Raw authored subset stored on a node so toJSON() omits inherited or default values. */
@@ -89,15 +82,12 @@ export const defaults: SkywayMetrics = Object.freeze({
 	clashGap: 3.5
 });
 
-const extraDefaults = {
-	pattern: 'requests' as SkywayPattern,
-	tagRule: Object.freeze({ from: '*', to: '*', skyDeck: true }),
-	minVerticalGap: 3,
-	maxLinks: 24
-} as const;
-
+const defaultPattern: SkywayPattern = 'requests';
+const defaultTagRule = Object.freeze({ from: '*', to: '*', skyDeck: true });
+const defaultInts: ExtraInts = Object.freeze({ minVerticalGap: 3, maxLinks: 24, galleryLevel: 1 });
 const emptyRequests: readonly LinkRequest[] = Object.freeze([]);
 const emptyLoads: readonly LinkLoad[] = Object.freeze([]);
+
 const metricRules = {
 	maxGrade: { type: 'number', min: 0.02, max: 0.12 },
 	headroom: { type: 'number', min: 2.6, max: 6 },
@@ -108,16 +98,23 @@ const metricRules = {
 	maxSpan: { type: 'number', min: 4, max: 160 },
 	clashGap: { type: 'number', min: 3.5, max: 8 }
 } as const;
+
+const intRules = {
+	minVerticalGap: { type: 'number', min: 1, max: 10, integer: true },
+	maxLinks: { type: 'number', min: 1, max: 120, integer: true },
+	galleryLevel: { type: 'number', min: 1, max: 6, integer: true }
+} as const;
+
 const metricKeys = Object.keys(metricRules) as (keyof SkywayMetrics)[];
+const intKeys = Object.keys(intRules) as (keyof ExtraInts)[];
 const allowedKeys = new Set([
 	'name',
 	'pattern',
 	'requests',
 	'loads',
 	'tagRule',
-	'minVerticalGap',
-	'maxLinks',
-	...metricKeys
+	...metricKeys,
+	...intKeys
 ]);
 
 /** Validates an options object or patch and merges it with any prior authored options. */
@@ -130,24 +127,13 @@ export function readSkywaysOptions(
 	for (const key of metricKeys) {
 		if (raw[key] !== undefined) next[key] = validateNumber(key, raw[key], metricRules[key]);
 	}
+	for (const key of intKeys) {
+		if (raw[key] !== undefined) next[key] = validateNumber(key, raw[key], intRules[key]);
+	}
 	if (raw.pattern !== undefined) next.pattern = validatePattern(raw.pattern);
 	if (raw.requests !== undefined) next.requests = validateRequests(raw.requests);
 	if (raw.loads !== undefined) next.loads = validateLoads(raw.loads);
 	if (raw.tagRule !== undefined) next.tagRule = validateTagRule(raw.tagRule);
-	if (raw.minVerticalGap !== undefined)
-		next.minVerticalGap = validateNumber('minVerticalGap', raw.minVerticalGap, {
-			type: 'number',
-			min: 1,
-			max: 10,
-			integer: true
-		});
-	if (raw.maxLinks !== undefined)
-		next.maxLinks = validateNumber('maxLinks', raw.maxLinks, {
-			type: 'number',
-			min: 1,
-			max: 120,
-			integer: true
-		});
 	if (raw.name !== undefined) next.name = validateString('name', raw.name);
 	return Object.freeze(next) as AuthoredSkywaysOptions & { readonly name?: string };
 }
@@ -159,10 +145,10 @@ export function resolveSkywaysInputs(
 ): SkywaysInputs {
 	const resolved: SkywaysInputs = {
 		...root,
-		...Object.fromEntries(
-			metricKeys.flatMap((k) => (authored[k] === undefined ? [] : [[k, authored[k]]]))
-		),
-		pattern: authored.pattern ?? extraDefaults.pattern,
+		...defaultInts,
+		...definedEntries(authored, metricKeys),
+		...definedEntries(authored, intKeys),
+		pattern: authored.pattern ?? defaultPattern,
 		requests: authored.requests ?? emptyRequests,
 		loads: authored.loads ?? emptyLoads,
 		tagRule: authored.tagRule
@@ -171,9 +157,7 @@ export function resolveSkywaysInputs(
 					to: authored.tagRule.to,
 					skyDeck: authored.tagRule.skyDeck ?? true
 				})
-			: extraDefaults.tagRule,
-		minVerticalGap: authored.minVerticalGap ?? extraDefaults.minVerticalGap,
-		maxLinks: authored.maxLinks ?? extraDefaults.maxLinks
+			: defaultTagRule
 	};
 	if (resolved.minSpan > resolved.maxSpan)
 		throw new RangeError('minSpan must be less than or equal to maxSpan');
@@ -189,17 +173,12 @@ export function serializeSkywaysInputs(
 	for (const key of metricKeys) {
 		if (authored[key] !== undefined && authored[key] !== inherited[key]) out[key] = authored[key];
 	}
-	if (authored.pattern && authored.pattern !== extraDefaults.pattern)
-		out.pattern = authored.pattern;
-	if (authored.tagRule && !sameTagRule(authored.tagRule, extraDefaults.tagRule))
+	for (const key of intKeys) {
+		if (authored[key] !== undefined && authored[key] !== defaultInts[key]) out[key] = authored[key];
+	}
+	if (authored.pattern && authored.pattern !== defaultPattern) out.pattern = authored.pattern;
+	if (authored.tagRule && !sameTagRule(authored.tagRule, defaultTagRule))
 		out.tagRule = authored.tagRule;
-	if (
-		authored.minVerticalGap !== undefined &&
-		authored.minVerticalGap !== extraDefaults.minVerticalGap
-	)
-		out.minVerticalGap = authored.minVerticalGap;
-	if (authored.maxLinks !== undefined && authored.maxLinks !== extraDefaults.maxLinks)
-		out.maxLinks = authored.maxLinks;
 	if (authored.requests?.length) out.requests = authored.requests;
 	if (authored.loads?.length) out.loads = authored.loads;
 	return out as AuthoredSkywaysOptions;
@@ -207,11 +186,12 @@ export function serializeSkywaysInputs(
 
 /** True when all geometric inputs (everything except loads) are equal. */
 export function sameGeometryInputs(a: SkywaysInputs, b: SkywaysInputs): boolean {
-	if (metricKeys.some((key) => a[key] !== b[key])) return false;
-	if (a.pattern !== b.pattern || a.minVerticalGap !== b.minVerticalGap || a.maxLinks !== b.maxLinks)
-		return false;
-	if (!sameTagRule(a.tagRule, b.tagRule) || a.requests.length !== b.requests.length) return false;
-	return a.requests.every((req, i) => sameRequest(req, b.requests[i]));
+	if (metricKeys.some((k) => a[k] !== b[k]) || intKeys.some((k) => a[k] !== b[k])) return false;
+	if (a.pattern !== b.pattern || !sameTagRule(a.tagRule, b.tagRule)) return false;
+	return (
+		a.requests.length === b.requests.length &&
+		a.requests.every((r, i) => sameRequest(r, b.requests[i]))
+	);
 }
 
 /** True when two load lists hold the exact same key, flow, capacity, and used values. */
@@ -225,6 +205,15 @@ export function sameLoads(a: readonly LinkLoad[], b: readonly LinkLoad[]): boole
 				it.capacity === b[i].capacity &&
 				it.used === b[i].used
 		)
+	);
+}
+
+function definedEntries<K extends keyof AuthoredSkywaysOptions>(
+	authored: AuthoredSkywaysOptions,
+	keys: readonly K[]
+): Partial<AuthoredSkywaysOptions> {
+	return Object.fromEntries(
+		keys.flatMap((k) => (authored[k] === undefined ? [] : [[k, authored[k]]]))
 	);
 }
 

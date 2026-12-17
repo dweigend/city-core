@@ -6,6 +6,7 @@ import { findSceneChild } from '../city-scene.ts';
 import { Paths, planning } from '../paths/paths.ts';
 import { Space } from '../space/space.ts';
 import { findSceneTerrain } from '../terrain/terrain.ts';
+import { buildGalleryLayer } from './pattern-gallery.ts';
 import { buildRequestsLayer, type SkywayWorldIndex } from './pattern-requests.ts';
 import { buildTagsLayer } from './pattern-tags.ts';
 import type { SkywayReservations } from './reservations.ts';
@@ -40,6 +41,16 @@ export function buildSkywayLayer(
 ): SkywayLayerPlan {
 	if (spec.inputs.pattern === 'tags') {
 		return buildTagsLayer(
+			world,
+			spec.key,
+			revision,
+			spec.inputs,
+			upstream.floorHeight,
+			reservations
+		);
+	}
+	if (spec.inputs.pattern === 'gallery') {
+		return buildGalleryLayer(
 			world,
 			spec.key,
 			revision,
