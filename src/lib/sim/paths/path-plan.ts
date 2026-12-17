@@ -2,6 +2,7 @@
 
 import type { GridMesh } from '../grid/grid-mesh.ts';
 import { area, edgeKey, type Ring, tolerance } from '../grid/planar-geometry.ts';
+import type { Port } from '../ports.ts';
 import type { TerrainSurface } from '../terrain/terrain-surface.ts';
 import { freezeSet } from '../value-validation.ts';
 import { seatBridges } from './bridge-seats.ts';
@@ -12,6 +13,7 @@ import { landmasses } from './landmasses.ts';
 import type { PathScope, PathsInputs } from './path-options.ts';
 import { type PathTraffic, traffic } from './path-traffic.ts';
 import { forkGraph, type Graph, publishGraph, type Street } from './street-graph.ts';
+import { streetPorts } from './street-ports.ts';
 import { type StreetWidth, streetWidth } from './street-widths.ts';
 import { superblocks } from './superblocks.ts';
 
@@ -23,6 +25,8 @@ export interface PathPlan extends PathTraffic {
 	readonly groups: readonly number[];
 	/** Open streets incident to each cell. */
 	readonly fronts: readonly (readonly Street[])[];
+	/** Derived dry ground docking ports along open street flanks. */
+	readonly ports: readonly Port[];
 	/** Locally resized edge indices and their incident cells. */
 	readonly changed: ReadonlySet<number>;
 	readonly cells: ReadonlySet<number>;
@@ -138,6 +142,7 @@ function design(routes: Routes, inputs: PathsInputs, seed: number) {
 		...traffic(routes, shared),
 		...shared,
 		fronts: Object.freeze(fronts.map((list) => Object.freeze(list))),
+		ports: streetPorts(network, widths, surface),
 		changed: emptySet,
 		cells: emptySet
 	});
@@ -171,9 +176,14 @@ function resize(base: Design, scope: PathScope): PathPlan {
 		cells.add(edge.cell);
 		if (edge.other >= 0) cells.add(edge.other);
 	}
+	const nextWidths = Object.freeze(widths);
+	const ports = changed.size
+		? streetPorts(base.plan.network, nextWidths, base.routes.source.surface)
+		: base.plan.ports;
 	return Object.freeze({
 		...base.plan,
-		widths: Object.freeze(widths),
+		widths: nextWidths,
+		ports,
 		changed: freezeSet(changed),
 		cells: freezeSet(cells)
 	});

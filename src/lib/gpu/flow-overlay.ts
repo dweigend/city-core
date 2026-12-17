@@ -16,6 +16,7 @@ import { type FlowView, flowView } from './flow-view.ts';
 import { PavingMask } from './paving-mask.ts';
 import { type PavingMaterial, pavingMaterial } from './paving-material.ts';
 import { TriangleBatch, type Triangles } from './triangle-batch.ts';
+import { portSolid, unitMaterial, unitSolid } from './unit-solids.ts';
 
 const localLimit = 64;
 
@@ -26,8 +27,11 @@ export class FlowOverlay {
 	private mask?: PavingMask;
 	private material?: PavingMaterial;
 	private blockMat?: MeshStandardNodeMaterial;
+	private unitMat?: MeshStandardNodeMaterial;
 	private bridgeMat?: MeshStandardNodeMaterial;
 	private blocks?: Solids;
+	private units?: Solids;
+	private ports?: Solids;
 	private bridges?: Solids;
 	private source?: CityScene;
 	private view?: FlowView;
@@ -56,6 +60,8 @@ export class FlowOverlay {
 	/** Visibility gates the draws. All other live settings are already material uniforms. */
 	track(): void {
 		this.blocks?.show(this.city.visible && this.city.blockHeight > 0);
+		this.units?.show(this.city.visible);
+		this.ports?.show(this.city.ports);
 		this.bridges?.show(this.paths.visible && this.paths.opacity > 0);
 	}
 
@@ -67,6 +73,8 @@ export class FlowOverlay {
 		this.mask = undefined;
 		this.blockMat?.dispose();
 		this.blockMat = undefined;
+		this.unitMat?.dispose();
+		this.unitMat = undefined;
 		this.bridgeMat?.dispose();
 		this.bridgeMat = undefined;
 		this.material = undefined;
@@ -76,7 +84,9 @@ export class FlowOverlay {
 		this.view = undefined;
 		this.bridges?.dispose();
 		this.blocks?.dispose();
-		this.bridges = this.blocks = undefined;
+		this.units?.dispose();
+		this.ports?.dispose();
+		this.bridges = this.blocks = this.units = this.ports = undefined;
 	}
 
 	private rebuild(renderer: WebGPURenderer, stage: Scene, view: FlowView): void {
@@ -90,9 +100,17 @@ export class FlowOverlay {
 				this.mask.draw(renderer);
 				this.material = pavingMaterial(this.mask, this.paths);
 			}
-			if (view.city) {
+			if (view.city?.units.length) {
+				this.unitMat ??= unitMaterial();
+				this.units = new Solids(stage, view.city.units.map(unitSolid), this.unitMat);
+			} else if (view.city) {
 				this.blockMat ??= blockMaterial(this.city);
 				this.blocks = new Solids(stage, view.blocks.map(blockSolid), this.blockMat);
+			}
+			const allPorts = [...(view.city?.ports ?? []), ...view.plan.ports];
+			if (allPorts.length) {
+				this.unitMat ??= unitMaterial();
+				this.ports = new Solids(stage, allPorts.map(portSolid), this.unitMat);
 			}
 			if (view.bridges.length) {
 				this.bridgeMat ??= bridgeMaterial(this.material);
@@ -113,6 +131,7 @@ export class FlowOverlay {
 function localChanges(previous: FlowView, view: FlowView): CityChanges | undefined {
 	if (view.network !== previous.network) return;
 	if (Boolean(view.city) !== Boolean(previous.city)) return;
+	if (view.city?.units.length || previous.city?.units.length) return;
 	if (!view.city || !previous.city) {
 		const edges = new Set([...previous.plan.changed, ...view.plan.changed]);
 		const cells = new Set([...previous.plan.cells, ...view.plan.cells]);

@@ -3,11 +3,14 @@
 import type { Design, PathPlan, Planning } from '../paths/path-plan.ts';
 import { type PathTraffic, residentialTraffic } from '../paths/path-traffic.ts';
 import type { StreetWidth } from '../paths/street-widths.ts';
+import type { Port } from '../ports.ts';
 import type { Space } from '../space/space.ts';
 import type { SpaceComplex } from '../space/space-complex.ts';
 import { freezeSet } from '../value-validation.ts';
 import { blockAt, type CityBlock, civicSquares, vacant } from './blocks.ts';
-import type { BlockOverrides } from './city-options.ts';
+import type { BlockOverrides, CityMassingInputs } from './city-options.ts';
+import { buildCityUnits, type CityUnit } from './massing.ts';
+import { buildUnitPorts } from './unit-ports.ts';
 
 /** Changes relative to the preceding snapshot of this City. */
 export interface CityChanges {
@@ -30,6 +33,10 @@ export interface CitySnapshot extends PathTraffic {
 	readonly widths: readonly StreetWidth[];
 	/** Per-cell uses, in Grid order. */
 	readonly blocks: readonly CityBlock[];
+	/** Derived CPU building units when City.massing is active; empty otherwise. */
+	readonly units: readonly CityUnit[];
+	/** Derived dry docking ports for all CPU building units; empty when massing is off. */
+	readonly ports: readonly Port[];
 	/** Automatic civic square indices on the original plan. */
 	readonly squares: ReadonlySet<number>;
 	/** Unbuildable paved remnants before local edits, in Grid order. */
@@ -52,24 +59,37 @@ export class CityCache {
 	private original?: Original;
 	private last?: CitySnapshot;
 	private overrides?: BlockOverrides;
+	private massing?: CityMassingInputs;
 
 	/** Keeps resident journeys and all unaffected blocks stable as a scope moves or clears. */
 	read(
 		{ base, plan }: Planning,
 		overrides: BlockOverrides,
+		massing: CityMassingInputs | undefined,
 		seed: number,
 		space?: Space
 	): CitySnapshot {
 		const complex = plan.groups.length ? space?.complex : undefined;
 		const full =
-			this.original?.base !== base || this.original.complex !== complex || seed !== this.last?.seed;
+			this.original?.base !== base ||
+			this.original.complex !== complex ||
+			seed !== this.last?.seed ||
+			this.massing !== massing;
 		const previous = full ? undefined : this.last;
 		if (previous?.plan === plan && this.overrides === overrides) return previous;
 		const original = full || !this.original ? survey(base, complex, space) : this.original;
 		const changes = changedCells(base, plan, overrides, previous, this.overrides);
 		const blocks = fitEdits(original, plan, overrides, changes, previous, space);
+		const floorHeight = space?.floorHeight ?? massing?.floorHeight ?? 4;
+		const units = massing
+			? buildCityUnits(blocks, plan.lands, massing, seed, floorHeight)
+			: emptyUnits;
+		const ports = massing
+			? buildUnitPorts(units, base.routes.source.surface, floorHeight)
+			: emptyPorts;
 		this.original = original;
 		this.overrides = overrides;
+		this.massing = massing;
 		this.last = Object.freeze({
 			...original.traffic,
 			plan,
@@ -78,6 +98,8 @@ export class CityCache {
 			changes,
 			revision: (this.last?.revision ?? 0) + 1,
 			blocks,
+			units,
+			ports,
 			squares: original.squares,
 			remnants: original.remnants
 		});
@@ -152,3 +174,6 @@ function changedCells(
 function ownRole(overrides: BlockOverrides | undefined, key: string) {
 	return overrides && Object.hasOwn(overrides, key) ? overrides[key] : undefined;
 }
+
+const emptyUnits: readonly CityUnit[] = Object.freeze([]);
+const emptyPorts: readonly Port[] = Object.freeze([]);

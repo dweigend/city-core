@@ -7,8 +7,15 @@ export type { CityRendererOptions, RenderStats } from './gpu/renderer-options.ts
 export type { SpaceStyle } from './gpu/space-style.ts';
 export type { CityBlock } from './sim/city/blocks.ts';
 export { City } from './sim/city/city.ts';
-export type { BlockOverrides, CityJSON, CityOptions } from './sim/city/city-options.ts';
+export type {
+	BlockOverrides,
+	CityJSON,
+	CityMassingInputs,
+	CityMassingOptions,
+	CityOptions
+} from './sim/city/city-options.ts';
 export type { CityChanges, CitySnapshot } from './sim/city/city-snapshot.ts';
+export type { BuildingTier, CityUnit } from './sim/city/massing.ts';
 export type {
 	ChangeEvent,
 	ChangeListener,
@@ -56,6 +63,20 @@ export type { PathTraffic } from './sim/paths/path-traffic.ts';
 export { Paths } from './sim/paths/paths.ts';
 export type { Junction, PathNetwork, Street } from './sim/paths/street-graph.ts';
 export type { StreetWidth } from './sim/paths/street-widths.ts';
+export type {
+	GroundLink,
+	LinkLoad,
+	LinkReason,
+	LinkReport,
+	LinkRequest,
+	Port,
+	PortKind,
+	PortRef,
+	Section,
+	UnitRef,
+	Vec2,
+	Vec3
+} from './sim/ports.ts';
 export { hashSeed, resolveSeed, rng } from './sim/seeded-random.ts';
 export type { CeilingOptions, CeilingPoint } from './sim/space/ceiling.ts';
 export { Space } from './sim/space/space.ts';
