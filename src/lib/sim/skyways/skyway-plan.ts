@@ -19,7 +19,7 @@ import { type SkywayPattern, type SkywaysInputs, sameGeometryInputs } from './sk
 export interface SkywayRun {
 	readonly key: string;
 	readonly child: string;
-	readonly kind: 'chord' | 'adapter';
+	readonly kind: 'chord' | 'adapter' | 'gallery' | 'spine' | 'spiral';
 	readonly sections: readonly Section[];
 	readonly thickness: number;
 	readonly grade: number;
