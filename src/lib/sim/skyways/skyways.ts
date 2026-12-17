@@ -95,6 +95,9 @@ export class Skyways extends CityNode implements SkywaysInputs {
 	get galleryLevel(): number {
 		return this.values.galleryLevel;
 	}
+	get spineLevel(): number {
+		return this.values.spineLevel;
+	}
 
 	/** Coordinate-free unit and ground walking topology for external simulations. */
 	get topology(): SkywayTopology {

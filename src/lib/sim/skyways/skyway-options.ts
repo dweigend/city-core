@@ -16,7 +16,7 @@ import {
 } from './skyway-validate.ts';
 
 /** Supported elevated routing patterns implemented in city-core. */
-export const skywayPatterns = ['requests', 'tags', 'gallery'] as const;
+export const skywayPatterns = ['requests', 'tags', 'gallery', 'spine'] as const;
 export type SkywayPattern = (typeof skywayPatterns)[number];
 
 /** Domain-agnostic tag-pair rule for the 'tags' pattern ('*' or 'any' matches any tag). */
@@ -42,6 +42,7 @@ interface ExtraInts {
 	readonly minVerticalGap: number;
 	readonly maxLinks: number;
 	readonly galleryLevel: number;
+	readonly spineLevel: number;
 }
 
 /** Authored options accepted by new Skyways() and skyways.setValues(). */
@@ -84,7 +85,12 @@ export const defaults: SkywayMetrics = Object.freeze({
 
 const defaultPattern: SkywayPattern = 'requests';
 const defaultTagRule = Object.freeze({ from: '*', to: '*', skyDeck: true });
-const defaultInts: ExtraInts = Object.freeze({ minVerticalGap: 3, maxLinks: 24, galleryLevel: 1 });
+const defaultInts: ExtraInts = Object.freeze({
+	minVerticalGap: 3,
+	maxLinks: 24,
+	galleryLevel: 1,
+	spineLevel: 2
+});
 const emptyRequests: readonly LinkRequest[] = Object.freeze([]);
 const emptyLoads: readonly LinkLoad[] = Object.freeze([]);
 
@@ -102,7 +108,8 @@ const metricRules = {
 const intRules = {
 	minVerticalGap: { type: 'number', min: 1, max: 10, integer: true },
 	maxLinks: { type: 'number', min: 1, max: 120, integer: true },
-	galleryLevel: { type: 'number', min: 1, max: 6, integer: true }
+	galleryLevel: { type: 'number', min: 1, max: 6, integer: true },
+	spineLevel: { type: 'number', min: 1, max: 5, integer: true }
 } as const;
 
 const metricKeys = Object.keys(metricRules) as (keyof SkywayMetrics)[];
