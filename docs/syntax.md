@@ -19,7 +19,7 @@ The public API follows three.js conventions. Import runtime classes and types fr
 
 ## Layers
 
-CityScene owns the seed, clock and tree. Terrain supplies ground and water. Grid owns addresses and shared edges. Space derives cells, portals and an optional ceiling. Paths owns connections. City reads Paths and optional Space to fit blocks and squares.
+CityScene owns the seed, clock and tree. Terrain supplies ground and water. Grid owns addresses and shared edges. Space derives cells, portals and an optional ceiling. Paths owns connections. City reads Paths and optional Space to fit blocks, squares and optional CPU massing. Skyways sits above City and Paths to route composable multi-level connections.
 
 ## Plan streets, bridges and blocks
 
@@ -57,6 +57,25 @@ Set optional `massing` (`{ floorHeight: 4, minFloors: 2, maxFloors: 12, setbacks
 
 A scope refits only the selected streets and adjoining parcels. Block overrides preserve the original routes. Replace either input as a whole. Use `paths.setValues({ scope: undefined })` and `city.setValues({ blocks: {} })` to restore the initial plan.
 Read `snapshot.changes` only across consecutive revisions. A full change or a missed revision requires a fresh drawing.
+
+## Composable skyways
+
+```ts
+const skyways = new Skyways({ maxGrade: 0.06, headroom: 2.6, maxOutdoorRise: 1.5, width: 2.4 });
+skyways.add(
+	new Skyways({ name: 'priority', pattern: 'requests', requests: primaryLinks }),
+	new Skyways({ name: 'secondary', pattern: 'requests', requests: secondaryLinks, loads })
+);
+scene.add(skyways);
+
+const { units, ground } = skyways.topology; // Coordinate-free UnitRef[] and GroundLink[].
+skyways.reports; // Feasibility and LinkReason per LinkRequest across layers.
+skyways.children[1].setValues({ loads: updatedLoads }); // Live A8 update without rebuilding geometry.
+```
+
+One root `Skyways` holds shared physical defaults in meters (`maxGrade: 0.06`, `headroom: 2.6`, `maxOutdoorRise: 1.5`, `width: 2.4`, `thickness: 0.34`, `minSpan: 6`, `maxSpan: 60`, `clashGap: 3.5`). Named child `Skyways` layers inherit those defaults and execute in sibling order with shared port and 3D envelope reservations. Editing child `n` keeps earlier siblings bit-identical and updates only child `n`'s GPU slot.
+
+`pattern` is `'requests'` (more patterns follow in staged PRs). Requests with `strategy: 'probe'` check feasibility and return a `LinkReport` without reserving ports or emitting geometry; `strategy: 'adapter'` fits a local-frame transition adapter. Steep vertical rises beyond `maxOutdoorRise` and `maxGrade` reject with `'needs-core'` and emit an internal vertical core marker. `loads` are saved in `toJSON()` (A3), excluded from the geometric plan cache, and uploaded only via GPU uniforms (A8).
 
 ## Grid and space
 
@@ -146,6 +165,8 @@ Height-only changes preserve the planar lookup and line buffers. Streaming reads
 
 `renderer.cityStyle` controls `visible` (true), `blockHeight` (9 m, nonnegative), `courtyards` (true) and `ports` (false). When `City.massing` is active, CPU unit tiers render at their exact elevations; otherwise `blockHeight` and `courtyards` drive the preview massing. Setting `ports = true` draws directional plates for derived City and Paths docking ports. Both styles use live uniforms and draw switches. Invalid values throw `RangeError`.
 Neither style changes scene JSON or rebuilds geometry.
+
+`renderer.skywaysStyle` controls `visible` (true), `opacity` (1, in [0, 1]), `colorMode` (`'material'` by default, also `'grade'`, `'load'` or `'layer'`), `sectionY` (world-Y cut in meters or `null`), `cores` (true) and `ports` (false). Every switch, uniform and `LinkLoad` edit updates without rebuilding skyway vertex buffers (A8). Invalid values throw `RangeError`.
 
 `init()` and `dispose()` are async. `renderer.backend` returns `'webgpu' | 'webgl2' | null`. Live terrain appearance uniforms (`renderer.terrainStyle.contours`, `renderer.terrainStyle.wireframe`) update without rebuilding CPU terrain snapshots.
 
