@@ -1,15 +1,31 @@
 /**
- * Validates, resolves, and serializes root and child Skyways options, requests, and loads.
+ * Validates, resolves, and serializes root and child Skyways options, pattern rules, and loads.
  * Metric defaults live on the root Skyways node and are inherited by child layers unless overridden.
  */
 
 import type { CityNodeJSON, CityNodeOptions } from '../city-node.ts';
 import type { LinkLoad, LinkRequest } from '../ports.ts';
 import { validateNumber, validateString } from '../value-validation.ts';
+import {
+	checkRecord,
+	sameRequest,
+	sameTagRule,
+	validateLoads,
+	validateRequests,
+	validateTagRule
+} from './skyway-validate.ts';
 
 /** Supported elevated routing patterns implemented in city-core. */
-export const skywayPatterns = ['requests'] as const;
+export const skywayPatterns = ['requests', 'tags'] as const;
 export type SkywayPattern = (typeof skywayPatterns)[number];
+
+/** Domain-agnostic tag-pair rule for the 'tags' pattern ('*' or 'any' matches any tag). */
+export interface SkywayTagRule {
+	readonly from: string;
+	readonly to: string;
+	/** Allow rounded facade-hugging sky-deck Pads between tall towers; defaults to true. */
+	readonly skyDeck?: boolean;
+}
 
 /** Shared physical defaults for elevated skyway decks and transitions. */
 export interface SkywayMetrics {
@@ -36,6 +52,12 @@ export interface SkywaysOptions extends CityNodeOptions, Partial<SkywayMetrics> 
 	readonly pattern?: SkywayPattern;
 	readonly requests?: readonly LinkRequest[];
 	readonly loads?: readonly LinkLoad[];
+	/** Tag-pair rule for pattern: 'tags'; defaults to { from: '*', to: '*', skyDeck: true }. */
+	readonly tagRule?: SkywayTagRule;
+	/** Minimum vertical separation in whole floors for stacked 'tags' bridges, in [1, 10]. */
+	readonly minVerticalGap?: number;
+	/** Maximum bridges emitted by an automatic pattern layer, in [1, 120]. */
+	readonly maxLinks?: number;
 }
 
 /** Fully resolved inputs for one Skyways node. */
@@ -43,6 +65,9 @@ export interface SkywaysInputs extends SkywayMetrics {
 	readonly pattern: SkywayPattern;
 	readonly requests: readonly LinkRequest[];
 	readonly loads: readonly LinkLoad[];
+	readonly tagRule: Required<SkywayTagRule>;
+	readonly minVerticalGap: number;
+	readonly maxLinks: number;
 }
 
 /** Raw authored subset stored on a node so toJSON() omits inherited or default values. */
@@ -64,7 +89,13 @@ export const defaults: SkywayMetrics = Object.freeze({
 	clashGap: 3.5
 });
 
-const defaultPattern: SkywayPattern = 'requests';
+const extraDefaults = {
+	pattern: 'requests' as SkywayPattern,
+	tagRule: Object.freeze({ from: '*', to: '*', skyDeck: true }),
+	minVerticalGap: 3,
+	maxLinks: 24
+} as const;
+
 const emptyRequests: readonly LinkRequest[] = Object.freeze([]);
 const emptyLoads: readonly LinkLoad[] = Object.freeze([]);
 const metricRules = {
@@ -78,9 +109,16 @@ const metricRules = {
 	clashGap: { type: 'number', min: 3.5, max: 8 }
 } as const;
 const metricKeys = Object.keys(metricRules) as (keyof SkywayMetrics)[];
-const allowedKeys = new Set(['name', 'pattern', 'requests', 'loads', ...metricKeys]);
-const requestFields = new Set(['key', 'from', 'to', 'strategy', 'width', 'tags']);
-const loadFields = new Set(['key', 'flow', 'capacity', 'used']);
+const allowedKeys = new Set([
+	'name',
+	'pattern',
+	'requests',
+	'loads',
+	'tagRule',
+	'minVerticalGap',
+	'maxLinks',
+	...metricKeys
+]);
 
 /** Validates an options object or patch and merges it with any prior authored options. */
 export function readSkywaysOptions(
@@ -93,9 +131,23 @@ export function readSkywaysOptions(
 		if (raw[key] !== undefined) next[key] = validateNumber(key, raw[key], metricRules[key]);
 	}
 	if (raw.pattern !== undefined) next.pattern = validatePattern(raw.pattern);
-	if (raw.requests !== undefined)
-		next.requests = validateList('requests', raw.requests, validateRequest);
-	if (raw.loads !== undefined) next.loads = validateList('loads', raw.loads, validateLoad);
+	if (raw.requests !== undefined) next.requests = validateRequests(raw.requests);
+	if (raw.loads !== undefined) next.loads = validateLoads(raw.loads);
+	if (raw.tagRule !== undefined) next.tagRule = validateTagRule(raw.tagRule);
+	if (raw.minVerticalGap !== undefined)
+		next.minVerticalGap = validateNumber('minVerticalGap', raw.minVerticalGap, {
+			type: 'number',
+			min: 1,
+			max: 10,
+			integer: true
+		});
+	if (raw.maxLinks !== undefined)
+		next.maxLinks = validateNumber('maxLinks', raw.maxLinks, {
+			type: 'number',
+			min: 1,
+			max: 120,
+			integer: true
+		});
 	if (raw.name !== undefined) next.name = validateString('name', raw.name);
 	return Object.freeze(next) as AuthoredSkywaysOptions & { readonly name?: string };
 }
@@ -110,9 +162,18 @@ export function resolveSkywaysInputs(
 		...Object.fromEntries(
 			metricKeys.flatMap((k) => (authored[k] === undefined ? [] : [[k, authored[k]]]))
 		),
-		pattern: authored.pattern ?? defaultPattern,
+		pattern: authored.pattern ?? extraDefaults.pattern,
 		requests: authored.requests ?? emptyRequests,
-		loads: authored.loads ?? emptyLoads
+		loads: authored.loads ?? emptyLoads,
+		tagRule: authored.tagRule
+			? Object.freeze({
+					from: authored.tagRule.from,
+					to: authored.tagRule.to,
+					skyDeck: authored.tagRule.skyDeck ?? true
+				})
+			: extraDefaults.tagRule,
+		minVerticalGap: authored.minVerticalGap ?? extraDefaults.minVerticalGap,
+		maxLinks: authored.maxLinks ?? extraDefaults.maxLinks
 	};
 	if (resolved.minSpan > resolved.maxSpan)
 		throw new RangeError('minSpan must be less than or equal to maxSpan');
@@ -128,7 +189,17 @@ export function serializeSkywaysInputs(
 	for (const key of metricKeys) {
 		if (authored[key] !== undefined && authored[key] !== inherited[key]) out[key] = authored[key];
 	}
-	if (authored.pattern && authored.pattern !== defaultPattern) out.pattern = authored.pattern;
+	if (authored.pattern && authored.pattern !== extraDefaults.pattern)
+		out.pattern = authored.pattern;
+	if (authored.tagRule && !sameTagRule(authored.tagRule, extraDefaults.tagRule))
+		out.tagRule = authored.tagRule;
+	if (
+		authored.minVerticalGap !== undefined &&
+		authored.minVerticalGap !== extraDefaults.minVerticalGap
+	)
+		out.minVerticalGap = authored.minVerticalGap;
+	if (authored.maxLinks !== undefined && authored.maxLinks !== extraDefaults.maxLinks)
+		out.maxLinks = authored.maxLinks;
 	if (authored.requests?.length) out.requests = authored.requests;
 	if (authored.loads?.length) out.loads = authored.loads;
 	return out as AuthoredSkywaysOptions;
@@ -137,7 +208,9 @@ export function serializeSkywaysInputs(
 /** True when all geometric inputs (everything except loads) are equal. */
 export function sameGeometryInputs(a: SkywaysInputs, b: SkywaysInputs): boolean {
 	if (metricKeys.some((key) => a[key] !== b[key])) return false;
-	if (a.pattern !== b.pattern || a.requests.length !== b.requests.length) return false;
+	if (a.pattern !== b.pattern || a.minVerticalGap !== b.minVerticalGap || a.maxLinks !== b.maxLinks)
+		return false;
+	if (!sameTagRule(a.tagRule, b.tagRule) || a.requests.length !== b.requests.length) return false;
 	return a.requests.every((req, i) => sameRequest(req, b.requests[i]));
 }
 
@@ -159,87 +232,4 @@ function validatePattern(value: unknown): SkywayPattern {
 	if (typeof value !== 'string' || !skywayPatterns.includes(value as SkywayPattern))
 		throw new RangeError(`pattern must be one of ${skywayPatterns.join(', ')}`);
 	return value as SkywayPattern;
-}
-
-function validateList<T>(
-	label: string,
-	value: unknown,
-	read: (item: unknown, i: number, keys: Set<string>) => T
-): readonly T[] {
-	if (!Array.isArray(value)) throw new RangeError(`${label} must be an array`);
-	const keys = new Set<string>();
-	return Object.freeze(value.map((item, i) => read(item, i, keys)));
-}
-
-function validateRequest(item: unknown, i: number, keys: Set<string>): LinkRequest {
-	const label = `requests[${i}]`;
-	const raw = checkRecord(label, item, requestFields);
-	const out: Record<string, unknown> = {
-		key: uniqueKey(`${label}.key`, raw.key, keys),
-		from: nonEmpty(`${label}.from`, raw.from),
-		to: nonEmpty(`${label}.to`, raw.to)
-	};
-	if (raw.strategy !== undefined) out.strategy = validateString(`${label}.strategy`, raw.strategy);
-	if (raw.width !== undefined)
-		out.width = validateNumber(`${label}.width`, raw.width, metricRules.width);
-	if (raw.tags !== undefined) out.tags = validateTags(`${label}.tags`, raw.tags);
-	return Object.freeze(out) as unknown as LinkRequest;
-}
-
-function validateLoad(item: unknown, i: number, keys: Set<string>): LinkLoad {
-	const label = `loads[${i}]`;
-	const raw = checkRecord(label, item, loadFields);
-	const nonNeg = { type: 'number', min: 0 } as const;
-	return Object.freeze({
-		key: uniqueKey(`${label}.key`, raw.key, keys),
-		flow: validateNumber(`${label}.flow`, raw.flow, nonNeg),
-		capacity: validateNumber(`${label}.capacity`, raw.capacity, nonNeg),
-		used: validateNumber(`${label}.used`, raw.used, nonNeg)
-	});
-}
-
-function checkRecord(
-	label: string,
-	item: unknown,
-	fields: ReadonlySet<string>
-): Record<string, unknown> {
-	if (!item || typeof item !== 'object' || Array.isArray(item))
-		throw new RangeError(`${label} must be an object`);
-	const raw = item as Record<string, unknown>;
-	for (const field of Object.keys(raw)) {
-		if (!fields.has(field)) throw new RangeError(`Unknown property "${label}.${field}"`);
-	}
-	return raw;
-}
-
-function uniqueKey(label: string, value: unknown, keys: Set<string>): string {
-	const key = nonEmpty(label, value);
-	if (keys.has(key)) throw new RangeError(`Duplicate key "${key}"`);
-	keys.add(key);
-	return key;
-}
-
-function validateTags(key: string, value: unknown): readonly string[] {
-	if (!Array.isArray(value)) throw new RangeError(`${key} must be a string array`);
-	return Object.freeze(value.map((tag, i) => validateString(`${key}[${i}]`, tag)));
-}
-
-function nonEmpty(key: string, value: unknown): string {
-	const text = validateString(key, value);
-	if (!text.length) throw new RangeError(`${key} must be non-empty`);
-	return text;
-}
-
-function sameRequest(a: LinkRequest, b: LinkRequest): boolean {
-	if (
-		a.key !== b.key ||
-		a.from !== b.from ||
-		a.to !== b.to ||
-		a.strategy !== b.strategy ||
-		a.width !== b.width
-	)
-		return false;
-	const ta = a.tags ?? [];
-	const tb = b.tags ?? [];
-	return ta.length === tb.length && ta.every((tag, i) => tag === tb[i]);
 }

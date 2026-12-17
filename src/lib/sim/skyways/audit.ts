@@ -1,0 +1,105 @@
+/**
+ * Full-plan clearance and inter-skyway clash auditor shared by tests and preview labs.
+ * Verifies every emitted Run, Pad, and Patch using the exact same SAT rules as routing.
+ */
+
+import type { LinkReason } from '../ports.ts';
+import {
+	type ClearanceWorld,
+	checkPatchClear,
+	checkPolygonClear,
+	checkSectionsClear
+} from './clearance.ts';
+import { SkywayReservations } from './reservations.ts';
+import type { SkywayLayerPlan, SkywayPlan, SkywayRun } from './skyway-plan.ts';
+
+/** Full-plan audit summary returned by auditSkywayPlan(). */
+export interface SkywayAudit {
+	readonly waterHits: number;
+	readonly buildingHits: number;
+	readonly terrainHits: number;
+	readonly streetHits: number;
+	readonly clashes: number;
+}
+
+interface MutableAudit {
+	waterHits: number;
+	buildingHits: number;
+	terrainHits: number;
+	streetHits: number;
+	clashes: number;
+}
+
+/** Audits every emitted Run, Pad, and Patch in a SkywayPlan using the exact same clearance rules. */
+export function auditSkywayPlan(
+	world: ClearanceWorld,
+	plan: SkywayPlan,
+	headroom: number,
+	clashGap: number
+): SkywayAudit {
+	const counts: MutableAudit = {
+		waterHits: 0,
+		buildingHits: 0,
+		terrainHits: 0,
+		streetHits: 0,
+		clashes: 0
+	};
+	const seen = new SkywayReservations();
+	for (const layer of plan.layers) auditLayer(world, layer, headroom, clashGap, seen, counts);
+	return Object.freeze(counts);
+}
+
+function auditLayer(
+	world: ClearanceWorld,
+	layer: SkywayLayerPlan,
+	headroom: number,
+	clashGap: number,
+	seen: SkywayReservations,
+	counts: MutableAudit
+): void {
+	for (const run of layer.runs) {
+		const hit = checkSectionsClear(world, run.sections, {
+			thickness: run.thickness,
+			headroom,
+			allowGroundTouch: run.kind === 'adapter',
+			startIgnoreUnit: unitOf(run.fromPort),
+			endIgnoreUnit: unitOf(run.toPort)
+		});
+		recordHit(counts, hit);
+		if (seen.checkClash(run.sections, clashGap, run.key)) counts.clashes++;
+		seen.reserveRun(run);
+	}
+	for (const pad of layer.pads) {
+		const hit = checkPolygonClear(world, pad.outer, pad.y - pad.thickness, pad.y + headroom, {
+			thickness: pad.thickness,
+			headroom
+		});
+		recordHit(counts, hit);
+	}
+	for (const patch of layer.patches) {
+		const hit = checkPatchClear(world, patch.grid, {
+			thickness: patch.thickness,
+			headroom,
+			ignoreUnits: ownerIgnore(patch.key, layer.runs)
+		});
+		recordHit(counts, hit);
+	}
+}
+
+function recordHit(counts: MutableAudit, hit: LinkReason | null): void {
+	if (hit === 'water') counts.waterHits++;
+	else if (hit === 'building') counts.buildingHits++;
+	else if (hit === 'terrain') counts.terrainHits++;
+	else if (hit === 'street-clearance') counts.streetHits++;
+}
+
+function unitOf(portKey: string | undefined): string | undefined {
+	return portKey ? portKey.slice(0, portKey.lastIndexOf('/')) : undefined;
+}
+
+function ownerIgnore(key: string, runs: readonly SkywayRun[]): ReadonlySet<string> | undefined {
+	const run = runs.find((item) => key.startsWith(`${item.key}:`));
+	if (!run) return undefined;
+	const units = [unitOf(run.fromPort), unitOf(run.toPort)].filter((u): u is string => Boolean(u));
+	return units.length ? new Set(units) : undefined;
+}

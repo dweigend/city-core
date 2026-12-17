@@ -80,18 +80,19 @@ export type {
 } from './sim/ports.ts';
 export { hashSeed, resolveSeed, rng } from './sim/seeded-random.ts';
 export type { AdapterKind, AdapterOptions, AdapterResult } from './sim/skyways/adapter.ts';
+export { auditSkywayPlan, type SkywayAudit } from './sim/skyways/audit.ts';
 export {
 	type ClearanceCheckOptions,
 	type ClearanceWorld,
 	createClearanceWorld
 } from './sim/skyways/clearance.ts';
-export { auditSkywayPlan, type SkywayAudit } from './sim/skyways/reservations.ts';
 export {
 	type SkywayMetrics,
 	type SkywayPattern,
 	type SkywaysInputs,
 	type SkywaysJSON,
 	type SkywaysOptions,
+	type SkywayTagRule,
 	skywayPatterns
 } from './sim/skyways/skyway-options.ts';
 export type {
