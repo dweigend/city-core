@@ -111,6 +111,25 @@ The Terrain lab offers **Horizon (m)**, **Fly forward** and **Jump +2 km** in th
 - **`dependencies`** holds only what `city-core` itself needs at runtime (`three`).
 - **`devDependencies`** holds everything needed only for the preview app and tooling (Svelte, SvelteKit, Vite, CodeMirror, TypeScript, Biome, `@types/three`).
 
+### Local source consumers
+
+Import from the bare `city-core` root in Bun or a TypeScript-aware Vite app.
+Install dependencies in the sibling `city-core` checkout with `bun install`,
+then declare `"city-core": "link:../city-core"` and run `bun install` in the
+consumer. Directory copies via `file:` are outside the supported local setup.
+Bun 1.4.4 copied preview tooling into the consumer and included ignored files
+in directory snapshots, which can go stale.
+
+Declare matching `three` and `@types/three` versions (`0.187`) in the consumer.
+In Vite, set `resolve.dedupe` to `['three']` to share one Three.js runtime.
+
+Type-check the linked source with `strict: true`, `noEmit: true`,
+`allowImportingTsExtensions: true`, `moduleResolution: "Bundler"`, and DOM
+libraries (`DOM` and `DOM.Iterable`). The source currently does not support
+`noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`,
+`noPropertyAccessFromIndexSignature`, `erasableSyntaxOnly`, or
+`noImplicitReturns`. Leave these options disabled.
+
 ## Automated enforcement
 
 - `biome.json` enforces that `src/lib/` cannot import Svelte, CodeMirror, `preview/`, or `experiments/`; `preview/` cannot import `experiments/`; `src/lib/gpu/` uses `three/webgpu` & `three/tsl` (not `'three'`, `three/addons/generators/**`, `lil-gui`, or `stats.js`); and `src/lib/sim/` stays free of `gpu/`, `three`, `three/webgpu`, `three/tsl`, `three/addons/**`, `three/src/core/**`, browser globals, and `Math.random()`. Finer B2/B4 checks (such as other `three/src/*` subpaths or `SimplexNoise`) are verified during code review.
