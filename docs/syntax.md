@@ -63,19 +63,29 @@ Read `snapshot.changes` only across consecutive revisions. A full change or a mi
 ```ts
 const skyways = new Skyways({ maxGrade: 0.06, headroom: 2.6, maxOutdoorRise: 1.5, width: 2.4 });
 skyways.add(
-	new Skyways({ name: 'priority', pattern: 'requests', requests: primaryLinks }),
-	new Skyways({ name: 'secondary', pattern: 'requests', requests: secondaryLinks, loads })
+	new Skyways({ name: 'gallery', pattern: 'gallery', galleryLevel: 1 }),
+	new Skyways({ name: 'spine', pattern: 'spine', spineLevel: 2 }),
+	new Skyways({ name: 'spiral', pattern: 'spiral' }),
+	new Skyways({ name: 'tags', pattern: 'tags', tagRule: { from: '*', to: '*', skyDeck: true } }),
+	new Skyways({ name: 'live', pattern: 'requests', requests: primaryLinks, loads })
 );
 scene.add(skyways);
 
 const { units, ground } = skyways.topology; // Coordinate-free UnitRef[] and GroundLink[].
 skyways.reports; // Feasibility and LinkReason per LinkRequest across layers.
-skyways.children[1].setValues({ loads: updatedLoads }); // Live A8 update without rebuilding geometry.
+skyways.children[4].setValues({ loads: updatedLoads }); // Live A8 update without rebuilding geometry.
 ```
 
 One root `Skyways` holds shared physical defaults in meters (`maxGrade: 0.06`, `headroom: 2.6`, `maxOutdoorRise: 1.5`, `width: 2.4`, `thickness: 0.34`, `minSpan: 6`, `maxSpan: 60`, `clashGap: 3.5`). Named child `Skyways` layers inherit those defaults and execute in sibling order with shared port and 3D envelope reservations. Editing child `n` keeps earlier siblings bit-identical and updates only child `n`'s GPU slot.
 
-`pattern` is `'requests'` (more patterns follow in staged PRs). Requests with `strategy: 'probe'` check feasibility and return a `LinkReport` without reserving ports or emitting geometry; `strategy: 'adapter'` fits a local-frame transition adapter. Steep vertical rises beyond `maxOutdoorRise` and `maxGrade` reject with `'needs-core'` and emit an internal vertical core marker. `loads` are saved in `toJSON()` (A3), excluded from the geometric plan cache, and uploaded only via GPU uniforms (A8).
+`pattern` is `'requests'` (default), `'tags'`, `'gallery'`, `'spine'`, or `'spiral'`:
+- `'requests'` routes host-authored `LinkRequest[]` (`strategy: 'probe'` checks feasibility without emitting geometry; `strategy: 'adapter'` fits a local-frame transition adapter).
+- `'tags'` links building pairs matching `tagRule` (`{ from, to, skyDeck }`) with vertical spacing `>= minVerticalGap` floors (default `3`), rounded sky-deck `Pad`s and `maxLinks` (default `24`).
+- `'gallery'` fits facade-hugging perimeter ribbons at `galleryLevel` (default `1`) plus curved cross-street bridges.
+- `'spine'` lifts one dry street corridor per landmass to `spineLevel` (default `2`) with grounded ramps (`<= maxGrade`) and flared building shortcuts.
+- `'spiral'` winds a smooth facade-hugging 3D ramp (`width >= 1.5 m`) around each landmass's landmark tower up to `reachableSummitY`, pairing tangential street-flank off-ramps with internal vertical cores.
+
+Steep vertical rises beyond `maxOutdoorRise` and `maxGrade` reject with `'needs-core'` and emit an internal vertical core marker. `loads` are saved in `toJSON()` (A3), excluded from the geometric plan cache, and uploaded only via GPU uniforms (A8).
 
 ## Grid and space
 
