@@ -9,6 +9,7 @@ import { findSceneTerrain } from '../terrain/terrain.ts';
 import { buildGalleryLayer } from './pattern-gallery.ts';
 import { buildRequestsLayer, type SkywayWorldIndex } from './pattern-requests.ts';
 import { buildSpineLayer } from './pattern-spine.ts';
+import { buildSpiralLayer } from './pattern-spiral.ts';
 import { buildTagsLayer } from './pattern-tags.ts';
 import type { SkywayReservations } from './reservations.ts';
 import type { SkywayLayerPlan, SkywayLayerSpec, SkywayUpstream } from './skyway-plan.ts';
@@ -62,6 +63,9 @@ export function buildSkywayLayer(
 	}
 	if (spec.inputs.pattern === 'spine') {
 		return buildSpineLayer(world, upstream, spec.key, revision, spec.inputs, reservations);
+	}
+	if (spec.inputs.pattern === 'spiral') {
+		return buildSpiralLayer(world, upstream, spec.key, revision, spec.inputs, reservations);
 	}
 	return buildRequestsLayer(world, spec.key, revision, spec.inputs, reservations);
 }
