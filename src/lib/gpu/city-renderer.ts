@@ -18,6 +18,8 @@ import {
 	type Disposable,
 	mountCanvas
 } from './renderer-stage.ts';
+import { SkywayOverlay } from './skyway-overlay.ts';
+import type { SkywaysStyle } from './skyway-style.ts';
 import { SpaceOverlay } from './space-overlay.ts';
 import type { SpaceStyle } from './space-style.ts';
 import { checkedHorizon } from './terrain-horizon.ts';
@@ -46,6 +48,10 @@ export class CityRenderer {
 	readonly pathsStyle: PathsStyle = this.flow.paths;
 	/** Live massing controls. These settings never edit Space or City. */
 	readonly cityStyle: CityStyle = this.flow.city;
+
+	private readonly skyways = new SkywayOverlay();
+	/** Live A8 appearance controls for elevated skyways, cores, and ports. */
+	readonly skywaysStyle: SkywaysStyle = this.skyways.style;
 	private readonly ground = buildGround();
 	private radius: number | null = null;
 	private lastFrame: RenderStats = Object.freeze({ drawCalls: 0, frameMs: 0 });
@@ -125,6 +131,7 @@ export class CityRenderer {
 		this.grid.track();
 		this.space.track();
 		this.flow.track();
+		this.skyways.track();
 		this.renderer.info.reset();
 		this.renderer.render(this.threeScene, camera);
 		this.lastFrame = Object.freeze({
@@ -143,6 +150,7 @@ export class CityRenderer {
 		this.terrain.dispose();
 		this.ground.sync(false);
 		this.flow.dispose();
+		this.skyways.dispose();
 		this.blocks.dispose();
 		for (const item of this.disposables) item.dispose();
 		if (this.domElement.parentElement === this.ownedContainer) this.domElement.remove();
@@ -172,6 +180,7 @@ export class CityRenderer {
 		const tiles = this.terrain.sync(this.threeScene, surface, this.radius, paving);
 		this.grid.sync(this.threeScene, scene, surface, tiles);
 		this.space.sync(this.threeScene, scene);
+		this.skyways.sync(this.threeScene, scene);
 		syncBlocks(this.blocks, scene);
 		this.dirty = false;
 	}

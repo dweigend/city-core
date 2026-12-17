@@ -13,6 +13,8 @@ export interface Triangles {
 	readonly paint: number[];
 	/** Optional per-vertex extrusion attributes for block solids only. */
 	readonly extrusion?: number[];
+	/** Optional per-vertex vec4 metadata (grade, layer, load slot, shade) for skyways. */
+	readonly meta?: number[];
 }
 
 interface Slot {
@@ -29,6 +31,7 @@ export class TriangleBatch {
 	private readonly positions: BufferAttribute;
 	private readonly paint: BufferAttribute;
 	private readonly extrusion?: BufferAttribute;
+	private readonly meta?: BufferAttribute;
 	private readonly slots: Slot[] = [];
 	private used = 0;
 	private disposed = false;
@@ -51,6 +54,10 @@ export class TriangleBatch {
 		if (records.some((record) => record.extrusion)) {
 			this.extrusion = new BufferAttribute(new Float32Array(3 * vertices), 3);
 			this.geometry.setAttribute('extrusion', this.extrusion);
+		}
+		if (records.some((record) => record.meta)) {
+			this.meta = new BufferAttribute(new Float32Array(4 * vertices), 4);
+			this.geometry.setAttribute('skywayData', this.meta);
 		}
 		records.forEach((record, index) => {
 			this.write(record, this.slots[index]);
@@ -81,6 +88,7 @@ export class TriangleBatch {
 			this.mark(this.positions, slot);
 			this.mark(this.paint, slot);
 			if (this.extrusion) this.mark(this.extrusion, slot);
+			if (this.meta) this.mark(this.meta, slot);
 		}
 		this.geometry.boundingSphere = null;
 		return true;
@@ -113,6 +121,7 @@ export class TriangleBatch {
 		const colors = new Uint32Array(this.paint.array.buffer, first * 4, capacity);
 		colors.set(record.paint);
 		if (record.extrusion) this.extrusion?.array.set(record.extrusion, start);
+		if (record.meta) this.meta?.array.set(record.meta, first * 4);
 	}
 
 	private mark(buffer: BufferAttribute, { first, capacity }: Slot): void {

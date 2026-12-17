@@ -4,6 +4,7 @@ export { CityRenderer } from './gpu/city-renderer.ts';
 export type { CityStyle, PathsStyle } from './gpu/flow-style.ts';
 export type { GridStyle } from './gpu/grid-style.ts';
 export type { CityRendererOptions, RenderStats } from './gpu/renderer-options.ts';
+export type { SkywaysStyle } from './gpu/skyway-style.ts';
 export type { SpaceStyle } from './gpu/space-style.ts';
 export type { CityBlock } from './sim/city/blocks.ts';
 export { City } from './sim/city/city.ts';
@@ -78,6 +79,31 @@ export type {
 	Vec3
 } from './sim/ports.ts';
 export { hashSeed, resolveSeed, rng } from './sim/seeded-random.ts';
+export type { AdapterKind, AdapterOptions, AdapterResult } from './sim/skyways/adapter.ts';
+export {
+	type ClearanceCheckOptions,
+	type ClearanceWorld,
+	createClearanceWorld
+} from './sim/skyways/clearance.ts';
+export { auditSkywayPlan, type SkywayAudit } from './sim/skyways/reservations.ts';
+export {
+	type SkywayMetrics,
+	type SkywayPattern,
+	type SkywaysInputs,
+	type SkywaysJSON,
+	type SkywaysOptions,
+	skywayPatterns
+} from './sim/skyways/skyway-options.ts';
+export type {
+	SkywayCoreMarker,
+	SkywayLayerPlan,
+	SkywayPad,
+	SkywayPatch,
+	SkywayPlan,
+	SkywayRun
+} from './sim/skyways/skyway-plan.ts';
+export type { SkywayTopology } from './sim/skyways/skyway-topology.ts';
+export { Skyways } from './sim/skyways/skyways.ts';
 export type { CeilingOptions, CeilingPoint } from './sim/space/ceiling.ts';
 export { Space } from './sim/space/space.ts';
 export {
