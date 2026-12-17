@@ -17,14 +17,16 @@ export interface PathsStyle {
 	halo: number;
 }
 
-/** A8 display controls for the preview massing. Space occupancy never changes. */
+/** A8 display controls for city massing and derived port indicators. Space occupancy never changes. */
 export interface CityStyle {
-	/** Draw block solids. */
+	/** Draw block or CPU unit solids. */
 	visible: boolean;
-	/** Nonnegative display height in meters above the highest ground, capped by Space. */
+	/** Nonnegative display height in meters above the highest ground when City.massing is off. */
 	blockHeight: number;
-	/** Keep the centers of sufficiently wide perimeter blocks open. */
+	/** Keep the centers of sufficiently wide perimeter blocks open when City.massing is off. */
 	courtyards: boolean;
+	/** Draw directional plates for derived City and Paths docking ports. */
+	ports: boolean;
 }
 
 export const defaults = {
@@ -33,7 +35,8 @@ export const defaults = {
 	colorMode: 'ribbon',
 	halo: 0.3,
 	blockHeight: 9,
-	courtyards: true
+	courtyards: true,
+	ports: false
 } as const;
 
 /** Keeps the palette, blend and visibility live without rasterizing the path mask again. */
@@ -82,6 +85,7 @@ export class CityUniforms implements CityStyle {
 	readonly height = uniform(defaults.blockHeight);
 	readonly hollow = uniform(Number(defaults.courtyards));
 	private shown: boolean = defaults.visible;
+	private showPorts: boolean = defaults.ports;
 
 	get visible(): boolean {
 		return this.shown;
@@ -106,6 +110,13 @@ export class CityUniforms implements CityStyle {
 	}
 	set courtyards(value: boolean) {
 		this.hollow.value = Number(checkedSwitch('courtyards', value));
+	}
+
+	get ports(): boolean {
+		return this.showPorts;
+	}
+	set ports(value: boolean) {
+		this.showPorts = checkedSwitch('ports', value);
 	}
 }
 

@@ -46,12 +46,13 @@ const restored = CityScene.fromJSON(scene.toJSON());
 ```
 
 Paths reads the first direct Grid in the scene. The network is empty without a Grid, and the ground is flat without Terrain. Planning uses the active mesh under every shore mode. It connects dry streets, fits crossings and tests walking detours automatically.
-Read `paths.plan` for widths, groups, frontages, bridge decks and landmasses.
+Read `paths.plan` for widths, groups, frontages, bridge decks, landmasses and derived dry ground `ports`.
 
 Lengths in meters default to `laneWidth: 3.2`, `maxWidth: 10`, `quayWidth: 7`, `plazaRadius: 9`, `bridgeWidth: 4`, `bridgeSpan: 60` and `minWidth: 4`.
 Other controls are `maxGrade: 0.08` (rise per horizontal meter), `detourThreshold: 2.5` (walk/span), `superblock: 3` (mean cell areas) and `asymmetry: 0.36` (difference in width shares). A span of zero disables bridges. See [Paths and City](../src/lib/sim/paths/README.md) for all ranges.
 
 City reads sibling Paths and returns an empty snapshot without it. An optional Space limits sampled roof heights and keeps its occupancy. `city.blocks` stores the authored `'plaza' | 'open'` overrides. `city.snapshot.blocks` holds the fitted uses, footprints and terrain extrema.
+Set optional `massing` (`{ floorHeight: 4, minFloors: 2, maxFloors: 12, setbacks: true }`) on `City` to derive deterministic stepped CPU `snapshot.units` (with tiers, core centers and tags) and outward dry `snapshot.ports` (`door`, `deck`, `roof`, `core`). When Space is present, `massing` shares `space.floorHeight` and caps unit roofs at each block's sampled roof limit.
 `city.snapshot.network` includes resident demand. Treat all snapshots as read-only.
 
 A scope refits only the selected streets and adjoining parcels. Block overrides preserve the original routes. Replace either input as a whole. Use `paths.setValues({ scope: undefined })` and `city.setValues({ blocks: {} })` to restore the initial plan.
@@ -143,7 +144,7 @@ Height-only changes preserve the planar lookup and line buffers. Streaming reads
 
 `renderer.pathsStyle` controls `visible` (true), `opacity` (1), `halo` (0.3) and `colorMode` (`'ribbon'` by default, also `'heat'`, `'class'` or `'profile'`). Opacity and halo range from 0 to 1. The ground pass samples the same world-XZ mask on finite terrain, streamed terrain and flat ground.
 
-`renderer.cityStyle` controls `visible` (true), `blockHeight` (9 m, nonnegative) and `courtyards` (true). The display height starts at the highest ground under a block and respects its sampled roof limit. Both styles use live uniforms and draw switches. Invalid values throw `RangeError`.
+`renderer.cityStyle` controls `visible` (true), `blockHeight` (9 m, nonnegative), `courtyards` (true) and `ports` (false). When `City.massing` is active, CPU unit tiers render at their exact elevations; otherwise `blockHeight` and `courtyards` drive the preview massing. Setting `ports = true` draws directional plates for derived City and Paths docking ports. Both styles use live uniforms and draw switches. Invalid values throw `RangeError`.
 Neither style changes scene JSON or rebuilds geometry.
 
 `init()` and `dispose()` are async. `renderer.backend` returns `'webgpu' | 'webgl2' | null`. Live terrain appearance uniforms (`renderer.terrainStyle.contours`, `renderer.terrainStyle.wireframe`) update without rebuilding CPU terrain snapshots.
