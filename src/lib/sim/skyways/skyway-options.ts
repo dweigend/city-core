@@ -16,7 +16,7 @@ import {
 } from './skyway-validate.ts';
 
 /** Supported elevated routing patterns implemented in city-core. */
-export const skywayPatterns = ['requests', 'tags', 'gallery', 'spine'] as const;
+export const skywayPatterns = ['requests', 'tags', 'gallery', 'spine', 'spiral'] as const;
 export type SkywayPattern = (typeof skywayPatterns)[number];
 
 /** Domain-agnostic tag-pair rule for the 'tags' pattern ('*' or 'any' matches any tag). */
