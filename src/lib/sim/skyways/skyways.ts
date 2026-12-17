@@ -3,15 +3,11 @@
  * Sibling order defines deterministic port/envelope reservations; loads skip the geometric cache (A8).
  */
 
-import { City } from '../city/city.ts';
 import type { CitySnapshot } from '../city/city-snapshot.ts';
 import { CityNode, defineKind } from '../city-node.ts';
-import { findSceneChild } from '../city-scene.ts';
 import type { PathPlan } from '../paths/path-plan.ts';
-import { Paths, planning } from '../paths/paths.ts';
 import type { LinkLoad, LinkReport, LinkRequest } from '../ports.ts';
-import { Space } from '../space/space.ts';
-import { findSceneTerrain } from '../terrain/terrain.ts';
+import { resolveSkywayUpstream } from './skyway-dispatch.ts';
 import {
 	type AuthoredSkywaysOptions,
 	defaults,
@@ -22,6 +18,7 @@ import {
 	type SkywaysInputs,
 	type SkywaysJSON,
 	type SkywaysOptions,
+	type SkywayTagRule,
 	sameGeometryInputs,
 	sameLoads,
 	serializeSkywaysInputs
@@ -85,6 +82,15 @@ export class Skyways extends CityNode implements SkywaysInputs {
 	}
 	get loads(): readonly LinkLoad[] {
 		return this.values.loads;
+	}
+	get tagRule(): Required<SkywayTagRule> {
+		return this.values.tagRule;
+	}
+	get minVerticalGap(): number {
+		return this.values.minVerticalGap;
+	}
+	get maxLinks(): number {
+		return this.values.maxLinks;
 	}
 
 	/** Coordinate-free unit and ground walking topology for external simulations. */
@@ -202,20 +208,7 @@ export class Skyways extends CityNode implements SkywaysInputs {
 	}
 
 	private resolveUpstream(): SkywayUpstream | undefined {
-		const siblings = this.parent?.children;
-		const city = siblings?.find((n) => n instanceof City) ?? findSceneChild(this, City);
-		const paths = siblings?.find((n) => n instanceof Paths) ?? findSceneChild(this, Paths);
-		if (!city || !paths) return undefined;
-		const terrain = findSceneTerrain(this);
-		const space = siblings?.find((n) => n instanceof Space) ?? findSceneChild(this, Space);
-		return {
-			city: city.snapshot,
-			pathPlan: paths.plan,
-			surface: terrain?.currentSurface() ?? paths[planning].base.routes.source.surface,
-			halfWorld: terrain ? terrain.size * 0.5 : Infinity,
-			space,
-			spaceComplex: space?.complex
-		};
+		return resolveSkywayUpstream(this);
 	}
 }
 

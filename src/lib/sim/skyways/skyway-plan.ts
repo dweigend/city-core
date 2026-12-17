@@ -10,8 +10,9 @@ import type { Space } from '../space/space.ts';
 import type { SpaceComplex } from '../space/space-complex.ts';
 import type { TerrainSurface } from '../terrain/terrain-surface.ts';
 import { createClearanceWorld } from './clearance.ts';
-import { buildRequestsLayer, type SkywayWorldIndex } from './pattern-requests.ts';
+import type { SkywayWorldIndex } from './pattern-requests.ts';
 import { SkywayReservations } from './reservations.ts';
+import { buildSkywayLayer } from './skyway-dispatch.ts';
 import { type SkywayPattern, type SkywaysInputs, sameGeometryInputs } from './skyway-options.ts';
 
 /** Sampled 3D deck centerline with variable left/right widths (primitive 1 of 3). */
@@ -90,6 +91,7 @@ export interface SkywayUpstream {
 	readonly pathPlan: PathPlan;
 	readonly surface: TerrainSurface;
 	readonly halfWorld: number;
+	readonly floorHeight: number;
 	readonly space?: Space;
 	readonly spaceComplex?: SpaceComplex;
 }
@@ -182,7 +184,7 @@ export class SkywayCache {
 		layers: SkywayLayerPlan[];
 		changed: boolean;
 	} {
-		if (!this.world) return { layers: [], changed: false };
+		if (!this.world || !this.upstream) return { layers: [], changed: false };
 		const reservations = new SkywayReservations();
 		const nextEntries = new Map<object, LayerCacheEntry>();
 		const layers: SkywayLayerPlan[] = [];
@@ -190,22 +192,17 @@ export class SkywayCache {
 		for (const spec of specs) {
 			const priorDigest = reservations.digest();
 			const hit = this.entries.get(spec.owner);
-			if (
-				hit &&
-				hit.key === spec.key &&
-				hit.priorDigest === priorDigest &&
-				sameGeometryInputs(hit.inputs, spec.inputs)
-			) {
+			if (hit && canReuse(hit, spec, priorDigest)) {
 				layers.push(hit.layer);
 				nextEntries.set(spec.owner, hit);
 				reservations.copyFrom(hit.after);
 				continue;
 			}
-			const layer = buildRequestsLayer(
+			const layer = buildSkywayLayer(
 				this.world,
-				spec.key,
+				this.upstream,
+				spec,
 				(hit?.layer.revision ?? 0) + 1,
-				spec.inputs,
 				reservations
 			);
 			layers.push(layer);
@@ -221,6 +218,14 @@ export class SkywayCache {
 		this.entries = nextEntries;
 		return { layers, changed };
 	}
+}
+
+function canReuse(hit: LayerCacheEntry, spec: SkywayLayerSpec, priorDigest: string): boolean {
+	return (
+		hit.key === spec.key &&
+		hit.priorDigest === priorDigest &&
+		sameGeometryInputs(hit.inputs, spec.inputs)
+	);
 }
 
 function sameUpstream(prev: SkywayUpstream | undefined, next: SkywayUpstream): boolean {

@@ -1,16 +1,10 @@
 /**
- * Shared port and 3D deck-envelope reservations for sibling-order priority, plus full-plan auditing.
+ * Shared port and 3D deck-envelope reservations for deterministic sibling-order priority.
  * Earlier sibling Skyways layers reserve sockets and 3D strips; later layers route around them.
  */
 
 import type { LinkReason, Section, Vec3 } from '../ports.ts';
-import {
-	type ClearanceWorld,
-	checkPatchClear,
-	checkPolygonClear,
-	checkSectionsClear
-} from './clearance.ts';
-import type { SkywayLayerPlan, SkywayPatch, SkywayPlan, SkywayRun } from './skyway-plan.ts';
+import type { SkywayPad, SkywayPatch, SkywayRun } from './skyway-plan.ts';
 
 /** Reserved deck segment prism for deterministic inter-skyway clash detection. */
 export interface ReservedPiece {
@@ -18,23 +12,6 @@ export interface ReservedPiece {
 	readonly b: Vec3;
 	readonly half: number;
 	readonly owner: string;
-}
-
-/** Full-plan audit summary returned by auditSkywayPlan(). */
-export interface SkywayAudit {
-	readonly waterHits: number;
-	readonly buildingHits: number;
-	readonly terrainHits: number;
-	readonly streetHits: number;
-	readonly clashes: number;
-}
-
-interface MutableAudit {
-	waterHits: number;
-	buildingHits: number;
-	terrainHits: number;
-	streetHits: number;
-	clashes: number;
 }
 
 const clashMargin = 0.35;
@@ -82,6 +59,21 @@ export class SkywayReservations {
 		}
 	}
 
+	/** Appends a bounding piece for a horizontal SkywayPad so later layers cannot clash with it. */
+	reservePad(pad: SkywayPad): void {
+		if (!pad.outer.length) return;
+		let [minX, maxX, minZ, maxZ] = [Infinity, -Infinity, Infinity, -Infinity];
+		for (const [x, z] of pad.outer) {
+			if (x < minX) minX = x;
+			if (x > maxX) maxX = x;
+			if (z < minZ) minZ = z;
+			if (z > maxZ) maxZ = z;
+		}
+		const [cx, cz] = [(minX + maxX) * 0.5, (minZ + maxZ) * 0.5];
+		const half = Math.max(maxX - minX, maxZ - minZ) * 0.5;
+		this.pieces.push({ a: [cx, pad.y, cz], b: [cx, pad.y, cz], half, owner: pad.key });
+	}
+
 	/** Checks whether any section segment clashes with reserved pieces within clashGap meters. */
 	checkClash(
 		sections: readonly Section[],
@@ -111,62 +103,6 @@ export class SkywayReservations {
 			const span = Math.max(distXZ(prev[col - 1], next[col - 1]), distXZ(prev[col], next[col]));
 			this.pieces.push({ a: midA, b: midB, half: Math.max(0.25, span * 0.5), owner });
 		}
-	}
-}
-
-/** Audits every emitted Run, Pad, and Patch in a SkywayPlan using the exact same clearance rules. */
-export function auditSkywayPlan(
-	world: ClearanceWorld,
-	plan: SkywayPlan,
-	headroom: number,
-	clashGap: number
-): SkywayAudit {
-	const counts: MutableAudit = {
-		waterHits: 0,
-		buildingHits: 0,
-		terrainHits: 0,
-		streetHits: 0,
-		clashes: 0
-	};
-	const seen = new SkywayReservations();
-	for (const layer of plan.layers) auditLayer(world, layer, headroom, clashGap, seen, counts);
-	return Object.freeze(counts);
-}
-
-function auditLayer(
-	world: ClearanceWorld,
-	layer: SkywayLayerPlan,
-	headroom: number,
-	clashGap: number,
-	seen: SkywayReservations,
-	counts: MutableAudit
-): void {
-	for (const run of layer.runs) {
-		const hit = checkSectionsClear(world, run.sections, {
-			thickness: run.thickness,
-			headroom,
-			allowGroundTouch: run.kind === 'adapter',
-			startIgnoreUnit: unitOf(run.fromPort),
-			endIgnoreUnit: unitOf(run.toPort)
-		});
-		recordHit(counts, hit);
-		if (seen.checkClash(run.sections, clashGap, run.key)) counts.clashes++;
-		seen.reserveRun(run);
-	}
-	for (const pad of layer.pads) {
-		const hit = checkPolygonClear(world, pad.outer, pad.y - pad.thickness, pad.y + headroom, {
-			thickness: pad.thickness,
-			headroom
-		});
-		recordHit(counts, hit);
-	}
-	for (const patch of layer.patches) {
-		const hit = checkPatchClear(world, patch.grid, {
-			thickness: patch.thickness,
-			headroom,
-			ignoreUnits: ownerIgnore(patch.key, layer.runs)
-		});
-		recordHit(counts, hit);
 	}
 }
 
@@ -207,24 +143,6 @@ function closestSegmentsXZ(p0: Vec3, p1: Vec3, q0: Vec3, q1: Vec3) {
 	s = a > 1e-9 ? clamp01((b * t - d) / a) : 0;
 	t = c > 1e-9 ? clamp01((b * s + e) / c) : 0;
 	return { s, t, distance: Math.hypot(wx + ux * s - vx * t, wz + uz * s - vz * t) };
-}
-
-function recordHit(counts: MutableAudit, hit: LinkReason | null): void {
-	if (hit === 'water') counts.waterHits++;
-	else if (hit === 'building') counts.buildingHits++;
-	else if (hit === 'terrain') counts.terrainHits++;
-	else if (hit === 'street-clearance') counts.streetHits++;
-}
-
-function unitOf(portKey: string | undefined): string | undefined {
-	return portKey ? portKey.slice(0, portKey.lastIndexOf('/')) : undefined;
-}
-
-function ownerIgnore(key: string, runs: readonly SkywayRun[]): ReadonlySet<string> | undefined {
-	const run = runs.find((item) => key.startsWith(`${item.key}:`));
-	if (!run) return undefined;
-	const units = [unitOf(run.fromPort), unitOf(run.toPort)].filter((u): u is string => Boolean(u));
-	return units.length ? new Set(units) : undefined;
 }
 
 const midpoint3 = (a: Vec3, b: Vec3): Vec3 => [

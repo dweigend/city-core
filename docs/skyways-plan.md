@@ -45,7 +45,7 @@ This document records the architectural decisions validated across three experim
 |---|---|---|---|
 | **PR 0** | **Done** (`feat/city-massing-ports`) | `sim/ports.ts`, `City` opt-in CPU `massing` + `unit-ports.ts`, `Paths` `street-ports.ts`, `gpu/unit-solids.ts` + `cityStyle.ports`, `/lab/city-ports`, `docs/syntax.md` | `bun run lint && bun run check`, headless B7 + port invariants, `/lab/city-ports` & `/lab/city-flow` WebGPU |
 | **PR 1** | **Done** (`feat/skyways-core`) | `Skyways` root/child node, shared SAT `clearance.ts`, `reservations.ts`, `adapter.ts`, `chord.ts` (T1), `patch.ts`, `'requests'` pattern, `gpu/skyway-{overlay,solids,material,style}.ts`, `/lab/skyways` | Zero water/building/clash hits, A8 cadence checks (0 vertex buffer uploads on uniform/load edits), JSON roundtrip, AMD Vulkan WebGPU |
-| **PR 2** | Planned | `'tags'` pattern (generic tag rules, internal cores, rounded sky-deck `Pad`s) | Stacked vertical gap `>= 3` floors, 0 SAT hits |
+| **PR 2** | **Done** (`feat/skyways-tags`) | `'tags'` pattern (`pattern-tags.ts`, `sky-deck.ts`, generic `tagRule`, internal cores, rounded sky-deck `Pad`s) | Stacked vertical gap `>= 3` floors, 0 SAT hits, JSON roundtrip |
 | **PR 3** | Planned | `'gallery'` pattern (organic perimeter ribbons via `block-inset.ts` + curved cross-street bridges) | 0 gallery overlaps, composed cleanly with `'tags'` |
 | **PR 4** | Planned | `'spine'` pattern (elevated park-free spine + flared building shortcuts) | Grounded ramp ends `<= 6 %`, 0 collisions |
 | **PR 5** | Planned | `'spiral'` pattern (radically simplified facade-hugging 3D spiral with tangential off-ramps, `>= 1.5 m` min width, `< 1.5 s` solve, smoothed centerline) | 19-config edge-case matrix, 0 empty turns, 0 SAT/street hits |
