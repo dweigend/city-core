@@ -9,29 +9,14 @@ A lean core for a procedural city-builder sandbox: deterministic headless simula
 
 ## Live screenshots
 
-### Closed-loop city simulation & elevated spine
-
 ![Closed-loop city-library and city-core simulation with translucent buildings, 3D organic space grid and live load-colored skyway flows](docs/assets/preview-live-loop.png)
 
 _Closed-loop `city-library` ↔ `city-core` simulation: translucent massing, 3D organic space grid and live load-colored skyway flows._
 
-![Continuous elevated high-line spine snaking through a river city with facade shortcuts and green-roof buildings](docs/assets/preview-highline-spine.png)
-
-_Elevated high-line spine snaking through the river city with facade shortcuts and stepped green-roof buildings._
-
-### Topography & landscape
-
-| Meandering watershed                                                                                                         | Braided highlands                                                                                                         | Terraced uplands                                                                                                |
-| ---------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| ![Expansive 1 km meandering river watershed with mountain massifs and contour lines](docs/assets/preview-terrain-valley.png) | ![Braided highland river splitting around alluvial islands between steep ridges](docs/assets/preview-terrain-braided.png) | ![Steep terraced alpine uplands flanking a winding floodplain valley](docs/assets/preview-terrain-terraces.png) |
-| Meandering watershed with sculpted massifs and elevation contours.                                                           | Braided multi-channel river splitting around alluvial islands.                                                            | Steep terraced uplands flanking a winding floodplain valley.                                                    |
-
-### Adaptive grid & 3D space
-
-| Multi-pattern adaptive grid                                                                                                                | 3D space cell complex                                                                                                                   |
-| ------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------- |
-| ![Multi-pattern adaptive grid combining quad, hex, Voronoi and organic polygon districts clipped to a river](docs/assets/preview-grid.png) | ![3D space cell complex with stacked translucent volumes, district seams and ceiling elevation contours](docs/assets/preview-space.png) |
-| Adaptive grid combining `quad`, `hex`, `voronoi` and `polygons` districts draped on terrain and clipped to the river.                      | 3D `Space` cell complex with stacked volumes, district seams and ceiling elevation contours.                                            |
+| Topography & landscape                                                                                                    | Adaptive grid                                                                                                                              | 3D space                                                                                                                                |
+| ------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------- |
+| ![Braided highland river splitting around alluvial islands between steep ridges](docs/assets/preview-terrain-braided.png) | ![Multi-pattern adaptive grid combining quad, hex, Voronoi and organic polygon districts clipped to a river](docs/assets/preview-grid.png) | ![3D space cell complex with stacked translucent volumes, district seams and ceiling elevation contours](docs/assets/preview-space.png) |
+| Braided highland river splitting around alluvial islands between steep ridges.                                            | Multi-pattern grid (`quad`, `hex`, `voronoi`, `polygons`) draped on terrain and clipped to the river.                                      | 3D `Space` cell complex with stacked volumes, district seams and ceiling contours.                                                      |
 
 ## Vision and concept
 
