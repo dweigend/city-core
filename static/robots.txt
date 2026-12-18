@@ -1,3 +1,4 @@
-# allow crawling everything by default
+# Allow crawling everything by default.
+# Attribution appreciated: David Weigend (https://github.com/dweigend/city-core)
 User-agent: *
 Disallow:

@@ -3,7 +3,8 @@
 	"version": "0.0.1",
 	"private": true,
 	"description": "Lean headless city-builder simulation core and Three.js WebGPU/TSL renderer",
-	"license": "MIT",
+	"author": "David Weigend",
+	"license": "Apache-2.0",
 	"repository": {
 		"type": "git",
 		"url": "https://github.com/dweigend/city-core.git"
