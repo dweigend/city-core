@@ -115,6 +115,17 @@ pre { margin: 0; white-space: pre-wrap; }
 <td><pre>Split a 10 m wall into a 3 m base, one floating middle band and a 20 percent top band.</pre></td>
 <td><a href="https://doc.arcgis.com/en/cityengine/latest/cga/cga-split.htm">Esri ArcGIS CityEngine</a><br>cga-split.htm · CGA · Esri documentation, no open implementation license stated</td>
 </tr>
+<tr>
+<td>shape-divide-facade-into-bays.ts</td>
+<td>divideFacadeIntoBays</td>
+<td>cpu</td>
+<td>Packs a wall width with facade bay sizes and reports the leftover width.</td>
+<td>Uses available panel sizes, subtracts buffers at concave corners, then chooses a width combination with a knapsack solver and a deterministic seeded shuffle.</td>
+<td>Lay out window and blank-wall bays on a townhouse while keeping breathing room near recessed corners.</td>
+<td>Do not use a width-only packing step to preserve a strict symmetry pattern or decide which bay contains a door.</td>
+<td><pre>Pack 2 m and 3 m bays in the usable wall span, then return the bays and leftover margin.</pre></td>
+<td><a href="https://github.com/Syomus/ProceduralToolkit/blob/master/Samples/Buildings/Runtime/ProceduralFacadePlanner.cs#L208-L233">ProceduralToolkit</a><br>Samples/Buildings/Runtime/ProceduralFacadePlanner.cs · C# · MIT</td>
+</tr>
 </tbody>
 </table>
 </body>
