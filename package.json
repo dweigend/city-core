@@ -2,6 +2,22 @@
 	"name": "city-core",
 	"version": "0.0.1",
 	"private": true,
+	"description": "Lean headless city-builder simulation core and Three.js WebGPU/TSL renderer",
+	"license": "MIT",
+	"repository": {
+		"type": "git",
+		"url": "https://github.com/dweigend/city-core.git"
+	},
+	"homepage": "https://github.com/dweigend/city-core#readme",
+	"keywords": [
+		"threejs",
+		"webgpu",
+		"tsl",
+		"city-builder",
+		"procedural-generation",
+		"simulation",
+		"typescript"
+	],
 	"type": "module",
 	"exports": {
 		".": "./src/lib/index.ts"

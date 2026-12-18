@@ -25,3 +25,6 @@ vite.config.ts.timestamp-*
 
 # Local throwaway experiments (see AGENTS.md)
 /experiments/
+
+# Local Vite hub cache
+.vite-hub/
