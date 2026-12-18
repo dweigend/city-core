@@ -4,6 +4,68 @@
 
 A lean core for a procedural city-builder sandbox: deterministic headless simulations plus a three.js WebGPU renderer.
 
+> [!WARNING]
+> **Work in progress.** `city-core` is under active construction and still early in development. APIs, modules and file layout are evolving and may change without notice between commits. Do not rely on it for production use yet.
+
+## Live screenshots
+
+![Valley city with river bridges, stepped green-roof massing and a spiral skyway](docs/assets/preview-valley-city.png)
+
+_Valley city with river bridges, stepped green-roof massing and a spiral skyway._
+
+| Skyways                                                                                                             | City flow                                                                                                                       |
+| ------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| ![Multi-level elevated skyways connecting green-roof towers across a river valley](docs/assets/preview-skyways.png) | ![Multi-district city layout with organic and courtyard blocks, streets and river crossings](docs/assets/preview-city-flow.png) |
+| Multi-level elevated skyways connecting green-roof towers across a river valley.                                    | Multi-district city layout with organic and courtyard blocks, streets and river crossings.                                      |
+
+## Vision and concept
+
+### Cities of the future
+
+The goal is an open ecosystem for urban simulation, focused on sustainable, livable cities of the future. It should make concepts like these tangible, buildable and visible:
+
+- **Circular economy** — closed-loop material, energy and water cycles.
+- **Decarbonization** — climate-neutral infrastructure and energy.
+- **15-minute city** — daily needs within a short walk or bike ride.
+- **Sponge city** — water-sensitive terrain, retention and green roofs.
+- **Urban food production** — local food growing woven into the urban fabric.
+- **Renovation and adaptive reuse** — transforming and upgrading existing buildings instead of demolishing them.
+- **Car-free mobility** — public transit, walking and cycling everywhere, no private cars in the city.
+
+### Separation of responsibilities: `city-core` and `city-library`
+
+The ecosystem is split into two partner libraries:
+
+- **`city-core` (this repository) is purely the spatial foundation and visualization layer.** It builds terrain, grid, 3D space, paths, building massing and skyways, and renders them with three.js WebGPU and TSL. It intentionally contains **no domain, economic, ecological or gameplay simulation logic**.
+- **`city-library` is the partner library for domain and sustainability logic.** All sustainable-city rules live there: circular economy, carbon accounting, mobility demand, food production, renovation lifecycles, and citizen and resource dynamics. `city-library` drives `city-core` through its public inputs to build and visualize the city.
+
+```mermaid
+flowchart LR
+    subgraph LIB["city-library: domain and sustainability logic"]
+        direction TB
+        L1["Circular economy"]
+        L2["Decarbonization"]
+        L3["15-minute city"]
+        L4["Sponge city"]
+        L5["Urban food production"]
+        L6["Adaptive reuse"]
+        L7["Car-free transit"]
+    end
+
+    subgraph CORE["city-core: src/lib/sim/ (spatial layers)"]
+        direction TB
+        S1["CityScene"] --> S2["Terrain"] --> S3["Grid"] --> S4["Space"] --> S5["Paths"] --> S6["City"] --> S7["Skyways"]
+    end
+
+    subgraph GPU["city-core: src/lib/gpu/"]
+        R["CityRenderer (three.js WebGPU + TSL)"]
+    end
+
+    LIB -- "inputs and state updates (add, setValues, tick)" --> CORE
+    CORE -- "plain data and typed arrays" --> GPU
+    GPU --> V["Real-time 3D visualization"]
+```
+
 ## Overview
 
 `city-core` keeps the truth of a city on the CPU and its appearance on the GPU:
@@ -11,12 +73,6 @@ A lean core for a procedural city-builder sandbox: deterministic headless simula
 - **`src/lib/sim/`** — headless, deterministic simulations in plain TypeScript. Data in, plain objects and typed arrays out. Construction, `add`, `setValues`, `tick` and `toJSON` run in Bun without a canvas.
 - **`src/lib/gpu/`** — `CityRenderer`, built on three.js (WebGPU + TSL). It owns the three.js scene and meshes and only reads simulation data.
 - **`preview/`** — a SvelteKit playground with a live TypeScript editor next to a WebGPU viewport, plus one interactive lab per module.
-
-![Valley-first terrain composition: sine-generated meander guide, asymmetric valley terraces, elliptical massif uplifts with a valley gate, and priority-flood drainage with side lakes](docs/assets/terrain-valley-first.png)
-
-![Procedural noise fields compared as contour maps and cross-sections: simplex fBm, ridged noise, domain warping and droplet erosion](docs/assets/terrain-noise-and-erosion.png)
-
-_Terrain building blocks. See [docs/terrain-principles.md](docs/terrain-principles.md)._
 
 ## Architecture
 
@@ -112,12 +168,14 @@ Every page mounts the same split view: an editable TypeScript scene script on th
 ## Project layout
 
 ```text
-src/lib/sim/    Headless simulations (pure TypeScript, Bun-runnable)
-src/lib/gpu/    three.js WebGPU renderer and TSL shaders
+src/lib/sim/      Headless simulations (pure TypeScript, Bun-runnable)
+src/lib/gpu/      three.js WebGPU renderer and TSL shaders
 src/lib/index.ts  The single public entry point
-preview/        SvelteKit playground and lab pages
-docs/           Architecture, syntax, standards and design notes
+preview/          SvelteKit playground and lab pages
+docs/             Architecture, syntax, standards and design notes
 ```
+
+Each area has its own overview: [docs/README.md](docs/README.md), [preview/README.md](preview/README.md) and [src/lib/README.md](src/lib/README.md).
 
 ## Documentation
 
