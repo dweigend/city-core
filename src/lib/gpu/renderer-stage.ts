@@ -97,10 +97,9 @@ export function mountCanvas(
 /** Assembles the static stage around the caller's draws and lists what to dispose with it. */
 export function buildScene(
 	ground: StageGroup,
-	blocks: THREE.Mesh,
 	fog: FogRange
 ): {
-	/** Static stage (A8). The caller owns the renderer and the instance draw. */
+	/** Static stage (A8). The caller owns the renderer and stage overlays. */
 	readonly scene: THREE.Scene;
 	/** Resources released once by CityRenderer.dispose(). */
 	readonly disposables: readonly Disposable[];
@@ -109,9 +108,8 @@ export function buildScene(
 	scene.background = new THREE.Color(defaults.background);
 	scene.fog = new THREE.Fog(defaults.background, fog.near, fog.far);
 	const lights = buildLights();
-	scene.add(lights.group, ground.group, blocks);
-	const disposables: Disposable[] = [...lights.disposables, ...ground.disposables];
-	return { scene, disposables: disposables.concat(blocks.geometry, blocks.material) };
+	scene.add(lights.group, ground.group);
+	return { scene, disposables: [...lights.disposables, ...ground.disposables] };
 }
 
 /** Builds static lighting. Disposing the directional lights frees their shadow maps. */

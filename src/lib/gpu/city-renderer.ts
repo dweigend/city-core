@@ -9,7 +9,6 @@ import { FlowOverlay } from './flow-overlay.ts';
 import type { CityStyle, PathsStyle } from './flow-style.ts';
 import { GridOverlay } from './grid-overlay.ts';
 import type { GridStyle } from './grid-style.ts';
-import { buildBoxes, syncBlocks } from './placeholder-blocks.ts';
 import { type CityRendererOptions, defaults, type RenderStats } from './renderer-options.ts';
 import {
 	buildGround,
@@ -55,7 +54,6 @@ export class CityRenderer {
 	private readonly ground = buildGround();
 	private radius: number | null = null;
 	private lastFrame: RenderStats = Object.freeze({ drawCalls: 0, frameMs: 0 });
-	private readonly blocks = buildBoxes(defaults.blocks.capacity);
 	private readonly disposables: readonly Disposable[];
 	private readonly ownedContainer?: HTMLElement;
 	private disposal?: Promise<void>;
@@ -80,7 +78,7 @@ export class CityRenderer {
 		const fallback = { width: defaults.canvasWidth, height: defaults.canvasHeight };
 		this.ownedContainer = mountCanvas(this.renderer, options.container, !options.canvas, fallback);
 		const fog = { near: defaults.fogNear, far: defaults.fogFar };
-		const stage = buildScene(this.ground, this.blocks, fog);
+		const stage = buildScene(this.ground, fog);
 		this.threeScene = stage.scene;
 		this.disposables = stage.disposables;
 	}
@@ -151,7 +149,6 @@ export class CityRenderer {
 		this.ground.sync(false);
 		this.flow.dispose();
 		this.skyways.dispose();
-		this.blocks.dispose();
 		for (const item of this.disposables) item.dispose();
 		if (this.domElement.parentElement === this.ownedContainer) this.domElement.remove();
 		this.disposal = this.renderer.dispose().catch((error: unknown) => {
@@ -181,7 +178,6 @@ export class CityRenderer {
 		this.grid.sync(this.threeScene, scene, surface, tiles);
 		this.space.sync(this.threeScene, scene);
 		this.skyways.sync(this.threeScene, scene);
-		syncBlocks(this.blocks, scene);
 		this.dirty = false;
 	}
 }

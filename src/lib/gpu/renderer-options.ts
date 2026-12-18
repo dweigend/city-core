@@ -1,7 +1,5 @@
 /** Construction options, frame measurements and defaults shared by CityRenderer and its stage. */
 
-import { defaults as blockDefaults } from './placeholder-blocks.ts';
-
 /** Sizing, canvas ownership and streaming settings at renderer construction. */
 export interface CityRendererOptions {
 	/** Streaming radius in meters. Zero or null (default) selects the finite terrain crop. */
@@ -31,6 +29,5 @@ export const defaults = {
 	canvasHeight: 600,
 	exposure: 1.05,
 	fogNear: 70,
-	fogFar: 180,
-	blocks: blockDefaults.layout
+	fogFar: 180
 } as const;

@@ -1,35 +1,113 @@
-/** Explore a CityScene with the shared viewport and controls. */
+/** Explore a valley city with Terrain, Grid, Paths, City massing, and Skyways. */
 
-import type { CityScene } from 'city-core';
+import { City, Grid, Paths, Skyways, Terrain } from 'city-core';
 import { createCityTemplate } from 'city-template';
 
-const template = await createCityTemplate({ seed: 42, title: 'CityScene' });
-const scene: CityScene = template.scene;
-const { camera, controls, gui, dispose } = template;
-camera.position.set(14, 11, 14);
-controls.target.set(0, 1.5, 0);
+const { scene, renderer, camera, controls, gui, dispose } = await createCityTemplate({
+	seed: 42,
+	title: 'city-core'
+});
+
+const terrain = new Terrain({
+	name: 'valley',
+	size: 256,
+	spacing: 4,
+	relief: 26,
+	sea: 3.5,
+	runoff: 0.65,
+	riverPattern: 'bend',
+	sinuosity: 0.72
+});
+
+const grid = new Grid({
+	name: 'city',
+	region: [
+		[-100, -84],
+		[100, -84],
+		[100, 84],
+		[-100, 84]
+	],
+	adapt: { terrain: 'height', shore: 'clip' }
+});
+grid.add(
+	new Grid({
+		name: 'west',
+		pattern: 'quad',
+		cellSize: 36,
+		region: [
+			[-100, -84],
+			[0, -84],
+			[0, 84],
+			[-100, 84]
+		]
+	}),
+	new Grid({
+		name: 'east',
+		pattern: 'polygons',
+		cellSize: 36,
+		region: [
+			[0, -84],
+			[100, -84],
+			[100, 84],
+			[0, 84]
+		]
+	})
+);
+
+const paths = new Paths({ laneWidth: 3.2, maxWidth: 10, quayWidth: 7, bridgeSpan: 60 });
+const city = new City({
+	massing: { floorHeight: 4, minFloors: 2, maxFloors: 12, setbacks: true }
+});
+const skyways = new Skyways({ maxGrade: 0.06, headroom: 2.6, width: 2.4 });
+skyways.add(
+	new Skyways({ name: 'spine', pattern: 'spine', spineLevel: 2 }),
+	new Skyways({ name: 'spiral', pattern: 'spiral' }),
+	new Skyways({
+		name: 'tags',
+		pattern: 'tags',
+		tagRule: { from: '*', to: '*', skyDeck: true },
+		maxLinks: 12
+	})
+);
+
+scene.add(terrain, grid, paths, city, skyways);
+
+camera.far = 1400;
+camera.updateProjectionMatrix();
+camera.position.set(135, 115, 155);
+controls.target.set(0, 12, 0);
+controls.update();
+
+renderer.threeScene.fog = null;
+renderer.gridStyle.visible = false;
+renderer.skywaysStyle.cores = false;
+renderer.terrainStyle.contours = 0.12;
 
 const state = {
 	seed: scene.seed,
 	reroll: () => scene.reroll(),
-	tick: () => scene.tick(),
-	togglePlay: () => (scene.playing ? scene.pause() : scene.play()),
-	reset: () => scene.reset(),
 	logJSON: () => console.log(JSON.stringify(scene.toJSON(), null, 2))
 };
 
-gui.add(state, 'seed', 0, 0xffffffff, 1).listen().onFinishChange((seed: number) => {
-	scene.setValues({ seed });
-});
-gui.add(scene, 'step').disable().listen();
+gui
+	.add(state, 'seed', 0, 0xffffffff, 1)
+	.listen()
+	.onFinishChange((seed: number) => {
+		scene.setValues({ seed });
+	});
 gui.add(state, 'reroll');
-gui.add(state, 'tick');
-const play = gui.add(state, 'togglePlay').name('play');
-gui.add(state, 'reset');
 gui.add(state, 'logJSON');
+
+const layers = gui.addFolder('Layers');
+layers.add(renderer.gridStyle, 'visible').name('grid');
+layers.add(renderer.pathsStyle, 'visible').name('paths');
+layers.add(renderer.cityStyle, 'visible').name('city');
+layers.add(renderer.skywaysStyle, 'visible').name('skyways');
+layers.add(renderer.skywaysStyle, 'cores').name('skyway cores');
+layers.add(renderer.terrainStyle, 'contours', 0, 1, 0.05).name('contours');
+
 scene.addEventListener('change', () => {
 	state.seed = scene.seed;
-	play.name(scene.playing ? 'pause' : 'play');
 });
 
 export { dispose };
