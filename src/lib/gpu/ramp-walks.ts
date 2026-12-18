@@ -31,7 +31,7 @@ export interface WalkLayout {
 	readonly held: Set<Junction>;
 }
 
-const margin = { zone: 11, clearance: 0.75, overlap: 0.25, trim: 4, grounded: 3 };
+const margin = { zone: 11, clearance: 0.25, overlap: 0.25, trim: 4, grounded: 3 };
 
 /** Index shared by an ordinary strip and its possible replacement at a ramp. */
 export function endIndex(edge: Street, node: Junction): number {
@@ -95,7 +95,7 @@ function gather(head: Bridgehead, layout: WalkLayout): void {
 	const mouth = { point: entry, half, axis: back };
 	ends.set(endIndex(street, ahead ? street.to : street.from), { hub, mouth });
 	hub.arms.push(
-		{ point: entry, axis: forward, half: seat.half },
+		{ point: entry, axis: forward, half },
 		{ point: hub.point.clone().addScaledVector(back, margin.trim), axis: back, half }
 	);
 	const zone = forecourt(head);
@@ -137,6 +137,10 @@ function redirect(
 	const lateral = new Vector2(-forward.y, forward.x);
 	const origin = hub.point;
 	const arrival = hubs[across(edge, stop).index].point.clone().sub(origin);
+	if (arrival.length() < head.seat.half) {
+		chosen.delete(edge);
+		return;
+	}
 	if (arrival.dot(forward) <= 0) {
 		ends.set(endIndex(edge, stop), { hub });
 		return;
@@ -145,12 +149,16 @@ function redirect(
 	const reach = head.seat.half + half + margin.clearance;
 	const shift = arrival.dot(lateral);
 	const inland = -Math.sign(lateral.dot(new Vector2(...head.far).sub(origin)));
-	const sign = Math.abs(shift) > reach ? Math.sign(shift) : inland;
+	const sign = Math.abs(shift) > 1e-3 ? Math.sign(shift) : inland;
 	const point = origin.clone().addScaledVector(lateral, reach * sign);
 	const [street, from] = straighten(layout, edge, stop, point);
 	held.add(from);
-	const axis = hubs[across(street, from).index].point.clone().sub(point).normalize();
-	const mouth = { point, axis, half };
+	const heading = hubs[across(street, from).index].point.clone().sub(point);
+	if (heading.lengthSq() < 1e-6 || heading.dot(point.clone().sub(origin)) <= 0) {
+		ends.set(endIndex(street, from), { hub });
+		return;
+	}
+	const mouth = { point, axis: heading.normalize(), half };
 	hub.arms.push(mouth);
 	ends.set(endIndex(street, from), { hub, mouth });
 }

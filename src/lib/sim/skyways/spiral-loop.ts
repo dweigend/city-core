@@ -12,6 +12,8 @@ export interface LoopSample {
 	readonly at: number;
 }
 
+const maxExtraOffset = 2.0;
+
 /** Offsets a convex/concave tower footprint outward by at least offset and enforces minPerim. */
 export function buildOffsetLoop(
 	ring: readonly Vec2[],
@@ -23,6 +25,7 @@ export function buildOffsetLoop(
 	const base = offsetRing(ring, center, offset);
 	const perim = ringPerimeter(base);
 	const extra = perim < minPerim ? (minPerim - perim) / (2 * Math.PI) : 0;
+	if (extra > maxExtraOffset) return null;
 	const pts = extra > 0.05 ? offsetRing(ring, center, offset + extra) : base;
 	const out: LoopSample[] = [{ pt: pts[0], at: 0 }];
 	let at = 0;

@@ -84,25 +84,52 @@ function fitLandSpiral(
 			target.inputs
 		);
 		if (!fitted) continue;
-		const run: SkywayRun = Object.freeze({
-			key,
-			child: target.child,
-			kind: 'spiral',
-			sections: fitted.sections,
-			thickness: target.inputs.thickness,
-			grade: fitted.grade,
-			length: fitted.length,
-			rise: fitted.reachableSummitY - fitted.startY,
-			capStart: 'round',
-			capEnd: 'round'
-		});
-		target.reservations.reserveRun(run);
-		target.runs.push(run);
-		const hasOffRamp = attachSpiralOffRamp(target, run, land);
-		attachSpiralDocks(target, run, tower);
-		emitSummitCore(target, cores, key, tower, fitted, !hasOffRamp);
-		return;
+		if (stageSpiralTower(target, cores, key, land, tower, fitted)) return;
 	}
+}
+
+function stageSpiralTower(
+	target: SpiralAttachTarget,
+	cores: SkywayCoreMarker[],
+	key: string,
+	land: number,
+	tower: CityUnit,
+	fitted: {
+		readonly sections: SkywayRun['sections'];
+		readonly length: number;
+		readonly grade: number;
+		readonly startY: number;
+		readonly reachableSummitY: number;
+	}
+): boolean {
+	const run: SkywayRun = Object.freeze({
+		key,
+		child: target.child,
+		kind: 'spiral',
+		sections: fitted.sections,
+		thickness: target.inputs.thickness,
+		grade: fitted.grade,
+		length: fitted.length,
+		rise: fitted.reachableSummitY - fitted.startY,
+		capStart: 'round',
+		capEnd: 'round'
+	});
+	const staging: SpiralAttachTarget = {
+		...target,
+		reservations: target.reservations.clone(),
+		runs: [run],
+		patches: [],
+		reports: []
+	};
+	staging.reservations.reserveRun(run);
+	const hasOffRamp = attachSpiralOffRamp(staging, run, land);
+	if (!hasOffRamp && attachSpiralDocks(staging, run, tower) === 0) return false;
+	target.reservations.copyFrom(staging.reservations);
+	target.runs.push(...staging.runs);
+	target.patches.push(...staging.patches);
+	target.reports.push(...staging.reports);
+	emitSummitCore(target, cores, key, tower, fitted, !hasOffRamp);
+	return true;
 }
 
 function emitSummitCore(

@@ -35,16 +35,15 @@ export function attachSpiralOffRamp(
 	const groundPorts = [...target.world.portByKey.values()].filter(
 		(p) => p.kind === 'ground' && p.landmass === landmass
 	);
-	const maxIdx = Math.min(8, spiral.sections.length - 2);
-	for (let i = 0; i <= maxIdx; i += 2) {
+	for (let i = 0; i <= Math.min(8, spiral.sections.length - 2); i += 2) {
 		const [s0, s1] = [spiral.sections[i], spiral.sections[i + 1]];
 		const backDir = unitXZ(s0.point[0] - s1.point[0], s0.point[2] - s1.point[2]);
 		const ranked = groundPorts
 			.map((port) => ({ port, score: scoreOffRampPort(s0, backDir, port, target.inputs) }))
 			.filter((it): it is { readonly port: Port; readonly score: number } => it.score !== null)
-			.sort((a, b) => a.score - b.score)
-			.slice(0, 8);
-		if (ranked.some(({ port }) => tryOffRamp(target, spiral, s0, backDir, port))) return true;
+			.sort((a, b) => a.score - b.score);
+		if (ranked.slice(0, 8).some(({ port }) => tryOffRamp(target, spiral, s0, backDir, port)))
+			return true;
 	}
 	return false;
 }
@@ -54,7 +53,7 @@ export function attachSpiralDocks(
 	target: SpiralAttachTarget,
 	spiral: SkywayRun,
 	tower: CityUnit
-): void {
+): number {
 	const ports = [...target.world.portByKey.values()].filter(
 		(p) => p.unit === tower.key && p.kind !== 'core' && p.kind !== 'ground'
 	);
@@ -68,6 +67,7 @@ export function attachSpiralDocks(
 			count++;
 		}
 	}
+	return count;
 }
 
 function scoreOffRampPort(
@@ -103,12 +103,11 @@ function tryOffRamp(
 		{ step: 1.0, minHandle: 3.0, yCurve: 'linear' }
 	);
 	if (sampled.maxGrade > inputs.maxGrade + 1e-4) return false;
-	const hit = checkSectionsClear(world.clearance, sampled.sections, {
-		thickness: inputs.thickness,
-		headroom: inputs.headroom,
-		allowGroundTouch: true
-	});
-	if (hit || reservations.checkClash(sampled.sections, inputs.clashGap, new Set([key, spiral.key])))
+	const opts = { thickness: inputs.thickness, headroom: inputs.headroom, allowGroundTouch: true };
+	if (
+		checkSectionsClear(world.clearance, sampled.sections, opts) ||
+		reservations.checkClash(sampled.sections, inputs.clashGap, new Set([key, spiral.key]))
+	)
 		return false;
 	const run: SkywayRun = Object.freeze({
 		key,
@@ -135,13 +134,15 @@ function nearestSectionForPort(
 	inputs: SkywaysInputs
 ): Section | null {
 	let best: Section | null = null;
-	let bestDist = Infinity;
+	let bestScore = Infinity;
 	for (const s of sections) {
-		if (Math.abs(s.point[1] - port.point[1]) > inputs.maxOutdoorRise) continue;
+		const dy = Math.abs(s.point[1] - port.point[1]);
 		const dist = Math.hypot(s.point[0] - port.point[0], s.point[2] - port.point[2]);
-		if (dist < limits.minDock || dist > limits.maxDock) continue;
-		if (facingCos(port.point, port.normal, s.point) >= 0.35 && dist < bestDist)
-			[bestDist, best] = [dist, s];
+		if (dy > inputs.maxOutdoorRise || dist < limits.minDock || dist > limits.maxDock) continue;
+		if (dy > Math.max(0.1, Math.max(0.15, dist - s.left - 0.04) * inputs.maxGrade * 0.9)) continue;
+		const score = dist + dy * 12;
+		if (facingCos(port.point, port.normal, s.point) >= 0.35 && score < bestScore)
+			[bestScore, best] = [score, s];
 	}
 	return best;
 }
@@ -157,19 +158,22 @@ function tryDockBridge(
 	const key = `${spiral.key}-dock-${port.level}`;
 	const [ux, uz] = unitXZ(port.point[0] - sec.point[0], port.point[2] - sec.point[2]);
 	const r = sec.left + 0.04;
-	const startPt = [sec.point[0] + ux * r, sec.point[1], sec.point[2] + uz * r] as const;
+	const startY = Math.abs(sec.point[1] - port.point[1]) <= 0.1 ? port.point[1] : sec.point[1];
+	const startPt = [sec.point[0] + ux * r, startY, sec.point[2] + uz * r] as const;
 	const span = Math.hypot(port.point[0] - startPt[0], port.point[2] - startPt[2]);
-	if (span < 0.6) return false;
+	if (span < 0.15) return false;
 	const half = Math.max(0.75, Math.min(inputs.width * 0.45, port.width * 0.5));
 	const sampled = buildChordSections(
 		{ point: startPt, dirXZ: [ux, uz], halfWidth: half },
 		{ point: port.point, dirXZ: unitXZ(-port.normal[0], -port.normal[2]), halfWidth: half },
-		{ step: 0.55, minHandle: Math.min(0.6, span * 0.3) }
+		{ step: Math.min(0.55, span * 0.5), minHandle: Math.min(0.6, span * 0.3) }
 	);
-	if (sampled.maxGrade > inputs.maxGrade + 1e-4) return false;
 	const opts = { thickness: inputs.thickness, headroom: inputs.headroom, endIgnoreUnit: unitKey };
-	if (checkSectionsClear(world.clearance, sampled.sections, opts)) return false;
-	if (reservations.checkClash(sampled.sections, inputs.clashGap, new Set([key, spiral.key])))
+	if (
+		sampled.maxGrade > inputs.maxGrade + 1e-4 ||
+		checkSectionsClear(world.clearance, sampled.sections, opts) ||
+		reservations.checkClash(sampled.sections, inputs.clashGap, new Set([key, spiral.key]))
+	)
 		return false;
 	commitDock(target, key, spiral.key, port, sampled, half, span);
 	return true;
@@ -202,13 +206,8 @@ function commitDock(
 	});
 	t.reservations.reserveRun(run);
 	t.runs.push(run);
-	const flares = buildFacadeFlarePatches(t.world.clearance, port, port.point[1], half, {
-		key,
-		child: t.child,
-		thickness,
-		headroom,
-		flareOut: Math.min(0.65, span * 0.35)
-	});
+	const flare = { key, child: t.child, thickness, headroom, flareOut: Math.min(0.65, span * 0.35) };
+	const flares = buildFacadeFlarePatches(t.world.clearance, port, port.point[1], half, flare);
 	for (const p of flares) t.reservations.reservePatch(p);
 	t.patches.push(...flares);
 	const r3 = (v: number) => Math.round(v * 1000) / 1000;

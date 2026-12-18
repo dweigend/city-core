@@ -189,20 +189,6 @@ function commitShortcut(
 	t.reports.push(Object.freeze({ key, feasible: true, length: r3(s.length), rise: r3(rise) }));
 }
 
-function emitCoreReport(target: SpineShortcutTarget, key: string, unit: CityUnit): void {
-	if (unit.floors >= 5 && !target.coredUnits.has(unit.key)) {
-		target.coredUnits.add(unit.key);
-		target.cores.push(
-			Object.freeze({
-				key: `${target.child}:core-${unit.key}`,
-				child: target.child,
-				unit: unit.key,
-				center: unit.coreCenter,
-				radius: unit.coreRadius,
-				bottomY: unit.highGroundY,
-				topY: unit.topY
-			})
-		);
-	}
+function emitCoreReport(target: SpineShortcutTarget, key: string, _unit: CityUnit): void {
 	target.reports.push(Object.freeze({ key, feasible: false, reason: 'needs-core' }));
 }

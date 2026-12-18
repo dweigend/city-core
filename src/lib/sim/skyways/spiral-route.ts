@@ -32,7 +32,7 @@ interface TraceParams {
 
 const limits = {
 	minWidth: 1.5,
-	minClimb: 3.0,
+	minClimb: 4.0,
 	minLength: 22,
 	stepArc: 2.2,
 	smoothStep: 1.5,
@@ -67,12 +67,7 @@ export function fitTowerSpiral(
 	if (!loop) return null;
 	const baseY = tower.highGroundY + inputs.headroom + inputs.thickness + 0.22;
 	const midY = Math.max(baseY + floorHeight * 2, (tower.highGroundY + tower.topY) * 0.45);
-	const startYs = [
-		baseY,
-		baseY + floorHeight * 2,
-		midY,
-		Math.max(baseY, tower.topY - floorHeight * 3)
-	];
+	const startYs = [baseY, baseY + floorHeight, baseY + floorHeight * 2, midY];
 	let best: FittedSpiral | null = null;
 	for (const startY of startYs) {
 		const cand = searchAtLevel(clearance, reservations, tower, key, loop, startY, half, inputs);
