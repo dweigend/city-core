@@ -16,7 +16,7 @@ A lean core for a procedural city-builder sandbox: deterministic headless simula
 
 ![Procedural noise fields compared as contour maps and cross-sections: simplex fBm, ridged noise, domain warping and droplet erosion](docs/assets/terrain-noise-and-erosion.png)
 
-*Terrain building blocks. See [docs/terrain-principles.md](docs/terrain-principles.md).*
+_Terrain building blocks. See [docs/terrain-principles.md](docs/terrain-principles.md)._
 
 ## Architecture
 
@@ -26,15 +26,15 @@ Layers build on each other in dependency order:
 CityScene → Terrain → Grid → Space → Paths → City → Skyways
 ```
 
-| Layer | Owns |
-| --- | --- |
-| `CityScene` | Seed, clock and scene tree |
-| `Terrain` | Ground, water and the river valley |
-| `Grid` | Cell addresses and shared edges (square, hex, Voronoi, polar, organic parcels, …) |
-| `Space` | 3D cells, district seams, portals and an optional ceiling |
-| `Paths` | Streets, bridges and walking connections |
-| `City` | Blocks, squares and optional stepped building massing |
-| `Skyways` | Composable multi-level connections between buildings |
+| Layer       | Owns                                                                              |
+| ----------- | --------------------------------------------------------------------------------- |
+| `CityScene` | Seed, clock and scene tree                                                        |
+| `Terrain`   | Ground, water and the river valley                                                |
+| `Grid`      | Cell addresses and shared edges (square, hex, Voronoi, polar, organic parcels, …) |
+| `Space`     | 3D cells, district seams, portals and an optional ceiling                         |
+| `Paths`     | Streets, bridges and walking connections                                          |
+| `City`      | Blocks, squares and optional stepped building massing                             |
+| `Skyways`   | Composable multi-level connections between buildings                              |
 
 Key principles:
 
@@ -52,12 +52,22 @@ import { City, CityRenderer, CityScene, Grid, Paths, Terrain } from 'city-core';
 const scene = new CityScene({ seed: 42 });
 const grid = new Grid({
 	cellSize: 24,
-	region: [[-120, -100], [120, -100], [120, 100], [-120, 100]],
+	region: [
+		[-120, -100],
+		[120, -100],
+		[120, 100],
+		[-120, 100]
+	],
 	adapt: { terrain: 'height', shore: 'clip' }
 });
 const paths = new Paths({ laneWidth: 3.2, maxWidth: 10, bridgeSpan: 60, maxGrade: 0.08 });
 const city = new City({ massing: { floorHeight: 4, minFloors: 2, maxFloors: 12, setbacks: true } });
-scene.add(new Terrain({ size: 256, spacing: 4, relief: 28, sea: 3.5, runoff: 0.65 }), grid, paths, city);
+scene.add(
+	new Terrain({ size: 256, spacing: 4, relief: 28, sea: 3.5, runoff: 0.65 }),
+	grid,
+	paths,
+	city
+);
 
 console.log(paths.network.edges.length, paths.plan.bridges.length, city.snapshot.blocks.length);
 
@@ -87,17 +97,17 @@ bun run build                   # production build of the preview app
 
 Every page mounts the same split view: an editable TypeScript scene script on the left, the live WebGPU viewport with a `lil-gui` panel on the right.
 
-| Route | Shows |
-| --- | --- |
-| `/` | Starter playground: a valley city with Terrain, Grid, Paths, City massing and Skyways |
-| `/lab/terrain` | Terrain relief, rivers and grid readouts |
-| `/lab/grid` | Grid patterns, district seams and terrain adaptation |
-| `/lab/space` | 3D Space zones, portals and ceiling profiles |
-| `/lab/space/simple` | A minimal Space introduction |
-| `/lab/city-flow` | Automatic streets, bridges, blocks and local edits |
-| `/lab/city-ports` | Stepped building massing and derived docking ports |
-| `/lab/skyways` | Composable Skyways patterns, clearance checks and live loads |
-| `/lab/skyways-live` | A closed-loop host demo driving live Skyways loads |
+| Route               | Shows                                                                                 |
+| ------------------- | ------------------------------------------------------------------------------------- |
+| `/`                 | Starter playground: a valley city with Terrain, Grid, Paths, City massing and Skyways |
+| `/lab/terrain`      | Terrain relief, rivers and grid readouts                                              |
+| `/lab/grid`         | Grid patterns, district seams and terrain adaptation                                  |
+| `/lab/space`        | 3D Space zones, portals and ceiling profiles                                          |
+| `/lab/space/simple` | A minimal Space introduction                                                          |
+| `/lab/city-flow`    | Automatic streets, bridges, blocks and local edits                                    |
+| `/lab/city-ports`   | Stepped building massing and derived docking ports                                    |
+| `/lab/skyways`      | Composable Skyways patterns, clearance checks and live loads                          |
+| `/lab/skyways-live` | A closed-loop host demo driving live Skyways loads                                    |
 
 ## Project layout
 

@@ -10,27 +10,27 @@ Every page mounts the same split view: an editable TypeScript scene script on th
 
 ## Shared Shell & Files
 
-| File | Role |
-| --- | --- |
-| [`playground-shell.ts`](playground-shell.ts) | Mounts the split view (editor, splitter, error bar, viewport) and debounces reruns. Every page uses it. |
-| [`code-editor.ts`](code-editor.ts) | CodeMirror editor with TypeScript highlighting and the `Ctrl/Cmd+Enter` run shortcut. |
-| [`script-runner.ts`](script-runner.ts) | Runs one script at a time in the viewport, provides the virtual imports (`city-core`, `three`, `three/webgpu`, `three/tsl`, addons, `city-template`) and tears down the previous run. |
-| [`script-imports.ts`](script-imports.ts) | Transpiles the editor buffer with TypeScript and binds the virtual modules for a single run. |
-| [`viewport-template.ts`](viewport-template.ts) | `createCityTemplate`: sets up `CityScene`, `CityRenderer`, camera, orbit controls, GUI, stats and teardown. |
-| [`default-scene-script.txt`](default-scene-script.txt) | Starter script for `/`: a valley city with Terrain, Grid, Paths, City massing and Skyways. |
+| File                                                   | Role                                                                                                                                                                                  |
+| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`playground-shell.ts`](playground-shell.ts)           | Mounts the split view (editor, splitter, error bar, viewport) and debounces reruns. Every page uses it.                                                                               |
+| [`code-editor.ts`](code-editor.ts)                     | CodeMirror editor with TypeScript highlighting and the `Ctrl/Cmd+Enter` run shortcut.                                                                                                 |
+| [`script-runner.ts`](script-runner.ts)                 | Runs one script at a time in the viewport, provides the virtual imports (`city-core`, `three`, `three/webgpu`, `three/tsl`, addons, `city-template`) and tears down the previous run. |
+| [`script-imports.ts`](script-imports.ts)               | Transpiles the editor buffer with TypeScript and binds the virtual modules for a single run.                                                                                          |
+| [`viewport-template.ts`](viewport-template.ts)         | `createCityTemplate`: sets up `CityScene`, `CityRenderer`, camera, orbit controls, GUI, stats and teardown.                                                                           |
+| [`default-scene-script.txt`](default-scene-script.txt) | Starter script for `/`: a valley city with Terrain, Grid, Paths, City massing and Skyways.                                                                                            |
 
 ## Routes & Labs
 
 Each lab folder holds its `+page.svelte`, an editable `*-script.txt` and a lab-specific viewer exposed to the script as an extra virtual import.
 
-| Route | Folder | Demonstrates |
-| --- | --- | --- |
-| `/` | [`+page.svelte`](+page.svelte) | Main playground with the full valley-city starter scene. |
-| `/lab/terrain` | [lab/terrain/](lab/terrain/) | Generative terrain: watershed, contours and grid metrics. |
-| `/lab/grid` | [lab/grid/](lab/grid/) | Adaptive grid across two districts; hover shows neighbors, click pins a cell. |
-| `/lab/space` | [lab/space/](lab/space/) | Space ceilings across two zones with a shared seam, ground and pin controls. |
-| `/lab/space/simple` | [lab/space/simple/](lab/space/simple/) | Minimal Space "Hello World". |
-| `/lab/city-flow` | [lab/city-flow/](lab/city-flow/) | Car-free river city: walking network over district presets. |
-| `/lab/city-ports` | [lab/city-ports/](lab/city-ports/) | CPU stepped building massing and derived dry docking ports. |
-| `/lab/skyways` | [lab/skyways/](lab/skyways/) | Skyways Core: multi-level gallery, spine, spiral, tags and live loads. |
-| `/lab/skyways-live` | [lab/skyways-live/](lab/skyways-live/) | Closed-loop Skyways host: topology → trips → requests with live loads. |
+| Route               | Folder                                 | Demonstrates                                                                  |
+| ------------------- | -------------------------------------- | ----------------------------------------------------------------------------- |
+| `/`                 | [`+page.svelte`](+page.svelte)         | Main playground with the full valley-city starter scene.                      |
+| `/lab/terrain`      | [lab/terrain/](lab/terrain/)           | Generative terrain: watershed, contours and grid metrics.                     |
+| `/lab/grid`         | [lab/grid/](lab/grid/)                 | Adaptive grid across two districts; hover shows neighbors, click pins a cell. |
+| `/lab/space`        | [lab/space/](lab/space/)               | Space ceilings across two zones with a shared seam, ground and pin controls.  |
+| `/lab/space/simple` | [lab/space/simple/](lab/space/simple/) | Minimal Space "Hello World".                                                  |
+| `/lab/city-flow`    | [lab/city-flow/](lab/city-flow/)       | Car-free river city: walking network over district presets.                   |
+| `/lab/city-ports`   | [lab/city-ports/](lab/city-ports/)     | CPU stepped building massing and derived dry docking ports.                   |
+| `/lab/skyways`      | [lab/skyways/](lab/skyways/)           | Skyways Core: multi-level gallery, spine, spiral, tags and live loads.        |
+| `/lab/skyways-live` | [lab/skyways-live/](lab/skyways-live/) | Closed-loop Skyways host: topology → trips → requests with live loads.        |
