@@ -95,10 +95,18 @@ function appendTierTriangles(
 	appendHorizontalCap(positions, stations[0].ring, stations[0].y, false);
 }
 
-// A uniform scale moves each facet inward by its pivot distance times (1 - scale).
+// Extruded tiers use exact mitred walls + cap offsets; profiled tiers scale by min plane distance.
 function insetCore(tier: TierVolume, inset: number): readonly ProfileStation[] {
 	const profile = tierProfile(tier);
 	if (inset <= 0) return profile;
+	if (!tier.profile) {
+		const midY = (tier.bottomY + tier.topY) / 2;
+		const walls = insetTierProfile(tier, inset, 0, 0);
+		return [
+			{ y: Math.min(midY, tier.bottomY + inset), ring: walls[0].ring },
+			{ y: Math.max(midY, tier.topY - inset), ring: walls[walls.length - 1].ring }
+		];
+	}
 	const [cx, cz] = ringCentroid(tier.ring);
 	const { bottomY, topY, openTop } = tier;
 	const fraction = openTop && profile.length === 2 ? 0.25 : 0.5;
