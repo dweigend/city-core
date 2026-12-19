@@ -138,6 +138,7 @@ export type {
 	SpacePoint,
 	SpaceZoneName
 } from './sim/space/space-queries.ts';
+export * from './sim/spectrum/index.ts';
 export { Terrain } from './sim/terrain/terrain.ts';
 export type {
 	RiverPattern,
