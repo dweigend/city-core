@@ -21,6 +21,7 @@ Headless, deterministic CPU simulations. Data in, plain objects and typed arrays
 | [city/](sim/city/)                                                               | `City`: blocks, massing and unit ports                                  |
 | [skyways/](sim/skyways/)                                                         | `Skyways`: elevated links, patterns, clearance and audit                |
 | [envelope/](sim/envelope/)                                                       | `Envelope` & `RecipeLibrary`: declarative grammars and 5-slot recipes   |
+| [spectrum/](sim/spectrum/)                                                       | Style Spectrum: continuous parametric cell grammar & indexed sweep      |
 | [city-scene.ts](sim/city-scene.ts)                                               | `CityScene`, the root node                                              |
 | [city-node.ts](sim/city-node.ts)                                                 | `CityNode` base: inputs, children, change events                        |
 | [ports.ts](sim/ports.ts)                                                         | Shared port, link and vector types                                      |
