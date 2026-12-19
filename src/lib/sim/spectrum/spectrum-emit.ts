@@ -2,7 +2,14 @@
 
 import { smoothstep } from 'three/src/math/MathUtils.js';
 import type { Scope } from '../envelope/envelope-scope.ts';
-import { type CellContext, SLOTS, type SpectrumBuffers } from './spectrum-types.ts';
+import {
+	type CellContext,
+	DRIFT_PACK_SCALE,
+	LINING_PACK_SCALE,
+	MINERAL_COUNT,
+	SLOTS,
+	type SpectrumBuffers
+} from './spectrum-types.ts';
 
 const CONTOUR = SLOTS * 3;
 
@@ -56,9 +63,7 @@ function emitFlat(
 	for (let slot = 0; slot < count; slot++) {
 		const point = ring * CONTOUR + 3 * slot;
 		const target = vertex * 3;
-		positions[target] = contours[point];
-		positions[target + 1] = contours[point + 1];
-		positions[target + 2] = contours[point + 2];
+		copyPoint(positions, target, contours, point);
 		normals[target] = x;
 		normals[target + 1] = y;
 		normals[target + 2] = z;
@@ -117,14 +122,23 @@ function writeStripVertex(
 	const length = Math.sqrt(nx * nx + ny * ny + nz * nz);
 	const scale = length > 0 ? 1 / length : 0;
 	const target = vertex * 3;
-	const point = start + 3 * slot;
-	positions[target] = contours[point];
-	positions[target + 1] = contours[point + 1];
-	positions[target + 2] = contours[point + 2];
+	copyPoint(positions, target, contours, start + 3 * slot);
 	normals[target] = nx * scale;
 	normals[target + 1] = ny * scale;
 	normals[target + 2] = length > 0 ? nz * scale : 1;
 }
+
+function copyPoint(
+	positions: Float32Array,
+	target: number,
+	contours: Float64Array,
+	point: number
+): void {
+	positions[target] = contours[point];
+	positions[target + 1] = contours[point + 1];
+	positions[target + 2] = contours[point + 2];
+}
+
 function tangent(
 	points: Float64Array,
 	start: number,
@@ -174,8 +188,8 @@ function writeCellMeta(
 	context: CellContext
 ): void {
 	const fade = smoothstep(context.radius, 0.04, 0.28);
-	const mineral = Math.floor(context.mineral * 5);
-	const packed = Math.floor(context.drift * 1000) + context.lining * 0.999;
+	const mineral = Math.floor(context.mineral * MINERAL_COUNT);
+	const packed = Math.floor(context.drift * DRIFT_PACK_SCALE) + context.lining * LINING_PACK_SCALE;
 	for (let i = 4 * first; i < 4 * end; i += 4) {
 		target[i] = context.accent;
 		target[i + 1] = fade;

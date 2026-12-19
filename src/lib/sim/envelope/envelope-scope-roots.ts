@@ -1,7 +1,7 @@
-/**
- * Root Wall and optional Roof scope extraction (`volumeToScopes`) for every tier of an `EnvelopeVolume` (A6, A9).
- */
+/** Extracts root walls and optional trapezoidal roof scopes for each Envelope tier. */
 
+import { Vector2 } from 'three/src/math/Vector2.js';
+import type { Vec2 } from '../ports.ts';
 import {
 	type EnvelopeAttributes,
 	frameToScope,
@@ -20,12 +20,13 @@ import {
 } from './scope-frame.ts';
 import { type ProfileStation, tierProfile, widestProfileRing } from './volume-profile.ts';
 
+const PARALLEL_TOLERANCE = 1e-5;
 const MIN_EDGE = 1e-6;
 const SMOOTH_ANGLE_DEG = 35;
 const FULL_FRAC: readonly [number, number] = Object.freeze([0, 1]);
 const EMPTY_ATTRS: EnvelopeAttributes = Object.freeze({});
 
-/** Extracts outward-facing Wall scopes and optional Roof scopes from closed quad caps. */
+/** Extracts outward-facing Wall scopes and optional Roof scopes from closed trapezoidal caps. */
 export function volumeToScopes(
 	volume: EnvelopeVolume,
 	floorHeight: number,
@@ -86,14 +87,13 @@ function buildRootScope(
 ): Scope {
 	const azimuth = normalAzimuthDeg(frame.w[0], frame.w[2]);
 	const orientation = azimuthToOrientation(azimuth);
-	const edgeRole = resolveEdgeRole(tier.edgeRoles, edgeIndex, orientation);
 	const wallKey = `${tier.key}/e${edgeIndex}`;
 	const context: ScopeContext = Object.freeze({
 		unitKey,
 		wallKey,
 		tier: tier.tierIndex,
 		edgeIndex,
-		edgeRole,
+		edgeRole: resolveEdgeRole(tier.edgeRoles, edgeIndex, orientation),
 		orientation,
 		azimuth,
 		tilt: normalTiltDeg(frame.w[1]),
@@ -106,14 +106,24 @@ function buildRootScope(
 		isTerrace: tier.isTerrace,
 		isTierTop: false
 	});
+	return rootScope(context, frame, profile, tier.bottomY, tier.topY);
+}
+
+function rootScope(
+	context: ScopeContext,
+	frame: TrapezoidFrame,
+	profile: readonly ProfileStation[],
+	y0: number,
+	y1: number
+): Scope {
 	return frameToScope({
-		key: wallKey,
-		label: 'Wall',
+		key: context.wallKey,
+		label: context.isTierTop ? 'Roof' : 'Wall',
 		depth: 0,
 		frame,
 		sizeZ: 0,
-		y0: tier.bottomY,
-		y1: tier.topY,
+		y0,
+		y1,
 		uFrac: FULL_FRAC,
 		context,
 		attrs: EMPTY_ATTRS,
@@ -130,38 +140,34 @@ function appendTierRoof(
 ): void {
 	const topRing = profile[profile.length - 1].ring;
 	if (tier.openTop || topRing.length !== 4) return;
-	const [a, b, c, d] = topRing;
 	const y = tier.topY;
-	const frame = buildTrapezoidFrame(a, b, y, d, c, y);
+	const frame = roofFrame(topRing, y);
 	if (!frame || frame.w[1] <= 0.5) return;
-	const key = `${tier.key}/roof`;
-	scopes.push(
-		frameToScope({
-			key,
-			label: 'Roof',
-			depth: 0,
-			frame,
-			sizeZ: 0,
-			y0: y,
-			y1: y,
-			uFrac: FULL_FRAC,
-			context: roofContext(unitKey, key, tier, frame, floorHeight),
-			attrs: EMPTY_ATTRS,
-			profile
-		})
-	);
+	const context = roofContext(unitKey, tier, frame, floorHeight);
+	scopes.push(rootScope(context, frame, profile, y, y));
+}
+
+function roofFrame([a, b, c, d]: readonly Vec2[], y: number): TrapezoidFrame | null {
+	if (parallel(a, b, d, c)) return buildTrapezoidFrame(a, b, y, d, c, y);
+	if (parallel(b, c, a, d)) return buildTrapezoidFrame(b, c, y, a, d, y);
+	return null;
+}
+
+function parallel(a: Vec2, b: Vec2, c: Vec2, d: Vec2): boolean {
+	const first = new Vector2(b[0] - a[0], b[1] - a[1]);
+	const second = new Vector2(d[0] - c[0], d[1] - c[1]);
+	return Math.abs(first.cross(second)) <= PARALLEL_TOLERANCE * first.length() * second.length();
 }
 
 function roofContext(
 	unitKey: string,
-	key: string,
 	tier: TierVolume,
 	frame: TrapezoidFrame,
 	floorHeight: number
 ): ScopeContext {
 	return Object.freeze({
 		unitKey,
-		wallKey: key,
+		wallKey: `${tier.key}/roof`,
 		tier: tier.tierIndex,
 		edgeIndex: 0,
 		edgeRole: 'side',

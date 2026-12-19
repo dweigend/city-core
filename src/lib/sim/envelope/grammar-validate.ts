@@ -152,9 +152,9 @@ function validateRepeatExtras(
 	if (rule.datum && (rule.repeat !== 'y' || partCount !== 1)) {
 		throw new RangeError(`Rule '${path}' datum: true is only allowed on repeat: 'y' with 1 part`);
 	}
-	if (rule.stations && (rule.repeat !== 'y' || partCount !== 1 || rule.datum)) {
+	if (rule.stations && (rule.repeat !== 'y' || partCount !== 1 || rule.datum || fit === 'pack')) {
 		throw new RangeError(
-			`Rule '${path}' stations: true requires repeat: 'y', 1 part, and no datum`
+			`Rule '${path}' stations: true requires repeat: 'y', 1 part, and no datum or pack`
 		);
 	}
 	if (rule.stagger !== undefined && (rule.datum || fit === 'pack')) {

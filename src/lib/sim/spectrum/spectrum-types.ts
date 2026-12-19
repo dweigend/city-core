@@ -2,6 +2,8 @@
 
 import type { Scope } from '../envelope/envelope-scope.ts';
 import type { RuleMap } from '../envelope/grammar-rules.ts';
+import { validateRules } from '../envelope/grammar-validate.ts';
+import { SPECTRUM_RANGES, validateSpectrumCoords } from '../envelope/spectrum-ranges.ts';
 import type { CellPose } from './spectrum-pose.ts';
 
 /** Continuous coordinates for geometry and live shading. */
@@ -30,20 +32,14 @@ export interface SpectrumParams {
 	chroma: number;
 }
 
-/** Inclusive coordinate bounds. */
-export const SPECTRUM_RANGES = {
-	cellScale: [1.2, 4.5],
-	stagger: [0, 1],
-	relief: [-1, 1],
-	taper: [0, 1],
-	hollow: [0, 1],
-	round: [0, 1],
-	turn: [0, 1],
-	bend: [-1, 1],
-	gap: [0, 0.35],
-	variation: [0, 1],
-	chroma: [0, 1]
-} as const satisfies Record<keyof SpectrumParams, readonly [number, number]>;
+export { SPECTRUM_RANGES };
+
+/** Number of mineral colors addressed by cell metadata. */
+export const MINERAL_COUNT = 5;
+/** Quantization steps for the integer drift channel. */
+export const DRIFT_PACK_SCALE = 1000;
+/** Fractional lining range below the next drift step. */
+export const LINING_PACK_SCALE = 0.999;
 
 const KEYS = Object.keys(SPECTRUM_RANGES) as (keyof SpectrumParams)[];
 
@@ -73,7 +69,7 @@ export type SpectrumPresetName = keyof typeof SPECTRUM_PRESETS;
 export const SPECTRUM_DEFAULTS = SPECTRUM_PRESETS['monolith-pods'];
 
 /** Volume-independent tiling rules for authored Envelope walls and roofs. */
-export const SPECTRUM_RULES: RuleMap = {
+export const SPECTRUM_RULES: RuleMap = validateRules({
 	Wall: {
 		repeat: 'y',
 		stations: true,
@@ -89,7 +85,7 @@ export const SPECTRUM_RULES: RuleMap = {
 		parts: [['Bay', { param: 'bayWidth' }]]
 	},
 	Bay: { part: 'spectrum' }
-};
+});
 
 /** Ready-to-apply Envelope options. */
 export interface SpectrumPlan {
@@ -102,13 +98,11 @@ export interface SpectrumPlan {
 export function validateSpectrumParams(input: unknown): asserts input is Partial<SpectrumParams> {
 	if (!input || typeof input !== 'object' || Array.isArray(input))
 		throw new RangeError('Spectrum params must be an object');
-	for (const [key, value] of Object.entries(input)) {
+	for (const key of Object.keys(input)) {
 		if (!Object.hasOwn(SPECTRUM_RANGES, key))
 			throw new RangeError(`Unknown Spectrum coordinate '${key}'`);
-		const [min, max] = SPECTRUM_RANGES[key as keyof SpectrumParams];
-		if (!Number.isFinite(value) || value < min || value > max)
-			throw new RangeError(`Spectrum ${key} must be in [${min}, ${max}]`);
 	}
+	validateSpectrumCoords(input as Record<string, unknown>);
 }
 
 /** Extracts Spectrum coordinates from Envelope attributes, falling back to defaults. */

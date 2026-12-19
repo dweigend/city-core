@@ -17,6 +17,7 @@ import {
 	type RuleOptions
 } from './grammar-rules.ts';
 import { assertAllowedKeys, freezeRef } from './grammar-when-validate.ts';
+import { validateSpectrumCoords } from './spectrum-ranges.ts';
 
 /** Every supported terminal part kind. */
 export const PART_KINDS: readonly PartKind[] = Object.freeze([
@@ -107,6 +108,7 @@ export function resolvePart(
 	rule: PartRule & Rule,
 	params: EnvelopeAttributes
 ): PartOutput {
+	if (rule.part === 'spectrum') validateSpectrumCoords(params);
 	const out: Record<string, string | number> = { part: rule.part };
 	if (rule.role !== undefined) out.role = rule.role;
 	if (rule.asset !== undefined) out.asset = rule.asset;

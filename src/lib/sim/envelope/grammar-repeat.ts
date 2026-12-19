@@ -50,8 +50,7 @@ export function applyRepeat(
 	const margin = rule.margin ?? (rule.datum ? 'Plinth' : 'Margin');
 	if (rule.datum) return applyDatumRepeat(scope, rule, params, datum, margin, maxScopes);
 	const fit = rule.fit ?? 'stretch';
-	if (fit === 'pack' && !rule.stations)
-		return applyPack(scope, rule, params, seed, span, margin, maxScopes);
+	if (fit === 'pack') return applyPack(scope, rule, params, seed, span, margin, maxScopes);
 	return applyCyclicRepeat(scope, rule, params, span, fit, margin, maxScopes);
 }
 
@@ -129,11 +128,8 @@ function resolveStagger(
 	const cycles = Math.floor(base.count / rule.parts.length);
 	if (cycles < 2) {
 		const parity = ((scope.context.floor ?? 0) + scope.context.edgeIndex) & 1;
-		return {
-			lead: 0,
-			trail: 0,
-			rotate: scope.context.smoothEdge && rule.parts.length >= 2 && parity === 1
-		};
+		const rotate = scope.context.smoothEdge && rule.parts.length >= 2 && parity === 1;
+		return { ...NO_STAGGER, rotate };
 	}
 	if (((scope.context.floor ?? 0) & 1) === 0) return NO_STAGGER;
 	const pitch =
@@ -185,15 +181,8 @@ function emitRepeatedScopes(
 		);
 	}
 	if (trailing > EPSILON) {
-		out.push(
-			sliceScope(scope, {
-				axis,
-				offset: shift + used,
-				extent: trailing,
-				label: margin,
-				slot: 'trail'
-			})
-		);
+		const offset = shift + used;
+		out.push(sliceScope(scope, { axis, offset, extent: trailing, label: margin, slot: 'trail' }));
 	}
 	return out;
 }

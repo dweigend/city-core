@@ -33,6 +33,11 @@ import {
 	type SpectrumParams,
 	writeSpectrumGeometry
 } from '../sim/spectrum/index.ts';
+import {
+	DRIFT_PACK_SCALE,
+	LINING_PACK_SCALE,
+	MINERAL_COUNT
+} from '../sim/spectrum/spectrum-types.ts';
 import { volumeBounds } from './envelope-mass-geometry.ts';
 
 const CONCRETE = linear(0xbebbb3);
@@ -134,6 +139,11 @@ function upload(attr: BufferAttribute, count: number): void {
 function sameCell(scope: Scope, last: Scope): boolean {
 	return (
 		scope.key === last.key &&
+		scope.profile === last.profile &&
+		scope.context.edgeIndex === last.context.edgeIndex &&
+		scope.u.every((v, i) => v === last.u[i]) &&
+		scope.v.every((v, i) => v === last.v[i]) &&
+		scope.w.every((v, i) => v === last.w[i]) &&
 		scope.topSpan === last.topSpan &&
 		scope.topOffset === last.topOffset &&
 		scope.origin.every((v, i) => v === last.origin[i]) &&
@@ -147,7 +157,7 @@ function linear(hex: number) {
 
 function mineralTint(index: Node<'float'>) {
 	let tint: Node<'vec3'> = MINERALS[0];
-	for (let i = 1; i < MINERALS.length; i++) {
+	for (let i = 1; i < MINERAL_COUNT; i++) {
 		tint = select(index.greaterThan(i - 0.5), MINERALS[i], tint);
 	}
 	return tint;
@@ -167,7 +177,7 @@ function spectrumColor(chroma: Node<'float'>, flags: Node<'vec4'>, gap: Node<'fl
 		.mul(smoothstep(0, 0.18, relief.negate()))
 		.mul(smoothstep(0.35, 0.65, hollow));
 	const mineral = mix(mineralTint(cell.z), TERRACOTTA, coordinated);
-	const drift = mix(0.96, 1.04, cell.w.floor().div(1000));
+	const drift = mix(0.96, 1.04, cell.w.floor().div(DRIFT_PACK_SCALE));
 	const base = mix(CONCRETE.mul(drift), LIMESTONE, smoothstep(0.12, 0.78, chroma));
 	const face = mix(mix(base, mineral, accent.mul(cell.y)), LIMESTONE, carved);
 	const mounted = smoothstep(0.25, 0.38, relief).mul(smoothstep(0.05, 0.08, gap));
@@ -175,7 +185,7 @@ function spectrumColor(chroma: Node<'float'>, flags: Node<'vec4'>, gap: Node<'fl
 	const cove = mix(face, SLATE, tone.y.mul(smoothstep(0.25, 0.78, chroma)));
 	const surface = mix(cove, frame, tone.x).mul(tone.z);
 	const disc = carved.mul(smoothstep(0.2, 0.7, chroma)).mul(0.55);
-	const lining = mix(0.96, 1.04, cell.w.fract().div(0.999));
+	const lining = mix(0.96, 1.04, cell.w.fract().div(LINING_PACK_SCALE));
 	const cap = mix(CHARCOAL, mineral, disc).mul(lining);
 	const grain = mx_noise_float(positionLocal.mul(12)).mul(0.03).clamp(-0.03, 0.03).add(1);
 	return mix(surface, cap, tone.w).mul(grain);

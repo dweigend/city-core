@@ -138,7 +138,26 @@ export type {
 	SpacePoint,
 	SpaceZoneName
 } from './sim/space/space-queries.ts';
-export * from './sim/spectrum/index.ts';
+export {
+	type CellContext,
+	type Clearance,
+	type ClearancePlane,
+	createSpectrumBuffers,
+	extractSpectrumParams,
+	prepareCellContexts,
+	resolveSpectrum,
+	SPECTRUM_DEFAULTS,
+	SPECTRUM_PRESETS,
+	SPECTRUM_RANGES,
+	SPECTRUM_RULES,
+	type SpectrumBuffers,
+	type SpectrumParams,
+	type SpectrumPlan,
+	type SpectrumPresetName,
+	sphereRings,
+	validateSpectrumParams,
+	writeSpectrumGeometry
+} from './sim/spectrum/index.ts';
 export { Terrain } from './sim/terrain/terrain.ts';
 export type {
 	RiverPattern,

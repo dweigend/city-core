@@ -37,6 +37,9 @@ export {
 const MAX_VERTICES = (2 * CURVED_STATIONS + 11) * SLOTS + 1;
 const MAX_INDICES = (6 * (CURVED_STATIONS + 3) + 3) * SLOTS;
 
+const TONE_COUNT = CURVED_STATIONS + 4;
+const CONTOUR_LENGTH = TONE_COUNT * SLOTS * 3 + 3;
+
 /**
  * Reserves geometry for the curved configuration of every cell.
  * Tone channels are frame mix, cove shade, brightness and cap cavity.
@@ -52,8 +55,8 @@ export function createSpectrumBuffers(capacity: number): SpectrumBuffers {
 		toneMeta: new Float32Array(capacity * MAX_VERTICES * 4),
 		cellMeta: new Float32Array(capacity * MAX_VERTICES * 4),
 		indices: new Uint32Array(capacity * MAX_INDICES),
-		contours: new Float64Array((CURVED_STATIONS + 4) * SLOTS * 3 + 3),
-		tones: new Float64Array(CURVED_STATIONS + 4),
+		contours: new Float64Array(CONTOUR_LENGTH),
+		tones: new Float64Array(TONE_COUNT),
 		pose: createCellPose()
 	};
 }
@@ -64,9 +67,7 @@ export function writeSpectrumGeometry(
 	params: Readonly<SpectrumParams>,
 	buffers: SpectrumBuffers
 ): { vertexCount: number; indexCount: number } {
-	if (contexts.length * MAX_VERTICES * 3 > buffers.positions.length) {
-		throw new RangeError('Spectrum buffers must have space for every cell');
-	}
+	validateCapacity(buffers, contexts.length);
 	let vertexCount = 0;
 	let indexCount = 0;
 	for (const context of contexts) {
@@ -78,6 +79,23 @@ export function writeSpectrumGeometry(
 		indexCount = emitIndices(buffers, stations, base, indexCount);
 	}
 	return { vertexCount, indexCount };
+}
+
+function validateCapacity(buffers: SpectrumBuffers, cells: number): void {
+	const vertices = cells * MAX_VERTICES;
+	const required = {
+		positions: vertices * 3,
+		normals: vertices * 3,
+		toneMeta: vertices * 4,
+		cellMeta: vertices * 4,
+		indices: cells * MAX_INDICES,
+		contours: CONTOUR_LENGTH,
+		tones: TONE_COUNT
+	};
+	for (const key of Object.keys(required) as (keyof typeof required)[]) {
+		if (buffers[key].length < required[key])
+			throw new RangeError(`Spectrum ${key} requires at least ${required[key]} elements`);
+	}
 }
 
 function emitIndices(

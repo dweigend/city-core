@@ -22,6 +22,7 @@ import {
 	tierProfile
 } from '../sim/envelope/volume-profile.ts';
 import type { Vec2 } from '../sim/ports.ts';
+import { profilePlanes } from '../sim/spectrum/index.ts';
 
 /** Mass mesh: full smooth volume for depth cuts, or floor-sampled inset core for leaves. */
 export function buildMassMesh(
@@ -94,19 +95,25 @@ function appendTierTriangles(
 	appendHorizontalCap(positions, stations[0].ring, stations[0].y, false);
 }
 
-// Preserve the authored latitude bands and shrink both poles around the tier midpoint.
+// A uniform scale moves each facet inward by its pivot distance times (1 - scale).
 function insetCore(tier: TierVolume, inset: number): readonly ProfileStation[] {
-	const mid = (tier.bottomY + tier.topY) / 2;
-	const scale = Math.max(0.001, 1 - inset / (tier.topY - mid));
-	if (!tier.profile) {
-		return insetTierProfile(tier, inset).map(({ ring, y }) => ({
-			ring,
-			y: mid + (y - mid) * scale
-		}));
-	}
+	const profile = tierProfile(tier);
+	if (inset <= 0) return profile;
 	const [cx, cz] = ringCentroid(tier.ring);
-	return tier.profile.map(({ y, ring }) => ({
-		y: mid + (y - mid) * scale,
+	const { bottomY, topY, openTop } = tier;
+	const fraction = openTop && profile.length === 2 ? 0.25 : 0.5;
+	const pivotY = bottomY + (topY - bottomY) * fraction;
+	const pivot = new Vector3(cx, pivotY, cz);
+	let minPlaneDist = pivotY - bottomY;
+	if (!openTop) minPlaneDist = Math.min(minPlaneDist, topY - pivotY);
+	for (const band of profilePlanes(profile)) {
+		for (const plane of band) {
+			minPlaneDist = Math.min(minPlaneDist, Math.abs(plane.distanceToPoint(pivot)));
+		}
+	}
+	const scale = Math.max(0, Math.min(1, 1 - inset / minPlaneDist));
+	return profile.map(({ y, ring }) => ({
+		y: pivotY + (y - pivotY) * scale,
 		ring: ring.map(([x, z]): Vec2 => [cx + (x - cx) * scale, cz + (z - cz) * scale])
 	}));
 }
