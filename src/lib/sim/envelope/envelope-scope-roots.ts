@@ -1,5 +1,5 @@
 /**
- * Root `Wall` scope extraction (`volumeToScopes`) for every tier of an `EnvelopeVolume` (A6, A9).
+ * Root Wall and optional Roof scope extraction (`volumeToScopes`) for every tier of an `EnvelopeVolume` (A6, A9).
  */
 
 import {
@@ -25,29 +25,33 @@ const SMOOTH_ANGLE_DEG = 35;
 const FULL_FRAC: readonly [number, number] = Object.freeze([0, 1]);
 const EMPTY_ATTRS: EnvelopeAttributes = Object.freeze({});
 
-/** Extracts outward-facing `Wall` root scopes from every tier of an `EnvelopeVolume`. */
+/** Extracts outward-facing Wall scopes and optional Roof scopes from closed quad caps. */
 export function volumeToScopes(
 	volume: EnvelopeVolume,
 	floorHeight: number,
-	datum: number
+	datum: number,
+	roofs = false
 ): readonly Scope[] {
+	if (typeof roofs !== 'boolean') throw new RangeError('Envelope roofs must be a boolean');
 	const scopes: Scope[] = [];
 	for (const tier of volume.tiers) {
-		appendTierScopes(scopes, volume.key, tier, floorHeight, datum);
+		const profile = tierProfile(tier);
+		appendTierWalls(scopes, volume.key, tier, floorHeight, datum, profile);
+		if (roofs) appendTierRoof(scopes, volume.key, tier, floorHeight, profile);
 	}
 	return Object.freeze(scopes);
 }
 
-function appendTierScopes(
+function appendTierWalls(
 	scopes: Scope[],
 	unitKey: string,
 	tier: TierVolume,
 	floorHeight: number,
-	datum: number
+	datum: number,
+	profile: readonly ProfileStation[]
 ): void {
 	const worldH = tier.topY - tier.bottomY;
 	if (worldH <= MIN_EDGE) return;
-	const profile = tierProfile(tier);
 	const widest = widestProfileRing(profile);
 	const botRing = profile.length > 2 ? widest : profile[0].ring;
 	const topRing = profile.length > 2 ? widest : profile[profile.length - 1].ring;
@@ -114,6 +118,64 @@ function buildRootScope(
 		context,
 		attrs: EMPTY_ATTRS,
 		profile
+	});
+}
+
+function appendTierRoof(
+	scopes: Scope[],
+	unitKey: string,
+	tier: TierVolume,
+	floorHeight: number,
+	profile: readonly ProfileStation[]
+): void {
+	const topRing = profile[profile.length - 1].ring;
+	if (tier.openTop || topRing.length !== 4) return;
+	const [a, b, c, d] = topRing;
+	const y = tier.topY;
+	const frame = buildTrapezoidFrame(a, b, y, d, c, y);
+	if (!frame || frame.w[1] <= 0.5) return;
+	const key = `${tier.key}/roof`;
+	scopes.push(
+		frameToScope({
+			key,
+			label: 'Roof',
+			depth: 0,
+			frame,
+			sizeZ: 0,
+			y0: y,
+			y1: y,
+			uFrac: FULL_FRAC,
+			context: roofContext(unitKey, key, tier, frame, floorHeight),
+			attrs: EMPTY_ATTRS,
+			profile
+		})
+	);
+}
+
+function roofContext(
+	unitKey: string,
+	key: string,
+	tier: TierVolume,
+	frame: TrapezoidFrame,
+	floorHeight: number
+): ScopeContext {
+	return Object.freeze({
+		unitKey,
+		wallKey: key,
+		tier: tier.tierIndex,
+		edgeIndex: 0,
+		edgeRole: 'side',
+		orientation: azimuthToOrientation(0),
+		azimuth: 0,
+		tilt: 90,
+		smoothEdge: false,
+		span: (frame.bottomSpan + frame.topSpan) / 2,
+		height: frame.height,
+		floorHeight,
+		plinth: 0,
+		layerOffset: 0,
+		isTerrace: tier.isTerrace,
+		isTierTop: true
 	});
 }
 

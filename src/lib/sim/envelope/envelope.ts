@@ -31,7 +31,7 @@ export class Envelope extends CityNode {
 	constructor(options: EnvelopeOptions = {}) {
 		const state = initEnvelopeState(options);
 		super({ name: options.name }, kind);
-		const roots = volumeToScopes(state.volume, state.floorHeight, state.datum);
+		const roots = volumeToScopes(state.volume, state.floorHeight, state.datum, state.roofs);
 		const seed = this.seed;
 		const result = deriveEnvelope({
 			roots,
@@ -65,7 +65,12 @@ export class Envelope extends CityNode {
 		return this.state.rules;
 	}
 
-	/** Initial outward-facing `Wall` scopes extracted from the volume (depth 0). */
+	/** Whether closed quad caps are exposed as Roof root scopes. */
+	get roofs(): boolean {
+		return this.state.roofs;
+	}
+
+	/** Initial outward-facing Wall and optional Roof scopes (depth 0). */
 	get roots(): readonly Scope[] {
 		return this.cachedRoots;
 	}
@@ -95,9 +100,10 @@ export class Envelope extends CityNode {
 		const rootsChanged =
 			nextState.volume !== this.state.volume ||
 			nextState.floorHeight !== this.state.floorHeight ||
-			nextState.datum !== this.state.datum;
+			nextState.datum !== this.state.datum ||
+			nextState.roofs !== this.state.roofs;
 		const nextRoots = rootsChanged
-			? volumeToScopes(nextState.volume, nextState.floorHeight, nextState.datum)
+			? volumeToScopes(nextState.volume, nextState.floorHeight, nextState.datum, nextState.roofs)
 			: this.cachedRoots;
 		const nextSeed = this.seedForName(name);
 		const nextResult = deriveEnvelope({

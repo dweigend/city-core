@@ -26,6 +26,41 @@ export function sliceScope(parent: Scope, opts: SliceOptions): Scope {
 	return opts.axis === 'x' ? sliceScopeX(parent, key, opts) : sliceScopeY(parent, key, opts);
 }
 
+/** Slices every nonempty profile station band and indexes the resulting scope cut. */
+export function sliceStationBands(
+	parent: Scope,
+	label: string,
+	maxScopes: number,
+	indexContext: (index: number, count: number) => Partial<ScopeContext> | undefined
+): readonly Scope[] {
+	const bands = scopeStationBands(parent);
+	if (bands.length > maxScopes) {
+		throw new RangeError(`Envelope derivation exceeded ${maxScopes} scopes; check repeat sizes`);
+	}
+	return bands.map(([y0, y1], i) =>
+		sliceScope(parent, {
+			axis: 'y',
+			offset: y0 - parent.y0,
+			extent: y1 - y0,
+			y0,
+			y1,
+			label,
+			slot: i,
+			contextPatch: indexContext(i, bands.length)
+		})
+	);
+}
+
+function scopeStationBands(parent: Scope): readonly (readonly [number, number])[] {
+	const bands: [number, number][] = [];
+	for (let i = 1; i < parent.profile.length; i++) {
+		const y0 = Math.max(parent.y0, parent.profile[i - 1].y);
+		const y1 = Math.min(parent.y1, parent.profile[i].y);
+		if (y1 > y0) bands.push([y0, y1]);
+	}
+	return bands;
+}
+
 function sliceScopeX(parent: Scope, key: string, opts: SliceOptions): Scope {
 	const slice = sliceTrapezoidX(
 		parent.size[0],
@@ -36,11 +71,12 @@ function sliceScopeX(parent: Scope, key: string, opts: SliceOptions): Scope {
 		opts.offset,
 		opts.extent
 	);
+	const worldH = parent.y1 - parent.y0;
 	const context: ScopeContext = Object.freeze({
 		...parent.context,
 		...opts.contextPatch,
 		span: (slice.bottomSpan + slice.topSpan) / 2,
-		height: parent.y1 - parent.y0
+		height: worldH <= MIN_EDGE ? parent.context.height : worldH
 	});
 	return Object.freeze({
 		...parent,
@@ -58,8 +94,13 @@ function sliceScopeX(parent: Scope, key: string, opts: SliceOptions): Scope {
 
 function sliceScopeY(parent: Scope, key: string, opts: SliceOptions): Scope {
 	const worldH = parent.y1 - parent.y0;
-	const t0 = worldH > MIN_EDGE ? opts.offset / worldH : 0;
-	const t1 = worldH > MIN_EDGE ? (opts.offset + opts.extent) / worldH : 1;
+	const horizontal = worldH <= MIN_EDGE && parent.size[1] > MIN_EDGE;
+	const span = horizontal ? parent.size[1] : worldH;
+	const t0 = span > MIN_EDGE ? opts.offset / span : 0;
+	const t1 = span > MIN_EDGE ? (opts.offset + opts.extent) / span : 1;
+	if (horizontal) {
+		return buildFlatSliceY(parent, key, opts, t0, t1, parent.y0, parent.y1, opts.extent);
+	}
 	const y0 = opts.y0 ?? parent.y0 + worldH * t0;
 	const y1 = opts.y1 ?? parent.y0 + worldH * t1;
 	const childH = Math.max(0, y1 - y0);

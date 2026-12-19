@@ -1,7 +1,7 @@
 /** Option contracts, defaults, and atomic input validation for `Envelope`. */
 
 import type { CityNodeJSON, CityNodeOptions } from '../city-node.ts';
-import type { EnvelopeAttributes } from './envelope-scope.ts';
+import type { EnvelopeAttributes, EnvelopeValue } from './envelope-scope.ts';
 import {
 	cloneVolumeInput,
 	type EnvelopeVolume,
@@ -9,7 +9,8 @@ import {
 	type VolumeInput
 } from './envelope-volume.ts';
 import type { RuleMap } from './grammar-rules.ts';
-import { validateAttributes, validateRules } from './grammar-validate.ts';
+import { validateRules } from './grammar-validate.ts';
+import { assertSafeKey, validatePrimitiveValue } from './grammar-when-validate.ts';
 
 /** Inputs accepted by `new Envelope(...)` and `envelope.setValues(...)`. */
 export interface EnvelopeOptions extends CityNodeOptions {
@@ -19,6 +20,8 @@ export interface EnvelopeOptions extends CityNodeOptions {
 	readonly floorHeight?: number;
 	/** World-Y elevation of local floor 0 in meters (default `0`). */
 	readonly datum?: number;
+	/** Includes closed quad caps as Roof roots when true (default `false`). */
+	readonly roofs?: boolean;
 	/** Authored grammar parameters referenced via `{ param: '...' }`. */
 	readonly params?: EnvelopeAttributes;
 	/** Declarative grammar rule map. */
@@ -31,6 +34,8 @@ export interface EnvelopeJSON extends CityNodeJSON {
 	readonly volume?: VolumeInput;
 	readonly floorHeight?: number;
 	readonly datum?: number;
+	/** Included when the authored option enables Roof roots. */
+	readonly roofs?: boolean;
 	readonly params?: EnvelopeAttributes;
 	readonly rules?: RuleMap;
 }
@@ -41,6 +46,8 @@ export interface EnvelopeState {
 	readonly volume: EnvelopeVolume;
 	readonly floorHeight: number;
 	readonly datum: number;
+	/** Whether closed quad caps become Roof roots. */
+	readonly roofs: boolean;
 	readonly params: EnvelopeAttributes;
 	readonly rules: RuleMap;
 	readonly hasVolume: boolean;
@@ -50,10 +57,19 @@ export interface EnvelopeState {
 export const defaults = {
 	volume: Object.freeze({ width: 15, height: 13.6, depth: 14 }) as VolumeInput,
 	floorHeight: 3.2,
-	datum: 0
+	datum: 0,
+	roofs: false
 } as const;
 
-const ALLOWED_KEYS = new Set(['name', 'volume', 'floorHeight', 'datum', 'params', 'rules']);
+const ALLOWED_KEYS = new Set([
+	'name',
+	'volume',
+	'floorHeight',
+	'datum',
+	'roofs',
+	'params',
+	'rules'
+]);
 const EMPTY_ATTRS: EnvelopeAttributes = Object.freeze({});
 const EMPTY_RULES: RuleMap = Object.freeze({});
 
@@ -70,11 +86,9 @@ export function initEnvelopeState(options: EnvelopeOptions): EnvelopeState {
 			'floorHeight',
 			options.floorHeight === undefined ? defaults.floorHeight : options.floorHeight
 		),
+		roofs: options.roofs === undefined ? defaults.roofs : validateRoofs(options.roofs),
 		datum: validateFinite('datum', options.datum === undefined ? defaults.datum : options.datum),
-		params:
-			options.params === undefined
-				? EMPTY_ATTRS
-				: validateAttributes(options.params, 'Envelope.params'),
+		params: options.params === undefined ? EMPTY_ATTRS : validateParams(options.params),
 		rules: options.rules === undefined ? EMPTY_RULES : validateRules(options.rules),
 		hasVolume
 	};
@@ -94,11 +108,9 @@ export function patchEnvelopeState(current: EnvelopeState, patch: EnvelopeOption
 			patch.floorHeight !== undefined
 				? validatePositive('floorHeight', patch.floorHeight)
 				: current.floorHeight,
+		roofs: patch.roofs === undefined ? current.roofs : validateRoofs(patch.roofs),
 		datum: patch.datum !== undefined ? validateFinite('datum', patch.datum) : current.datum,
-		params:
-			patch.params !== undefined
-				? validateAttributes(patch.params, 'Envelope.params')
-				: current.params,
+		params: patch.params !== undefined ? validateParams(patch.params) : current.params,
 		rules: patch.rules !== undefined ? validateRules(patch.rules) : current.rules,
 		hasVolume: current.hasVolume || volumeChanged
 	};
@@ -109,6 +121,7 @@ export function serializeEnvelopeState(
 	state: EnvelopeState
 ): Omit<EnvelopeJSON, keyof CityNodeJSON | 'kind'> {
 	return {
+		...(state.roofs ? { roofs: true } : {}),
 		...(state.hasVolume ? { volume: cloneVolumeInput(state.volumeInput) } : {}),
 		...(state.floorHeight !== defaults.floorHeight ? { floorHeight: state.floorHeight } : {}),
 		...(state.datum !== defaults.datum ? { datum: state.datum } : {}),
@@ -145,4 +158,21 @@ function validateFinite(field: string, value: unknown): number {
 		throw new RangeError(`Envelope ${field} must be finite, got ${String(value)}`);
 	}
 	return value;
+}
+
+function validateRoofs(value: unknown): boolean {
+	if (typeof value !== 'boolean') throw new RangeError('Envelope roofs must be a boolean');
+	return value;
+}
+
+function validateParams(input: EnvelopeAttributes): EnvelopeAttributes {
+	if (!input || typeof input !== 'object' || Array.isArray(input)) {
+		throw new RangeError('Envelope.params must be a plain object');
+	}
+	const out: Record<string, EnvelopeValue> = {};
+	for (const [key, value] of Object.entries(input)) {
+		assertSafeKey(key, `Envelope.params.${key}`);
+		out[key] = validatePrimitiveValue(value, `Envelope.params.${key}`);
+	}
+	return Object.freeze(out);
 }

@@ -24,7 +24,8 @@ export const PART_KINDS: readonly PartKind[] = Object.freeze([
 	'box',
 	'opening',
 	'band',
-	'void'
+	'void',
+	'spectrum'
 ]);
 
 const KINDS = new Set<string>(PART_KINDS);

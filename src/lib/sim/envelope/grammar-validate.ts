@@ -3,7 +3,6 @@
  * Enforces closed key vocabularies, prototype-key safety, and descriptive `RangeError` paths.
  */
 
-import type { EnvelopeAttributes, EnvelopeValue } from './envelope-scope.ts';
 import { validatePart, validatePick, validateUse } from './grammar-part.ts';
 import {
 	isRef,
@@ -21,7 +20,6 @@ import {
 	assertAllowedKeys,
 	assertSafeKey,
 	freezeRef,
-	validatePrimitiveValue,
 	validateRuleAttrs,
 	validateStack,
 	validateWhen
@@ -32,35 +30,18 @@ const VALID_FITS = new Set<string>(['stretch', 'module', 'center', 'pack']);
 const VALID_VARY = new Set<string>(['unit', 'wall', 'floor', 'bay', 'each']);
 const VALID_INDEX = new Set<string>(['floor', 'bay']);
 const RULE_OPS = ['split', 'repeat', 'pick', 'stack', 'use', 'part'] as const;
-const SPLIT_KEYS = new Set<string>(['when', 'role', 'attrs', 'split', 'parts', 'clip']);
-const REPEAT_KEYS = new Set<string>([
-	'when',
-	'role',
-	'attrs',
-	'repeat',
-	'parts',
+const AXIS_RULE_KEYS = ['when', 'role', 'attrs', 'parts'];
+const SPLIT_KEYS = new Set([...AXIS_RULE_KEYS, 'split', 'clip']);
+const REPEAT_OPTIONS = [
 	'fit',
-	'minSize',
 	'margin',
 	'topMargin',
 	'index',
 	'datum',
 	'vary',
-	'stagger'
-]);
-
-/** Validates an authored attribute/parameter map and returns a frozen copy. */
-export function validateAttributes(input: EnvelopeAttributes, path: string): EnvelopeAttributes {
-	if (!input || typeof input !== 'object' || Array.isArray(input)) {
-		throw new RangeError(`${path} must be a plain object`);
-	}
-	const out: Record<string, EnvelopeValue> = {};
-	for (const [key, value] of Object.entries(input)) {
-		assertSafeKey(key, `${path}.${key}`);
-		out[key] = validatePrimitiveValue(value, `${path}.${key}`);
-	}
-	return Object.freeze(out);
-}
+	'stations'
+] as const;
+const REPEAT_KEYS = new Set([...AXIS_RULE_KEYS, ...REPEAT_OPTIONS, 'repeat', 'minSize', 'stagger']);
 
 /** Validates a declarative `RuleMap` and returns a deep-frozen copy. */
 export function validateRules(rules: RuleMap): RuleMap {
@@ -133,19 +114,11 @@ function validateRepeat(rule: RepeatRule & Rule, path: string, base: RuleOptions
 	const parts = validatePieces(rule.parts, path);
 	const fit = rule.fit ?? 'stretch';
 	validateRepeatEnums(rule, fit, path);
+	const options = Object.fromEntries(
+		REPEAT_OPTIONS.filter((key) => rule[key] !== undefined).map((key) => [key, rule[key]])
+	);
 	const extras = validateRepeatExtras(rule, fit, parts.length, path);
-	return Object.freeze({
-		...base,
-		repeat: rule.repeat,
-		parts,
-		...(rule.fit !== undefined ? { fit: rule.fit } : {}),
-		...(rule.margin !== undefined ? { margin: rule.margin } : {}),
-		...(rule.topMargin !== undefined ? { topMargin: rule.topMargin } : {}),
-		...(rule.index !== undefined ? { index: rule.index } : {}),
-		...(rule.datum !== undefined ? { datum: rule.datum } : {}),
-		...(rule.vary !== undefined ? { vary: rule.vary } : {}),
-		...extras
-	});
+	return Object.freeze({ ...base, repeat: rule.repeat, parts, ...options, ...extras });
 }
 
 function validateRepeatEnums(rule: RepeatRule, fit: string, path: string): void {
@@ -156,17 +129,17 @@ function validateRepeatEnums(rule: RepeatRule, fit: string, path: string): void 
 	if (rule.vary !== undefined && !VALID_VARY.has(rule.vary)) {
 		throw new RangeError(`Rule '${path}' has invalid vary '${String(rule.vary)}'`);
 	}
-	if (rule.datum !== undefined && typeof rule.datum !== 'boolean') {
-		throw new RangeError(`Rule '${path}.datum' must be a boolean`);
+	for (const field of ['datum', 'stations'] as const) {
+		const value = rule[field];
+		if (value !== undefined && typeof value !== 'boolean') {
+			throw new RangeError(`Rule '${path}.${field}' must be a boolean`);
+		}
 	}
-	if (rule.margin !== undefined && (typeof rule.margin !== 'string' || rule.margin.length === 0)) {
-		throw new RangeError(`Rule '${path}.margin' must be a non-empty string`);
-	}
-	if (
-		rule.topMargin !== undefined &&
-		(typeof rule.topMargin !== 'string' || rule.topMargin.length === 0)
-	) {
-		throw new RangeError(`Rule '${path}.topMargin' must be a non-empty string`);
+	for (const field of ['margin', 'topMargin'] as const) {
+		const value = rule[field];
+		if (value !== undefined && (typeof value !== 'string' || value.length === 0)) {
+			throw new RangeError(`Rule '${path}.${field}' must be a non-empty string`);
+		}
 	}
 }
 
@@ -178,6 +151,11 @@ function validateRepeatExtras(
 ): { readonly minSize?: Size; readonly stagger?: Size } {
 	if (rule.datum && (rule.repeat !== 'y' || partCount !== 1)) {
 		throw new RangeError(`Rule '${path}' datum: true is only allowed on repeat: 'y' with 1 part`);
+	}
+	if (rule.stations && (rule.repeat !== 'y' || partCount !== 1 || rule.datum)) {
+		throw new RangeError(
+			`Rule '${path}' stations: true requires repeat: 'y', 1 part, and no datum`
+		);
 	}
 	if (rule.stagger !== undefined && (rule.datum || fit === 'pack')) {
 		throw new RangeError(`Rule '${path}' stagger cannot be combined with datum or pack`);

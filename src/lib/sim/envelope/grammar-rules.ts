@@ -72,6 +72,8 @@ export interface RepeatRule {
 	readonly topMargin?: string;
 	readonly index?: 'floor' | 'bay';
 	readonly datum?: boolean;
+	/** Uses curved profile station bands for a single-part Y repeat without datum alignment. */
+	readonly stations?: boolean;
 	readonly vary?: Vary;
 	/** Optional odd-floor offset along the repeat axis in meters, `%` of one cycle, or `Ref`. */
 	readonly stagger?: Size;
@@ -109,9 +111,10 @@ export interface UseRule {
  * - `box`: solid from the wall plane out to `w = offset + depth`.
  * - `opening`: 9-slice framed opening; frame projects to `w = depth`, glazing sits at `w = -reveal`.
  * - `band`: like `box`, following the active profile ring mitre at corners.
+ * - `spectrum`: terminal marker for spectrum shading, with no required fields.
  * - `void`: explicit open gap producing zero geometry.
  */
-export type PartKind = 'panel' | 'box' | 'opening' | 'band' | 'void';
+export type PartKind = 'panel' | 'box' | 'opening' | 'band' | 'void' | 'spectrum';
 
 /** Numeric `PartRule` fields in meters (`offset`, `topOffset`, `endOffset` may be negative). */
 export type PartNumber =

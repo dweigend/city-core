@@ -1,10 +1,8 @@
-/**
- * Cyclic repeat expansion helpers for `grammar-derive.ts` (`datum`, `stretch`, `module`,
- * `center`), delegating discrete `pack` to `grammar-pack.ts`. Includes smooth-facet stagger.
- */
+/** Expands station, datum, packed and cyclic repeats, including smooth-facet stagger. */
 
 import { splitDatumFloors } from './envelope-datum.ts';
 import { type EnvelopeAttributes, type Scope, sliceScope } from './envelope-scope.ts';
+import { sliceStationBands } from './envelope-scope-slice.ts';
 import { resolveMeters, resolveSize } from './grammar-eval.ts';
 import { applyPack, indexPatch } from './grammar-pack.ts';
 import type { Piece, RepeatRule } from './grammar-rules.ts';
@@ -30,7 +28,7 @@ export function encodePieces(
 	return { modes, values };
 }
 
-/** Expands a `RepeatRule` (`datum`, `stretch`, `module`, `center`, or `pack`) on `scope`. */
+/** Expands a `RepeatRule` using profile stations, a datum grid, packing, or cyclic sizing. */
 export function applyRepeat(
 	scope: Scope,
 	rule: RepeatRule,
@@ -40,23 +38,21 @@ export function applyRepeat(
 	maxScopes = DEFAULT_MAX_SCOPES
 ): readonly Scope[] | null {
 	const span = rule.repeat === 'x' ? scope.context.span : scope.context.height;
-	if (!meetsMinSize(scope, rule, params, span)) return null;
+	if (rule.minSize !== undefined) {
+		const minimum = resolveMeters(rule.minSize, scope, params, `${scope.label}.minSize`);
+		if (span < minimum - EPSILON) return null;
+	}
+	if (rule.stations && scope.profile.length > 2) {
+		return sliceStationBands(scope, rule.parts[0][0], maxScopes, (i, count) =>
+			indexPatch(rule.index, i, count)
+		);
+	}
 	const margin = rule.margin ?? (rule.datum ? 'Plinth' : 'Margin');
 	if (rule.datum) return applyDatumRepeat(scope, rule, params, datum, margin, maxScopes);
 	const fit = rule.fit ?? 'stretch';
-	if (fit === 'pack') return applyPack(scope, rule, params, seed, span, margin, maxScopes);
+	if (fit === 'pack' && !rule.stations)
+		return applyPack(scope, rule, params, seed, span, margin, maxScopes);
 	return applyCyclicRepeat(scope, rule, params, span, fit, margin, maxScopes);
-}
-
-function meetsMinSize(
-	scope: Scope,
-	rule: RepeatRule,
-	params: EnvelopeAttributes,
-	span: number
-): boolean {
-	if (rule.minSize === undefined) return true;
-	const minMeters = resolveMeters(rule.minSize, scope, params, `${scope.label}.minSize`);
-	return span >= minMeters - EPSILON;
 }
 
 function applyDatumRepeat(
@@ -155,15 +151,10 @@ function rotateEncoded(
 	modes: Uint8Array,
 	values: Float64Array
 ): { modes: Uint8Array; values: Float64Array } {
-	const count = modes.length;
-	const nextModes = new Uint8Array(count);
-	const nextValues = new Float64Array(count);
-	for (let i = 0; i < count; i++) {
-		const src = (i + 1) % count;
-		nextModes[i] = modes[src];
-		nextValues[i] = values[src];
-	}
-	return { modes: nextModes, values: nextValues };
+	return {
+		modes: modes.map((_, i) => modes[(i + 1) % modes.length]),
+		values: values.map((_, i) => values[(i + 1) % values.length])
+	};
 }
 
 function emitRepeatedScopes(
