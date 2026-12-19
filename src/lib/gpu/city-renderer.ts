@@ -5,6 +5,8 @@ import type { ChangeListener } from '../sim/city-node.ts';
 import type { CityScene } from '../sim/city-scene.ts';
 import { findSceneTerrain } from '../sim/terrain/terrain.ts';
 import { ceilingUniformBytes } from './ceiling-contours.ts';
+import { EnvelopeOverlay } from './envelope-overlay.ts';
+import type { EnvelopeStyle } from './envelope-style.ts';
 import { FlowOverlay } from './flow-overlay.ts';
 import type { CityStyle, PathsStyle } from './flow-style.ts';
 import { GridOverlay } from './grid-overlay.ts';
@@ -17,6 +19,7 @@ import {
 	type Disposable,
 	mountCanvas
 } from './renderer-stage.ts';
+import { fitSunShadow } from './shadow-filter.ts';
 import { SkywayOverlay } from './skyway-overlay.ts';
 import type { SkywaysStyle } from './skyway-style.ts';
 import { SpaceOverlay } from './space-overlay.ts';
@@ -51,7 +54,12 @@ export class CityRenderer {
 	private readonly skyways = new SkywayOverlay();
 	/** Live A8 appearance controls for elevated skyways, cores, and ports. */
 	readonly skywaysStyle: SkywaysStyle = this.skyways.style;
+
+	private readonly envelope = new EnvelopeOverlay();
+	/** Live A8 appearance controls and material palette for procedural building envelopes. */
+	readonly envelopeStyle: EnvelopeStyle = this.envelope.style;
 	private readonly ground = buildGround();
+	private readonly sun: THREE.DirectionalLight;
 	private radius: number | null = null;
 	private lastFrame: RenderStats = Object.freeze({ drawCalls: 0, frameMs: 0 });
 	private readonly disposables: readonly Disposable[];
@@ -80,6 +88,7 @@ export class CityRenderer {
 		const fog = { near: defaults.fogNear, far: defaults.fogFar };
 		const stage = buildScene(this.ground, fog);
 		this.threeScene = stage.scene;
+		this.sun = stage.sun;
 		this.disposables = stage.disposables;
 	}
 
@@ -130,6 +139,7 @@ export class CityRenderer {
 		this.space.track();
 		this.flow.track();
 		this.skyways.track();
+		this.envelope.track();
 		this.renderer.info.reset();
 		this.renderer.render(this.threeScene, camera);
 		this.lastFrame = Object.freeze({
@@ -149,6 +159,7 @@ export class CityRenderer {
 		this.ground.sync(false);
 		this.flow.dispose();
 		this.skyways.dispose();
+		this.envelope.dispose();
 		for (const item of this.disposables) item.dispose();
 		if (this.domElement.parentElement === this.ownedContainer) this.domElement.remove();
 		this.disposal = this.renderer.dispose().catch((error: unknown) => {
@@ -171,6 +182,7 @@ export class CityRenderer {
 		}
 		// Change events keep static instance buffers off the per-frame path.
 		if (!this.dirty) return;
+		this.dirty = false;
 		const surface = findSceneTerrain(scene)?.currentSurface();
 		const paving = this.flow.sync(this.renderer, this.threeScene, scene);
 		this.ground.sync(!surface, paving);
@@ -178,6 +190,7 @@ export class CityRenderer {
 		this.grid.sync(this.threeScene, scene, surface, tiles);
 		this.space.sync(this.threeScene, scene);
 		this.skyways.sync(this.threeScene, scene);
-		this.dirty = false;
+		this.envelope.sync(this.threeScene, scene);
+		fitSunShadow(this.sun, this.threeScene, this.ground.group);
 	}
 }

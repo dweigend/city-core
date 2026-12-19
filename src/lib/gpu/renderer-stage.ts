@@ -3,6 +3,7 @@
 import { color } from 'three/tsl';
 import * as THREE from 'three/webgpu';
 import type { PavingMaterial } from './paving-material.ts';
+import { attachSmoothShadow } from './shadow-filter.ts';
 
 /** Stage-owned resources released by CityRenderer. */
 export type Disposable = THREE.BufferGeometry | THREE.Material | THREE.DirectionalLight;
@@ -39,11 +40,12 @@ export const defaults = {
 		rimColor: 0x7fa6d6,
 		rimIntensity: 0.5,
 		rimPosition: [-25, 20, -30],
-		shadowResolution: 2048,
+		shadowResolution: 4096,
 		shadowExtent: 40,
 		shadowNear: 1,
 		shadowFar: 140,
-		shadowBias: -0.0005
+		shadowBias: -0.00015,
+		shadowNormalBias: 0.02
 	},
 	ground: {
 		size: 160,
@@ -101,6 +103,8 @@ export function buildScene(
 ): {
 	/** Static stage (A8). The caller owns the renderer and stage overlays. */
 	readonly scene: THREE.Scene;
+	/** Primary shadow-casting directional sun light for structural frustum fitting. */
+	readonly sun: THREE.DirectionalLight;
 	/** Resources released once by CityRenderer.dispose(). */
 	readonly disposables: readonly Disposable[];
 } {
@@ -108,12 +112,16 @@ export function buildScene(
 	scene.background = new THREE.Color(defaults.background);
 	scene.fog = new THREE.Fog(defaults.background, fog.near, fog.far);
 	const lights = buildLights();
-	scene.add(lights.group, ground.group);
-	return { scene, disposables: [...lights.disposables, ...ground.disposables] };
+	scene.add(lights.group, lights.sun.target, ground.group);
+	return {
+		scene,
+		sun: lights.sun,
+		disposables: [...lights.disposables, ...ground.disposables]
+	};
 }
 
 /** Builds static lighting. Disposing the directional lights frees their shadow maps. */
-function buildLights(): StageGroup {
+function buildLights(): StageGroup & { readonly sun: THREE.DirectionalLight } {
 	const light = defaults.light;
 	const hemisphere = new THREE.HemisphereLight(
 		light.sky,
@@ -125,6 +133,8 @@ function buildLights(): StageGroup {
 	sun.castShadow = true;
 	sun.shadow.mapSize.set(light.shadowResolution, light.shadowResolution);
 	sun.shadow.bias = light.shadowBias;
+	sun.shadow.normalBias = light.shadowNormalBias;
+	attachSmoothShadow(sun);
 	const shadowCamera = sun.shadow.camera;
 	shadowCamera.near = light.shadowNear;
 	shadowCamera.far = light.shadowFar;
@@ -135,7 +145,7 @@ function buildLights(): StageGroup {
 
 	const rim = new THREE.DirectionalLight(light.rimColor, light.rimIntensity);
 	rim.position.set(...light.rimPosition);
-	return { group: new THREE.Group().add(hemisphere, sun, rim), disposables: [sun, rim] };
+	return { group: new THREE.Group().add(hemisphere, sun, rim), sun, disposables: [sun, rim] };
 }
 
 interface FlatGround extends StageGroup {

@@ -1,0 +1,148 @@
+/** Option contracts, defaults, and atomic input validation for `Envelope`. */
+
+import type { CityNodeJSON, CityNodeOptions } from '../city-node.ts';
+import type { EnvelopeAttributes } from './envelope-scope.ts';
+import {
+	cloneVolumeInput,
+	type EnvelopeVolume,
+	resolveVolume,
+	type VolumeInput
+} from './envelope-volume.ts';
+import type { RuleMap } from './grammar-rules.ts';
+import { validateAttributes, validateRules } from './grammar-validate.ts';
+
+/** Inputs accepted by `new Envelope(...)` and `envelope.setValues(...)`. */
+export interface EnvelopeOptions extends CityNodeOptions {
+	/** Authored base volume (box, ring, stepped tiers, prism, cylinder, pyramid, or sphere). */
+	readonly volume?: VolumeInput;
+	/** Floor-to-floor grid step in meters (default `3.2`). */
+	readonly floorHeight?: number;
+	/** World-Y elevation of local floor 0 in meters (default `0`). */
+	readonly datum?: number;
+	/** Authored grammar parameters referenced via `{ param: '...' }`. */
+	readonly params?: EnvelopeAttributes;
+	/** Declarative grammar rule map. */
+	readonly rules?: RuleMap;
+}
+
+/** Inputs-only JSON snapshot produced by `envelope.toJSON()` (A3). */
+export interface EnvelopeJSON extends CityNodeJSON {
+	readonly kind: 'Envelope';
+	readonly volume?: VolumeInput;
+	readonly floorHeight?: number;
+	readonly datum?: number;
+	readonly params?: EnvelopeAttributes;
+	readonly rules?: RuleMap;
+}
+
+/** Resolved validated state stored inside `Envelope`. */
+export interface EnvelopeState {
+	readonly volumeInput: VolumeInput;
+	readonly volume: EnvelopeVolume;
+	readonly floorHeight: number;
+	readonly datum: number;
+	readonly params: EnvelopeAttributes;
+	readonly rules: RuleMap;
+	readonly hasVolume: boolean;
+}
+
+/** Default `Envelope` metric settings and fallback box volume in meters. */
+export const defaults = {
+	volume: Object.freeze({ width: 15, height: 13.6, depth: 14 }) as VolumeInput,
+	floorHeight: 3.2,
+	datum: 0
+} as const;
+
+const ALLOWED_KEYS = new Set(['name', 'volume', 'floorHeight', 'datum', 'params', 'rules']);
+const EMPTY_ATTRS: EnvelopeAttributes = Object.freeze({});
+const EMPTY_RULES: RuleMap = Object.freeze({});
+
+/** Validates initial `EnvelopeOptions` with defaults, rejecting `null` and unknown keys. */
+export function initEnvelopeState(options: EnvelopeOptions): EnvelopeState {
+	assertPlainOptions(options, 'Envelope options');
+	const hasVolume = options.volume !== undefined;
+	const rawVolume = hasVolume ? assertVolumeObject(options.volume) : defaults.volume;
+	const volumeInput = cloneVolumeInput(rawVolume);
+	return {
+		volumeInput,
+		volume: resolveVolume(volumeInput),
+		floorHeight: validatePositive(
+			'floorHeight',
+			options.floorHeight === undefined ? defaults.floorHeight : options.floorHeight
+		),
+		datum: validateFinite('datum', options.datum === undefined ? defaults.datum : options.datum),
+		params:
+			options.params === undefined
+				? EMPTY_ATTRS
+				: validateAttributes(options.params, 'Envelope.params'),
+		rules: options.rules === undefined ? EMPTY_RULES : validateRules(options.rules),
+		hasVolume
+	};
+}
+
+/** Validates and applies a partial `setValues()` patch atomically onto `current`. */
+export function patchEnvelopeState(current: EnvelopeState, patch: EnvelopeOptions): EnvelopeState {
+	assertPlainOptions(patch, 'Envelope patch');
+	const volumeChanged = patch.volume !== undefined;
+	const volumeInput = volumeChanged
+		? cloneVolumeInput(assertVolumeObject(patch.volume))
+		: current.volumeInput;
+	return {
+		volumeInput,
+		volume: volumeChanged ? resolveVolume(volumeInput) : current.volume,
+		floorHeight:
+			patch.floorHeight !== undefined
+				? validatePositive('floorHeight', patch.floorHeight)
+				: current.floorHeight,
+		datum: patch.datum !== undefined ? validateFinite('datum', patch.datum) : current.datum,
+		params:
+			patch.params !== undefined
+				? validateAttributes(patch.params, 'Envelope.params')
+				: current.params,
+		rules: patch.rules !== undefined ? validateRules(patch.rules) : current.rules,
+		hasVolume: current.hasVolume || volumeChanged
+	};
+}
+
+/** Serializes authored non-default `Envelope` inputs only (A3). */
+export function serializeEnvelopeState(
+	state: EnvelopeState
+): Omit<EnvelopeJSON, keyof CityNodeJSON | 'kind'> {
+	return {
+		...(state.hasVolume ? { volume: cloneVolumeInput(state.volumeInput) } : {}),
+		...(state.floorHeight !== defaults.floorHeight ? { floorHeight: state.floorHeight } : {}),
+		...(state.datum !== defaults.datum ? { datum: state.datum } : {}),
+		...(Object.keys(state.params).length > 0 ? { params: state.params } : {}),
+		...(Object.keys(state.rules).length > 0 ? { rules: state.rules } : {})
+	};
+}
+
+function assertPlainOptions(options: unknown, label: string): void {
+	if (!options || typeof options !== 'object' || Array.isArray(options)) {
+		throw new RangeError(`${label} must be a plain object`);
+	}
+	for (const key of Object.keys(options)) {
+		if (!ALLOWED_KEYS.has(key)) throw new RangeError(`Unknown Envelope option '${key}'`);
+	}
+}
+
+function assertVolumeObject(value: unknown): VolumeInput {
+	if (!value || typeof value !== 'object' || Array.isArray(value)) {
+		throw new RangeError('Envelope volume must be a plain object');
+	}
+	return value as VolumeInput;
+}
+
+function validatePositive(field: string, value: unknown): number {
+	if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) {
+		throw new RangeError(`Envelope ${field} must be finite and positive, got ${String(value)}`);
+	}
+	return value;
+}
+
+function validateFinite(field: string, value: unknown): number {
+	if (typeof value !== 'number' || !Number.isFinite(value)) {
+		throw new RangeError(`Envelope ${field} must be finite, got ${String(value)}`);
+	}
+	return value;
+}

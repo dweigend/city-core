@@ -20,6 +20,7 @@ Headless, deterministic CPU simulations. Data in, plain objects and typed arrays
 | [paths/](sim/paths/)                                                             | `Paths`: street graph, bridges, traffic and widths                      |
 | [city/](sim/city/)                                                               | `City`: blocks, massing and unit ports                                  |
 | [skyways/](sim/skyways/)                                                         | `Skyways`: elevated links, patterns, clearance and audit                |
+| [envelope/](sim/envelope/)                                                       | `Envelope` & `RecipeLibrary`: declarative grammars and 5-slot recipes   |
 | [city-scene.ts](sim/city-scene.ts)                                               | `CityScene`, the root node                                              |
 | [city-node.ts](sim/city-node.ts)                                                 | `CityNode` base: inputs, children, change events                        |
 | [ports.ts](sim/ports.ts)                                                         | Shared port, link and vector types                                      |
@@ -28,7 +29,7 @@ Headless, deterministic CPU simulations. Data in, plain objects and typed arrays
 
 ### [gpu/](gpu/) — the appearance
 
-The three.js WebGPU + TSL renderer. `CityRenderer` ([city-renderer.ts](gpu/city-renderer.ts)) owns the scene and mounts one overlay per layer (`terrain-*`, `grid-*`, `space-*`, `flow-*`/`paving-*` for paths and city, `skyway-*`), using instanced meshes, replaceable triangle batches and TSL materials. Each `*-style.ts` holds the live uniforms for its layer. The renderer reads CPU truth from `sim/` and never feeds back: no readback, no simulation state.
+The three.js WebGPU + TSL renderer. `CityRenderer` ([city-renderer.ts](gpu/city-renderer.ts)) owns the scene and mounts one overlay per layer (`terrain-*`, `grid-*`, `space-*`, `flow-*`/`paving-*` for paths and city, `skyway-*`, `envelope-*`), using instanced meshes, replaceable triangle batches and TSL materials. Each `*-style.ts` holds the live uniforms for its layer. The renderer reads CPU truth from `sim/` and never feeds back: no readback, no simulation state.
 
 ## Layer Dependency Flow
 

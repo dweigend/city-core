@@ -19,7 +19,7 @@ The public API follows three.js conventions. Import runtime classes and types fr
 
 ## Layers
 
-CityScene owns the seed, clock and tree. Terrain supplies ground and water. Grid owns addresses and shared edges. Space derives cells, portals and an optional ceiling. Paths owns connections. City reads Paths and optional Space to fit blocks, squares and optional CPU massing. Skyways sits above City and Paths to route composable multi-level connections.
+CityScene owns the seed, clock and tree. Terrain supplies ground and water. Grid owns addresses and shared edges. Space derives cells, portals and an optional ceiling. Paths owns connections. City reads Paths and optional Space to fit blocks, squares and optional CPU massing. Skyways sits above City and Paths to route composable multi-level connections. Envelope derives declarative architectural facades on authored volumes using JSON-AST rules and orthogonal recipes.
 
 ## Plan streets, bridges and blocks
 
@@ -86,6 +86,37 @@ One root `Skyways` holds shared physical defaults in meters (`maxGrade: 0.06`, `
 - `'spiral'` winds a smooth facade-hugging 3D ramp (`width >= 1.5 m`) around each landmass's landmark tower up to `reachableSummitY`, pairing tangential street-flank off-ramps with internal vertical cores.
 
 Steep vertical rises beyond `maxOutdoorRise` and `maxGrade` reject with `'needs-core'` and emit an internal vertical core marker. `loads` are saved in `toJSON()` (A3), excluded from the geometric plan cache, and uploaded only via GPU uniforms (A8).
+
+## Declarative envelopes and recipes
+
+```ts
+import {
+	CityScene,
+	defaultRecipes,
+	Envelope,
+	resolveRecipe
+} from 'city-core';
+
+const scene = new CityScene({ seed: 42 });
+const volume = { width: 15, height: 13.6, depth: 14 }; // or prism, cylinder, pyramid, sphere, ring, tiers
+const envelope = new Envelope({ name: 'building', volume, datum: 0.8, floorHeight: 3.2 });
+scene.add(envelope);
+
+const plan = resolveRecipe(defaultRecipes, {
+	slots: {
+		typology: 'residential',
+		construction: 'masonry',
+		detail: 'classic',
+		layer: 'screen',
+		palette: 'limestone'
+	},
+	seed: envelope.seed
+});
+envelope.setValues({ params: plan.envelope.params, rules: plan.envelope.rules });
+renderer.envelopeStyle.palette = plan.palette; // Live A8 uniformArray update.
+```
+
+`Envelope` is a headless `CityNode` storing only authored inputs (`volume`, `floorHeight`, `datum`, `params`, `rules`; A3) and validating/deriving scopes eagerly on construction and `setValues()`. Its `roots`, `scopes`, `levels`, and `maxDepth` getters expose frozen local `(u, v, w)` trapezoid scopes keyed by the node's deterministic `seed` (A6, A9). `defaultRecipes` provides an immutable 5-slot `RecipeLibrary` (`typology × construction × detail × layer × palette`, extendable via `extend()`) with zero forbidden combinations.
 
 ## Grid and space
 
@@ -177,6 +208,8 @@ Height-only changes preserve the planar lookup and line buffers. Streaming reads
 Neither style changes scene JSON or rebuilds geometry.
 
 `renderer.skywaysStyle` controls `visible` (true), `opacity` (1, in [0, 1]), `colorMode` (`'material'` by default, also `'grade'`, `'load'` or `'layer'`), `sectionY` (world-Y cut in meters or `null`), `cores` (true) and `ports` (false). Every switch, uniform and `LinkLoad` edit updates without rebuilding skyway vertex buffers (A8). Invalid values throw `RangeError`.
+
+`renderer.envelopeStyle` controls `visible` (true), `palette` (live TSL `uniformArray` finishes and metric surface patterns), `depth` (`'leaves'` or non-negative integer depth cut), `mass` (true), `parts` (true), `wireframe` (false) and `axes` (false). Palette color/roughness/pattern edits and visibility switches upload zero vertex buffers (A8). Invalid values throw `RangeError`.
 
 `init()` and `dispose()` are async. `renderer.backend` returns `'webgpu' | 'webgl2' | null`. Live terrain appearance uniforms (`renderer.terrainStyle.contours`, `renderer.terrainStyle.wireframe`) update without rebuilding CPU terrain snapshots.
 
