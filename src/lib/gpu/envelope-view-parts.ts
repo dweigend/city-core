@@ -1,8 +1,4 @@
-/**
- * Leaf-mode part meshes for `EnvelopeOverlay`: opaque/translucent panels, merged opaque `box`/`band`
- * relief, instanced 9-slice openings, translucent folded glass/membrane relief with crisp fold-edge
- * lines, root axis guides, floor-sampled inset mass mesh, and depth-cut scope selection.
- */
+/** Part partitioning, leaf and depth meshes, and axis guides owned by EnvelopeOverlay. */
 
 import {
 	BufferAttribute,
@@ -10,16 +6,13 @@ import {
 	EdgesGeometry,
 	type LineBasicNodeMaterial,
 	LineSegments,
-	type Material,
-	Mesh,
 	type MeshStandardNodeMaterial,
 	type Object3D
 } from 'three/webgpu';
 import type { Envelope } from '../sim/envelope/envelope.ts';
 import { reliefExtent } from '../sim/envelope/envelope-relief-math.ts';
 import { type Scope, scopePoint } from '../sim/envelope/envelope-scope.ts';
-import type { EnvelopeVolume } from '../sim/envelope/envelope-volume.ts';
-import { buildVolumeGeometry } from './envelope-mass-geometry.ts';
+import { MAX_INWARD_DEPTH } from '../sim/spectrum/index.ts';
 import { buildOpeningMesh, OPENING_DEFAULTS } from './envelope-opening.ts';
 import { buildReliefMesh } from './envelope-relief.ts';
 import type { EnvelopeUniforms } from './envelope-style.ts';
@@ -48,11 +41,11 @@ const AXIS_COLORS = [
 
 /** Builds opaque + translucent leaf meshes (empty kinds and `void` leaves are skipped). */
 export function buildPartMeshes(
-	scopes: readonly Scope[],
+	partition: ReturnType<typeof partitionScopes>,
 	style: EnvelopeUniforms,
 	materials: PartMaterials
 ): Object3D[] {
-	const { panels, glassPanels, solids, glassSolids, openings } = partitionScopes(scopes, style);
+	const { panels, glassPanels, solids, glassSolids, openings } = partition;
 	const out: Object3D[] = [];
 	if (panels.length > 0) out.push(buildPanelMesh(materials.panel, panels, style, 0));
 	if (glassPanels.length > 0) out.push(buildPanelMesh(materials.glassPanel, glassPanels, style, 0));
@@ -88,8 +81,10 @@ export function buildDepthMeshes(
 /** Mass-core inset in meters behind the deepest recessed leaf. */
 export function coreInset(scopes: readonly Scope[]): number {
 	let deepest = 0;
+	let minimum = 0;
 	for (const scope of scopes) {
 		const part = scope.part;
+		if (part?.part === 'spectrum') minimum = MAX_INWARD_DEPTH + 0.12;
 		const cosTilt = Math.hypot(scope.w[0], scope.w[2]);
 		const normalLayerOffset = scope.context.layerOffset * cosTilt;
 		if (part?.part === 'opening') {
@@ -98,21 +93,7 @@ export function coreInset(scopes: readonly Scope[]): number {
 			deepest = Math.max(deepest, -(normalLayerOffset + reliefExtent(scope)[0]));
 		}
 	}
-	return deepest + CORE_GAP;
-}
-
-/** Mass mesh: full smooth volume for depth cuts, or floor-sampled inset core for leaves. */
-export function buildMassMesh(
-	volume: EnvelopeVolume,
-	inset: number,
-	datum: number,
-	floorHeight: number,
-	material: Material
-): Mesh {
-	const mesh = new Mesh(buildVolumeGeometry(volume, inset, datum, floorHeight), material);
-	mesh.castShadow = true;
-	mesh.receiveShadow = true;
-	return mesh;
+	return Math.max(minimum, deepest + CORE_GAP);
 }
 
 /** Scopes for a `depth` choice: final leaves for `'leaves'`, else the clamped depth cut. */
@@ -151,7 +132,8 @@ export function buildAxisGeometry(roots: readonly Scope[]): BufferGeometry {
 	return geometry;
 }
 
-function partitionScopes(
+/** Separates indexed Spectrum cells from the shared discrete part passes. */
+export function partitionScopes(
 	scopes: readonly Scope[],
 	style: EnvelopeUniforms
 ): {
@@ -160,22 +142,27 @@ function partitionScopes(
 	solids: Scope[];
 	glassSolids: Scope[];
 	openings: Scope[];
+	spectrum: Scope[];
 } {
 	const panels: Scope[] = [];
 	const glassPanels: Scope[] = [];
 	const solids: Scope[] = [];
 	const glassSolids: Scope[] = [];
 	const openings: Scope[] = [];
+	const spectrum: Scope[] = [];
+	const opaque = { panels, solids };
+	const translucent = { panels: glassPanels, solids: glassSolids };
 	for (const scope of scopes) {
 		const kind = scope.part?.part ?? 'panel';
 		if (kind === 'void') continue;
-		if (kind === 'opening') openings.push(scope);
-		else if (kind === 'panel') {
-			(style.isTranslucent(scope.part?.material) ? glassPanels : panels).push(scope);
-		} else if (style.isTranslucent(scope.part?.material)) glassSolids.push(scope);
-		else solids.push(scope);
+		const glass = style.isTranslucent(scope.part?.material);
+		const pass = glass ? translucent : opaque;
+		if (kind === 'spectrum') spectrum.push(scope);
+		else if (kind === 'opening') openings.push(scope);
+		else if (kind === 'panel') pass.panels.push(scope);
+		else pass.solids.push(scope);
 	}
-	return { panels, glassPanels, solids, glassSolids, openings };
+	return { panels, glassPanels, solids, glassSolids, openings, spectrum };
 }
 
 function buildGlassPass(

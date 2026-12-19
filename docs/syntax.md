@@ -116,7 +116,23 @@ envelope.setValues({ params: plan.envelope.params, rules: plan.envelope.rules })
 renderer.envelopeStyle.palette = plan.palette; // Live A8 uniformArray update.
 ```
 
-`Envelope` is a headless `CityNode` storing only authored inputs (`volume`, `floorHeight`, `datum`, `params`, `rules`; A3) and validating/deriving scopes eagerly on construction and `setValues()`. Its `roots`, `scopes`, `levels`, and `maxDepth` getters expose frozen local `(u, v, w)` trapezoid scopes keyed by the node's deterministic `seed` (A6, A9). `defaultRecipes` provides an immutable 5-slot `RecipeLibrary` (`typology × construction × detail × layer × palette`, extendable via `extend()`) with zero forbidden combinations.
+`Envelope` is a headless `CityNode` storing only authored inputs (`volume`, `floorHeight`, `datum`, `roofs`, `params`, `rules`; A3) and validating/deriving scopes eagerly on construction and `setValues()`. Its `roots`, `scopes`, `levels`, and `maxDepth` getters expose frozen local `(u, v, w)` trapezoid scopes keyed by the node's deterministic `seed` (A6, A9). `defaultRecipes` provides an immutable 5-slot `RecipeLibrary` (`typology × construction × detail × layer × palette`, extendable via `extend()`) with zero forbidden combinations.
+
+### Style Spectrum
+
+```ts
+import { Envelope, resolveSpectrum, SPECTRUM_PRESETS } from 'city-core';
+
+const shell = new Envelope({ roofs: true, ...resolveSpectrum('porthole-shell') });
+scene.add(shell);
+shell.setValues(resolveSpectrum({ ...SPECTRUM_PRESETS['bent-pods'], bend: 0.5 }));
+renderer.envelopeStyle.spectrumChroma = 0.8;
+renderer.envelopeStyle.spectrumChroma = null; // Restore each Envelope's chroma.
+```
+
+`resolveSpectrum()` accepts a preset name or a coordinate patch over `SPECTRUM_DEFAULTS` and returns `floorHeight`, `params` and `rules`. See `SPECTRUM_RANGES` for the eleven controls. `roofs: true` adds Roof roots on closed quadrilateral caps. Custom rules can combine `{ part: 'spectrum' }` with discrete parts on the same Envelope.
+
+Use `renderer.envelopeStyle.spectrumChroma` (finite number in [0, 1] or `null`, default `null`) for live changes across all Spectrum draws. This skips CPU derivation and geometry uploads. Use `setValues()` to persist coordinates in scene JSON. The [Style Spectrum lab](../preview/lab/style-spectrum/style-spectrum-script.txt) demonstrates all nine presets on five shapes.
 
 ## Grid and space
 

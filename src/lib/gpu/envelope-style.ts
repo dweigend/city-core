@@ -1,25 +1,10 @@
-/**
- * Live A8 GPU appearance controls and TSL `uniformArray` palette for the Envelope overlay.
- * Palette color/roughness/pattern edits and visibility toggles update live without rebuilding
- * GPU geometry; only `depth` edits or opaque/translucent flips bump `geometryVersion`.
- */
+/** Live Envelope uniforms (A8). Depth and palette slot or transparency changes rebuild draws. */
 
 import { uniformArray } from 'three/tsl';
 import { Color, type MeshStandardNodeMaterial, Vector2, Vector4 } from 'three/webgpu';
 import type { Finish, Palette, SurfacePattern } from '../sim/envelope/grammar-rules.ts';
-import {
-	createEnvelopeMaterial,
-	DEFAULT_COLOR,
-	DEFAULT_METALNESS,
-	DEFAULT_ROUGHNESS,
-	type MaterialInputs,
-	parsePalette
-} from './envelope-material.ts';
-import {
-	DEFAULT_PATTERN_SCALE,
-	DEFAULT_PATTERN_STRENGTH,
-	PATTERN_IDS
-} from './envelope-pattern.ts';
+import * as material from './envelope-material.ts';
+import * as pattern from './envelope-pattern.ts';
 
 export type { MaterialInputs } from './envelope-material.ts';
 
@@ -27,6 +12,8 @@ export type { MaterialInputs } from './envelope-material.ts';
 export interface EnvelopeStyle {
 	/** Draw envelope overlays. Hiding skips draws without releasing GPU buffers. */
 	visible: boolean;
+	/** Live Spectrum saturation in [0, 1], or null to use each node's authored value. */
+	spectrumChroma: number | null;
 	/** Active GPU material palette mapping logical token names to finishes. */
 	palette: Palette;
 	/** Derivation cut to display: `'leaves'` (3D parts) or non-negative integer depth. */
@@ -43,10 +30,12 @@ export interface EnvelopeStyle {
 
 /** Fixed slot capacity for logical material tokens (slot 0 = unstyled label-hash fallback). */
 export const MAX_MATERIAL_SLOTS = 32;
+const MAX_TOKENS = MAX_MATERIAL_SLOTS - 1;
 
 /** Startup Envelope appearance: visible leaves with mass and parts on, wireframe and axes off. */
 export const defaults = {
 	visible: true,
+	spectrumChroma: null,
 	depth: 'leaves' as const,
 	mass: true,
 	parts: true,
@@ -57,92 +46,81 @@ export const defaults = {
 /** Renderer-local Envelope uniforms, palette table, and draw switches (A8). */
 export class EnvelopeUniforms implements EnvelopeStyle {
 	private currentPalette: Palette = Object.freeze({});
-	private shown: boolean = defaults.visible;
-	private currentDepth: 'leaves' | number = defaults.depth;
-	private showMass: boolean = defaults.mass;
-	private showParts: boolean = defaults.parts;
-	private showWire: boolean = defaults.wireframe;
-	private showAxes: boolean = defaults.axes;
+	private readonly live: Omit<EnvelopeStyle, 'palette'> = { ...defaults };
 	private geoRevision = 0;
 
 	private readonly tokenToSlot = new Map<string, number>();
-	private readonly freeSlots = Array.from(
-		{ length: MAX_MATERIAL_SLOTS - 1 },
-		(_, i) => MAX_MATERIAL_SLOTS - 1 - i
+	private readonly freeSlots = Array.from({ length: MAX_TOKENS }, (_, i) => MAX_TOKENS - i);
+	private readonly colors = slots(() => new Color(material.DEFAULT_COLOR));
+	private readonly surfaces = slots(
+		() => new Vector2(material.DEFAULT_ROUGHNESS, material.DEFAULT_METALNESS)
 	);
-	private readonly colors: Color[];
-	private readonly surfaces: Vector2[];
-	private readonly patterns: Vector4[];
-	private readonly colorNodeTable: ReturnType<typeof uniformArray<'color'>>;
-	private readonly surfaceNodeTable: ReturnType<typeof uniformArray<'vec2'>>;
-	private readonly patternNodeTable: ReturnType<typeof uniformArray<'vec4'>>;
+	private readonly patterns = slots(() => new Vector4(0, 1, 0, 1));
+	private readonly tables: material.PaletteTables = {
+		colors: uniformArray(this.colors, 'color'),
+		surfaces: uniformArray(this.surfaces, 'vec2'),
+		patterns: uniformArray(this.patterns, 'vec4')
+	};
 
-	/** Initializes fixed-size TSL `uniformArray` tables for color, surface finish, and patterns. */
+	/** Initializes the fixed-size palette from validated finishes. */
 	constructor(initialPalette: Palette = {}) {
-		this.colors = Array.from({ length: MAX_MATERIAL_SLOTS }, () => new Color(DEFAULT_COLOR));
-		this.surfaces = Array.from(
-			{ length: MAX_MATERIAL_SLOTS },
-			() => new Vector2(DEFAULT_ROUGHNESS, DEFAULT_METALNESS)
-		);
-		this.patterns = Array.from({ length: MAX_MATERIAL_SLOTS }, () => new Vector4(0, 1, 0, 1));
-		this.colorNodeTable = uniformArray(this.colors, 'color');
-		this.surfaceNodeTable = uniformArray(this.surfaces, 'vec2');
-		this.patternNodeTable = uniformArray(this.patterns, 'vec4');
 		this.replacePalette(initialPalette);
 	}
+	get spectrumChroma(): number | null {
+		return this.live.spectrumChroma;
+	}
+	set spectrumChroma(value: number | null) {
+		if (value !== null && (!Number.isFinite(value) || value < 0 || value > 1)) {
+			throw new RangeError('spectrumChroma must be null or a finite number in [0, 1]');
+		}
+		this.live.spectrumChroma = value;
+	}
 
-	/** Monotonic version incremented only on `depth` changes or opaque/translucent token flips. */
+	/** Revision for depth, palette membership and transparency changes. */
 	get geometryVersion(): number {
 		return this.geoRevision;
 	}
-
 	get visible(): boolean {
-		return this.shown;
+		return this.live.visible;
 	}
 	set visible(value: boolean) {
-		this.shown = checkedBool('visible', value);
+		this.live.visible = checkedBool('visible', value);
 	}
-
 	get mass(): boolean {
-		return this.showMass;
+		return this.live.mass;
 	}
 	set mass(value: boolean) {
-		this.showMass = checkedBool('mass', value);
+		this.live.mass = checkedBool('mass', value);
 	}
-
 	get parts(): boolean {
-		return this.showParts;
+		return this.live.parts;
 	}
 	set parts(value: boolean) {
-		this.showParts = checkedBool('parts', value);
+		this.live.parts = checkedBool('parts', value);
 	}
-
 	get wireframe(): boolean {
-		return this.showWire;
+		return this.live.wireframe;
 	}
 	set wireframe(value: boolean) {
-		this.showWire = checkedBool('wireframe', value);
+		this.live.wireframe = checkedBool('wireframe', value);
 	}
-
 	get axes(): boolean {
-		return this.showAxes;
+		return this.live.axes;
 	}
 	set axes(value: boolean) {
-		this.showAxes = checkedBool('axes', value);
+		this.live.axes = checkedBool('axes', value);
 	}
-
 	get depth(): 'leaves' | number {
-		return this.currentDepth;
+		return this.live.depth;
 	}
 	set depth(value: 'leaves' | number) {
 		if (value !== 'leaves' && (!Number.isInteger(value) || value < 0)) {
 			throw new RangeError("depth must be 'leaves' or a non-negative integer");
 		}
-		if (value === this.currentDepth) return;
-		this.currentDepth = value;
+		if (value === this.live.depth) return;
+		this.live.depth = value;
 		this.geoRevision++;
 	}
-
 	get palette(): Palette {
 		return this.currentPalette;
 	}
@@ -157,79 +135,47 @@ export class EnvelopeUniforms implements EnvelopeStyle {
 
 	/** Returns the GPU uniform slot for a styled material token (`0` when unstyled or absent). */
 	slotFor(token: string | undefined): number {
-		if (!token) return 0;
-		return this.tokenToSlot.get(token) ?? 0;
+		return this.tokenToSlot.get(token ?? '') ?? 0;
 	}
 
 	/** Builds a TSL material reading live palette slots and optional metric surface patterns. */
-	createMaterial(inputs: MaterialInputs = {}): MeshStandardNodeMaterial {
-		return createEnvelopeMaterial(
-			{
-				colors: this.colorNodeTable,
-				surfaces: this.surfaceNodeTable,
-				patterns: this.patternNodeTable
-			},
-			inputs
-		);
+	createMaterial(inputs: material.MaterialInputs = {}): MeshStandardNodeMaterial {
+		return material.createEnvelopeMaterial(this.tables, inputs);
 	}
 
 	private replacePalette(next: unknown): void {
-		const clean = parsePalette(next, MAX_MATERIAL_SLOTS - 1);
-		const prev = this.currentPalette;
-		const removed = this.releaseRemovedTokens(clean);
-		const changed = this.applyEntries(clean, prev);
-		this.currentPalette = Object.freeze(clean);
-		if (removed || changed) this.geoRevision++;
-	}
-
-	private releaseRemovedTokens(clean: Readonly<Record<string, Finish>>): boolean {
-		let removed = false;
-		for (const [token, slot] of [...this.tokenToSlot.entries()]) {
+		const clean = material.parsePalette(next, MAX_TOKENS);
+		let changed = false;
+		for (const [token, slot] of this.tokenToSlot) {
 			if (Object.hasOwn(clean, token)) continue;
-			this.resetSlot(slot);
+			this.applyFinish(slot, { color: material.DEFAULT_COLOR });
 			this.tokenToSlot.delete(token);
 			this.freeSlots.push(slot);
-			removed = true;
+			changed = true;
 		}
-		return removed;
-	}
-
-	private applyEntries(clean: Readonly<Record<string, Finish>>, prev: Palette): boolean {
-		let changed = false;
 		for (const [token, finish] of Object.entries(clean)) {
 			const existing = this.tokenToSlot.get(token);
-			const slot = existing ?? this.allocateSlot(token);
-			const flipped = isTranslucentFinish(prev[token]) !== isTranslucentFinish(finish);
-			if (existing === undefined || flipped) changed = true;
+			const slot = existing ?? this.freeSlots.pop();
+			if (slot === undefined) throw new RangeError('Material slot pool exhausted');
+			if (!existing || this.isTranslucent(token) !== isTranslucentFinish(finish)) changed = true;
+			this.tokenToSlot.set(token, slot);
 			this.applyFinish(slot, finish);
 		}
-		return changed;
-	}
-
-	private allocateSlot(token: string): number {
-		const slot = this.freeSlots.pop();
-		if (slot === undefined) throw new RangeError('Material slot pool exhausted');
-		this.tokenToSlot.set(token, slot);
-		return slot;
-	}
-
-	private resetSlot(slot: number): void {
-		this.colors[slot].setHex(DEFAULT_COLOR);
-		this.surfaces[slot].set(DEFAULT_ROUGHNESS, DEFAULT_METALNESS);
-		this.patterns[slot].set(0, 1, 0, 1);
+		this.currentPalette = Object.freeze(clean);
+		if (changed) this.geoRevision++;
 	}
 
 	private applyFinish(slot: number, finish: Finish): void {
 		this.colors[slot].setHex(finish.color);
 		this.surfaces[slot].set(
-			finish.roughness ?? DEFAULT_ROUGHNESS,
-			finish.metalness ?? DEFAULT_METALNESS
+			finish.roughness ?? material.DEFAULT_ROUGHNESS,
+			finish.metalness ?? material.DEFAULT_METALNESS
 		);
-		const pattern: SurfacePattern = finish.pattern ?? 'none';
+		const kind: SurfacePattern = finish.pattern ?? 'none';
 		this.patterns[slot].set(
-			PATTERN_IDS[pattern],
-			finish.patternScale ?? DEFAULT_PATTERN_SCALE[pattern],
-			finish.patternStrength ?? DEFAULT_PATTERN_STRENGTH,
+			pattern.PATTERN_IDS[kind],
+			finish.patternScale ?? pattern.DEFAULT_PATTERN_SCALE[kind],
+			finish.patternStrength ?? pattern.DEFAULT_PATTERN_STRENGTH,
 			finish.opacity ?? 1
 		);
 	}
@@ -242,4 +188,8 @@ function isTranslucentFinish(finish: Finish | undefined): boolean {
 function checkedBool(key: string, value: boolean): boolean {
 	if (typeof value !== 'boolean') throw new RangeError(`${key} must be a boolean`);
 	return value;
+}
+
+function slots<T>(create: () => T): T[] {
+	return Array.from({ length: MAX_MATERIAL_SLOTS }, create);
 }
