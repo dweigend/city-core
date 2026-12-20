@@ -153,17 +153,20 @@ bun run build                   # production build of the preview app
 
 Every page mounts the same split view: an editable TypeScript scene script on the left, the live WebGPU viewport with a `lil-gui` panel on the right.
 
-| Route               | Shows                                                                                 |
-| ------------------- | ------------------------------------------------------------------------------------- |
-| `/`                 | Starter playground: a valley city with Terrain, Grid, Paths, City massing and Skyways |
-| `/lab/terrain`      | Terrain relief, rivers and grid readouts                                              |
-| `/lab/grid`         | Grid patterns, district seams and terrain adaptation                                  |
-| `/lab/space`        | 3D Space zones, portals and ceiling profiles                                          |
-| `/lab/space/simple` | A minimal Space introduction                                                          |
-| `/lab/city-flow`    | Automatic streets, bridges, blocks and local edits                                    |
-| `/lab/city-ports`   | Stepped building massing and derived docking ports                                    |
-| `/lab/skyways`      | Composable Skyways patterns, clearance checks and live loads                          |
-| `/lab/skyways-live` | A closed-loop host demo driving live Skyways loads                                    |
+| Route                    | Shows                                                                                 |
+| ------------------------ | ------------------------------------------------------------------------------------- |
+| `/`                      | Starter playground: a valley city with Terrain, Grid, Paths, City massing and Skyways |
+| `/lab/terrain`           | Terrain relief, rivers and grid readouts                                              |
+| `/lab/grid`              | Grid patterns, district seams and terrain adaptation                                  |
+| `/lab/space`             | 3D Space zones, portals and ceiling profiles                                          |
+| `/lab/space/simple`      | A minimal Space introduction                                                          |
+| `/lab/city-flow`         | Automatic streets, bridges, blocks and local edits                                    |
+| `/lab/city-ports`        | Stepped building massing and derived docking ports                                    |
+| `/lab/skyways`           | Composable Skyways patterns, clearance checks and live loads                          |
+| `/lab/skyways-live`      | A closed-loop host demo driving live Skyways loads                                    |
+| `/lab/envelope`          | Declarative `Envelope` grammar, 5-slot recipes and live material styles               |
+| `/lab/style-spectrum`    | Continuous parametric cell facade grammar (Style Spectrum) with live morphing         |
+| `/lab/historic-spectrum` | Continuous historic facade grammar (14 presets, morphing, 1,000-house LOD city)       |
 
 ## Project layout
 
@@ -180,7 +183,9 @@ Each area has its own overview: [docs/README.md](docs/README.md), [preview/READM
 ## Documentation
 
 - [Repository structure](docs/structure.md) — folder boundaries and module map
-- [Library syntax](docs/syntax.md) — the public API with examples
+- [Library syntax](docs/syntax.md) — core public API, `Envelope`, `EnvelopeSet`, `grammars`, `Paths`, `City` and `Skyways`
+- [World & rendering syntax](docs/syntax-world.md) — `Grid`, `Space`, `Terrain` and `CityRenderer`
+- [Facade grammars](docs/facade-grammars.md) — facade grammar architecture and evolution notes
 - [Coding standards](docs/coding-standards.md) — TypeScript style, naming and documentation
 - [Grid](docs/grid.md) — grid topology, queries and stages
 - [Terrain principles](docs/terrain-principles.md) — how the terrain is shaped

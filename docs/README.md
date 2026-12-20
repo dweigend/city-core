@@ -7,7 +7,8 @@ Design notes, public syntax and engineering standards for `city-core`. Start wit
 | Document | What it covers |
 | --- | --- |
 | [structure.md](structure.md) | Repository layout and folder boundaries: core library (`src/lib/sim`, `src/lib/gpu`, `index.ts`), preview app, static assets, experiments, dependencies and automated enforcement. |
-| [syntax.md](syntax.md) | Public library syntax following three.js conventions: options objects, scene graph, `setValues`, seeds, clock, `toJSON`, events, and worked examples per layer (Paths, City, Skyways, Grid, Space, Terrain, rendering). |
+| [syntax.md](syntax.md) | Core public library syntax: options objects, scene graph, `setValues`, seeds, clock, `toJSON`, events, `Envelope`, `EnvelopeSet`, `grammars`, `Paths`, `City` and `Skyways`. |
+| [syntax-world.md](syntax-world.md) | World layers and rendering syntax: `Grid`, `Space`, `Terrain` and `CityRenderer` styles, overrides and LOD settings. |
 
 ## Module Designs & Principles
 
