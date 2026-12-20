@@ -1,0 +1,23 @@
+/** Contract between `FacadeDraw` and one grammar's TSL materials (A8 cadences). */
+
+import type { Material } from 'three/webgpu';
+import type { EnvelopeAttributes } from '../../sim/envelope/envelope-scope.ts';
+import type { EnvelopeOverrides } from './facade-overrides.ts';
+
+/** Opaque and glass materials of one facade draw with their live uniforms. */
+export interface FacadeShading {
+	/** Material of the opaque relief stream. */
+	readonly opaque: Material;
+	/** Material of the glazing stream. */
+	readonly glass: Material;
+	/**
+	 * Scene cadence: reads the authored grammar params of the Envelope.
+	 *
+	 * @throws RangeError when a present param violates the grammar contract.
+	 */
+	setValues(params: EnvelopeAttributes): void;
+	/** Frame cadence: writes uniforms from authored params and renderer overrides only. */
+	track(overrides: Readonly<EnvelopeOverrides>): void;
+	/** Idempotently releases both materials. */
+	dispose(): void;
+}

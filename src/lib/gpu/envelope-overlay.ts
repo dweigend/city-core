@@ -1,4 +1,4 @@
-/** Owns per-Envelope draws and shared discrete materials. Visibility and chroma are live (A8). */
+/** Owns per-Envelope draws and shared materials. Visibility and grammar overrides are live (A8). */
 
 import { attribute } from 'three/tsl';
 import * as THREE from 'three/webgpu';
@@ -11,6 +11,7 @@ import { EnvelopeSpectrumDraw } from './envelope-spectrum.ts';
 import { EnvelopeUniforms } from './envelope-style.ts';
 import { buildWireGeometry, createPanelMaterial } from './envelope-view-geometry.ts';
 import * as view from './envelope-view-parts.ts';
+import { FacadeDraw } from './facade-draw.ts';
 
 interface OverlayMaterials extends view.PartMaterials {
 	readonly mass: THREE.MeshStandardNodeMaterial;
@@ -18,10 +19,10 @@ interface OverlayMaterials extends view.PartMaterials {
 	readonly axis: THREE.LineBasicNodeMaterial;
 }
 
-/** Synchronizes the Envelope subtree with the renderer stage. */
+/** Synchronizes the Envelope subtree; nodes with a `facade` draw through their grammar. */
 export class EnvelopeOverlay {
 	readonly style = new EnvelopeUniforms();
-	private readonly draws = new Map<Envelope, EnvelopeDraw>();
+	private readonly draws = new Map<Envelope, EnvelopeDraw | FacadeDraw>();
 	private materials: OverlayMaterials | null = null;
 	private source: CityScene | null = null;
 
@@ -38,17 +39,15 @@ export class EnvelopeOverlay {
 			draw.dispose();
 			this.draws.delete(node);
 		}
-		for (const node of active) {
-			this.materials ??= this.createMaterials();
-			const draw = this.draws.get(node) ?? new EnvelopeDraw(stage, this.materials);
-			this.draws.set(node, draw);
-			draw.sync(node, this.style);
-		}
+		for (const node of active) this.drawFor(stage, node).sync(node, this.style);
 	}
 
 	/** Applies A8 draw switches, depth changes and live color overrides. */
 	track(): void {
-		for (const [node, draw] of this.draws) draw.track(node, this.style);
+		for (const [node, draw] of this.draws) {
+			if (draw instanceof FacadeDraw) draw.track(this.style);
+			else draw.track(node, this.style);
+		}
 	}
 
 	/** Idempotently releases all draws and shared materials. */
@@ -57,6 +56,19 @@ export class EnvelopeOverlay {
 		this.source = null;
 		for (const material of Object.values(this.materials ?? {})) material.dispose();
 		this.materials = null;
+	}
+
+	/** Keeps a draw while its kind matches; a changed `facade` swaps the draw. */
+	private drawFor(stage: THREE.Scene, node: Envelope): EnvelopeDraw | FacadeDraw {
+		const draw = this.draws.get(node);
+		if (draw && (draw instanceof FacadeDraw ? draw.facade : undefined) === node.facade) return draw;
+		draw?.dispose();
+		this.materials ??= this.createMaterials();
+		const next = node.facade
+			? new FacadeDraw(stage, node.facade, this.materials)
+			: new EnvelopeDraw(stage, this.materials);
+		this.draws.set(node, next);
+		return next;
 	}
 
 	private clearDraws(): void {
@@ -150,7 +162,7 @@ class EnvelopeDraw {
 		if (this.axisLines) this.axisLines.visible = style.axes;
 		if (this.spectrum) {
 			this.spectrum.mesh.visible = style.parts;
-			this.spectrum.uChroma.value = style.spectrumChroma ?? this.spectrum.nodeChroma;
+			this.spectrum.uChroma.value = style.overrides.chroma ?? this.spectrum.nodeChroma;
 		}
 	}
 

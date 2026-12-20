@@ -1,7 +1,7 @@
 /** Public entry point for the headless simulation, rendering, and seeded randomness. */
 
 export { CityRenderer } from './gpu/city-renderer.ts';
-export type { EnvelopeStyle } from './gpu/envelope-style.ts';
+export type { EnvelopeOverrides, EnvelopeStyle } from './gpu/envelope-style.ts';
 export type { CityStyle, PathsStyle } from './gpu/flow-style.ts';
 export type { GridStyle } from './gpu/grid-style.ts';
 export type { CityRendererOptions, RenderStats } from './gpu/renderer-options.ts';

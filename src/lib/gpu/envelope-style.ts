@@ -5,14 +5,22 @@ import { Color, type MeshStandardNodeMaterial, Vector2, Vector4 } from 'three/we
 import type { Finish, Palette, SurfacePattern } from '../sim/envelope/grammar-rules.ts';
 import * as material from './envelope-material.ts';
 import * as pattern from './envelope-pattern.ts';
+import {
+	assignOverrides,
+	createOverrides,
+	type EnvelopeOverrides
+} from './facades/facade-overrides.ts';
 
 export type { MaterialInputs } from './envelope-material.ts';
+export type { EnvelopeOverrides } from './facades/facade-overrides.ts';
 
 /** Live A8 display controls exposed as `renderer.envelopeStyle`. */
 export interface EnvelopeStyle {
 	/** Draw envelope overlays. Hiding skips draws without releasing GPU buffers. */
 	visible: boolean;
-	/** Live Spectrum saturation in [0, 1], or null to use each node's authored value. */
+	/** Live uniform-cadence grammar overrides (`warmth`, `chroma`); `null` keeps authored values. */
+	overrides: EnvelopeOverrides;
+	/** Alias of `overrides.chroma`, kept for Spectrum callers. */
 	spectrumChroma: number | null;
 	/** Active GPU material palette mapping logical token names to finishes. */
 	palette: Palette;
@@ -35,7 +43,6 @@ const MAX_TOKENS = MAX_MATERIAL_SLOTS - 1;
 /** Startup Envelope appearance: visible leaves with mass and parts on, wireframe and axes off. */
 export const defaults = {
 	visible: true,
-	spectrumChroma: null,
 	depth: 'leaves' as const,
 	mass: true,
 	parts: true,
@@ -46,7 +53,10 @@ export const defaults = {
 /** Renderer-local Envelope uniforms, palette table, and draw switches (A8). */
 export class EnvelopeUniforms implements EnvelopeStyle {
 	private currentPalette: Palette = Object.freeze({});
-	private readonly live: Omit<EnvelopeStyle, 'palette'> = { ...defaults };
+	private readonly live: Omit<EnvelopeStyle, 'palette' | 'overrides' | 'spectrumChroma'> = {
+		...defaults
+	};
+	private readonly liveOverrides = createOverrides();
 	private geoRevision = 0;
 
 	private readonly tokenToSlot = new Map<string, number>();
@@ -66,14 +76,18 @@ export class EnvelopeUniforms implements EnvelopeStyle {
 	constructor(initialPalette: Palette = {}) {
 		this.replacePalette(initialPalette);
 	}
+	/** Live table: assigning a key changes shader uniforms only, never `geometryVersion`. */
+	get overrides(): EnvelopeOverrides {
+		return this.liveOverrides;
+	}
+	set overrides(patch: Partial<EnvelopeOverrides>) {
+		assignOverrides(this.liveOverrides, patch);
+	}
 	get spectrumChroma(): number | null {
-		return this.live.spectrumChroma;
+		return this.liveOverrides.chroma;
 	}
 	set spectrumChroma(value: number | null) {
-		if (value !== null && (!Number.isFinite(value) || value < 0 || value > 1)) {
-			throw new RangeError('spectrumChroma must be null or a finite number in [0, 1]');
-		}
-		this.live.spectrumChroma = value;
+		this.liveOverrides.chroma = value;
 	}
 
 	/** Revision for depth, palette membership and transparency changes. */

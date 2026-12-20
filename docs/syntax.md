@@ -126,13 +126,13 @@ import { Envelope, resolveSpectrum, SPECTRUM_PRESETS } from 'city-core';
 const shell = new Envelope({ roofs: true, ...resolveSpectrum('porthole-shell') });
 scene.add(shell);
 shell.setValues(resolveSpectrum({ ...SPECTRUM_PRESETS['bent-pods'], bend: 0.5 }));
-renderer.envelopeStyle.spectrumChroma = 0.8;
-renderer.envelopeStyle.spectrumChroma = null; // Restore each Envelope's chroma.
+renderer.envelopeStyle.overrides.chroma = 0.8;
+renderer.envelopeStyle.overrides.chroma = null; // Restore each Envelope's chroma.
 ```
 
 `resolveSpectrum()` accepts a preset name or a coordinate patch over `SPECTRUM_DEFAULTS` and returns `floorHeight`, `params` and `rules`. See `SPECTRUM_RANGES` for the eleven controls. `roofs: true` adds Roof roots on closed quadrilateral caps. Custom rules can combine `{ part: 'spectrum' }` with discrete parts on the same Envelope.
 
-Use `renderer.envelopeStyle.spectrumChroma` (finite number in [0, 1] or `null`, default `null`) for live changes across all Spectrum draws. This skips CPU derivation and geometry uploads. Use `setValues()` to persist coordinates in scene JSON. The [Style Spectrum lab](../preview/lab/style-spectrum/style-spectrum-script.txt) demonstrates all nine presets on five shapes.
+Use `renderer.envelopeStyle.overrides.chroma` (finite number in [0, 1] or `null`, default `null`; `spectrumChroma` remains an alias) for live changes across all Spectrum draws. This skips CPU derivation and geometry uploads. Use `setValues()` to persist coordinates in scene JSON. The [Style Spectrum lab](../preview/lab/style-spectrum/style-spectrum-script.txt) demonstrates all nine presets on five shapes.
 
 ### Historic grammar
 
@@ -150,9 +150,16 @@ const blend = grammars.historic.lerp(
 );
 house.setValues(grammars.historic.resolve({ ...blend, balconiesEnabled: false }));
 const mesh = grammars.historic.build(house, { lod: 1 }); // { opaque, glass, stats }
+
+renderer.envelopeStyle.overrides.warmth = 0.9; // Live shader uniform, no rebuild.
+renderer.envelopeStyle.overrides = { warmth: null }; // Restore authored values.
 ```
 
 `grammars.historic` is a continuous historicist facade grammar: 14 coordinates (`bayScale`, `hierarchy`, `arch`, `orderSpan`, `surround`, `projection`, `balcony`, `cornice`, `gable`, `lattice`, `craft`, `banding`, `warmth`, `variation`) plus the global controls `detailLevel`, `balconiesEnabled` and `balconyDistribution`, with 14 presets. `resolve()` returns `{ facade: 'historic', params }`. `build()` returns indexed opaque and glass streams in world meters with `MaterialRole` slots in `matMeta.x`, at LOD `0` (full relief), `1` (reduced) or `2` (flat cells). Walls with `edgeRole: 'party'` stay blank. Per-bay variation derives from the Envelope `seed`, never from params (A6). `parameters` lists label, range, step and A8 cadence (`layout`, `geometry`, `uniform`) for every coordinate.
+
+`CityRenderer` draws every Envelope with a `facade` through that grammar instead of its discrete parts and mass: one opaque and one glass draw per Envelope. An unknown `facade` name throws `RangeError` on the next render. `envelopeStyle.visible`, `parts`, `wireframe` and `axes` apply; `mass` and `depth` do not. Layout and geometry params rebuild and upload the used buffer prefix. `uniform` params (`warmth`) only write shader uniforms.
+
+`renderer.envelopeStyle.overrides` holds live renderer-only values for uniform-cadence params: `warmth` and `chroma`, each a finite number in [0, 1] or `null` (default) to use each Envelope's authored value. Assign one key or replace the table with a plain object; omitted keys return to `null`. Unknown keys, structural params such as `bayScale`, and out-of-range values throw `RangeError`. Overrides never change `geometryVersion` and are not part of scene JSON. The [Historic Spectrum lab](../preview/lab/historic-spectrum/historic-spectrum-script.txt) demonstrates all 14 presets, morphing and live warmth on five shapes, including a street row with party walls.
 
 ## Grid and space
 
