@@ -1,0 +1,100 @@
+/** Shared contracts for facade grammars: material roles, LODs, plans, parameters and mesh output. */
+
+import type { EnvelopeAttributes } from '../../envelope/envelope-scope.ts';
+
+/** Neutral material slots written to `matMeta.x`; renderers map each slot to a shader branch. */
+export const MaterialRole = Object.freeze({
+	/** Main wall surface (plaster, ashlar or brick). */
+	wall: 0,
+	/** Stone trim: surrounds, sills, courses and copings. */
+	trim: 1,
+	/** Contrasting accent: pilasters, quoins and banding. */
+	accent: 2,
+	/** Rusticated or stone base. */
+	plinth: 3,
+	/** Exposed carpentry: half-timbering, mullions and brackets. */
+	timber: 4,
+	/** Roof covering of mansards, gables and eaves. */
+	roof: 5,
+	/** Wrought or cast metal: railings and consoles. */
+	metal: 6,
+	/** Dark infill below or between openings. */
+	spandrel: 7,
+	/** Door leaves and other wooden fittings. */
+	door: 8,
+	/** Window panes, always emitted into the glass stream. */
+	glass: 9,
+	/** Flat procedural facade cell drawn at distance (LOD 2). */
+	distant: 10
+} as const);
+export type MaterialRole = (typeof MaterialRole)[keyof typeof MaterialRole];
+
+/** Level of detail: `0` full relief, `1` reduced relief, `2` flat procedural cells. */
+export type FacadeLod = 0 | 1 | 2;
+
+/** One indexed triangle stream; typed arrays are tight prefixes without a final copy. */
+export interface FacadeMeshBuffers {
+	/** World-space XYZ in meters. */
+	readonly positions: Float32Array;
+	/** Unit XYZ face normals, one per vertex. */
+	readonly normals: Float32Array;
+	/** Metric wall-space UVs in meters, or normalized facade cells on distant quads. */
+	readonly uvs: Float32Array;
+	/** `(role, drift, phase, visibility)` per vertex; distant quads encode grammar-specific cells. */
+	readonly matMeta: Float32Array;
+	/** Counterclockwise outward-facing triangles. */
+	readonly indices: Uint32Array;
+	readonly vertexCount: number;
+	readonly triangleCount: number;
+}
+
+/** Counts describing one facade build. */
+export interface FacadeStats {
+	/** Walls with a dressed facade (party walls excluded). */
+	readonly walls: number;
+	readonly bays: number;
+	/** Story count summed over dressed walls. */
+	readonly floors: number;
+	readonly openings: number;
+	readonly vertices: number;
+	readonly triangles: number;
+}
+
+/** Built facade: opaque relief and glazing as separate streams. */
+export interface FacadeMesh {
+	readonly opaque: FacadeMeshBuffers;
+	readonly glass: FacadeMeshBuffers;
+	readonly stats: FacadeStats;
+}
+
+/** UI and cadence description of one grammar parameter (A8). */
+export interface FacadeParameterDescriptor {
+	/** Short human-readable label. */
+	readonly label: string;
+	/** `number` for continuous sliders, `boolean` for toggles (range `[0, 1]`, step `1`). */
+	readonly type: 'number' | 'boolean';
+	/** Inclusive bounds. */
+	readonly range: readonly [number, number];
+	/** Suggested slider step. */
+	readonly step: number;
+	/** `layout` rebuilds bays/stories, `geometry` rebuilds relief, `uniform` only changes shading. */
+	readonly cadence: 'layout' | 'geometry' | 'uniform';
+}
+
+/** Envelope inputs produced by a grammar's `resolve()`; spread into `new Envelope({...})`. */
+export interface FacadePlan {
+	/** Grammar name stored as `Envelope.facade`. */
+	readonly facade: string;
+	/** Grammar coordinates stored as `Envelope.params`. */
+	readonly params: EnvelopeAttributes;
+	/** Optional story height in meters when the grammar prescribes one. */
+	readonly floorHeight?: number;
+}
+
+/** Options for a grammar's `build()`. */
+export interface FacadeBuildOptions {
+	/** Level of detail (default `0`). */
+	readonly lod?: FacadeLod;
+	/** Overrides the Envelope params, e.g. a live interpolated coordinate set. */
+	readonly params?: EnvelopeAttributes;
+}

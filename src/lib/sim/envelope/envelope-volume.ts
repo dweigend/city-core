@@ -27,8 +27,8 @@ export type {
 } from './volume-primitives.ts';
 export type { ProfileStation } from './volume-profile.ts';
 
-/** Spatial adjacency role of a wall edge. */
-export type EdgeRole = 'street' | 'court' | 'side' | 'unknown';
+/** Spatial adjacency role of a wall edge; `party` marks a blind wall shared with a neighbor. */
+export type EdgeRole = 'street' | 'court' | 'side' | 'party' | 'unknown';
 
 const MIN_AREA2 = 1e-6;
 const BOX_KEYS = new Set(['key', 'width', 'height', 'depth', 'bottomY', 'edgeRoles']);

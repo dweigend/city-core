@@ -3,8 +3,8 @@
 import type { Scope } from '../envelope/envelope-scope.ts';
 import type { RuleMap } from '../envelope/grammar-rules.ts';
 import { validateRules } from '../envelope/grammar-validate.ts';
-import { SPECTRUM_RANGES, validateSpectrumCoords } from '../envelope/spectrum-ranges.ts';
 import type { CellPose } from './spectrum-pose.ts';
+import { SPECTRUM_RANGES, validateSpectrumCoords } from './spectrum-ranges.ts';
 
 /** Continuous coordinates for geometry and live shading. */
 export interface SpectrumParams {

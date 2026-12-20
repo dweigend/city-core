@@ -65,6 +65,11 @@ export class Envelope extends CityNode {
 		return this.state.rules;
 	}
 
+	/** Authored facade grammar name, or `undefined` when no facade grammar is selected. */
+	get facade(): string | undefined {
+		return this.state.facade;
+	}
+
 	/** Whether closed quad caps are exposed as Roof root scopes. */
 	get roofs(): boolean {
 		return this.state.roofs;

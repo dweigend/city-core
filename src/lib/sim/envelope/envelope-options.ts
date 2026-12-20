@@ -26,6 +26,8 @@ export interface EnvelopeOptions extends CityNodeOptions {
 	readonly params?: EnvelopeAttributes;
 	/** Declarative grammar rule map. */
 	readonly rules?: RuleMap;
+	/** Optional facade grammar name (kebab-case, a key of `grammars`) read by renderers; unset by default. */
+	readonly facade?: string;
 }
 
 /** Inputs-only JSON snapshot produced by `envelope.toJSON()` (A3). */
@@ -38,6 +40,8 @@ export interface EnvelopeJSON extends CityNodeJSON {
 	readonly roofs?: boolean;
 	readonly params?: EnvelopeAttributes;
 	readonly rules?: RuleMap;
+	/** Included only when a facade grammar name was authored. */
+	readonly facade?: string;
 }
 
 /** Resolved validated state stored inside `Envelope`. */
@@ -50,6 +54,8 @@ export interface EnvelopeState {
 	readonly roofs: boolean;
 	readonly params: EnvelopeAttributes;
 	readonly rules: RuleMap;
+	/** Authored facade grammar name, or `undefined` when unset. */
+	readonly facade: string | undefined;
 	readonly hasVolume: boolean;
 }
 
@@ -68,8 +74,10 @@ const ALLOWED_KEYS = new Set([
 	'datum',
 	'roofs',
 	'params',
-	'rules'
+	'rules',
+	'facade'
 ]);
+const FACADE_NAME = /^[a-z][a-z0-9-]*$/;
 const EMPTY_ATTRS: EnvelopeAttributes = Object.freeze({});
 const EMPTY_RULES: RuleMap = Object.freeze({});
 
@@ -90,6 +98,7 @@ export function initEnvelopeState(options: EnvelopeOptions): EnvelopeState {
 		datum: validateFinite('datum', options.datum === undefined ? defaults.datum : options.datum),
 		params: options.params === undefined ? EMPTY_ATTRS : validateParams(options.params),
 		rules: options.rules === undefined ? EMPTY_RULES : validateRules(options.rules),
+		facade: options.facade === undefined ? undefined : validateFacade(options.facade),
 		hasVolume
 	};
 }
@@ -112,6 +121,7 @@ export function patchEnvelopeState(current: EnvelopeState, patch: EnvelopeOption
 		datum: patch.datum !== undefined ? validateFinite('datum', patch.datum) : current.datum,
 		params: patch.params !== undefined ? validateParams(patch.params) : current.params,
 		rules: patch.rules !== undefined ? validateRules(patch.rules) : current.rules,
+		facade: patch.facade === undefined ? current.facade : validateFacade(patch.facade),
 		hasVolume: current.hasVolume || volumeChanged
 	};
 }
@@ -126,7 +136,8 @@ export function serializeEnvelopeState(
 		...(state.floorHeight !== defaults.floorHeight ? { floorHeight: state.floorHeight } : {}),
 		...(state.datum !== defaults.datum ? { datum: state.datum } : {}),
 		...(Object.keys(state.params).length > 0 ? { params: state.params } : {}),
-		...(Object.keys(state.rules).length > 0 ? { rules: state.rules } : {})
+		...(Object.keys(state.rules).length > 0 ? { rules: state.rules } : {}),
+		...(state.facade === undefined ? {} : { facade: state.facade })
 	};
 }
 
@@ -162,6 +173,13 @@ function validateFinite(field: string, value: unknown): number {
 
 function validateRoofs(value: unknown): boolean {
 	if (typeof value !== 'boolean') throw new RangeError('Envelope roofs must be a boolean');
+	return value;
+}
+
+function validateFacade(value: unknown): string {
+	if (typeof value !== 'string' || !FACADE_NAME.test(value)) {
+		throw new RangeError(`Envelope facade must match ${FACADE_NAME}, got ${String(value)}`);
+	}
 	return value;
 }
 

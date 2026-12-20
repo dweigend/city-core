@@ -63,7 +63,7 @@ export interface SphereInput {
 /** Built-in JSON-serializable primitive volume inputs (A3). */
 export type PrimitiveVolumeInput = PrismInput | CylinderInput | PyramidInput | SphereInput;
 
-const VALID_EDGE_ROLES = new Set<string>(['street', 'court', 'side', 'unknown']);
+const VALID_EDGE_ROLES = new Set<string>(['street', 'court', 'side', 'party', 'unknown']);
 const PRIMITIVE_KEYS: Readonly<Record<PrimitiveVolumeInput['shape'], ReadonlySet<string>>> = {
 	prism: new Set(['shape', 'key', 'sides', 'radius', 'height', 'bottomY', 'edgeRoles']),
 	cylinder: new Set(['shape', 'key', 'radius', 'height', 'segments', 'bottomY']),

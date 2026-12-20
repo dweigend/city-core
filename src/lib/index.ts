@@ -29,6 +29,20 @@ export type { CitySceneJSON, CitySceneOptions } from './sim/city-scene.ts';
 export { CityScene } from './sim/city-scene.ts';
 export * from './sim/envelope/index.ts';
 export {
+	type FacadeBuildOptions,
+	type FacadeLod,
+	type FacadeMesh,
+	type FacadeMeshBuffers,
+	type FacadeParameterDescriptor,
+	type FacadePlan,
+	type FacadeStats,
+	grammars,
+	type HistoricNumberKey,
+	type HistoricParams,
+	type HistoricPresetName,
+	MaterialRole
+} from './sim/grammars/index.ts';
+export {
 	type BandsOptions,
 	type CartesianOptions,
 	type ContourOptions,
