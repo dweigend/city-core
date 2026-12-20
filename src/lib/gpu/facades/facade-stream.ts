@@ -12,7 +12,7 @@ import {
 import type { FacadeMeshBuffers } from '../../sim/grammars/index.ts';
 
 /** Vertex streams of `FacadeMeshBuffers` with their shader attribute names and sizes. */
-const ATTRIBUTES = [
+export const FACADE_ATTRIBUTES = [
 	['position', 'positions', 3],
 	['normal', 'normals', 3],
 	['uv', 'uvs', 2],
@@ -53,7 +53,7 @@ export class FacadeStream {
 			this.allocate(data.vertexCount, indexCount);
 		}
 		const geometry = this.mesh.geometry;
-		for (const [name, key, size] of ATTRIBUTES) {
+		for (const [name, key, size] of FACADE_ATTRIBUTES) {
 			const attribute = geometry.getAttribute(name) as BufferAttribute;
 			attribute.array.set(data[key]);
 			upload(attribute, data.vertexCount * size);
@@ -83,7 +83,7 @@ export class FacadeStream {
 		// Never allocate empty GPU buffers, e.g. for a facade without glazing.
 		this.vertexCapacity = Math.max(1, vertexCount, Math.ceil(this.vertexCapacity * GROWTH));
 		this.indexCapacity = Math.max(3, indexCount, Math.ceil(this.indexCapacity * GROWTH));
-		for (const [name, , size] of ATTRIBUTES) {
+		for (const [name, , size] of FACADE_ATTRIBUTES) {
 			const array = new Float32Array(this.vertexCapacity * size);
 			geometry.setAttribute(name, new BufferAttribute(array, size).setUsage(StaticDrawUsage));
 		}

@@ -183,7 +183,8 @@ function validateFacade(value: unknown): string {
 	return value;
 }
 
-function validateParams(input: EnvelopeAttributes): EnvelopeAttributes {
+/** Validates and freezes a flat primitive parameter map (`Envelope.params`, `EnvelopeSet.params`). */
+export function validateParams(input: EnvelopeAttributes): EnvelopeAttributes {
 	if (!input || typeof input !== 'object' || Array.isArray(input)) {
 		throw new RangeError('Envelope.params must be a plain object');
 	}

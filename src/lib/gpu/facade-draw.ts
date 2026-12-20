@@ -30,10 +30,11 @@ export interface FacadeLineMaterials {
 }
 
 /** A facade grammar paired with the shading that reads its mesh streams. */
-interface FacadeKind {
+export interface FacadeKind {
 	readonly build: (envelope: Envelope, options?: FacadeBuildOptions) => FacadeMesh;
 	readonly parameters: Readonly<Record<string, FacadeParameterDescriptor>>;
-	readonly createShading: () => FacadeShading;
+	/** `instanced` shading reads per-instance attributes and shades glazing in `opaque`. */
+	readonly createShading: (instanced: boolean) => FacadeShading;
 }
 
 /** Static dispatch keyed by `Envelope.facade`; a new grammar adds one entry here. */
@@ -41,7 +42,7 @@ const FACADES: Readonly<Record<string, FacadeKind>> = Object.freeze({
 	historic: {
 		build: grammars.historic.build,
 		parameters: grammars.historic.parameters,
-		createShading: () => new HistoricShading()
+		createShading: (instanced) => new HistoricShading(instanced)
 	}
 });
 
@@ -73,13 +74,9 @@ export class FacadeDraw {
 		facade: string,
 		private readonly lines: FacadeLineMaterials
 	) {
-		if (!Object.hasOwn(FACADES, facade)) {
-			const known = Object.keys(FACADES).join(', ');
-			throw new RangeError(`Unknown Envelope facade '${facade}'; expected one of: ${known}`);
-		}
 		this.facade = facade;
-		this.kind = FACADES[facade];
-		this.shading = this.kind.createShading();
+		this.kind = facadeKind(facade);
+		this.shading = this.kind.createShading(false);
 		this.opaque = new FacadeStream(this.shading.opaque);
 		this.glass = new FacadeStream(this.shading.glass);
 		this.group.add(this.opaque.mesh, this.glass.mesh);
@@ -90,7 +87,10 @@ export class FacadeDraw {
 	sync(node: Envelope): void {
 		this.shading.setValues(node.params);
 		const rootsChanged = node.roots !== this.roots;
-		const structural = rootsChanged || node.seed !== this.seed || this.paramsChanged(node.params);
+		const structural =
+			rootsChanged ||
+			node.seed !== this.seed ||
+			structuralChange(this.kind, node.params, this.params);
 		this.params = node.params;
 		if (!structural) return;
 		this.roots = node.roots;
@@ -124,13 +124,6 @@ export class FacadeDraw {
 		this.group.removeFromParent();
 	}
 
-	private paramsChanged(params: EnvelopeAttributes): boolean {
-		const { parameters } = this.kind;
-		return Object.keys(parameters).some(
-			(key) => parameters[key].cadence !== 'uniform' && params[key] !== this.params?.[key]
-		);
-	}
-
 	private replaceGuides(roots: readonly Scope[]): void {
 		releaseLines(this.wire);
 		releaseLines(this.axes);
@@ -143,6 +136,29 @@ export class FacadeDraw {
 		this.group.add(lines);
 		return lines;
 	}
+}
+
+/**
+ * Grammar and shading registered for an `Envelope.facade` name.
+ *
+ * @throws RangeError when `facade` names no known grammar.
+ */
+export function facadeKind(facade: string): FacadeKind {
+	if (Object.hasOwn(FACADES, facade)) return FACADES[facade];
+	const known = Object.keys(FACADES).join(', ');
+	throw new RangeError(`Unknown Envelope facade '${facade}'; expected one of: ${known}`);
+}
+
+/** True when a layout or geometry param differs; uniform params never rebuild. */
+export function structuralChange(
+	kind: FacadeKind,
+	params: EnvelopeAttributes,
+	last: EnvelopeAttributes | undefined
+): boolean {
+	const { parameters } = kind;
+	return Object.keys(parameters).some(
+		(key) => parameters[key].cadence !== 'uniform' && params[key] !== last?.[key]
+	);
 }
 
 function releaseLines(lines?: LineSegments): void {

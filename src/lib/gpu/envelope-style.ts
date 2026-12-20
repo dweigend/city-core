@@ -3,57 +3,31 @@
 import { uniformArray } from 'three/tsl';
 import { Color, type MeshStandardNodeMaterial, Vector2, Vector4 } from 'three/webgpu';
 import type { Finish, Palette, SurfacePattern } from '../sim/envelope/grammar-rules.ts';
+import { EnvelopeLodSettings } from './envelope-lod.ts';
 import * as material from './envelope-material.ts';
 import * as pattern from './envelope-pattern.ts';
+import { defaults, type EnvelopeStyle } from './envelope-style-options.ts';
 import {
 	assignOverrides,
 	createOverrides,
 	type EnvelopeOverrides
 } from './facades/facade-overrides.ts';
 
+export type { EnvelopeLodStyle } from './envelope-lod.ts';
 export type { MaterialInputs } from './envelope-material.ts';
+export type { EnvelopeStyle } from './envelope-style-options.ts';
 export type { EnvelopeOverrides } from './facades/facade-overrides.ts';
-
-/** Live A8 display controls exposed as `renderer.envelopeStyle`. */
-export interface EnvelopeStyle {
-	/** Draw envelope overlays. Hiding skips draws without releasing GPU buffers. */
-	visible: boolean;
-	/** Live uniform-cadence grammar overrides (`warmth`, `chroma`); `null` keeps authored values. */
-	overrides: EnvelopeOverrides;
-	/** Alias of `overrides.chroma`, kept for Spectrum callers. */
-	spectrumChroma: number | null;
-	/** Active GPU material palette mapping logical token names to finishes. */
-	palette: Palette;
-	/** Derivation cut to display: `'leaves'` (3D parts) or non-negative integer depth. */
-	depth: 'leaves' | number;
-	/** Draw the inset core / mass volume mesh. */
-	mass: boolean;
-	/** Draw derived 3D facade parts (panels, openings, relief solids, glass membranes). */
-	parts: boolean;
-	/** Draw scope wireframe outlines. */
-	wireframe: boolean;
-	/** Draw root wall local `(u, v, w)` axis arrows. */
-	axes: boolean;
-}
 
 /** Fixed slot capacity for logical material tokens (slot 0 = unstyled label-hash fallback). */
 export const MAX_MATERIAL_SLOTS = 32;
 const MAX_TOKENS = MAX_MATERIAL_SLOTS - 1;
 
-/** Startup Envelope appearance: visible leaves with mass and parts on, wireframe and axes off. */
-export const defaults = {
-	visible: true,
-	depth: 'leaves' as const,
-	mass: true,
-	parts: true,
-	wireframe: false,
-	axes: false
-} as const;
-
 /** Renderer-local Envelope uniforms, palette table, and draw switches (A8). */
 export class EnvelopeUniforms implements EnvelopeStyle {
 	private currentPalette: Palette = Object.freeze({});
-	private readonly live: Omit<EnvelopeStyle, 'palette' | 'overrides' | 'spectrumChroma'> = {
+	/** Live camera LOD thresholds of instanced `EnvelopeSet` draws. */
+	readonly lod = new EnvelopeLodSettings();
+	private readonly live: Omit<EnvelopeStyle, 'palette' | 'overrides' | 'spectrumChroma' | 'lod'> = {
 		...defaults
 	};
 	private readonly liveOverrides = createOverrides();

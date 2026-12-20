@@ -1,28 +1,26 @@
-/** Owns per-Envelope draws and shared materials. Visibility and grammar overrides are live (A8). */
+/** Owns per-Envelope and per-EnvelopeSet draws and shared materials. Live controls are A8. */
 
 import { attribute } from 'three/tsl';
 import * as THREE from 'three/webgpu';
+import type { CityNode } from '../sim/city-node.ts';
 import type { CityScene } from '../sim/city-scene.ts';
 import { Envelope } from '../sim/envelope/envelope.ts';
-import type { Scope } from '../sim/envelope/envelope-scope.ts';
-import { buildMassMesh } from './envelope-mass-geometry.ts';
+import { EnvelopeSet } from '../sim/envelope/envelope-set.ts';
+import { EnvelopeDraw, type OverlayMaterials } from './envelope-draw.ts';
 import { createOpeningMaterial } from './envelope-opening.ts';
-import { EnvelopeSpectrumDraw } from './envelope-spectrum.ts';
+import { EnvelopeSetDraw } from './envelope-set-draw.ts';
 import { EnvelopeUniforms } from './envelope-style.ts';
-import { buildWireGeometry, createPanelMaterial } from './envelope-view-geometry.ts';
-import * as view from './envelope-view-parts.ts';
+import { createPanelMaterial } from './envelope-view-geometry.ts';
 import { FacadeDraw } from './facade-draw.ts';
 
-interface OverlayMaterials extends view.PartMaterials {
-	readonly mass: THREE.MeshStandardNodeMaterial;
-	readonly wire: THREE.LineBasicNodeMaterial;
-	readonly axis: THREE.LineBasicNodeMaterial;
-}
-
-/** Synchronizes the Envelope subtree; nodes with a `facade` draw through their grammar. */
+/**
+ * Synchronizes the Envelope subtree; nodes with a `facade` draw through their grammar and each
+ * `EnvelopeSet` instances its prototype children instead of drawing them in place.
+ */
 export class EnvelopeOverlay {
 	readonly style = new EnvelopeUniforms();
 	private readonly draws = new Map<Envelope, EnvelopeDraw | FacadeDraw>();
+	private readonly sets = new Map<EnvelopeSet, EnvelopeSetDraw>();
 	private materials: OverlayMaterials | null = null;
 	private source: CityScene | null = null;
 
@@ -30,24 +28,26 @@ export class EnvelopeOverlay {
 	sync(stage: THREE.Scene, scene: CityScene): void {
 		if (this.source !== scene) this.clearDraws();
 		this.source = scene;
-		const active = new Set<Envelope>();
+		const active = new Set<CityNode>();
 		scene.traverse((node) => {
-			if (node instanceof Envelope) active.add(node);
+			if (node instanceof EnvelopeSet) active.add(node);
+			else if (node instanceof Envelope && !(node.parent instanceof EnvelopeSet)) active.add(node);
 		});
-		for (const [node, draw] of this.draws) {
-			if (active.has(node)) continue;
-			draw.dispose();
-			this.draws.delete(node);
+		prune(this.draws, active);
+		prune(this.sets, active);
+		for (const node of active) {
+			if (node instanceof EnvelopeSet) this.setDrawFor(stage, node).sync(node);
+			else if (node instanceof Envelope) this.drawFor(stage, node).sync(node, this.style);
 		}
-		for (const node of active) this.drawFor(stage, node).sync(node, this.style);
 	}
 
-	/** Applies A8 draw switches, depth changes and live color overrides. */
-	track(): void {
+	/** Applies A8 switches, overrides and camera LOD tiers; never rebuilds on overrides. */
+	track(camera: THREE.Camera): void {
 		for (const [node, draw] of this.draws) {
 			if (draw instanceof FacadeDraw) draw.track(this.style);
 			else draw.track(node, this.style);
 		}
+		for (const draw of this.sets.values()) draw.track(camera, this.style);
 	}
 
 	/** Idempotently releases all draws and shared materials. */
@@ -56,6 +56,15 @@ export class EnvelopeOverlay {
 		this.source = null;
 		for (const material of Object.values(this.materials ?? {})) material.dispose();
 		this.materials = null;
+	}
+
+	private setDrawFor(stage: THREE.Scene, node: EnvelopeSet): EnvelopeSetDraw {
+		let draw = this.sets.get(node);
+		if (!draw) {
+			draw = new EnvelopeSetDraw(stage);
+			this.sets.set(node, draw);
+		}
+		return draw;
 	}
 
 	/** Keeps a draw while its kind matches; a changed `facade` swaps the draw. */
@@ -72,8 +81,9 @@ export class EnvelopeOverlay {
 	}
 
 	private clearDraws(): void {
-		for (const draw of this.draws.values()) draw.dispose();
+		for (const draw of [...this.draws.values(), ...this.sets.values()]) draw.dispose();
 		this.draws.clear();
+		this.sets.clear();
 	}
 
 	private createMaterials(): OverlayMaterials {
@@ -100,112 +110,14 @@ export class EnvelopeOverlay {
 	}
 }
 
-class EnvelopeDraw {
-	private readonly group = new THREE.Group();
-	private readonly parts = new THREE.Group();
-	private massMesh?: THREE.Mesh;
-	private wireLines?: THREE.LineSegments;
-	private axisLines?: THREE.LineSegments;
-	private spectrum?: EnvelopeSpectrumDraw;
-	private roots?: readonly Scope[];
-	private scopes?: readonly Scope[];
-	private version = -1;
-
-	/** Attaches the node's persistent groups to the stage. */
-	constructor(
-		stage: THREE.Scene,
-		private readonly mats: OverlayMaterials
-	) {
-		this.group.add(this.parts);
-		stage.add(this.group);
+/** Disposes and forgets the draws of nodes that left the scene. */
+function prune<Node, Draw extends { dispose(): void }>(
+	draws: Map<Node, Draw>,
+	active: ReadonlySet<unknown>
+): void {
+	for (const [node, draw] of draws) {
+		if (active.has(node)) continue;
+		draw.dispose();
+		draws.delete(node);
 	}
-
-	/** Refreshes guides on root changes and geometry only on structural edits. */
-	sync(node: Envelope, style: EnvelopeUniforms): void {
-		const rootsChanged = node.roots !== this.roots;
-		if (rootsChanged) {
-			disposeRenderable(this.axisLines);
-			this.roots = node.roots;
-			this.axisLines = new THREE.LineSegments(view.buildAxisGeometry(this.roots), this.mats.axis);
-			this.group.add(this.axisLines);
-		}
-		const scopes = view.activeScopes(node, style.depth);
-		const changed = this.version !== style.geometryVersion;
-		if (!changed && this.scopes === scopes) return;
-		const partition = style.depth === 'leaves' ? view.partitionScopes(scopes, style) : null;
-		const layout = this.updateSpectrum(node, partition?.spectrum ?? []);
-		const reuse =
-			!layout && !changed && !rootsChanged && this.scopes && sameDiscreteParts(scopes, this.scopes);
-		this.scopes = scopes;
-		this.version = style.geometryVersion;
-		if (reuse) return;
-		this.clearParts();
-		const inset = partition ? view.coreInset(scopes) : 0;
-		this.massMesh = buildMassMesh(node, inset, this.mats.mass, !!this.spectrum);
-		this.group.add(this.massMesh);
-		if (!scopes.length) return;
-		const meshes = partition
-			? view.buildPartMeshes(partition, style, this.mats)
-			: view.buildDepthMeshes(scopes, style, this.mats);
-		if (meshes.length) this.parts.add(...meshes);
-		this.wireLines = new THREE.LineSegments(buildWireGeometry(scopes), this.mats.wire);
-		this.group.add(this.wireLines);
-	}
-
-	/** Applies live state without touching vertex data. */
-	track(node: Envelope, style: EnvelopeUniforms): void {
-		if (this.version !== style.geometryVersion) this.sync(node, style);
-		this.group.visible = style.visible;
-		if (this.massMesh) this.massMesh.visible = style.mass;
-		this.parts.visible = style.parts;
-		if (this.wireLines) this.wireLines.visible = style.wireframe;
-		if (this.axisLines) this.axisLines.visible = style.axes;
-		if (this.spectrum) {
-			this.spectrum.mesh.visible = style.parts;
-			this.spectrum.uChroma.value = style.overrides.chroma ?? this.spectrum.nodeChroma;
-		}
-	}
-
-	/** Releases node-owned geometry and detaches the draw. */
-	dispose(): void {
-		this.clearParts();
-		this.spectrum?.dispose();
-		disposeRenderable(this.axisLines);
-		this.group.removeFromParent();
-	}
-
-	private updateSpectrum(node: Envelope, cells: readonly Scope[]): boolean {
-		if (!cells.length) {
-			this.spectrum?.dispose();
-			this.spectrum = undefined;
-			return true;
-		}
-		if (!this.spectrum) {
-			this.spectrum = new EnvelopeSpectrumDraw();
-			this.group.add(this.spectrum.mesh);
-		}
-		return this.spectrum.update(node, cells);
-	}
-
-	private clearParts(): void {
-		for (const child of [...this.parts.children]) disposeRenderable(child);
-		disposeRenderable(this.wireLines);
-		disposeRenderable(this.massMesh);
-		this.wireLines = undefined;
-	}
-}
-
-function sameDiscreteParts(scopes: readonly Scope[], last: readonly Scope[]): boolean {
-	if (scopes.length !== last.length) return false;
-	return scopes.every((scope, i) => {
-		if (scope.part?.part === 'spectrum') return last[i].part?.part === 'spectrum';
-		return JSON.stringify(scope) === JSON.stringify(last[i]);
-	});
-}
-
-function disposeRenderable(object?: THREE.Object3D): void {
-	if (!object) return;
-	object.removeFromParent();
-	object.dispose();
-	if ('geometry' in object) (object as THREE.Mesh | THREE.LineSegments).geometry.dispose();
 }

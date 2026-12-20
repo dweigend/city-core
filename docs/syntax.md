@@ -157,9 +157,38 @@ renderer.envelopeStyle.overrides = { warmth: null }; // Restore authored values.
 
 `grammars.historic` is a continuous historicist facade grammar: 14 coordinates (`bayScale`, `hierarchy`, `arch`, `orderSpan`, `surround`, `projection`, `balcony`, `cornice`, `gable`, `lattice`, `craft`, `banding`, `warmth`, `variation`) plus the global controls `detailLevel`, `balconiesEnabled` and `balconyDistribution`, with 14 presets. `resolve()` returns `{ facade: 'historic', params }`. `build()` returns indexed opaque and glass streams in world meters with `MaterialRole` slots in `matMeta.x`, at LOD `0` (full relief), `1` (reduced) or `2` (flat cells). Walls with `edgeRole: 'party'` stay blank. Per-bay variation derives from the Envelope `seed`, never from params (A6). `parameters` lists label, range, step and A8 cadence (`layout`, `geometry`, `uniform`) for every coordinate.
 
-`CityRenderer` draws every Envelope with a `facade` through that grammar instead of its discrete parts and mass: one opaque and one glass draw per Envelope. An unknown `facade` name throws `RangeError` on the next render. `envelopeStyle.visible`, `parts`, `wireframe` and `axes` apply; `mass` and `depth` do not. Layout and geometry params rebuild and upload the used buffer prefix. `uniform` params (`warmth`) only write shader uniforms.
+`CityRenderer` draws every Envelope with a `facade` through that grammar instead of its discrete parts and mass: one opaque and one glass draw per Envelope. Walls render front faces only and the glazing is opaque (a procedural room, curtains and a Fresnel sky sheen), so no window reveals a hollow interior. An unknown `facade` name throws `RangeError` on the next render. `envelopeStyle.visible`, `parts`, `wireframe` and `axes` apply; `mass` and `depth` do not. Layout and geometry params rebuild and upload the used buffer prefix. `uniform` params (`warmth`) only write shader uniforms.
 
 `renderer.envelopeStyle.overrides` holds live renderer-only values for uniform-cadence params: `warmth` and `chroma`, each a finite number in [0, 1] or `null` (default) to use each Envelope's authored value. Assign one key or replace the table with a plain object; omitted keys return to `null`. Unknown keys, structural params such as `bayScale`, and out-of-range values throw `RangeError`. Overrides never change `geometryVersion` and are not part of scene JSON. The [Historic Spectrum lab](../preview/lab/historic-spectrum/historic-spectrum-script.txt) demonstrates all 14 presets, morphing and live warmth on five shapes, including a street row with party walls.
+
+### Instanced envelope sets
+
+```ts
+import { Envelope, EnvelopeSet, grammars } from 'city-core';
+
+const district = new EnvelopeSet({ name: 'district', params: { detailLevel: 0.6 } });
+district.add(
+	new Envelope({ name: 'corner', volume: cornerLot, ...grammars.historic.resolve('haussmann-boulevard') }),
+	new Envelope({ name: 'inner', volume: innerLot, ...grammars.historic.resolve('berliner-gruenderzeit') })
+);
+district.setValues({
+	placements: [
+		{ prototype: 'corner', position: [0, 0, 0] },
+		{ prototype: 'inner', position: [12, 0, 0], rotationY: Math.PI / 2, scale: [1.1, 1, 1], warmth: 0.7 }
+	]
+});
+scene.add(district);
+
+district.setValues({ params: { arch: 0.9 } }); // Rebuilds the prototypes, never the placements.
+district.spheres; // Float32Array of (cx, cy, cz, radius) per placement, derived.
+renderer.envelopeStyle.lod.near = 30; // Live camera tiers, no rebuild.
+```
+
+`EnvelopeSet` instances its `Envelope` children (the prototypes, authored around the origin with `edgeRole: 'party'` on shared walls) at `placements`. A placement names a prototype, a world `position` in meters, an optional `rotationY` in radians, a positive `scale` per axis and an optional per-house historic `warmth` in [0, 1]. `params` is merged over each prototype's own `params` when building (`resolvedParams(prototype)`). Invalid placements, non-finite values, non-positive scales and unknown keys throw `RangeError`. `toJSON()` holds the prototypes, placements and params only; `transforms` (16 floats per placement) and `spheres` (prototype volume bounds plus a 2 m relief margin) are derived and recomputed after any change in the subtree. A placement whose prototype is missing gets radius `0` and is not drawn.
+
+The renderer builds each prototype once per LOD and draws it with one `InstancedMesh` per (prototype × LOD), so 1,000 houses cost about 20 draws. Each frame with a new camera, it culls the spheres against the view frustum, sorts the visible houses by distance and gives the nearest `budget` houses LOD 0 below `near` and LOD 1 below `mid`; all others use LOD 2 (flat procedural cells). A LOD is built only when a house first needs it. Shadows come from one batch of shadow-only boxes. A static camera uploads nothing; `envelopeStyle.overrides.warmth` keeps each house's offset from its prototype's warmth and only writes uniforms.
+
+`renderer.envelopeStyle.lod` holds `enabled` (true; `false` draws every visible house at LOD 0), `near` (45 m), `mid` (135 m) and `budget` (140 houses). Distances are finite and non-negative, `near` never exceeds `mid` and `budget` is a non-negative integer; anything else throws `RangeError`. The `city-1000` shape of the [Historic Spectrum lab](../preview/lab/historic-spectrum/historic-spectrum-script.txt) places ten prototypes 1,000 times around 25 courtyards.
 
 ## Grid and space
 
@@ -252,7 +281,7 @@ Neither style changes scene JSON or rebuilds geometry.
 
 `renderer.skywaysStyle` controls `visible` (true), `opacity` (1, in [0, 1]), `colorMode` (`'material'` by default, also `'grade'`, `'load'` or `'layer'`), `sectionY` (world-Y cut in meters or `null`), `cores` (true) and `ports` (false). Every switch, uniform and `LinkLoad` edit updates without rebuilding skyway vertex buffers (A8). Invalid values throw `RangeError`.
 
-`renderer.envelopeStyle` controls `visible` (true), `palette` (live TSL `uniformArray` finishes and metric surface patterns), `depth` (`'leaves'` or non-negative integer depth cut), `mass` (true), `parts` (true), `wireframe` (false) and `axes` (false). Palette color/roughness/pattern edits and visibility switches upload zero vertex buffers (A8). Invalid values throw `RangeError`.
+`renderer.envelopeStyle` controls `visible` (true), `palette` (live TSL `uniformArray` finishes and metric surface patterns), `depth` (`'leaves'` or non-negative integer depth cut), `mass` (true), `parts` (true), `wireframe` (false), `axes` (false), `overrides` and the `EnvelopeSet` camera tiers `lod`. Palette color/roughness/pattern edits and visibility switches upload zero vertex buffers (A8). Invalid values throw `RangeError`.
 
 `init()` and `dispose()` are async. `renderer.backend` returns `'webgpu' | 'webgl2' | null`. Live terrain appearance uniforms (`renderer.terrainStyle.contours`, `renderer.terrainStyle.wireframe`) update without rebuilding CPU terrain snapshots.
 

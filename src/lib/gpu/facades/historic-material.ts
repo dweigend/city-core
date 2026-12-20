@@ -3,25 +3,20 @@
 import {
 	attribute,
 	float,
-	frontFacing,
 	mix,
 	mx_noise_float,
-	normalView,
-	positionViewDirection,
 	positionWorld,
 	select,
-	sin,
-	smoothstep,
 	uniform,
-	uv,
 	vec3
 } from 'three/tsl';
-import { DoubleSide, MeshStandardNodeMaterial, type Node } from 'three/webgpu';
+import { FrontSide, MeshStandardNodeMaterial, type Node } from 'three/webgpu';
 import type { EnvelopeAttributes } from '../../sim/envelope/envelope-scope.ts';
 import { grammars, type HistoricParams, MaterialRole as Role } from '../../sim/grammars/index.ts';
 import type { EnvelopeOverrides } from './facade-overrides.ts';
 import type { FacadeShading } from './facade-shading.ts';
 import { distantCell } from './historic-distant.ts';
+import { glazing } from './historic-glass.ts';
 import { masonry, rgb, roofing } from './historic-masonry.ts';
 
 type Scalar = Node<'float'>;
@@ -29,12 +24,13 @@ type Tone = Node<'vec3'>;
 
 /** `(role, drift, phase, visibility)` written by the grammar's mesh writer. */
 const meta = attribute<'vec4'>('matMeta', 'vec4');
-/** Albedo of the unlit room seen through the glazing on inner wall faces. */
-const INTERIOR = rgb(0x1d1a17);
+/** Per-instance warmth of an `EnvelopeSet` placement; negative keeps the authored warmth. */
+export const INSTANCE_WARMTH = 'instanceWarmth';
 
 /**
- * Opaque and glass materials of one historic Envelope. `warmth`, `banding`, `gable`, `craft`
- * and `detail` are live uniforms: changing them never touches CPU data or vertex buffers (A8).
+ * Opaque and glass materials of one historic Envelope or `EnvelopeSet` prototype. `warmth`,
+ * `banding`, `gable`, `craft` and `detail` are live uniforms: changing them never touches CPU
+ * data or vertex buffers (A8). Walls are front-side only and the glazing is opaque.
  */
 export class HistoricShading implements FacadeShading {
 	readonly warmth = uniform(grammars.historic.defaults.warmth);
@@ -42,19 +38,37 @@ export class HistoricShading implements FacadeShading {
 	readonly gable = uniform(grammars.historic.defaults.gable);
 	readonly craft = uniform(grammars.historic.defaults.craft);
 	readonly detail = uniform(grammars.historic.defaults.detailLevel);
-	readonly opaque = createOpaque(this);
-	readonly glass = createGlass();
+	/** `override - authored` warmth, added to per-instance warmth while an override is set. */
+	readonly warmthShift = uniform(0);
+	readonly opaque: MeshStandardNodeMaterial;
+	readonly glass: MeshStandardNodeMaterial;
 	private authored: Readonly<HistoricParams> = grammars.historic.defaults;
+
+	/**
+	 * Creates both materials.
+	 *
+	 * @param instanced - Read `instanceWarmth` per instance and shade `Role.glass` in `opaque`,
+	 * so one instanced draw covers relief and glazing.
+	 */
+	constructor(instanced = false) {
+		const placed = attribute<'float'>(INSTANCE_WARMTH, 'float');
+		const warmth = instanced
+			? select(placed.lessThan(0), this.warmth, placed.add(this.warmthShift).clamp())
+			: this.warmth;
+		this.opaque = createOpaque(this, warmth);
+		this.glass = createGlass();
+	}
 
 	/** Validates and keeps the authored coordinates; uniforms follow on the next `track()`. */
 	setValues(params: EnvelopeAttributes): void {
 		this.authored = grammars.historic.extract(params);
 	}
 
-	/** Writes the five uniforms; a non-null override replaces the authored value. */
+	/** Writes the uniforms; a non-null override replaces the authored value. */
 	track(overrides: Readonly<EnvelopeOverrides>): void {
 		const { authored } = this;
 		this.warmth.value = overrides.warmth ?? authored.warmth;
+		this.warmthShift.value = this.warmth.value - authored.warmth;
 		this.banding.value = authored.banding;
 		this.gable.value = authored.gable;
 		this.craft.value = authored.craft;
@@ -68,11 +82,11 @@ export class HistoricShading implements FacadeShading {
 	}
 }
 
-/** Double-sided relief: inner faces render as dim interior behind the translucent panes. */
-function createOpaque(look: HistoricShading): MeshStandardNodeMaterial {
-	const material = new MeshStandardNodeMaterial({ side: DoubleSide });
-	const tones = masonry(look.warmth, look.banding);
-	const { roof, terra } = roofing(look.warmth, look.banding, look.gable);
+/** Front-side relief; `Role.glass` fragments (instanced streams only) use the glazing. */
+function createOpaque(look: HistoricShading, warmth: Scalar): MeshStandardNodeMaterial {
+	const material = new MeshStandardNodeMaterial({ side: FrontSide });
+	const tones = masonry(warmth, look.banding);
+	const { roof, terra } = roofing(warmth, look.banding, look.gable);
 	const fibre = mx_noise_float(positionWorld.mul(vec3(3, 26, 3)))
 		.mul(0.12)
 		.add(0.94);
@@ -92,10 +106,12 @@ function createOpaque(look: HistoricShading): MeshStandardNodeMaterial {
 	);
 	const dressed = albedo.mul(meta.y.add(1)).mul(mix(0.62, 1, meta.w));
 	const distant = distantCell(meta, tones.tone, tones.trim, look.detail);
-	const surface = select(isRole(Role.distant), distant, dressed);
-	material.colorNode = select(frontFacing, surface, INTERIOR);
-	material.roughnessNode = roughness(terra);
-	material.metalnessNode = select(isRole(Role.metal), float(0.55), float(0));
+	const glass = glazing();
+	const isGlass = isRole(Role.glass);
+	material.colorNode = select(isGlass, glass.color, select(isRole(Role.distant), distant, dressed));
+	material.emissiveNode = select(isGlass, glass.emissive, vec3(0));
+	material.roughnessNode = select(isGlass, glass.roughness, roughness(terra));
+	material.metalnessNode = select(isGlass, glass.metalness, metalness());
 	return material;
 }
 
@@ -113,21 +129,18 @@ function roughness(terra: Scalar): Scalar {
 	);
 }
 
-/** Translucent panes (`matMeta.w` opacity face-on) with drawn curtains and a Fresnel sky sheen. */
+function metalness(): Scalar {
+	return select(isRole(Role.metal), float(0.55), float(0));
+}
+
+/** Opaque panes of the separate glass stream of a single facade draw. */
 function createGlass(): MeshStandardNodeMaterial {
-	const material = new MeshStandardNodeMaterial({ transparent: true, roughness: 0.06 });
-	const along = uv().x;
-	const folds = sin(along.mul(48)).mul(0.25).add(0.75);
-	const drape = smoothstep(
-		0.35,
-		0.75,
-		mx_noise_float(vec3(along.mul(0.9), positionWorld.y.mul(0.25), 3))
-	);
-	const fresnel = normalView.dot(positionViewDirection).abs().oneMinus().pow(3);
-	material.colorNode = mix(rgb(0x26303c), rgb(0x7a634c), drape.mul(folds).mul(0.6));
-	material.emissiveNode = mix(rgb(0x0e1218), rgb(0x9fb6cc), fresnel.mul(0.7).add(0.16)).mul(0.5);
-	material.metalnessNode = mix(0.1, 0.6, fresnel);
-	material.opacityNode = mix(meta.w, 1, fresnel);
+	const material = new MeshStandardNodeMaterial({ side: FrontSide });
+	const glass = glazing();
+	material.colorNode = glass.color;
+	material.emissiveNode = glass.emissive;
+	material.roughnessNode = glass.roughness;
+	material.metalnessNode = glass.metalness;
 	return material;
 }
 

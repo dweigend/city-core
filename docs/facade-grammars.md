@@ -4,10 +4,11 @@ Target architecture, public API direction, and staged roadmap for facade grammar
 
 ## Current State
 
-Two facade grammar sets exist today:
+Three facade grammar sets exist today:
 
 - **Discrete 5-slot recipes** (`defaultRecipes`, `resolveRecipe`) — currently colocated in [`src/lib/sim/envelope/`](../src/lib/sim/envelope/README.md). Composes `typology × construction × detail × layer × palette` on `panel`, `box`, `opening`, and `band` parts.
 - **Style Spectrum** (`resolveSpectrum`, `SPECTRUM_PRESETS`) — currently in [`src/lib/sim/spectrum/`](../src/lib/sim/spectrum/README.md). Continuous 11-coordinate parametric cell sweep rendered via `EnvelopeOverlay` with TSL-uniform `chroma` and mineral shading.
+- **Historic grammar** (`grammars.historic`) — in [`src/lib/sim/grammars/historic/`](../src/lib/sim/grammars/README.md). Continuous historicist coordinates with 14 presets and party walls; it builds its own indexed meshes at LOD 0/1/2, drawn by `FacadeDraw` (one Envelope) or `EnvelopeSetDraw` (an `EnvelopeSet` instanced per prototype and LOD with camera tiers from `renderer.envelopeStyle.lod`). Live `warmth` and `chroma` go through `renderer.envelopeStyle.overrides`.
 
 Known architectural debt to resolve in the planned consolidation:
 
@@ -57,10 +58,10 @@ const house = new Envelope({ name: 'west', volume, ...plan });
 scene.add(house);
 
 house.setValues(grammars.recipes.resolve({ slots: { typology: 'residential', palette: 'red-brick' } }));
-renderer.envelopeStyle.chroma = 0.8; // Target name for today's spectrumChroma; null restores per-Envelope value.
+renderer.envelopeStyle.overrides.chroma = 0.8; // Live uniform; null restores per-Envelope value.
 ```
 
-- **Ownership (A2/A3/A6/A8):** `Envelope` owns authored inputs (`volume`, `floorHeight`, `datum`, `roofs`, `params`, `rules`, and later `palette`); `CityScene` / `Envelope` own `seed` (never `params.seed`); `renderer.envelopeStyle` holds live A8 overrides only.
+- **Ownership (A2/A3/A6/A8):** `Envelope` owns authored inputs (`volume`, `floorHeight`, `datum`, `roofs`, `params`, `rules`, and later `palette`); `CityScene` / `Envelope` own `seed` (never `params.seed`); `EnvelopeSet` owns placements and a params overlay over its prototype Envelopes; `renderer.envelopeStyle` holds live A8 overrides and LOD tiers only.
 
 ## Planned Next Steps (Rule of Three)
 

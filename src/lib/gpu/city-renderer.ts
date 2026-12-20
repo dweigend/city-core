@@ -6,6 +6,7 @@ import type { CityScene } from '../sim/city-scene.ts';
 import { findSceneTerrain } from '../sim/terrain/terrain.ts';
 import { ceilingUniformBytes } from './ceiling-contours.ts';
 import { EnvelopeOverlay } from './envelope-overlay.ts';
+import { SHADOW_CASTER_LAYER } from './envelope-set-draw.ts';
 import type { EnvelopeStyle } from './envelope-style.ts';
 import { FlowOverlay } from './flow-overlay.ts';
 import type { CityStyle, PathsStyle } from './flow-style.ts';
@@ -89,6 +90,7 @@ export class CityRenderer {
 		const stage = buildScene(this.ground, fog);
 		this.threeScene = stage.scene;
 		this.sun = stage.sun;
+		this.sun.shadow.camera.layers.enable(SHADOW_CASTER_LAYER);
 		this.disposables = stage.disposables;
 	}
 
@@ -139,7 +141,7 @@ export class CityRenderer {
 		this.space.track();
 		this.flow.track();
 		this.skyways.track();
-		this.envelope.track();
+		this.envelope.track(camera);
 		this.renderer.info.reset();
 		this.renderer.render(this.threeScene, camera);
 		this.lastFrame = Object.freeze({

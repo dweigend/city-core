@@ -1,13 +1,15 @@
 /**
- * Historic Spectrum · Pick a shape and a preset, then scrub `morph`
- * toward `morphTo` or edit any coordinate. Layout and geometry sliders
- * rebuild the facade; Live warmth only writes a shader uniform through
- * renderer.envelopeStyle.overrides. The street row spreads the morph
- * across five party-wall houses. The playground disposes each run.
+ * Historic Spectrum · Pick a shape and a preset, then scrub `morph` toward
+ * `morphTo` or edit any coordinate. Layout and geometry sliders rebuild the
+ * facade; Live warmth only writes a shader uniform. The street row spreads the
+ * morph across five party-wall houses. `city-1000` instances ten prototypes
+ * 1,000 times through one EnvelopeSet: Global Controls rebuild only the
+ * prototypes, View › LOD tunes the camera tiers.
  */
 import {
 	type EdgeRole,
 	Envelope,
+	EnvelopeSet,
 	grammars,
 	type HistoricParams,
 	type HistoricPresetName,
@@ -15,19 +17,15 @@ import {
 	type VolumeInput
 } from 'city-core';
 import { createCityTemplate } from 'city-template';
+import { DISTRICT_PROTOTYPES, districtPlacements } from 'historic-district';
 
 const { historic } = grammars;
 const { scene, renderer, camera, controls, gui, dispose: release } =
 	await createCityTemplate({ seed: 7, title: 'Historic Spectrum' });
 const style = renderer.envelopeStyle;
 
-/** One building: its volume, story height and position on the morph axis. */
-interface Lot {
-	readonly volume: VolumeInput;
-	readonly floorHeight: number;
-	/** Fixed spot between preset and target, or null to follow `morph` directly. */
-	readonly spread: number | null;
-}
+/** One building: its volume, story height and fixed morph spot (null follows `morph`). */
+type Lot = { readonly volume: VolumeInput; readonly floorHeight: number; readonly spread: number | null };
 
 const FRONT: EdgeRole[] = ['street', 'side', 'side', 'side'];
 
@@ -52,26 +50,28 @@ function streetRow(): Lot[] {
 
 /** L-shaped corner block: three street faces around one reflex corner. */
 const CORNER: Vec2[] = [[-11, 8], [2, 8], [2, 0], [11, 0], [11, -10], [-11, -10]];
+const CORNER_ROLES: EdgeRole[] = ['street', 'street', 'street', 'side', 'side', 'side'];
 
+/** `city-1000` is drawn by one EnvelopeSet instead of one Envelope per lot. */
 const SHAPES: Record<string, Lot[]> = {
 	townhouse: [{ volume: lot(-5, 10, 12, 17.2), floorHeight: 3.4, spread: null }],
 	palais: [{ volume: lot(-12, 24, 15, 18.6), floorHeight: 3.7, spread: null }],
-	'corner-block': [{
-		volume: { ring: CORNER, bottomY: 0, topY: 17, edgeRoles: ['street', 'street', 'street', 'side', 'side', 'side'] },
-		floorHeight: 3.4,
-		spread: null
-	}],
+	'corner-block': [
+		{ volume: { ring: CORNER, bottomY: 0, topY: 17, edgeRoles: CORNER_ROLES }, floorHeight: 3.4, spread: null }
+	],
 	villa: [{ volume: lot(-6.5, 13, 12, 12.4), floorHeight: 3.5, spread: null }],
-	'street-row': streetRow()
+	'street-row': streetRow(),
+	'city-1000': []
 };
 
-/** Camera position per shape, looking at the street faces from +Z. */
+/** Camera position per shape; the district looks down the street between two block rows. */
 const VIEWS: Record<string, [number, number, number]> = {
 	townhouse: [14, 12, 26],
 	palais: [22, 14, 36],
 	'corner-block': [26, 16, 28],
 	villa: [16, 10, 24],
-	'street-row': [12, 16, 54]
+	'street-row': [12, 16, 54],
+	'city-1000': [-70, 24, 69]
 };
 
 const state = {
@@ -81,38 +81,66 @@ const state = {
 	morph: 0
 };
 const params: HistoricParams = { ...historic.presets[state.preset] };
-/** Ornament switches applied over every blend, plus the renderer-only warmth override. */
-const global = { balconiesEnabled: true, balconyDistribution: 0.33, detailLevel: 1 };
+/** Coordinates applied over every blend, plus the renderer-only warmth override. */
+const global = { arch: params.arch, balconiesEnabled: true, balconyDistribution: 0.33, detailLevel: 1 };
 const live = { enabled: false, warmth: 0.6 };
-let houses: { envelope: Envelope; lot: Lot }[] = [];
+let houses: { envelope: Envelope; spread: number | null }[] = [];
+let district: EnvelopeSet | null = null;
 
-/** Coordinates of one house: authored params blended toward the target, then global controls. */
-function coordinates({ spread }: Lot): HistoricParams {
-	// The street row centers the scrub on its middle house.
+/** Authored params blended toward the target; a fixed spread centers the scrub on it. */
+function blend(spread: number | null): HistoricParams {
 	const t = spread === null ? state.morph : spread + (state.morph - 0.5) * 2;
-	return { ...historic.lerp(params, historic.presets[state.morphTo], t), ...global };
+	return historic.lerp(params, historic.presets[state.morphTo], t);
 }
 
 /** Structure cadence: rewrites every house's params; unchanged layouts reuse their buffers. */
 function update(): void {
-	for (const { envelope, lot } of houses) envelope.setValues(historic.resolve(coordinates(lot)));
+	for (const { envelope, spread } of houses) envelope.setValues(historic.resolve({ ...blend(spread), ...global }));
+	if (!district) return;
+	for (const { name, spread } of DISTRICT_PROTOTYPES) {
+		district.prototype(name)?.setValues(historic.resolve(blend(spread)));
+	}
+	district.setValues({ placements: districtPlacements((house) => blend(house.spread).warmth) });
+}
+
+/** Global Controls on the district: one params overlay rebuilds ten prototypes, not 1,000 houses. */
+function updateGlobal(): void {
+	if (district) district.setValues({ params: { ...global } });
+	else update();
+}
+
+/** One EnvelopeSet: ten party-wall prototypes and 1,000 placements around 25 courtyards. */
+function buildDistrict(): EnvelopeSet {
+	const set = new EnvelopeSet({ name: 'district', params: { ...global } });
+	for (const { name, volume, spread } of DISTRICT_PROTOTYPES) {
+		set.add(new Envelope({ name, volume, floorHeight: 3.4, ...historic.resolve(blend(spread)) }));
+	}
+	return set.setValues({ placements: districtPlacements((house) => blend(house.spread).warmth) });
+}
+
+/** Fog and far plane in meters: the district needs a deeper view than one house. */
+function frameDepth(): void {
+	const [near, far, clip] = district ? [220, 820, 1400] : [70, 180, 400];
+	const fog = renderer.threeScene.fog;
+	if (fog && 'near' in fog) Object.assign(fog, { near, far });
+	camera.far = clip;
+	camera.updateProjectionMatrix();
 }
 
 /** Replaces the houses of the scene and frames the new shape. */
 function build(): void {
 	scene.remove(...houses.map((house) => house.envelope));
-	houses = SHAPES[state.shape].map((lot, i) => ({
-		lot,
-		envelope: new Envelope({
-			name: `house-${i}`,
-			volume: lot.volume,
-			floorHeight: lot.floorHeight,
-			...historic.resolve(coordinates(lot))
-		})
-	}));
+	if (district) scene.remove(district);
+	district = state.shape === 'city-1000' ? buildDistrict() : null;
+	if (district) scene.add(district);
+	frameDepth();
+	houses = SHAPES[state.shape].map(({ spread, ...shape }, i) => {
+		const coordinates = historic.resolve({ ...blend(spread), ...global });
+		return { spread, envelope: new Envelope({ name: `house-${i}`, ...shape, ...coordinates }) };
+	});
 	scene.add(...houses.map((house) => house.envelope));
 	camera.position.set(...VIEWS[state.shape]);
-	controls.target.set(0, 7, 0);
+	controls.target.fromArray(district ? [40, 8, 69] : [0, 7, 0]);
 	controls.update();
 }
 
@@ -125,6 +153,7 @@ const presets = Object.keys(historic.presets);
 gui.add(state, 'shape', Object.keys(SHAPES)).onChange(build);
 gui.add(state, 'preset', presets).onChange((preset: HistoricPresetName) => {
 	Object.assign(params, historic.presets[preset]);
+	global.arch = params.arch;
 	for (const controller of gui.controllersRecursive()) controller.updateDisplay();
 	update();
 });
@@ -142,9 +171,10 @@ for (const [key, descriptor] of Object.entries(historic.parameters)) {
 }
 
 const globalFolder = gui.addFolder('Global Controls');
-globalFolder.add(global, 'balconiesEnabled').name('Balconies').onChange(update);
-globalFolder.add(global, 'balconyDistribution', 0, 1, 0.01).name('Balcony spread').onChange(update);
-globalFolder.add(global, 'detailLevel', 0, 1, 0.01).name('Detail level').onChange(update);
+globalFolder.add(global, 'arch', 0, 1, 0.01).name('Arch').onChange(updateGlobal);
+globalFolder.add(global, 'balconiesEnabled').name('Balconies').onChange(updateGlobal);
+globalFolder.add(global, 'balconyDistribution', 0, 1, 0.01).name('Balcony spread').onChange(updateGlobal);
+globalFolder.add(global, 'detailLevel', 0, 1, 0.01).name('Detail level').onChange(updateGlobal);
 globalFolder.add(live, 'enabled').name('Live warmth').onChange(applyWarmth);
 globalFolder.add(live, 'warmth', 0, 1, 0.01).name('Warmth override').onChange(applyWarmth);
 
@@ -152,6 +182,11 @@ const view = gui.addFolder('View').close();
 view.add(style, 'parts');
 view.add(style, 'wireframe');
 view.add(style, 'axes');
+const lod = view.addFolder('LOD');
+lod.add(style.lod, 'enabled');
+lod.add(style.lod, 'near', 0, 90, 1);
+lod.add(style.lod, 'mid', 90, 400, 1);
+lod.add(style.lod, 'budget', 0, 1000, 1);
 
 build();
 

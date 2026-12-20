@@ -10,6 +10,12 @@ export {
 	type ScopeContext,
 	scopePoint
 } from './envelope-scope.ts';
+export {
+	type EnvelopePlacement,
+	EnvelopeSet,
+	type EnvelopeSetJSON,
+	type EnvelopeSetOptions
+} from './envelope-set.ts';
 export type {
 	BoxInput,
 	CylinderInput,
