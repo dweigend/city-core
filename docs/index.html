@@ -128,5 +128,41 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 </tbody>
 </table>
+<h2>Surface (fragment)</h2>
+<table>
+<thead>
+<tr>
+<th>Triage</th>
+<th>File</th>
+<th>Function</th>
+<th>Runs on</th>
+<th>What it does</th>
+<th>What it can do</th>
+<th>Use it for</th>
+<th>Do not use it for</th>
+<th>Example (pseudocode)</th>
+<th>Source</th>
+<th>Paper</th>
+<th>Alternatives</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>T5</td>
+<td>surface-interior-map.ts</td>
+<td>interiorMap</td>
+<td>fragment</td>
+<td>Finds which implicit room face a ray through a window hits and derives its texture coordinates.</td>
+<td>Takes façade-local position, view ray and repeating rectangular room dimensions. Guard rays parallel to room planes.</td>
+<td>Give storefront windows visible depth in close street views without building full interiors.</td>
+<td>Keep it away from walkable rooms or side openings that need actual interior geometry.</td>
+<td><pre>hit = nearestPositiveIntersection(viewRay,roomWalls)
+out = faceAndUV(hit)</pre></td>
+<td><a href="https://www.proun-game.com/Oogst3D/CODING/InteriorMapping/InteriorMapping.pdf">Joost van Dongen</a><br>InteriorMapping.pdf, sections 2.1–2.2 · Mathematical notation · No explicit license found</td>
+<td>van Dongen 2008 &quot;Interior Mapping: A New Technique for Rendering Realistic Buildings&quot;</td>
+<td>Andrew Gotow&#x27;s Interior Mapping Part 1 explains the ray-box approach.</td>
+</tr>
+</tbody>
+</table>
 </body>
 </html>
