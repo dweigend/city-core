@@ -76,7 +76,8 @@ Private study library with one TypeScript function per file, ported from other l
 - [docs/coding-standards.md](docs/coding-standards.md) — TypeScript style, naming, JSDoc documentation, and Biome limits.
 - [docs/code-template.md](docs/code-template.md) — canonical TypeScript module and class templates.
 - `docs/structure.md` — folder boundaries separating the core library from the preview app, static assets, experiments and docs.
-- `docs/syntax.md` — the public syntax of the library. Every module follows it.
+- `docs/syntax.md` & `docs/syntax-world.md` — the public syntax of the library (core, facades, world layers and rendering). Every module follows it.
+- `docs/facade-grammars.md` — facade grammar architecture and evolution notes.
 - `docs/grid.md` — Grid topology, public queries, and implementation stages.
 - `docs/index.html` — functions of the private city-reference repository that are built and checked (🟢). Search here first when you need a function.
 - `docs/reference.html` — all candidate functions and ideas, with status 🔴 not created, 🟡 file exists but not checked, 🟢 type check passed. A new idea goes here as a new row with 🔴.

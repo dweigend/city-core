@@ -131,8 +131,8 @@ export class PrototypeDraw {
 			if (!mesh.visible) continue;
 			if (batch.geometryDirty) this.build(batch);
 			if (!batch.instancesDirty) continue;
-			upload(mesh.instanceMatrix, mesh.count * 16);
-			upload(tones, mesh.count);
+			uploadInstances(mesh.instanceMatrix, mesh.count * 16);
+			uploadInstances(tones, mesh.count);
 			batch.instancesDirty = false;
 		}
 		return this.sphere.radius > radius;
@@ -186,4 +186,10 @@ export class PrototypeDraw {
 		this.batches = [];
 		this.transforms = EMPTY_TRANSFORMS;
 	}
+}
+
+/** Keeps a range no render has consumed yet, so slots skipped by `place()` are never lost. */
+function uploadInstances(attribute: InstancedBufferAttribute, count: number): void {
+	const pending = attribute.updateRanges[0]?.count ?? 0;
+	upload(attribute, Math.max(pending, count));
 }

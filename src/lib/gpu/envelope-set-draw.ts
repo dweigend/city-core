@@ -67,6 +67,7 @@ export class EnvelopeSetDraw {
 	/** Frame cadence: live uniforms every frame, culling and LOD tiers on camera changes. */
 	track(camera: Camera, style: Readonly<EnvelopeStyle>): void {
 		this.group.visible = style.visible && style.parts;
+		if (!this.group.visible) return;
 		for (const draw of this.draws.values()) draw.track(style.overrides);
 		const buckets = this.buckets;
 		if (!buckets) return;

@@ -117,7 +117,7 @@ The Terrain lab offers **Horizon (m)**, **Fly forward** and **Jump +2 km** in th
 - **Must NOT go here:** anything imported by `src/` or `preview/`, or anything expected to be committed.
 
 ### `docs/` — Documentation
-- **Belongs here:** `coding-standards.md`, `code-template.md`, `syntax.md`, `structure.md`, `grid.md`, `terrain-principles.md`, `skyways-plan.md`, `index.html` (verified `city-reference` functions), and `reference.html` (candidates).
+- **Belongs here:** `coding-standards.md`, `code-template.md`, `syntax.md`, `syntax-world.md`, `facade-grammars.md`, `structure.md`, `grid.md`, `terrain-principles.md`, `skyways-plan.md`, `index.html` (verified `city-reference` functions), and `reference.html` (candidates).
 - **Must NOT go here:** executable source code imported by the library or preview app.
 
 ## Dependencies (`package.json`)
