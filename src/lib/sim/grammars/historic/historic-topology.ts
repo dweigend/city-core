@@ -72,21 +72,23 @@ export function historicWalls(envelope: Envelope, params: HistoricParams): Wall[
 		const margin = Math.min(0.13 * width, 0.32 + 0.14 * params.banding);
 		const frieze = Math.min(height * 0.04, 0.62 * friezeAmount(params) * params.detailLevel);
 		const floors = stories(scope, params.hierarchy, frieze);
-		const party = [partyNeighbor(scope, roots, 0), partyNeighbor(scope, roots, 1)];
+		const party = scope.context.edgeRole === 'party';
+		const closedStart = partyNeighbor(scope, roots, 0);
+		const closedEnd = partyNeighbor(scope, roots, 1);
 		return {
 			scope,
 			width,
 			height,
 			margin,
 			floors,
-			bays: divideBays(width, margin, floors, scope === primary, params),
-			start: party[0] ? null : cornerCut(scope, roots, 0),
-			end: party[1] ? null : cornerCut(scope, roots, 1),
+			bays: party ? [] : divideBays(width, margin, floors, scope === primary, params),
+			start: closedStart ? null : cornerCut(scope, roots, 0),
+			end: closedEnd ? null : cornerCut(scope, roots, 1),
 			primary: scope === primary,
 			crown: scope.y1 === envelope.volume.topY,
-			party: scope.context.edgeRole === 'party',
+			party,
 			frieze,
-			limits: [party[0] ? 0 : -Infinity, party[1] ? width : Infinity]
+			limits: [closedStart ? 0 : -Infinity, closedEnd ? width : Infinity]
 		};
 	});
 }

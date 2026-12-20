@@ -3,6 +3,8 @@
  * meters from the scope origin. Shapes never see world coordinates.
  */
 
+import { Matrix4 } from 'three/src/math/Matrix4.js';
+import { Vector3 } from 'three/src/math/Vector3.js';
 import type { Scope } from '../../envelope/envelope-scope.ts';
 import type { FacadeLod, MaterialRole } from './facade-types.ts';
 import type { MeshWriter } from './mesh-writer.ts';
@@ -30,6 +32,7 @@ const OPEN: readonly [number, number] = Object.freeze([-Infinity, Infinity]);
 
 /** Binds one scope to one mesh stream and emits metric primitives without per-vertex allocation. */
 export class Surface {
+	private readonly frame: Matrix4;
 	private readonly corners = new Float64Array(12);
 
 	/**
@@ -46,28 +49,44 @@ export class Surface {
 		readonly mesh: MeshWriter,
 		readonly lod: FacadeLod,
 		private readonly limits: readonly [number, number] = OPEN
-	) {}
+	) {
+		const { origin, u, v, w } = scope;
+		this.frame = new Matrix4()
+			.makeBasis(new Vector3(...u), new Vector3(...v), new Vector3(...w))
+			.setPosition(...origin);
+	}
 
 	/** Quad with counterclockwise corners seen from outside; omit the fourth for a triangle. */
 	quad(
 		role: MaterialRole,
-		...[x0, y0, z0, x1, y1, z1, x2, y2, z2, x3 = x2, y3 = y2, z3 = z2]: QuadCorners
+		x0: number,
+		y0: number,
+		z0: number,
+		x1: number,
+		y1: number,
+		z1: number,
+		x2: number,
+		y2: number,
+		z2: number,
+		x3 = x2,
+		y3 = y2,
+		z3 = z2
 	): void {
-		const c = this.corners;
+		const corners = this.corners;
 		const [min, max] = this.limits;
-		c[0] = Math.min(max, Math.max(min, x0));
-		c[1] = y0;
-		c[2] = z0;
-		c[3] = Math.min(max, Math.max(min, x1));
-		c[4] = y1;
-		c[5] = z1;
-		c[6] = Math.min(max, Math.max(min, x2));
-		c[7] = y2;
-		c[8] = z2;
-		c[9] = Math.min(max, Math.max(min, x3));
-		c[10] = y3;
-		c[11] = z3;
-		this.mesh.face(this.scope, role, c);
+		corners[0] = Math.min(max, Math.max(min, x0));
+		corners[1] = y0;
+		corners[2] = z0;
+		corners[3] = Math.min(max, Math.max(min, x1));
+		corners[4] = y1;
+		corners[5] = z1;
+		corners[6] = Math.min(max, Math.max(min, x2));
+		corners[7] = y2;
+		corners[8] = z2;
+		corners[9] = Math.min(max, Math.max(min, x3));
+		corners[10] = y3;
+		corners[11] = z3;
+		this.mesh.face(this.frame, role, corners);
 	}
 
 	/** Outward-facing rectangle `[x0, x1] × [y0, y1]` at depth `z`. */
@@ -147,21 +166,3 @@ export class Surface {
 		);
 	}
 }
-
-/** Three or four `(x, y, z)` corners in meters. */
-type QuadCorners =
-	| [number, number, number, number, number, number, number, number, number]
-	| [
-			number,
-			number,
-			number,
-			number,
-			number,
-			number,
-			number,
-			number,
-			number,
-			number,
-			number,
-			number
-	  ];

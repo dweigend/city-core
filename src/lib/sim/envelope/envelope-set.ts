@@ -33,7 +33,7 @@ export interface EnvelopeSetJSON extends CityNodeJSON {
 	readonly params?: EnvelopeAttributes;
 }
 
-/** Derived per-placement world data, rebuilt after any change in the subtree. */
+/** Derived per-placement world data, independent of the facade parameter overlay. */
 interface PlacementSnapshot {
 	readonly transforms: Float32Array;
 	readonly spheres: Float32Array;
@@ -111,9 +111,11 @@ export class EnvelopeSet extends CityNode {
 			throw new RangeError('name must be unique among siblings');
 		}
 		if (name !== this.name) this.applyValue('name', name);
+		if (placements !== this.placementList) this.snapshot = null;
 		this.placementList = placements;
 		this.overlay = params;
-		this.emitChange();
+		// An overlay edit changes the facade, but neither placement matrices nor volume bounds.
+		super.emitChange();
 		return this;
 	}
 
@@ -132,7 +134,7 @@ export class EnvelopeSet extends CityNode {
 		return CityNode.restore(json, kind) as EnvelopeSet;
 	}
 
-	/** Any change in the subtree, including prototype volumes, invalidates the snapshot. */
+	/** Child edits and tree changes can replace or resize a referenced volume. */
 	protected override emitChange(source: CityNode = this): void {
 		this.snapshot = null;
 		super.emitChange(source);

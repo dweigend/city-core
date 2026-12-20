@@ -1,6 +1,7 @@
 /** Growable indexed triangle stream with flat unit normals, metric UVs and per-vertex material meta. */
 
-import type { Scope } from '../../envelope/envelope-scope.ts';
+import type { Matrix4 } from 'three/src/math/Matrix4.js';
+import { Vector3 } from 'three/src/math/Vector3.js';
 import type { FacadeMeshBuffers, MaterialRole } from './facade-types.ts';
 
 /** Twice the minimum triangle area, tested on Float32 positions as the GPU sees them. */
@@ -14,6 +15,7 @@ export class MeshWriter {
 	phase = 0;
 	/** Per-vertex visibility written to `matMeta.w`. */
 	visibility = 1;
+	private readonly point = new Vector3();
 	private positions: Float32Array;
 	private normals: Float32Array;
 	private uvs: Float32Array;
@@ -40,11 +42,11 @@ export class MeshWriter {
 	 * frame (x along, y up, z outward). Repeating the third corner yields a triangle; zero-area
 	 * halves are dropped.
 	 */
-	face(scope: Scope, role: MaterialRole, corners: ArrayLike<number>): void {
+	face(frame: Matrix4, role: MaterialRole, corners: ArrayLike<number>): void {
 		if ((this.vertexCount + 4) * 3 > this.positions.length) this.reserve();
 		const start = this.vertexCount;
 		for (let corner = 0; corner < 12; corner += 3) {
-			this.vertex(scope, role, corners[corner], corners[corner + 1], corners[corner + 2]);
+			this.vertex(frame, role, corners[corner], corners[corner + 1], corners[corner + 2]);
 		}
 		const first = this.triangle(start, start + 1, start + 2);
 		const second = this.triangle(start, start + 2, start + 3);
@@ -79,12 +81,12 @@ export class MeshWriter {
 		};
 	}
 
-	private vertex(scope: Scope, role: MaterialRole, x: number, y: number, z: number): void {
+	private vertex(frame: Matrix4, role: MaterialRole, x: number, y: number, z: number): void {
 		const index = this.vertexCount++;
-		const { origin, u, v, w } = scope;
-		for (let i = 0; i < 3; i++) {
-			this.positions[index * 3 + i] = origin[i] + u[i] * x + v[i] * y + w[i] * z;
-		}
+		this.point
+			.set(x, y, z)
+			.applyMatrix4(frame)
+			.toArray(this.positions, index * 3);
 		this.uvs[index * 2] = x;
 		this.uvs[index * 2 + 1] = y;
 		this.matMeta[index * 4] = role;
@@ -95,24 +97,35 @@ export class MeshWriter {
 
 	/** Appends one triangle and writes its unit normal to the whole quad; false when degenerate. */
 	private triangle(a: number, b: number, c: number): boolean {
-		const p = this.positions;
-		const [i, j, k] = [a * 3, b * 3, c * 3];
-		const [x, y, z] = [p[j] - p[i], p[j + 1] - p[i + 1], p[j + 2] - p[i + 2]];
-		const [u, v, w] = [p[k] - p[i], p[k + 1] - p[i + 1], p[k + 2] - p[i + 2]];
+		const positions = this.positions;
+		const i = a * 3;
+		const j = b * 3;
+		const third = c * 3;
+		const x = positions[j] - positions[i];
+		const y = positions[j + 1] - positions[i + 1];
+		const z = positions[j + 2] - positions[i + 2];
+		const u = positions[third] - positions[i];
+		const v = positions[third + 1] - positions[i + 1];
+		const w = positions[third + 2] - positions[i + 2];
 		const nx = y * w - z * v;
 		const ny = z * u - x * w;
 		const nz = x * v - y * u;
 		const length = Math.sqrt(nx * nx + ny * ny + nz * nz);
 		if (length <= MIN_CROSS_LENGTH) return false;
-		for (let n = i; n < (a + 4) * 3; n += 3) {
-			this.normals[n] = nx / length;
-			this.normals[n + 1] = ny / length;
-			this.normals[n + 2] = nz / length;
-		}
+		this.writeNormal(i, nx / length, ny / length, nz / length);
 		this.indices[this.indexCount++] = a;
 		this.indices[this.indexCount++] = b;
 		this.indices[this.indexCount++] = c;
 		return true;
+	}
+
+	/** The last non-degenerate half defines the flat normal of all four corners. */
+	private writeNormal(start: number, x: number, y: number, z: number): void {
+		for (let i = start; i < start + 12; i += 3) {
+			this.normals[i] = x;
+			this.normals[i + 1] = y;
+			this.normals[i + 2] = z;
+		}
 	}
 
 	private reserve(): void {

@@ -2,10 +2,12 @@
 
 import {
 	attribute,
-	float,
+	Fn,
+	If,
 	mix,
 	mx_noise_float,
 	positionWorld,
+	property,
 	select,
 	uniform,
 	vec3
@@ -17,7 +19,7 @@ import type { EnvelopeOverrides } from './facade-overrides.ts';
 import type { FacadeShading } from './facade-shading.ts';
 import { distantCell } from './historic-distant.ts';
 import { glazing } from './historic-glass.ts';
-import { masonry, rgb, roofing } from './historic-masonry.ts';
+import { masonry, pixelWidths, rgb, roofing } from './historic-masonry.ts';
 
 type Scalar = Node<'float'>;
 type Tone = Node<'vec3'>;
@@ -41,11 +43,13 @@ export class HistoricShading implements FacadeShading {
 	/** `override - authored` warmth, added to per-instance warmth while an override is set. */
 	readonly warmthShift = uniform(0);
 	readonly opaque: MeshStandardNodeMaterial;
+	/** Instanced glazing shares the relief material and its role branch. */
 	readonly glass: MeshStandardNodeMaterial;
+	private disposed = false;
 	private authored: Readonly<HistoricParams> = grammars.historic.defaults;
 
 	/**
-	 * Creates both materials.
+	 * Creates the relief material with independent uniforms per prototype.
 	 *
 	 * @param instanced - Read `instanceWarmth` per instance and shade `Role.glass` in `opaque`,
 	 * so one instanced draw covers relief and glazing.
@@ -56,7 +60,7 @@ export class HistoricShading implements FacadeShading {
 			? select(placed.lessThan(0), this.warmth, placed.add(this.warmthShift).clamp())
 			: this.warmth;
 		this.opaque = createOpaque(this, warmth);
-		this.glass = createGlass();
+		this.glass = instanced ? this.opaque : createGlass();
 	}
 
 	/** Validates and keeps the authored coordinates; uniforms follow on the next `track()`. */
@@ -75,62 +79,84 @@ export class HistoricShading implements FacadeShading {
 		this.detail.value = authored.detailLevel;
 	}
 
-	/** Releases both materials; repeated calls are harmless. */
+	/** Releases the allocated materials; repeated calls are harmless. */
 	dispose(): void {
+		if (this.disposed) return;
+		this.disposed = true;
 		this.opaque.dispose();
-		this.glass.dispose();
+		if (this.glass !== this.opaque) this.glass.dispose();
 	}
 }
 
-/** Front-side relief; `Role.glass` fragments (instanced streams only) use the glazing. */
+/** One branch writes all standard material channels, including opaque instanced glass. */
 function createOpaque(look: HistoricShading, warmth: Scalar): MeshStandardNodeMaterial {
 	const material = new MeshStandardNodeMaterial({ side: FrontSide });
-	const tones = masonry(warmth, look.banding);
-	const { roof, terra } = roofing(warmth, look.banding, look.gable);
-	const fibre = mx_noise_float(positionWorld.mul(vec3(3, 26, 3)))
-		.mul(0.12)
-		.add(0.94);
-	const oak = mix(rgb(0x7a5534), rgb(0x4a2c1a), look.craft).mul(fibre);
-	const albedo = byRole<Tone>(
-		[
-			[Role.trim, tones.trim],
-			[Role.accent, tones.accent],
-			[Role.plinth, tones.plinth],
-			[Role.timber, oak],
-			[Role.roof, roof],
-			[Role.metal, rgb(0x23272b)],
-			[Role.spandrel, tones.spandrel],
-			[Role.door, rgb(0x5a2b1c).mul(fibre)]
-		],
-		tones.wall
-	);
-	const dressed = albedo.mul(meta.y.add(1)).mul(mix(0.62, 1, meta.w));
-	const distant = distantCell(meta, tones.tone, tones.trim, look.detail);
-	const glass = glazing();
-	const isGlass = isRole(Role.glass);
-	material.colorNode = select(isGlass, glass.color, select(isRole(Role.distant), distant, dressed));
-	material.emissiveNode = select(isGlass, glass.emissive, vec3(0));
-	material.roughnessNode = select(isGlass, glass.roughness, roughness(terra));
-	material.metalnessNode = select(isGlass, glass.metalness, metalness());
+	const emission = property('vec3');
+	const roughness = property('float');
+	const metalness = property('float');
+	material.colorNode = Fn(() => {
+		const pixels = pixelWidths();
+		const tint = warmth.toVar();
+		const tones = masonry(tint, look.banding, pixels.wall);
+		const color = property('vec3');
+		emission.assign(vec3(0));
+		roughness.assign(0.9);
+		metalness.assign(0);
+		If(isRole(Role.glass), () => {
+			const glass = glazing();
+			color.assign(glass.color);
+			emission.assign(glass.emissive);
+			roughness.assign(glass.roughness);
+			metalness.assign(glass.metalness);
+		})
+			.ElseIf(isRole(Role.distant), () => {
+				color.assign(distantCell(meta, tones.tone, tones.trim, look.detail, pixels.cell));
+			})
+			.Else(() => {
+				const roof = roofing(tint, look.banding, look.gable, pixels);
+				const albedo = relief(look.craft, tones, roof, roughness, metalness);
+				color.assign(albedo.mul(meta.y.add(1)).mul(mix(0.62, 1, meta.w)));
+			});
+		return color;
+	})();
+	material.emissiveNode = emission;
+	material.roughnessNode = roughness;
+	material.metalnessNode = metalness;
 	return material;
 }
 
-/** Matte masonry, satin trim and timber, glazed tiles and oiled iron. */
-function roughness(terra: Scalar): Scalar {
-	return byRole<Scalar>(
-		[
-			[Role.trim, float(0.74)],
-			[Role.timber, float(0.68)],
-			[Role.roof, mix(0.5, 0.78, terra)],
-			[Role.metal, float(0.42)],
-			[Role.door, float(0.56)]
-		],
-		float(0.9)
-	);
-}
-
-function metalness(): Scalar {
-	return select(isRole(Role.metal), float(0.55), float(0));
+/** TSL evaluates each surface expression only in the branch that assigns it. */
+function relief(
+	craft: Scalar,
+	tones: ReturnType<typeof masonry>,
+	roof: ReturnType<typeof roofing>,
+	roughness: Scalar,
+	metalness: Scalar
+): Tone {
+	const color = property('vec3');
+	const paint =
+		(tone: Tone, finish: Scalar | number = 0.9, metal = 0) =>
+		() => {
+			color.assign(tone);
+			roughness.assign(finish);
+			metalness.assign(metal);
+		};
+	If(isRole(Role.wall), paint(tones.wall))
+		.ElseIf(isRole(Role.trim), paint(tones.trim, 0.74))
+		.ElseIf(isRole(Role.accent), paint(tones.accent))
+		.ElseIf(isRole(Role.plinth), paint(tones.plinth))
+		.ElseIf(isRole(Role.spandrel), paint(tones.spandrel))
+		.ElseIf(isRole(Role.roof), paint(roof.roof, mix(0.5, 0.78, roof.terra)))
+		.ElseIf(isRole(Role.metal), paint(rgb(0x23272b), 0.42, 0.55))
+		.Else(() => {
+			const fibre = mx_noise_float(positionWorld.mul(vec3(3, 26, 3)))
+				.mul(0.12)
+				.add(0.94);
+			const oak = mix(rgb(0x7a5534), rgb(0x4a2c1a), craft);
+			color.assign(select(isRole(Role.door), rgb(0x5a2b1c), oak).mul(fibre));
+			roughness.assign(select(isRole(Role.door), 0.56, 0.68));
+		});
+	return color;
 }
 
 /** Opaque panes of the separate glass stream of a single facade draw. */
@@ -146,11 +172,4 @@ function createGlass(): MeshStandardNodeMaterial {
 
 function isRole(role: Role) {
 	return meta.x.sub(role).abs().lessThan(0.5);
-}
-
-/** Selects one value per role id, falling back for the wall and any unlisted role. */
-function byRole<T extends Tone | Scalar>(values: readonly (readonly [Role, T])[], fallback: T): T {
-	let result = fallback;
-	for (const [role, value] of values) result = select(isRole(role), value, result) as T;
-	return result;
 }

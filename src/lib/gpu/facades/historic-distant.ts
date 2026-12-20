@@ -1,6 +1,6 @@
 /** Flat procedural LOD 2 facade cell: arched lights, rails, belt courses and cornice shade. */
 
-import { float, floor, fract, max, mix, select, smoothstep, uv, vec3 } from 'three/tsl';
+import { float, floor, fract, mix, select, smoothstep, uv, vec3 } from 'three/tsl';
 import type { Node } from 'three/webgpu';
 
 type Scalar = Node<'float'>;
@@ -21,16 +21,22 @@ const LIGHT_HALF_WIDTH = 0.28;
  * @param wall - Masonry tone behind the openings.
  * @param trim - Frame and belt course tone.
  * @param detail - Live ornament density in [0, 1].
+ * @param width - Cell pixel width computed before role branching.
  * @returns Linear albedo.
  */
-export function distantCell(meta: Node<'vec4'>, wall: Tone, trim: Tone, detail: Scalar): Tone {
+export function distantCell(
+	meta: Node<'vec4'>,
+	wall: Tone,
+	trim: Tone,
+	detail: Scalar,
+	width: Scalar
+): Tone {
 	const x = fract(uv().x).sub(0.5).abs();
 	const y = fract(uv().y);
 	const radius = x.div(LIGHT_HALF_WIDTH).min(1);
 	const round = radius.mul(radius).oneMinus().sqrt();
 	const profile = mix(round, radius.oneMinus(), smoothstep(0.67, 1, meta.y));
 	const head = float(0.84).sub(profile.oneMinus().mul(meta.y).mul(0.43));
-	const width = max(uv().x.fwidth(), uv().y.fwidth()).clamp(0.008, 0.22);
 	const edge = x.sub(LIGHT_HALF_WIDTH).max(float(0.18).sub(y)).max(y.sub(head));
 	const light = smoothstep(width.negate(), width, edge).oneMinus();
 	const frame = smoothstep(width.negate(), width, edge.sub(detail.mul(0.055))).oneMinus();

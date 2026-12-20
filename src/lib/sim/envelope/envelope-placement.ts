@@ -25,7 +25,7 @@ export interface VolumeBounds {
 }
 
 /** Meters of relief beyond the volume on every side (balconies, cornices, oriels). */
-export const RELIEF_MARGIN = 2;
+export const RELIEF_MARGIN = 2.5;
 /** Roof headroom above the volume per meter of its wider plan side (gables up to ~50°). */
 export const ROOF_HEADROOM = 0.6;
 
