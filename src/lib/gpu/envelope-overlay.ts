@@ -67,15 +67,18 @@ export class EnvelopeOverlay {
 		return draw;
 	}
 
-	/** Keeps a draw while its kind matches; a changed `facade` swaps the draw. */
+	/**
+	 * Keeps a draw while its kind matches; a changed `facade` builds the replacement first, so an
+	 * unknown name throws `RangeError` and leaves the current draw in place.
+	 */
 	private drawFor(stage: THREE.Scene, node: Envelope): EnvelopeDraw | FacadeDraw {
 		const draw = this.draws.get(node);
 		if (draw && (draw instanceof FacadeDraw ? draw.facade : undefined) === node.facade) return draw;
-		draw?.dispose();
 		this.materials ??= this.createMaterials();
 		const next = node.facade
 			? new FacadeDraw(stage, node.facade, this.materials)
 			: new EnvelopeDraw(stage, this.materials);
+		draw?.dispose();
 		this.draws.set(node, next);
 		return next;
 	}

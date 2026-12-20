@@ -9,8 +9,8 @@ import { Envelope } from './envelope.ts';
 import { validateParams } from './envelope-options.ts';
 import {
 	type EnvelopePlacement,
+	reliefBounds,
 	validatePlacements,
-	volumeBounds,
 	writePlacementMatrix,
 	writePlacementSphere
 } from './envelope-placement.ts';
@@ -41,6 +41,7 @@ interface PlacementSnapshot {
 
 const OPTION_KEYS = new Set(['name', 'placements', 'params']);
 const EMPTY_PARAMS: EnvelopeAttributes = Object.freeze({});
+const NO_PLACEMENTS: readonly EnvelopePlacement[] = Object.freeze([]);
 
 /**
  * Many placed copies of a few prototype Envelopes. Prototypes are its `Envelope` children,
@@ -56,7 +57,8 @@ export class EnvelopeSet extends CityNode {
 	constructor(options: EnvelopeSetOptions = {}) {
 		assertOptions(options);
 		super({ name: options.name }, kind);
-		this.placementList = validatePlacements(options.placements ?? []);
+		this.placementList =
+			options.placements === undefined ? NO_PLACEMENTS : validatePlacements(options.placements);
 		this.overlay = options.params === undefined ? EMPTY_PARAMS : validateParams(options.params);
 	}
 
@@ -79,8 +81,9 @@ export class EnvelopeSet extends CityNode {
 	}
 
 	/**
-	 * World bounding spheres `(cx, cy, cz, radius)` in meters, 4 floats per placement, from the
-	 * prototype volume bounds plus a relief margin. Radius `0` marks a missing prototype.
+	 * World bounding spheres `(cx, cy, cz, radius)` in meters, 4 floats per placement, around the
+	 * prototype's `reliefBounds` (relief margin and roof headroom), scaled with the placement.
+	 * Radius `0` marks a missing prototype.
 	 */
 	get spheres(): Float32Array {
 		return this.ensureSnapshot().spheres;
@@ -141,7 +144,7 @@ export class EnvelopeSet extends CityNode {
 		const transforms = new Float32Array(count * 16);
 		const spheres = new Float32Array(count * 4);
 		const bounds = new Map(
-			this.prototypes.map((child) => [child.name, volumeBounds(child.volume)])
+			this.prototypes.map((child) => [child.name, reliefBounds(child.volume)])
 		);
 		for (const [i, placement] of this.placementList.entries()) {
 			writePlacementMatrix(placement, transforms, i * 16);

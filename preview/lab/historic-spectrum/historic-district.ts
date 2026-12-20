@@ -45,13 +45,14 @@ export const DISTRICT_PROTOTYPES: readonly DistrictPrototype[] = Array.from(
 );
 
 /**
- * Places 40 lots around each of 25 courtyards. Lot widths, heights and warmth jitter are seeded
+ * Places 40 lots around each of 25 courtyards. Lot widths, heights and tone jitter are seeded
  * by lot index, so the layout is stable across runs.
  *
- * @param warmth - Warmth of a prototype's current style in [0, 1]; each house deviates by ±0.12.
+ * @param tone - Material tone of a prototype's current style in [0, 1] (historic: its warmth);
+ * each house deviates by ±0.12.
  */
 export function districtPlacements(
-	warmth: (prototype: DistrictPrototype) => number
+	tone: (prototype: DistrictPrototype) => number
 ): EnvelopePlacement[] {
 	const placements: EnvelopePlacement[] = [];
 	for (let block = 0; block < 25; block++) {
@@ -63,7 +64,7 @@ export function districtPlacements(
 		];
 		const depth = 10 + sample(block) * 2;
 		for (let side = 0; side < 4; side++) {
-			frontage(placements, { center, depth, side, block, warmth });
+			frontage(placements, { center, depth, side, block, tone });
 		}
 	}
 	return placements;
@@ -74,14 +75,11 @@ interface Frontage {
 	readonly depth: number;
 	readonly side: number;
 	readonly block: number;
-	readonly warmth: (prototype: DistrictPrototype) => number;
+	readonly tone: (prototype: DistrictPrototype) => number;
 }
 
 /** Ten lots turning clockwise; the first spans the depth of the adjacent wing. */
-function frontage(
-	placements: EnvelopePlacement[],
-	{ center, depth, side, block, warmth }: Frontage
-) {
+function frontage(placements: EnvelopePlacement[], { center, depth, side, block, tone }: Frontage) {
 	const angle = (side * Math.PI) / 2;
 	const quarter = (block % 5) + Math.floor(block / 5);
 	const span = 2 * BLOCK.half - 2 * depth;
@@ -106,7 +104,7 @@ function frontage(
 			],
 			rotationY: angle,
 			scale: [width / LOT.width, 1 + 0.12 * drift, depth / LOT.depth],
-			warmth: Math.min(1, Math.max(0, warmth(prototype) + tint))
+			tone: Math.min(1, Math.max(0, tone(prototype) + tint))
 		});
 		edge = end;
 	}

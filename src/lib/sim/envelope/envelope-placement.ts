@@ -14,8 +14,8 @@ export interface EnvelopePlacement {
 	readonly rotationY?: number;
 	/** Positive local scale per axis (default `[1, 1, 1]`). */
 	readonly scale?: readonly [number, number, number];
-	/** Per-house historic warmth in [0, 1]; unset keeps the prototype's resolved warmth. */
-	readonly warmth?: number;
+	/** Neutral per-instance material tone in [0, 1]; the facade material maps it to its look. */
+	readonly tone?: number;
 }
 
 /** Axis-aligned local bounds of a prototype volume in meters. */
@@ -24,10 +24,12 @@ export interface VolumeBounds {
 	readonly max: readonly [number, number, number];
 }
 
-/** Meters added to every bounding sphere for relief beyond the volume (balconies, cornices). */
+/** Meters of relief beyond the volume on every side (balconies, cornices, oriels). */
 export const RELIEF_MARGIN = 2;
+/** Roof headroom above the volume per meter of its wider plan side (gables up to ~50°). */
+export const ROOF_HEADROOM = 0.6;
 
-const PLACEMENT_KEYS = new Set(['prototype', 'position', 'rotationY', 'scale', 'warmth']);
+const PLACEMENT_KEYS = new Set(['prototype', 'position', 'rotationY', 'scale', 'tone']);
 const matrix = new Matrix4();
 const offset = new Vector3();
 const stretch = new Vector3();
@@ -35,12 +37,17 @@ const stretch = new Vector3();
 /**
  * Validates and deep-freezes authored placements.
  *
- * @throws RangeError for a non-array, unknown keys, empty prototype names, non-finite values,
- * non-positive scales or a warmth outside [0, 1].
+ * @throws RangeError for a non-array, holes, unknown keys, empty prototype names, non-finite
+ * values, non-positive scales or a tone outside [0, 1].
  */
 export function validatePlacements(input: unknown): readonly EnvelopePlacement[] {
 	if (!Array.isArray(input)) throw new RangeError('EnvelopeSet placements must be an array');
-	return Object.freeze(input.map((entry, i) => validatePlacement(entry, `placements[${i}]`)));
+	const placements: EnvelopePlacement[] = [];
+	for (let i = 0; i < input.length; i++) {
+		if (!(i in input)) throw new RangeError(`placements[${i}] must not be a hole`);
+		placements.push(validatePlacement(input[i], `placements[${i}]`));
+	}
+	return Object.freeze(placements);
 }
 
 /** Local bounds of all tiers of a normalized volume. */
@@ -56,6 +63,19 @@ export function volumeBounds(volume: EnvelopeVolume): VolumeBounds {
 		}
 	}
 	return { min, max };
+}
+
+/**
+ * Conservative local bounds of everything a facade may build on a volume: the volume bounds
+ * widened by `RELIEF_MARGIN` on every side and raised by `ROOF_HEADROOM` × its wider plan side.
+ */
+export function reliefBounds(volume: EnvelopeVolume): VolumeBounds {
+	const { min, max } = volumeBounds(volume);
+	const roof = ROOF_HEADROOM * Math.max(max[0] - min[0], max[2] - min[2]);
+	return {
+		min: [min[0] - RELIEF_MARGIN, min[1] - RELIEF_MARGIN, min[2] - RELIEF_MARGIN],
+		max: [max[0] + RELIEF_MARGIN, max[1] + RELIEF_MARGIN + roof, max[2] + RELIEF_MARGIN]
+	};
 }
 
 /**
@@ -75,10 +95,11 @@ export function writePlacementMatrix(
 }
 
 /**
- * Writes the world bounding sphere `(cx, cy, cz, radius)` of a placed prototype.
+ * Writes the world bounding sphere `(cx, cy, cz, radius)` of a placed prototype: the
+ * circumsphere of its scaled and rotated local box, so the margins scale with the placement.
  *
  * @param world - The placement's 16-float matrix at `offset16`.
- * @param bounds - Local prototype bounds, or `null` for a missing prototype (radius `0`).
+ * @param bounds - Local `reliefBounds`, or `null` for a missing prototype (radius `0`).
  */
 export function writePlacementSphere(
 	world: Float32Array,
@@ -101,7 +122,7 @@ export function writePlacementSphere(
 		(stretch.y * (max[1] - min[1])) / 2,
 		(stretch.z * (max[2] - min[2])) / 2
 	);
-	target.set([offset.x, offset.y, offset.z, radius + RELIEF_MARGIN], offset4);
+	target.set([offset.x, offset.y, offset.z, radius], offset4);
 }
 
 function validatePlacement(entry: unknown, path: string): EnvelopePlacement {
@@ -112,7 +133,7 @@ function validatePlacement(entry: unknown, path: string): EnvelopePlacement {
 	for (const key of Object.keys(record)) {
 		if (!PLACEMENT_KEYS.has(key)) throw new RangeError(`Unknown ${path} key '${key}'`);
 	}
-	const { prototype, rotationY, warmth } = record;
+	const { prototype, rotationY, tone } = record;
 	if (typeof prototype !== 'string' || !prototype) {
 		throw new RangeError(`${path}.prototype must be a non-empty string`);
 	}
@@ -121,7 +142,7 @@ function validatePlacement(entry: unknown, path: string): EnvelopePlacement {
 		position: triple(record.position, `${path}.position`, false),
 		...(rotationY !== undefined && { rotationY: finite(rotationY, `${path}.rotationY`) }),
 		...(record.scale !== undefined && { scale: triple(record.scale, `${path}.scale`, true) }),
-		...(warmth !== undefined && { warmth: unit(warmth, `${path}.warmth`) })
+		...(tone !== undefined && { tone: unit(tone, `${path}.tone`) })
 	};
 	return Object.freeze(placement);
 }
@@ -131,10 +152,10 @@ function triple(
 	path: string,
 	positive: boolean
 ): readonly [number, number, number] {
-	if (!Array.isArray(value) || value.length !== 3) {
+	if (!Array.isArray(value) || value.length !== 3 || !(0 in value && 1 in value && 2 in value)) {
 		throw new RangeError(`${path} must be an array of three numbers`);
 	}
-	const numbers = value.map((item) => finite(item, path));
+	const numbers = [finite(value[0], path), finite(value[1], path), finite(value[2], path)];
 	if (positive && numbers.some((item) => item <= 0)) {
 		throw new RangeError(`${path} must be positive, got ${String(value)}`);
 	}

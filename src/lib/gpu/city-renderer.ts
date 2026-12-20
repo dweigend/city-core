@@ -184,7 +184,6 @@ export class CityRenderer {
 		}
 		// Change events keep static instance buffers off the per-frame path.
 		if (!this.dirty) return;
-		this.dirty = false;
 		const surface = findSceneTerrain(scene)?.currentSurface();
 		const paving = this.flow.sync(this.renderer, this.threeScene, scene);
 		this.ground.sync(!surface, paving);
@@ -194,5 +193,7 @@ export class CityRenderer {
 		this.skyways.sync(this.threeScene, scene);
 		this.envelope.sync(this.threeScene, scene);
 		fitSunShadow(this.sun, this.threeScene, this.ground.group);
+		// Cleared only after success, so a failed sync retries on the next render.
+		this.dirty = false;
 	}
 }

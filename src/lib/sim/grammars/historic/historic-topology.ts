@@ -53,6 +53,8 @@ export interface Wall extends CornerCuts {
 	readonly party: boolean;
 	/** Height of the arched corbel frieze below the cornice in meters. */
 	readonly frieze: number;
+	/** Local x interval relief stays within: a party neighbor closes that end at the wall edge. */
+	readonly limits: readonly [number, number];
 }
 
 /**
@@ -70,6 +72,7 @@ export function historicWalls(envelope: Envelope, params: HistoricParams): Wall[
 		const margin = Math.min(0.13 * width, 0.32 + 0.14 * params.banding);
 		const frieze = Math.min(height * 0.04, 0.62 * friezeAmount(params) * params.detailLevel);
 		const floors = stories(scope, params.hierarchy, frieze);
+		const party = [partyNeighbor(scope, roots, 0), partyNeighbor(scope, roots, 1)];
 		return {
 			scope,
 			width,
@@ -77,12 +80,13 @@ export function historicWalls(envelope: Envelope, params: HistoricParams): Wall[
 			margin,
 			floors,
 			bays: divideBays(width, margin, floors, scope === primary, params),
-			start: dressedCut(scope, roots, 0),
-			end: dressedCut(scope, roots, 1),
+			start: party[0] ? null : cornerCut(scope, roots, 0),
+			end: party[1] ? null : cornerCut(scope, roots, 1),
 			primary: scope === primary,
 			crown: scope.y1 === envelope.volume.topY,
 			party: scope.context.edgeRole === 'party',
-			frieze
+			frieze,
+			limits: [party[0] ? 0 : -Infinity, party[1] ? width : Infinity]
 		};
 	});
 }
@@ -94,17 +98,16 @@ function primaryWall(roots: readonly Scope[]): Scope | undefined {
 	return [...(streets.length ? streets : base)].sort((a, b) => b.size[0] - a.size[0])[0];
 }
 
-/** Corner cut that also treats a party neighbor as a free end, so no quoin wraps onto it. */
-function dressedCut(scope: Scope, roots: readonly Scope[], side: 0 | 1) {
+/** Whether the wall meets a party wall at that end: no quoin wraps and no relief crosses it. */
+function partyNeighbor(scope: Scope, roots: readonly Scope[], side: 0 | 1): boolean {
 	const ring = scope.profile[0].ring;
 	const neighbor = (scope.context.edgeIndex + 2 * side - 1 + ring.length) % ring.length;
-	const party = roots.some(
+	return roots.some(
 		(root) =>
 			root.profile === scope.profile &&
 			root.context.edgeIndex === neighbor &&
 			root.context.edgeRole === 'party'
 	);
-	return party ? null : cornerCut(scope, roots, side);
 }
 
 /** Lombard arcading appears on banded brick walls with a corbelled, not a classical, cornice. */

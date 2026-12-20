@@ -39,8 +39,8 @@ export function buildHistoric(
 	glazing.visibility = GLASS_VISIBILITY;
 	const stats = { walls: 0, bays: 0, floors: 0, openings: 0 };
 	for (const wall of historicWalls(envelope, params)) {
-		const solid = new Surface(wall.scope, masonry, lod);
-		const glass = new Surface(wall.scope, glazing, lod);
+		const solid = new Surface(wall.scope, masonry, lod, wall.limits);
+		const glass = new Surface(wall.scope, glazing, lod, wall.limits);
 		masonry.drift = glazing.drift = masonry.phase = 0;
 		masonry.visibility = 1;
 		stats.openings += crown(solid, glass, wall, params);

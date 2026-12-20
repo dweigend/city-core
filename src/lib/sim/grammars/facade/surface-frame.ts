@@ -25,6 +25,8 @@ export const Face = Object.freeze({
 const MIN_PANEL = 0.0001;
 /** Smallest emitted solid edge in meters. */
 const MIN_SOLID = 0.001;
+/** Unbounded x interval of a wall without party neighbors. */
+const OPEN: readonly [number, number] = Object.freeze([-Infinity, Infinity]);
 
 /** Binds one scope to one mesh stream and emits metric primitives without per-vertex allocation. */
 export class Surface {
@@ -36,11 +38,14 @@ export class Surface {
 	 * @param scope - Wall scope whose origin and unit axes define the frame.
 	 * @param mesh - Target stream.
 	 * @param lod - Level of detail the shapes may branch on.
+	 * @param limits - Local x interval every corner is clamped into, so relief never crosses a
+	 * neighbor's party plane (default unbounded).
 	 */
 	constructor(
 		readonly scope: Scope,
 		readonly mesh: MeshWriter,
-		readonly lod: FacadeLod
+		readonly lod: FacadeLod,
+		private readonly limits: readonly [number, number] = OPEN
 	) {}
 
 	/** Quad with counterclockwise corners seen from outside; omit the fourth for a triangle. */
@@ -49,16 +54,17 @@ export class Surface {
 		...[x0, y0, z0, x1, y1, z1, x2, y2, z2, x3 = x2, y3 = y2, z3 = z2]: QuadCorners
 	): void {
 		const c = this.corners;
-		c[0] = x0;
+		const [min, max] = this.limits;
+		c[0] = Math.min(max, Math.max(min, x0));
 		c[1] = y0;
 		c[2] = z0;
-		c[3] = x1;
+		c[3] = Math.min(max, Math.max(min, x1));
 		c[4] = y1;
 		c[5] = z1;
-		c[6] = x2;
+		c[6] = Math.min(max, Math.max(min, x2));
 		c[7] = y2;
 		c[8] = z2;
-		c[9] = x3;
+		c[9] = Math.min(max, Math.max(min, x3));
 		c[10] = y3;
 		c[11] = z3;
 		this.mesh.face(this.scope, role, c);

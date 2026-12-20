@@ -32,18 +32,17 @@ const sphere = new Sphere();
 
 /**
  * Structure cadence (`sync`) resolves prototypes and placements; frame cadence (`track`)
- * re-culls only when the camera or LOD thresholds changed and uploads instance prefixes.
+ * re-culls only when the camera, LOD thresholds or the layout changed and uploads prefixes.
  */
 export class EnvelopeSetDraw {
 	private readonly group = new Group();
-	private readonly draws = new Map<Envelope, PrototypeDraw>();
+	private draws = new Map<Envelope, PrototypeDraw>();
 	private readonly proxyGeometry = new BoxGeometry();
 	private readonly proxyMaterial = new MeshBasicNodeMaterial();
 	private proxies: InstancedMesh | null = null;
 	private slots: readonly (PrototypeDraw | null)[] = [];
-	private warmth = new Float32Array(0);
+	private tones = new Float32Array(0);
 	private transforms: Float32Array = new Float32Array(0);
-	private spheres: Float32Array = new Float32Array(0);
 	private order = new Uint32Array(0);
 	private distances = new Float32Array(0);
 	private readonly view = new Matrix4();
@@ -57,27 +56,31 @@ export class EnvelopeSetDraw {
 		stage.add(this.group);
 	}
 
-	/** Scene cadence: reconciles prototypes, resolved params, placements and shadow proxies. */
+	/**
+	 * Scene cadence: reconciles prototypes, params, placements and shadow proxies; an unchanged
+	 * set keeps its layout. Throws `RangeError` before any draw changes when a placed prototype
+	 * has no `facade` or a `facade` is unknown.
+	 */
 	sync(set: EnvelopeSet): void {
 		const counts = new Map<string, number>();
 		for (const { prototype } of set.placements)
 			counts.set(prototype, (counts.get(prototype) ?? 0) + 1);
-		const active = new Map<string, PrototypeDraw>();
+		checkFacades(set, counts);
+		const active = new Map<Envelope, PrototypeDraw>();
 		for (const prototype of set.prototypes) {
-			const draw = this.drawFor(prototype);
-			if (!draw) continue;
-			draw.sync(prototype, set.resolvedParams(prototype), counts.get(prototype.name) ?? 0);
-			active.set(prototype.name, draw);
+			const draw = this.draws.get(prototype);
+			if (draw && draw.facade === prototype.facade) active.set(prototype, draw);
+			else if (prototype.facade)
+				active.set(prototype, new PrototypeDraw(this.group, prototype.facade));
 		}
-		this.release(new Set(active.values()));
-		this.slots = set.placements.map((placement) => active.get(placement.prototype) ?? null);
-		this.warmth = Float32Array.from(set.placements, (placement) => placement.warmth ?? -1);
-		this.transforms = set.transforms;
-		this.spheres = set.spheres;
-		this.order = new Uint32Array(this.slots.length);
-		this.distances = new Float32Array(this.slots.length);
-		this.writeProxies(set);
-		this.lastLod = '';
+		for (const [prototype, draw] of this.draws) if (active.get(prototype) !== draw) draw.dispose();
+		this.draws = active;
+		let changed = set.transforms !== this.transforms;
+		for (const [prototype, draw] of active) {
+			const count = counts.get(prototype.name) ?? 0;
+			changed = draw.sync(prototype, set.resolvedParams(prototype), count) || changed;
+		}
+		if (changed) this.layout(set);
 	}
 
 	/** Frame cadence: live uniforms every frame, culling and LOD tiers on camera changes. */
@@ -95,58 +98,55 @@ export class EnvelopeSetDraw {
 		for (const draw of this.draws.values()) draw.begin();
 		for (let rank = 0; rank < visible; rank++) {
 			const i = this.order[rank];
-			this.slots[i]?.place(
-				tier(style.lod, rank, this.distances[i]),
-				this.transforms,
-				i,
-				this.warmth[i]
-			);
+			const lodTier = tier(style.lod, rank, this.distances[i]);
+			this.slots[i]?.place(lodTier, this.transforms, i, this.tones[i]);
 		}
-		for (const draw of this.draws.values()) draw.finish();
+		let grown = false;
+		for (const draw of this.draws.values()) grown = draw.finish() || grown;
+		if (grown) this.lastLod = ''; // A build outgrew the relief bounds: re-cull next frame.
 	}
 
 	/** Releases every draw, proxy and material once and detaches the group. */
 	dispose(): void {
 		if (this.disposed) return;
 		this.disposed = true;
-		this.release(new Set());
+		for (const draw of this.draws.values()) draw.dispose();
+		this.draws.clear();
 		this.proxies?.dispose();
 		this.proxyGeometry.dispose();
 		this.proxyMaterial.dispose();
 		this.group.removeFromParent();
 	}
 
+	/** World culling sphere of placement `index`: its prototype's sphere placed, or empty. */
+	cullingSphere(index: number, target: Sphere): Sphere {
+		const local = this.slots[index]?.sphere;
+		if (!local) return target.makeEmpty();
+		return target.copy(local).applyMatrix4(world.fromArray(this.transforms, index * 16));
+	}
+
+	/** Rebinds placements to draws and forces a re-cull on the next frame. */
+	private layout(set: EnvelopeSet): void {
+		const named = new Map([...this.draws].map(([prototype, draw]) => [prototype.name, draw]));
+		this.slots = set.placements.map((placement) => named.get(placement.prototype) ?? null);
+		this.tones = Float32Array.from(set.placements, (placement) => placement.tone ?? -1);
+		this.transforms = set.transforms;
+		this.order = new Uint32Array(this.slots.length);
+		this.distances = new Float32Array(this.slots.length);
+		this.writeProxies(set);
+		this.lastLod = '';
+	}
+
 	/** Writes visible placement indices into `order`, nearest first; returns their count. */
 	private cull(camera: Camera): number {
 		let visible = 0;
-		const { spheres, distances } = this;
 		for (let i = 0; i < this.slots.length; i++) {
-			sphere.center.fromArray(spheres, i * 4);
-			sphere.radius = spheres[i * 4 + 3];
-			if (!this.slots[i] || !this.frustum.intersectsSphere(sphere)) continue;
-			distances[i] = camera.position.distanceTo(sphere.center);
+			if (!this.slots[i] || !this.frustum.intersectsSphere(this.cullingSphere(i, sphere))) continue;
+			this.distances[i] = camera.position.distanceTo(sphere.center);
 			this.order[visible++] = i;
 		}
-		this.order.subarray(0, visible).sort((a, b) => distances[a] - distances[b]);
+		this.order.subarray(0, visible).sort((a, b) => this.distances[a] - this.distances[b]);
 		return visible;
-	}
-
-	private drawFor(prototype: Envelope): PrototypeDraw | null {
-		if (prototype.facade === undefined) return null;
-		let draw = this.draws.get(prototype);
-		if (!draw) {
-			draw = new PrototypeDraw(this.group, facadeKind(prototype.facade));
-			this.draws.set(prototype, draw);
-		}
-		return draw;
-	}
-
-	private release(keep: ReadonlySet<PrototypeDraw>): void {
-		for (const [prototype, draw] of this.draws) {
-			if (keep.has(draw)) continue;
-			draw.dispose();
-			this.draws.delete(prototype);
-		}
 	}
 
 	/** One shadow-only box per placement: the sun pass draws a single cheap batch. */
@@ -185,6 +185,14 @@ function tier(lod: Readonly<EnvelopeLodStyle>, rank: number, distance: number): 
 	if (!lod.enabled) return 0;
 	if (rank >= lod.budget || distance >= lod.mid) return 2;
 	return distance < lod.near ? 0 : 1;
+}
+
+/** Placed prototypes need a facade and every facade must name a known grammar. */
+function checkFacades(set: EnvelopeSet, counts: ReadonlyMap<string, number>): void {
+	for (const { name, facade } of set.prototypes) {
+		if (facade !== undefined) facadeKind(facade);
+		else if (counts.has(name)) throw new RangeError(`Placed prototype '${name}' has no facade`);
+	}
 }
 
 function lodKey(lod: Readonly<EnvelopeLodStyle>): string {

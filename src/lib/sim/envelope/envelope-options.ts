@@ -26,7 +26,7 @@ export interface EnvelopeOptions extends CityNodeOptions {
 	readonly params?: EnvelopeAttributes;
 	/** Declarative grammar rule map. */
 	readonly rules?: RuleMap;
-	/** Optional facade grammar name (kebab-case, a key of `grammars`) read by renderers; unset by default. */
+	/** Optional facade grammar name (a key of `grammars`); `facade: undefined` clears it. */
 	readonly facade?: string;
 }
 
@@ -98,7 +98,7 @@ export function initEnvelopeState(options: EnvelopeOptions): EnvelopeState {
 		datum: validateFinite('datum', options.datum === undefined ? defaults.datum : options.datum),
 		params: options.params === undefined ? EMPTY_ATTRS : validateParams(options.params),
 		rules: options.rules === undefined ? EMPTY_RULES : validateRules(options.rules),
-		facade: options.facade === undefined ? undefined : validateFacade(options.facade),
+		facade: validateFacade(options.facade),
 		hasVolume
 	};
 }
@@ -121,7 +121,8 @@ export function patchEnvelopeState(current: EnvelopeState, patch: EnvelopeOption
 		datum: patch.datum !== undefined ? validateFinite('datum', patch.datum) : current.datum,
 		params: patch.params !== undefined ? validateParams(patch.params) : current.params,
 		rules: patch.rules !== undefined ? validateRules(patch.rules) : current.rules,
-		facade: patch.facade === undefined ? current.facade : validateFacade(patch.facade),
+		// An own `facade: undefined` clears the grammar; an absent key keeps it.
+		facade: Object.hasOwn(patch, 'facade') ? validateFacade(patch.facade) : current.facade,
 		hasVolume: current.hasVolume || volumeChanged
 	};
 }
@@ -176,7 +177,9 @@ function validateRoofs(value: unknown): boolean {
 	return value;
 }
 
-function validateFacade(value: unknown): string {
+/** `undefined` leaves the facade unset. */
+function validateFacade(value: unknown): string | undefined {
+	if (value === undefined) return undefined;
 	if (typeof value !== 'string' || !FACADE_NAME.test(value)) {
 		throw new RangeError(`Envelope facade must match ${FACADE_NAME}, got ${String(value)}`);
 	}

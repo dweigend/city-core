@@ -9,7 +9,9 @@ export interface EnvelopeStyle {
 	/** Draw envelope overlays. Hiding skips draws without releasing GPU buffers. */
 	visible: boolean;
 	/** Live uniform-cadence grammar overrides (`warmth`, `chroma`); `null` keeps authored values. */
-	overrides: EnvelopeOverrides;
+	get overrides(): EnvelopeOverrides;
+	/** Replaces every override from a partial patch; omitted keys return to `null`. */
+	set overrides(patch: Partial<EnvelopeOverrides>);
 	/** Alias of `overrides.chroma`, kept for Spectrum callers. */
 	spectrumChroma: number | null;
 	/** Active GPU material palette mapping logical token names to finishes. */

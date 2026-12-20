@@ -4,7 +4,7 @@
  * facade; Live warmth only writes a shader uniform. The street row spreads the
  * morph across five party-wall houses. `city-1000` instances ten prototypes
  * 1,000 times through one EnvelopeSet: Global Controls rebuild only the
- * prototypes, View › LOD tunes the camera tiers.
+ * prototypes (`Global arch` pins every arch), View › LOD tunes the camera tiers.
  */
 import {
 	type EdgeRole,
@@ -66,12 +66,8 @@ const SHAPES: Record<string, Lot[]> = {
 
 /** Camera position per shape; the district looks down the street between two block rows. */
 const VIEWS: Record<string, [number, number, number]> = {
-	townhouse: [14, 12, 26],
-	palais: [22, 14, 36],
-	'corner-block': [26, 16, 28],
-	villa: [16, 10, 24],
-	'street-row': [12, 16, 54],
-	'city-1000': [-70, 24, 69]
+	townhouse: [14, 12, 26], palais: [22, 14, 36], 'corner-block': [26, 16, 28],
+	villa: [16, 10, 24], 'street-row': [12, 16, 54], 'city-1000': [-70, 24, 69]
 };
 
 const state = {
@@ -81,8 +77,9 @@ const state = {
 	morph: 0
 };
 const params: HistoricParams = { ...historic.presets[state.preset] };
-/** Coordinates applied over every blend, plus the renderer-only warmth override. */
-const global = { arch: params.arch, balconiesEnabled: true, balconyDistribution: 0.33, detailLevel: 1 };
+/** Coordinates applied over every blend; `arch` joins them only while its override is on. */
+const global = { balconiesEnabled: true, balconyDistribution: 0.33, detailLevel: 1 };
+const archOverride = { enabled: false, arch: params.arch };
 const live = { enabled: false, warmth: 0.6 };
 let houses: { envelope: Envelope; spread: number | null }[] = [];
 let district: EnvelopeSet | null = null;
@@ -93,9 +90,12 @@ function blend(spread: number | null): HistoricParams {
 	return historic.lerp(params, historic.presets[state.morphTo], t);
 }
 
+/** Global controls, plus `arch` only while `Global arch` is on, so morphs interpolate it. */
+const globals = (): Partial<HistoricParams> => ({ ...global, ...(archOverride.enabled && { arch: archOverride.arch }) });
+
 /** Structure cadence: rewrites every house's params; unchanged layouts reuse their buffers. */
 function update(): void {
-	for (const { envelope, spread } of houses) envelope.setValues(historic.resolve({ ...blend(spread), ...global }));
+	for (const { envelope, spread } of houses) envelope.setValues(historic.resolve({ ...blend(spread), ...globals() }));
 	if (!district) return;
 	for (const { name, spread } of DISTRICT_PROTOTYPES) {
 		district.prototype(name)?.setValues(historic.resolve(blend(spread)));
@@ -105,13 +105,13 @@ function update(): void {
 
 /** Global Controls on the district: one params overlay rebuilds ten prototypes, not 1,000 houses. */
 function updateGlobal(): void {
-	if (district) district.setValues({ params: { ...global } });
+	if (district) district.setValues({ params: globals() });
 	else update();
 }
 
 /** One EnvelopeSet: ten party-wall prototypes and 1,000 placements around 25 courtyards. */
 function buildDistrict(): EnvelopeSet {
-	const set = new EnvelopeSet({ name: 'district', params: { ...global } });
+	const set = new EnvelopeSet({ name: 'district', params: globals() });
 	for (const { name, volume, spread } of DISTRICT_PROTOTYPES) {
 		set.add(new Envelope({ name, volume, floorHeight: 3.4, ...historic.resolve(blend(spread)) }));
 	}
@@ -135,7 +135,7 @@ function build(): void {
 	if (district) scene.add(district);
 	frameDepth();
 	houses = SHAPES[state.shape].map(({ spread, ...shape }, i) => {
-		const coordinates = historic.resolve({ ...blend(spread), ...global });
+		const coordinates = historic.resolve({ ...blend(spread), ...globals() });
 		return { spread, envelope: new Envelope({ name: `house-${i}`, ...shape, ...coordinates }) };
 	});
 	scene.add(...houses.map((house) => house.envelope));
@@ -153,7 +153,6 @@ const presets = Object.keys(historic.presets);
 gui.add(state, 'shape', Object.keys(SHAPES)).onChange(build);
 gui.add(state, 'preset', presets).onChange((preset: HistoricPresetName) => {
 	Object.assign(params, historic.presets[preset]);
-	global.arch = params.arch;
 	for (const controller of gui.controllersRecursive()) controller.updateDisplay();
 	update();
 });
@@ -171,7 +170,8 @@ for (const [key, descriptor] of Object.entries(historic.parameters)) {
 }
 
 const globalFolder = gui.addFolder('Global Controls');
-globalFolder.add(global, 'arch', 0, 1, 0.01).name('Arch').onChange(updateGlobal);
+globalFolder.add(archOverride, 'enabled').name('Global arch').onChange(updateGlobal);
+globalFolder.add(archOverride, 'arch', 0, 1, 0.01).name('Arch').onChange(updateGlobal);
 globalFolder.add(global, 'balconiesEnabled').name('Balconies').onChange(updateGlobal);
 globalFolder.add(global, 'balconyDistribution', 0, 1, 0.01).name('Balcony spread').onChange(updateGlobal);
 globalFolder.add(global, 'detailLevel', 0, 1, 0.01).name('Detail level').onChange(updateGlobal);
