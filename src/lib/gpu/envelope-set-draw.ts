@@ -17,7 +17,7 @@ import type { Envelope } from '../sim/envelope/envelope.ts';
 import { volumeBounds } from '../sim/envelope/envelope-placement.ts';
 import type { EnvelopeSet } from '../sim/envelope/envelope-set.ts';
 import { EnvelopeBuckets } from './envelope-set-buckets.ts';
-import { PrototypeDraw } from './envelope-set-prototype.ts';
+import { grownCapacity, PrototypeDraw } from './envelope-set-prototype.ts';
 import type { EnvelopeStyle } from './envelope-style.ts';
 import { facadeKind } from './facade-draw.ts';
 
@@ -130,7 +130,8 @@ export class EnvelopeSetDraw {
 	/** One shadow-only box per placement: the sun pass draws a single cheap batch. */
 	private writeProxies(set: EnvelopeSet, buckets: EnvelopeBuckets): void {
 		const count = set.placements.length;
-		if (!this.proxies || this.proxies.instanceMatrix.count < count) this.allocateProxies(count);
+		const available = this.proxies?.instanceMatrix.count ?? 0;
+		if (!this.proxies || available < count) this.allocateProxies(grownCapacity(available, count));
 		const proxies = this.proxies as InstancedMesh;
 		const bounds = new Map(set.prototypes.map((child) => [child.name, volumeBounds(child.volume)]));
 		let slot = 0;

@@ -32,6 +32,8 @@ interface Batch {
 }
 
 const EMPTY_TRANSFORMS = new Float32Array(0);
+/** Share by which a full instance buffer grows. */
+const GROWTH = 1.5;
 const LODS: readonly FacadeLod[] = [0, 1, 2];
 const box = new Box3();
 const glazing = new Box3();
@@ -95,8 +97,9 @@ export class PrototypeDraw {
 		if (structural) {
 			for (const batch of this.batches) batch.geometryDirty = true;
 		}
-		const grow = capacity > (this.batches[0]?.tones.count ?? 0);
-		if (grow) this.allocate(capacity);
+		const available = this.batches[0]?.tones.count ?? 0;
+		const grow = capacity > available;
+		if (grow) this.allocate(grownCapacity(available, capacity));
 		return structural || grow;
 	}
 
@@ -198,6 +201,11 @@ export class PrototypeDraw {
 		this.batches = [];
 		this.transforms = EMPTY_TRANSFORMS;
 	}
+}
+
+/** Reserves headroom once a buffer has to grow, so placing buildings one by one stays cheap. */
+export function grownCapacity(available: number, needed: number): number {
+	return Math.max(needed, Math.ceil(available * GROWTH));
 }
 
 /** Keeps a range no render has consumed yet, so slots skipped by `place()` are never lost. */

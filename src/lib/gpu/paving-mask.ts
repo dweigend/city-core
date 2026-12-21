@@ -133,6 +133,8 @@ function fitCamera(camera: THREE.OrthographicCamera, { center, size }: MaskFrame
 function makeTarget(renderer: THREE.WebGPURenderer, pixels: number): THREE.RenderTarget {
 	const target = new THREE.RenderTarget(pixels, pixels, {
 		samples: samples(renderer),
+		// One pass clears, draws and resolves, so the 4x samples never need to outlive it.
+		storeMultisampledColorBuffer: false,
 		depthBuffer: false,
 		generateMipmaps: true,
 		minFilter: THREE.LinearMipmapLinearFilter,
