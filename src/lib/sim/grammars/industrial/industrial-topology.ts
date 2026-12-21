@@ -31,6 +31,7 @@ export interface BuildingLattice {
 
 // Bound tessellation for submillimeter story pitches while keeping normal pitches exact.
 const MAX_STOREYS = 512;
+const widthsByRing = new WeakMap<readonly Vec2[], Float64Array>();
 const sampledSections = new WeakMap<TierLattice, Map<number, readonly Vec2[]>>();
 
 /** Derives the lattice from the original Envelope without materializing another volume. */
@@ -57,11 +58,19 @@ export function sampleTierRing(tier: TierLattice, y: number): readonly Vec2[] {
 	return ring;
 }
 
-/** Length in meters of the indexed edge of an XZ ring. */
+/** Shares metric edge lengths across openings, inset corners and ribs on an immutable section. */
 export function edgeWidth(ring: readonly Vec2[], edge: number): number {
+	let widths = widthsByRing.get(ring);
+	if (!widths) {
+		widths = new Float64Array(ring.length);
+		widthsByRing.set(ring, widths);
+	}
+	if (widths[edge]) return widths[edge];
 	const start = ring[edge];
 	const end = ring[(edge + 1) % ring.length];
-	return Math.hypot(end[0] - start[0], end[1] - start[1]);
+	const width = Math.hypot(end[0] - start[0], end[1] - start[1]);
+	widths[edge] = width;
+	return width;
 }
 
 /** Fits at least one bay to the wall's width in meters. */
