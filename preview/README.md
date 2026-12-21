@@ -21,19 +21,20 @@ Every page mounts the same split view: an editable TypeScript scene script on th
 
 ## Routes & Labs
 
-Each lab folder holds its `+page.svelte`, an editable `*-script.txt` and a lab-specific viewer exposed to the script as an extra virtual import.
+Each lab folder holds its `+page.svelte`, an editable `*-script.txt` and any lab-specific modules exposed to the script as extra virtual imports.
 
-| Route                    | Folder                                           | Demonstrates                                                                     |
-| ------------------------ | ------------------------------------------------ | -------------------------------------------------------------------------------- |
-| `/`                      | [`+page.svelte`](+page.svelte)                   | Main playground with the full valley-city starter scene.                         |
-| `/lab/terrain`           | [lab/terrain/](lab/terrain/)                     | Generative terrain: watershed, contours and grid metrics.                        |
-| `/lab/grid`              | [lab/grid/](lab/grid/)                           | Adaptive grid across two districts; hover shows neighbors, click pins a cell.    |
-| `/lab/space`             | [lab/space/](lab/space/)                         | Space ceilings across two zones with a shared seam, ground and pin controls.     |
-| `/lab/space/simple`      | [lab/space/simple/](lab/space/simple/)           | Minimal Space "Hello World".                                                     |
-| `/lab/city-flow`         | [lab/city-flow/](lab/city-flow/)                 | Car-free river city: walking network over district presets.                      |
-| `/lab/city-ports`        | [lab/city-ports/](lab/city-ports/)               | CPU stepped building massing and derived dry docking ports.                      |
-| `/lab/skyways`           | [lab/skyways/](lab/skyways/)                     | Skyways Core: multi-level gallery, spine, spiral, tags and live loads.           |
-| `/lab/skyways-live`      | [lab/skyways-live/](lab/skyways-live/)           | Closed-loop Skyways host: topology → trips → requests with live loads.           |
-| `/lab/envelope`          | [lab/envelope/](lab/envelope/)                   | Declarative `Envelope` grammar, 5-slot recipes and live material styles.         |
-| `/lab/style-spectrum`    | [lab/style-spectrum/](lab/style-spectrum/)       | Continuous parametric cell facade grammar (Style Spectrum) with live morphing.   |
-| `/lab/historic-spectrum` | [lab/historic-spectrum/](lab/historic-spectrum/) | Continuous historic facade grammar (14 presets, morphing, 1,000-house LOD city). |
+| Route                    | Folder                                           | Demonstrates                                                                           |
+| ------------------------ | ------------------------------------------------ | -------------------------------------------------------------------------------------- |
+| `/`                      | [`+page.svelte`](+page.svelte)                   | Main playground with the full valley-city starter scene.                               |
+| `/lab/terrain`           | [lab/terrain/](lab/terrain/)                     | Generative terrain: watershed, contours and grid metrics.                              |
+| `/lab/grid`              | [lab/grid/](lab/grid/)                           | Adaptive grid across two districts; hover shows neighbors, click pins a cell.          |
+| `/lab/space`             | [lab/space/](lab/space/)                         | Space ceilings across two zones with a shared seam, ground and pin controls.           |
+| `/lab/space/simple`      | [lab/space/simple/](lab/space/simple/)           | Minimal Space "Hello World".                                                           |
+| `/lab/city-flow`         | [lab/city-flow/](lab/city-flow/)                 | Car-free river city: walking network over district presets.                            |
+| `/lab/city-ports`        | [lab/city-ports/](lab/city-ports/)               | CPU stepped building massing and derived dry docking ports.                            |
+| `/lab/skyways`           | [lab/skyways/](lab/skyways/)                     | Skyways Core: multi-level gallery, spine, spiral, tags and live loads.                 |
+| `/lab/skyways-live`      | [lab/skyways-live/](lab/skyways-live/)           | Closed-loop Skyways host: topology → trips → requests with live loads.                 |
+| `/lab/envelope`          | [lab/envelope/](lab/envelope/)                   | Declarative `Envelope` grammar, 5-slot recipes and live material styles.               |
+| `/lab/style-spectrum`    | [lab/style-spectrum/](lab/style-spectrum/)       | Continuous parametric cell facade grammar (Style Spectrum) with live morphing.         |
+| `/lab/historic-spectrum` | [lab/historic-spectrum/](lab/historic-spectrum/) | Continuous historic facade grammar (14 presets, morphing, 1,000-house LOD city).       |
+| `/lab/industrial`        | [lab/industrial/](lab/industrial/)               | Industrial facade presets and components, party walls and a 1,000-building LOD campus. |

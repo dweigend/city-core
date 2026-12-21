@@ -159,9 +159,45 @@ renderer.envelopeStyle.overrides = { warmth: null }; // Restore authored values.
 
 `grammars.historic` is a continuous historicist facade grammar: 14 coordinates (`bayScale`, `hierarchy`, `arch`, `orderSpan`, `surround`, `projection`, `balcony`, `cornice`, `gable`, `lattice`, `craft`, `banding`, `warmth`, `variation`) plus the global controls `detailLevel`, `balconiesEnabled` and `balconyDistribution`, with 14 presets. `resolve()` returns `{ facade: 'historic', params }`. `build()` returns indexed opaque and glass streams in world meters with `MaterialRole` slots in `matMeta.x`, at LOD `0` (full relief), `1` (reduced) or `2` (flat cells). Walls with `edgeRole: 'party'` stay blank, and no relief of a neighboring wall (cornices, friezes, verges, railings) crosses a party plane. Per-bay variation derives from the Envelope `seed`, never from params (A6). `parameters` lists label, range, step and A8 cadence (`layout`, `geometry`, `uniform`) for every coordinate.
 
-`CityRenderer` draws every Envelope with a `facade` through that grammar instead of its discrete parts and mass: one opaque and one glass draw per Envelope. Walls render front faces only and the glazing is opaque (a procedural room, curtains and a Fresnel sky sheen), so no window reveals a hollow interior. An unknown `facade` name throws `RangeError` on the next render and keeps the previous draw, so restoring a valid name recovers; `setValues({ facade: undefined })` clears the grammar. `envelopeStyle.overrides = { warmth: null }` replaces all overrides from a partial patch; omitted keys return to `null`. `envelopeStyle.visible`, `parts`, `wireframe` and `axes` apply; `mass` and `depth` do not. Layout and geometry params rebuild and upload the used buffer prefix. `uniform` params (`warmth`) only write shader uniforms.
+`CityRenderer` draws every Envelope with a `facade` through that grammar instead of its discrete parts and mass: an opaque stream and a glazing stream per Envelope. Walls render front faces only. Historic glazing and industrial parallax panes shade opaque procedural interiors. Industrial facades can also draw selected panes in a transparent pass. An unknown `facade` name throws `RangeError` on the next render and keeps the previous draw, so restoring a valid name recovers; `setValues({ facade: undefined })` clears the grammar. `envelopeStyle.overrides = { warmth: null }` replaces all overrides from a partial patch; omitted keys return to `null`. `envelopeStyle.visible`, `parts`, `wireframe` and `axes` apply; `mass` and `depth` do not. Layout and geometry params rebuild and upload the used buffer prefix. `uniform` params such as historic `warmth` only write shader uniforms.
 
 `renderer.envelopeStyle.overrides` holds live renderer-only values for uniform-cadence params: `warmth` and `chroma`, each a finite number in [0, 1] or `null` (default) to use each Envelope's authored value. Assign one key or replace the table with a plain object; omitted keys return to `null`. Unknown keys, structural params such as `bayScale`, and out-of-range values throw `RangeError`. Overrides never change `geometryVersion` and are not part of scene JSON. The [Historic Spectrum lab](../preview/lab/historic-spectrum/historic-spectrum-script.txt) demonstrates all 14 presets, morphing and live warmth on five shapes, including a street row with party walls.
+
+### Industrial grammar
+
+```ts
+import { CityScene, Envelope, EnvelopeSet, grammars } from 'city-core';
+
+const scene = new CityScene({ seed: 7 });
+const industrial = grammars.industrial;
+const volume = { width: 18, depth: 14, height: 16 };
+
+const hall = new Envelope({
+	name: 'hall', volume, floorHeight: 4, ...industrial.resolve('ruhr-foundry')
+});
+scene.add(hall);
+hall.setValues(industrial.resolve({ ...industrial.sample(42), glass: 'mixed' }));
+
+const district = new EnvelopeSet({ name: 'works' });
+district.add(new Envelope({
+	name: 'shed', volume, floorHeight: 4, ...industrial.resolve('bauhaus-hall')
+}));
+district.setValues({
+	placements: [
+		{ prototype: 'shed', position: [36, 0, 0], tone: 0.2 },
+		{ prototype: 'shed', position: [68, 0, 0], rotationY: Math.PI / 2, tone: 0.8 }
+	]
+});
+scene.add(district);
+district.setValues({ params: { cladding: 'corrugated', palette: 'oxide' } });
+scene.setValues({ seed: 8 });
+```
+
+`resolve()` accepts one of six presets or a partial industrial design and returns `{ facade: 'industrial', params }`. `sample(roll)` deterministically returns a complete design. `Envelope.floorHeight` owns the storey spacing in meters. The grammar's `parameters` describe each layout, geometry and uniform control.
+
+Change `cladding` and `palette` in the authored params or the set overlay to update shader uniforms without rebuilding facade geometry. Changing the scene's `seed` likewise updates industrial shader detail without rebuilding. Per-instance `placement.tone` in [0, 1] biases brightness and offsets the detail seed for varied weathering.
+
+Standalone Envelopes support `glass: 'mixed' | 'transparent'` for clear panes where the design has openings, with opaque parallax shading available as `'parallax'`. Industrial instances use opaque parallax glazing in their merged draw. The [Industrial Grammar lab](../preview/lab/industrial/industrial-script.txt) includes single forms, a party-wall street row and a campus of 1,000 placements.
 
 ### Instanced envelope sets
 
@@ -188,7 +224,7 @@ renderer.envelopeStyle.lod.near = 30; // Live camera tiers, no rebuild.
 
 `EnvelopeSet` instances its `Envelope` children (the prototypes, authored around the origin with `edgeRole: 'party'` on shared walls) at `placements`. A placement names a prototype, a world `position` in meters, an optional `rotationY` in radians, a positive `scale` per axis and an optional per-house `tone` in [0, 1], a neutral material tone that each facade material maps to its own look (historic: warmth). `params` is merged over each prototype's own `params` when building (`resolvedParams(prototype)`). Invalid placements, array holes, `null`, non-finite values, non-positive scales and unknown keys throw `RangeError` and leave the set unchanged. `toJSON()` holds the prototypes, placements and params only; `transforms` (16 floats per placement) and `spheres` (the circumsphere of the scaled prototype volume bounds widened by a 2.5 m relief margin and raised by 0.6 × the wider plan side for roofs) are derived from the placements and prototype volumes. Edits to the set’s parameter overlay reuse both arrays. A placement whose prototype is missing gets radius `0` and is not drawn.
 
-The renderer builds each prototype once per LOD and draws it with one `InstancedMesh` per (prototype × LOD), so 1,000 houses cost about 20 draws. The renderer caches each prototype sphere in world space at layout time and refreshes it if a built LOD grows the bounds. When the camera moves, it culls against these spheres and sorts only visible houses inside `mid` when they exceed the budget. The nearest `budget` houses get LOD 0 below `near` and LOD 1 below `mid`. All others use LOD 2 (flat procedural cells). A LOD is built only when a house first needs it. A placed prototype without `facade` or with an unknown one throws `RangeError` before any draw changes. Shadows come from one batch of shadow-only boxes. A static camera and scene changes outside the set upload nothing; `envelopeStyle.overrides.warmth` keeps each house's tone offset from its prototype's warmth and only writes uniforms.
+The renderer builds each prototype once per LOD and draws it with one `InstancedMesh` per (prototype × LOD), with opaque and glazing geometry merged for those draws. The renderer caches each prototype sphere in world space at layout time and refreshes it if a built LOD grows the bounds. When the camera moves, it culls against these spheres and sorts only visible houses inside `mid` when they exceed the budget. The nearest `budget` houses get LOD 0 below `near` and LOD 1 below `mid`. All others use LOD 2 (flat procedural cells). A LOD is built only when a house first needs it. A placed prototype without `facade` or with an unknown one throws `RangeError` before any draw changes. Shadows come from one batch of shadow-only boxes. A static camera and scene changes outside the set upload nothing; `envelopeStyle.overrides.warmth` keeps each house's tone offset from its prototype's warmth and only writes uniforms.
 
 `renderer.envelopeStyle.lod` holds `enabled` (true; `false` draws every visible house at LOD 0), `near` (45 m), `mid` (135 m) and `budget` (140 houses). Distances are finite and non-negative, `near` never exceeds `mid` and `budget` is a non-negative integer; anything else throws `RangeError`. The `city-1000` shape of the [Historic Spectrum lab](../preview/lab/historic-spectrum/historic-spectrum-script.txt) places ten prototypes 1,000 times around 25 courtyards.
 
