@@ -4,9 +4,11 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GUI } from 'three/addons/libs/lil-gui.module.min.js';
 import Stats from 'three/addons/libs/stats.module.js';
 import * as THREE from 'three/webgpu';
-import { CityRenderer, CityScene, type CitySceneOptions } from '#lib';
+import { CityRenderer, type CityRendererOptions, CityScene, type CitySceneOptions } from '#lib';
 
-export interface CityTemplateOptions extends CitySceneOptions {
+export interface CityTemplateOptions
+	extends CitySceneOptions,
+		Pick<CityRendererOptions, 'antialias'> {
 	/** Mount target for the canvas and panels. Defaults to #viewport. */
 	readonly container?: HTMLElement;
 	/** Heading of the scene control panel. */
@@ -54,7 +56,7 @@ export async function createCityTemplate(options: CityTemplateOptions = {}): Pro
 	const container = options.container ?? document.getElementById(defaults.containerId);
 	if (!container) throw new Error(`Missing #${defaults.containerId}`);
 	const scene = new CityScene(options);
-	const renderer = new CityRenderer({ container });
+	const renderer = new CityRenderer({ container, antialias: options.antialias });
 	await startRenderer(renderer, () => renderer.dispose());
 	const { camera, controls } = buildCamera(renderer);
 	const panels = mountViewportPanels(container, options.title ?? defaults.title);
