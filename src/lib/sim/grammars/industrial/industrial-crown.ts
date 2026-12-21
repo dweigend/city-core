@@ -90,14 +90,18 @@ function fitCrown(
 /** Builds the lantern's connected conical roof directly on its drum rim. */
 export function emitCrownCap(mesh: IndustrialMeshWriter, tier: TierLattice, apex: number): void {
 	const { ring, topY } = tier.volume;
-	const peak = { position: xyz(atHeight(ringCentroid(ring), apex)), uv: [0, apex - topY] as const };
+	const peak = atHeight(ringCentroid(ring), apex);
 	for (let edge = 0; edge < ring.length; edge++) {
 		const wall = section(tier, edge, topY);
+		// Metric in the roof plane: seams climb square to the eaves on every slope.
+		const climb = peak.clone().sub(wall.point(0));
+		const along = climb.dot(wall.tangent);
+		const slant = climb.addScaledVector(wall.tangent, -along).length();
 		mesh.triangle(
 			[
 				{ position: xyz(wall.point(0)), uv: [0, 0] },
 				{ position: xyz(wall.point(1)), uv: [wall.width, 0] },
-				peak
+				{ position: xyz(peak), uv: [along, slant] }
 			],
 			xyz(wall.outward),
 			SurfaceMeta.roof

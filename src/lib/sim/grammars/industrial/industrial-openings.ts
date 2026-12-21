@@ -10,6 +10,7 @@ import { type OpeningPlan, paneHalfWidth, slantAt, slantToV } from './industrial
 import {
 	type HullStreams,
 	INDUSTRIAL_PANE,
+	INDUSTRIAL_PANE_CODES,
 	opposite,
 	SurfaceMeta,
 	solidStrip,
@@ -39,7 +40,8 @@ export function emitOpening(
 	for (let i = 1; i < cuts.length; i++) {
 		emitOpeningBand(streams, course, bay, [cuts[i - 1], cuts[i]], plan, meta, clear);
 	}
-	emitSill(streams, course, plan, cuts[0], [0, 1, 0]);
+	// A gate stands on the ground plane, which already closes its reveal.
+	if (plan.fill !== 'door') emitSill(streams, course, plan, cuts[0], [0, 1, 0]);
 	emitSill(streams, course, plan, cuts[cuts.length - 1], [0, -1, 0]);
 }
 
@@ -180,7 +182,7 @@ function paneMeta(plan: OpeningPlan): IndustrialMeta {
 	let shape: number = INDUSTRIAL_PANE.rect;
 	if (plan.shape === 'round') shape = INDUSTRIAL_PANE.round;
 	else if (plan.shape === 'arch') shape = INDUSTRIAL_PANE.arch;
-	return [Role.glass, plan.width, plan.height, shape];
+	return [Role.glass, plan.width, plan.height, shape + plan.room * INDUSTRIAL_PANE_CODES];
 }
 
 function emitSill(

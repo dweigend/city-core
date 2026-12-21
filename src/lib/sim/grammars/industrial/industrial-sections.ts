@@ -76,6 +76,17 @@ export function partyClearance(tier: TierLattice, inherited?: PartyClearance): P
 	return (point) => (inherited?.(point) ?? true) && planes.every((clear) => clear(point));
 }
 
+/** Unit axes of a member's cross-section; the first follows `hint` as closely as possible. */
+export function sectionAxes(axis: Vector3, hint: Vector3): [Vector3, Vector3] {
+	const across = hint.clone().addScaledVector(axis, -hint.dot(axis));
+	if (across.lengthSq() < 1e-8) {
+		across.set(Math.abs(axis.x) < 0.8 ? 1 : 0, 0, Math.abs(axis.x) < 0.8 ? 0 : 1);
+		across.addScaledVector(axis, -across.dot(axis));
+	}
+	across.normalize();
+	return [across, new Vector3().crossVectors(axis, across)];
+}
+
 /** Converts working vectors to mesh tuples. */
 export function xyz(point: Vector3): Vec3 {
 	return [point.x, point.y, point.z];

@@ -18,6 +18,14 @@ import type { BuildingLattice, TierLattice } from './industrial-topology.ts';
 export const UP_AXIS: Vec3 = [0, 1, 0];
 export { UP_AXIS as UP };
 
+/** Height of the parapet's trim course in meters. */
+const COPING = 0.09;
+
+/** Height of the parapet including its coping above the deck in meters. */
+export function parapetRise(tier: TierLattice): number {
+	return (tier.volume.isTerrace ? 0.55 : 0.65) + COPING;
+}
+
 /** Emits a roof or terrace, clipping its deck against tiers immediately above it. */
 export function emitRoof(
 	mesh: IndustrialMeshWriter,
@@ -79,7 +87,7 @@ function emitParapet(
 		point: (u, w) => wall.point(lo + (hi - lo) * u, w)
 	};
 	const joins = (edge: number) => lo < 1e-6 && hi > 1 - 1e-6 && full(edge);
-	const height = tier.volume.isTerrace ? 0.55 : 0.65;
+	const height = parapetRise(tier) - COPING;
 	const thickness = Math.min(0.31, span.width * 0.32);
 	bandSlab(members, span, [-thickness, 0], [height, 0], joins, 'wall');
 	const crown: WallEdge = {
@@ -91,7 +99,14 @@ function emitParapet(
 	const exposed: readonly [number, number] = [-thickness - lip, lip];
 	const permitsLip =
 		tier.edgeRoles[wall.edge] !== 'party' && members.fits(bandCorners(crown, exposed, 0, joins));
-	bandSlab(members, crown, permitsLip ? exposed : [-thickness - lip, 0], [0.09, 0], joins, 'trim');
+	bandSlab(
+		members,
+		crown,
+		permitsLip ? exposed : [-thickness - lip, 0],
+		[COPING, 0],
+		joins,
+		'trim'
+	);
 }
 
 /** Triangulates a horizontal deck with optional holes and an explicit up or down orientation. */

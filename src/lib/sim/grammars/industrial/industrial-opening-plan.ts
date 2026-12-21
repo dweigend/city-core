@@ -1,9 +1,12 @@
 /** Fits authored opening families to local industrial bay cells. */
 
 import { Vector3 } from 'three/src/math/Vector3.js';
+import { hashSeed } from '../../seeded-random.ts';
 import { courseRing, sectionHeights, type WallCourse, wallVertex } from './industrial-courses.ts';
+import type { EdgeSpan } from './industrial-occupancy.ts';
 import type { IndustrialParams } from './industrial-params.ts';
-import { edgeWidth } from './industrial-topology.ts';
+import { INDUSTRIAL_ROOMS } from './industrial-surfaces.ts';
+import { bayCount, edgeWidth, type TierLattice } from './industrial-topology.ts';
 
 /** Local dimensions, silhouette, fill and depth of one cutout. */
 export interface OpeningPlan {
@@ -20,6 +23,8 @@ export interface OpeningPlan {
 	readonly depth: number;
 	readonly shape: 'rect' | 'round' | 'arch';
 	readonly fill: 'glass' | 'door' | 'louver';
+	/** Room identity in [0, INDUSTRIAL_ROOMS), shared by every vertex of the pane. */
+	readonly room: number;
 }
 
 type OpeningFamily = IndustrialParams['openings'];
@@ -50,10 +55,7 @@ export function planOpening(
 ): OpeningPlan | null {
 	const ground = isGround(course);
 	const entrance =
-		ground &&
-		params.zoning === 'plinth-gate' &&
-		course.edge === course.tier.edgeRoles.indexOf('street') &&
-		isCentral(bay, course.bays);
+		ground && course.edge === entranceEdge(course.tier, params) && isCentral(bay, course.bays);
 	const family = familyFor(course, bay, params);
 	if (!entrance && family === 'blind-bunker') return null;
 	const [shape, ratio, maxWidth, sill, head] = entrance ? DOOR : RULES[family];
@@ -77,8 +79,21 @@ export function planOpening(
 		slant,
 		shape,
 		depth: Math.min(0.18, (narrowest / course.bays) * 0.07),
-		fill: entrance ? 'door' : 'glass'
+		fill: entrance ? 'door' : 'glass',
+		room: roomKey(course, bay)
 	});
+}
+
+/** Central bay fractions of the gate on one edge, or undefined on edges without a gate. */
+export function entranceSpan(
+	tier: TierLattice,
+	edge: number,
+	params: IndustrialParams
+): EdgeSpan | undefined {
+	if (edge !== entranceEdge(tier, params)) return;
+	const bays = bayCount(edgeWidth(tier.reference, edge), params.bayWidth);
+	const half = bays % 2 ? 0.5 / bays : 1 / bays;
+	return [0.5 - half, 0.5 + half];
 }
 
 /** Metric half-width of a pane at metric slant `t` above its sill. */
@@ -108,6 +123,17 @@ export function isGround(course: WallCourse): boolean {
 /** Whether the course immediately meets its tier's roof line. */
 export function isAttic(course: WallCourse): boolean {
 	return course.top === course.tier.volume.topY;
+}
+
+/** The lowest tier's first street edge under plinth-gate zoning, or -1. */
+function entranceEdge({ volume, edgeRoles }: TierLattice, { zoning }: IndustrialParams): number {
+	return zoning === 'plinth-gate' && volume.tierIndex === 0 ? edgeRoles.indexOf('street') : -1;
+}
+
+/** Stable shading key of the room behind one bay (A6). */
+function roomKey({ tier, edge, storey }: WallCourse, bay: number): number {
+	const key = `${tier.volume.key}/${edge}/${storey}/${bay}`;
+	return hashSeed(0, 'industrial-room', key) % INDUSTRIAL_ROOMS;
 }
 
 function familyFor(course: WallCourse, bay: number, params: IndustrialParams): OpeningFamily {

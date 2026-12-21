@@ -2,8 +2,17 @@
 
 import { Vector3 } from 'three/src/math/Vector3.js';
 import type { TierComponents } from './industrial-bands.ts';
+import { emitChimney } from './industrial-chimney.ts';
 import type { IndustrialParams } from './industrial-params.ts';
 import { section, UP, type WallEdge } from './industrial-sections.ts';
+import {
+	emitStairTower,
+	LANDING_DEPTH,
+	STAIR_HEADROOM,
+	type StairSite,
+	stairReach
+} from './industrial-stair-tower.ts';
+import type { TierLattice } from './industrial-topology.ts';
 import { warrenTruss } from './industrial-truss.ts';
 
 const SIDE = {
@@ -14,13 +23,16 @@ const SIDE = {
 const HALF_WIDTH = { chimney: 1.08, stair: 1.08, 'twin-silos': 2.15, core: 1.24 };
 type ShaftMode = Exclude<IndustrialParams['shaft'], 'off'>;
 
-interface ShaftSite {
-	readonly wall: WallEdge;
-	readonly center: Vector3;
-	readonly half: number;
-	readonly depth: number;
-	readonly top: number;
-}
+/** Half extent of the stair tower away from the wall, sized for flights near 45 degrees. */
+const STAIR_DEPTH = 1.68;
+/** Narrowest half-width that still fits two flights side by side. */
+const MIN_STAIR_HALF = 0.8;
+/** Share of a solid shaft's depth at which bridges and ducts end inside its shell. */
+const DOCK_RATIO = 0.78;
+const MAX_BRIDGE = 8;
+
+/** Dock on one wall; `levels` lists the storeys whose bridges reach that wall. */
+type ShaftSite = StairSite;
 
 /** Reserves a horizontal docking lane and emits the chosen primary mass and landings. */
 export function emitShaft(context: TierComponents, params: IndustrialParams, roofY: number): void {
@@ -62,9 +74,10 @@ function shaftSite(
 	const { bottomY, topY } = tier.volume;
 	const shoulder = tier.profile.find(({ ring }) => ring === tier.reference)?.y ?? topY;
 	const wall = section(tier, edge, shoulder);
-	const half = Math.min(HALF_WIDTH[mode], wall.width * 0.4);
-	if (half < 0.27) return;
-	const depth = mode === 'twin-silos' ? half * 0.54 : half;
+	const fitted = Math.min(HALF_WIDTH[mode], wall.width * 0.4);
+	if (fitted < 0.27) return;
+	const half = mode === 'stair' ? Math.max(MIN_STAIR_HALF, fitted) : fitted;
+	const depth = { chimney: half, core: half, stair: STAIR_DEPTH, 'twin-silos': half * 0.54 }[mode];
 	const center = wall.point(0.5, depth + 1.05).setY(bottomY);
 	const limits = [-1, 1].flatMap((side) =>
 		[-1, 1].map((front) =>
@@ -75,39 +88,46 @@ function shaftSite(
 		)
 	);
 	if (!members.fits(limits)) return;
-	const height = mode === 'chimney' ? roofY + Math.max(2.4, (roofY - bottomY) * 0.24) : topY + 0.4;
-	return { wall, center, half, depth, top: height };
+	const levels = bridgeLevels(tier, wall);
+	return { wall, center, half, depth, levels, top: shaftTop(mode, [bottomY, topY, roofY], levels) };
+}
+
+function shaftTop(
+	mode: ShaftMode,
+	[bottomY, topY, roofY]: readonly [number, number, number],
+	levels: readonly number[]
+): number {
+	if (mode === 'chimney') return roofY + Math.max(2.4, (roofY - bottomY) * 0.24);
+	if (mode === 'stair') return (levels[levels.length - 1] ?? topY) + STAIR_HEADROOM;
+	return topY + 0.4;
+}
+
+/** Storeys with a wide enough wall and headroom for a bridge. */
+function bridgeLevels(tier: TierLattice, wall: WallEdge): number[] {
+	const { bottomY, topY, openTop } = tier.volume;
+	const limit = openTop && wall.y > bottomY + 1 ? wall.y : topY;
+	return tier.storeys
+		.slice(1, -1)
+		.filter((y) => y + 1.3 < limit && section(tier, wall.edge, y).width >= 0.6);
 }
 
 function emitShaftBody(context: TierComponents, site: ShaftSite, mode: ShaftMode): void {
 	const { members, tier } = context;
+	const { levels } = site;
+	const open = mode === 'stair' && members.lod !== 2;
 	if (mode === 'chimney') emitChimney(members, site);
 	else if (mode === 'twin-silos') emitSilos(members, site);
-	else emitTower(context, site, mode === 'stair');
+	else if (!open) emitCore(members, site);
+	else emitStairTower(members, levels.length ? site : { ...site, levels: [tier.volume.topY] });
 	if (members.lod === 2) return;
-	const maxBridgeY =
-		tier.volume.openTop && site.wall.y > tier.volume.bottomY + 1 ? site.wall.y : tier.volume.topY;
-	const levels = tier.storeys.slice(1, -1).filter((y) => y + 1.3 < maxBridgeY);
-	for (const [i, y] of levels.entries()) {
-		if (mode === 'chimney' && i !== 0) continue;
-		if (mode === 'twin-silos' && i !== levels.length - 1) continue;
-		emitBridge(context, site, y, mode === 'chimney');
-	}
-}
-
-function emitChimney(members: TierComponents['members'], { center, depth, top }: ShaftSite): void {
-	const head = center.clone().setY(top);
-	if (members.lod > 0) {
-		members.pipe(center, head, depth, 'wall');
+	if (mode === 'chimney') {
+		for (const y of levels.slice(0, 1)) emitFlue(context, site, y);
 		return;
 	}
-	const height = top - center.y;
-	const base = center.clone().addScaledVector(UP, Math.min(1.7, height * 0.15));
-	members.pipe(center, base, depth, 'plinth');
-	const middle = center.clone().lerp(head, 0.63);
-	members.pipe(base, middle, depth * 0.89, 'wall');
-	members.pipe(middle, head, depth * 0.74, 'wall');
-	members.pipe(head.clone().addScaledVector(UP, -0.3), head, depth * 0.88, 'metal');
+	const reach = open ? stairReach(site.depth) : site.depth * DOCK_RATIO;
+	for (const y of mode === 'twin-silos' ? levels.slice(-1) : levels) {
+		emitBridge(context, site, y, reach);
+	}
 }
 
 function emitSilos(
@@ -125,82 +145,38 @@ function emitSilos(
 	}
 }
 
-function emitTower({ members, tier }: TierComponents, site: ShaftSite, stair: boolean): void {
-	const { center, wall, top, half, depth } = site;
-	if (!stair || members.lod === 2) {
-		members.box(
-			center,
-			center.clone().setY(top),
-			wall.tangent,
-			[half * 1.8, depth * 1.8],
-			'trim',
-			'slab'
-		);
-		return;
-	}
-	const corners = [-1, 1].flatMap((u) =>
-		[-1, 1].map((v) =>
-			center
-				.clone()
-				.addScaledVector(wall.tangent, u * half * 0.8)
-				.addScaledVector(wall.outward, v * depth * 0.8)
-		)
-	);
-	for (const corner of corners)
-		members.box(corner, corner.clone().setY(top), wall.tangent, [0.19, 0.19]);
-	for (const [i, y] of tier.storeys.slice(1).entries()) {
-		emitStairFlight(members, site, corners, tier.storeys[i], y);
-	}
-	members.box(
-		center.clone().setY(top),
-		center.clone().setY(top + 0.17),
-		wall.tangent,
-		[2 * half, 2 * depth],
-		'roof',
-		'slab'
-	);
-}
-
-/** One flight on the tower's centerline, inside its posts, with mirrored handrails. */
-function emitStairFlight(
+function emitCore(
 	members: TierComponents['members'],
-	{ wall, half }: ShaftSite,
-	corners: readonly Vector3[],
-	lower: number,
-	y: number
+	{ center, wall, half, depth, top }: ShaftSite
 ): void {
-	const start = corners[0].clone().lerp(corners[2], 0.5).setY(lower);
-	const end = corners[1].clone().lerp(corners[3], 0.5).setY(y);
-	members.box(start, end, wall.tangent, [half * 1.4, 0.11], 'trim', 'slab');
-	if (members.lod !== 0) return;
-	for (const sign of [-1, 1]) {
-		const rail = wall.tangent
-			.clone()
-			.multiplyScalar(sign * half * 0.66)
-			.setY(0.9);
-		members.box(start.clone().add(rail), end.clone().add(rail), wall.tangent, [0.07, 0.07]);
-	}
+	const size = [half * 1.8, depth * 1.8] as const;
+	members.box(center, center.clone().setY(top), wall.tangent, size, 'trim', 'slab');
 }
 
+/** Smoke duct from the wall into the stack. */
+function emitFlue({ members, tier }: TierComponents, site: ShaftSite, y: number): void {
+	const { center, depth, wall } = site;
+	const start = section(tier, wall.edge, y).point(0.5);
+	const end = center
+		.clone()
+		.setY(y)
+		.addScaledVector(wall.outward, -depth * DOCK_RATIO);
+	if (start.distanceTo(end) <= MAX_BRIDGE) members.pipe(start, end, Math.min(0.3, depth * 0.45));
+}
+
+/** Railed deck from the wall to the docking edge, `reach` meters before the shaft's center. */
 function emitBridge(
 	{ members, tier }: TierComponents,
 	site: ShaftSite,
 	y: number,
-	flue: boolean
+	reach: number
 ): void {
 	const wall = section(tier, site.wall.edge, y);
 	const start = wall.point(0.5);
-	const end = site.center
-		.clone()
-		.setY(y)
-		.addScaledVector(wall.outward, -site.depth * 0.78);
-	if (start.distanceTo(end) > 8 || wall.width < 0.6) return;
-	if (flue) {
-		members.pipe(start, end, Math.min(0.3, site.depth * 0.45));
-		return;
-	}
+	const end = site.center.clone().setY(y).addScaledVector(wall.outward, -reach);
+	if (start.distanceTo(end) > MAX_BRIDGE) return;
 	const width = Math.min(site.half * 1.3, wall.width * 0.7);
-	members.box(start, end, wall.tangent, [width, 0.14], 'trim', 'slab');
+	members.box(start, end, wall.tangent, [width, LANDING_DEPTH], 'trim', 'slab');
 	for (const sign of [-1, 1]) {
 		const lateral = wall.tangent.clone().multiplyScalar(sign * width * 0.48);
 		warrenTruss(members, start.clone().add(lateral), end.clone().add(lateral), 0.96);

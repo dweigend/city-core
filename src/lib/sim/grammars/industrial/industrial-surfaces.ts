@@ -33,13 +33,17 @@ export const INDUSTRIAL_FINISH = Object.freeze({
 	louver: 6
 });
 
-/** Opening pane codes written to `matMeta.w` on `Role.glass` and `Role.door` vertices. */
+/** Opening pane codes: `matMeta.w` modulo `INDUSTRIAL_PANE_CODES` on glass and door vertices. */
 export const INDUSTRIAL_PANE = Object.freeze({
 	rect: 0,
 	door: 1,
 	arch: 2,
 	round: 3
 });
+/** Stride of the room key packed above the pane code in `matMeta.w`. */
+export const INDUSTRIAL_PANE_CODES = 4;
+/** Distinct room keys, few enough that interpolated 32-bit floats round back to the packed value. */
+export const INDUSTRIAL_ROOMS = 1024;
 
 const TONES = {
 	wall: [Role.wall, INDUSTRIAL_TONE.wall],

@@ -1,160 +1,178 @@
-/** Routes industrial risers outside occupied gallery bands and wraps free manifold sectors. */
+/** Routes risers up a pier axis, detours them around galleries and wraps manifold headers. */
 
 import type { Vector3 } from 'three/src/math/Vector3.js';
 import { claimRun, preferredLevels, type TierComponents } from './industrial-bands.ts';
-import type { SurfaceBand } from './industrial-occupancy.ts';
+import { type EdgeSpan, type SurfaceBand, spansOverlap } from './industrial-occupancy.ts';
+import { entranceSpan } from './industrial-opening-plan.ts';
 import type { IndustrialParams } from './industrial-params.ts';
+import { type RiserStop, riserStops, STANDOFF } from './industrial-riser-route.ts';
 import { runEnds, section, UP } from './industrial-sections.ts';
+import { bayCount, edgeWidth } from './industrial-topology.ts';
 
-import { edgeWidth } from './industrial-topology.ts';
-
-const STANDOFF = 0.81;
 const RUNS = { single: 1, twin: 2, triple: 3, manifold: 3 } as const;
+const MAX_RADIUS = 0.18;
+/** Metric pitch between parallel risers, and its largest share of a narrow wall. */
+const PITCH = 0.59;
+const MAX_PITCH_SHARE = 0.16;
+/** Pipe radii per pitch, leaving room for flanges. */
+const PITCH_RADII = 2.6;
+/** Distance of the outermost riser from a wall corner, and its largest share of a narrow wall. */
+const CORNER_INSET = 0.42;
+const MAX_INSET_SHARE = 0.1;
+/** Half-width of a riser with its flange and clearance in meters. */
+const RISER_CLEARANCE = 0.3;
+const HEADER_RADIUS = 0.16;
+/** Shortest straight that carries a flange, in meters. */
+const MIN_FLANGED = 0.95;
 
-interface RiserPath {
-	readonly levels: readonly number[];
-	readonly offsets: readonly number[];
+/** Lateral placement of one riser group on an edge, in edge fractions. */
+interface RiserLane {
+	readonly edge: number;
+	readonly axes: readonly number[];
+	readonly span: EdgeSpan;
+	readonly pitch: number;
 }
 
 /** Emits primary process pipes and, in manifold mode, a discontinuous perimeter header. */
-export function emitPipes(context: TierComponents, mode: IndustrialParams['pipes']): void {
+export function emitPipes(context: TierComponents, params: IndustrialParams): void {
 	const { tier, members, occupancy } = context;
+	const mode = params.pipes;
 	if (mode === 'off' || members.lod === 2) return;
-	const edges = tier.edgeRoles
+	const ranked = tier.edgeRoles
 		.map((role, edge) => {
 			const width = edgeWidth(tier.reference, edge);
 			return { edge, score: width * (role === 'street' ? 0.35 : 1) };
 		})
 		.sort((a, b) => b.score - a.score);
-	for (const { edge } of edges) {
-		const path = traceRiser(context, edge);
-		if (!path || !occupancy.claimBands(tier.volume.tierIndex, edge, pathBands(path))) continue;
-		emitRisers(context, edge, path, RUNS[mode]);
+	const lanes = ranked.flatMap(({ edge }) => riserLanes(context, edge, RUNS[mode], params));
+	for (const lane of lanes) {
+		const stops = riserStops(tier, lane.edge, blockedBands(context, lane));
+		if (!stops || !fitsLane(context, lane, stops)) continue;
+		if (!occupancy.claimBands(tier.volume.tierIndex, lane.edge, laneBands(lane, stops))) continue;
+		emitRisers(context, lane, stops);
 		break;
 	}
 	if (mode === 'manifold') emitManifold(context);
 }
 
-function traceRiser(
-	{ tier, occupancy, members }: TierComponents,
-	edge: number
-): RiserPath | undefined {
-	const { bottomY, topY, tierIndex, openTop } = tier.volume;
-	if (occupancy.isParty(tierIndex, edge)) return;
-	const groundStart = bottomY + Math.min(0.55, (topY - bottomY) * 0.15);
-	const firstWide = tier.profile.find(({ ring }) => edgeWidth(ring, edge) >= 0.75)?.y;
-	const start = section(tier, edge, groundStart).width >= 0.75 ? groundStart : (firstWide ?? topY);
-	const shoulder = tier.profile.find(({ ring }) => ring === tier.reference)?.y ?? topY;
-	const finish = Math.min(topY - 0.14, openTop ? shoulder + (topY - shoulder) * 0.22 : topY - 0.96);
-	if (finish <= start + 0.35) return;
-	const bands = occupancy.bandsOn(tierIndex, edge);
-	if (bands.some(({ far }) => !Number.isFinite(far))) return;
-	const padded = bands.map((band) => ({
-		...band,
-		bottom: band.bottom - 0.42,
-		top: band.top + 0.42
-	}));
-	const events = padded.flatMap(({ bottom, top }) => [bottom, top]);
-	const sections = tier.profile.map(({ y }) => y);
-	const levels = [
-		start,
-		...new Set([...sections, ...events].filter((y) => y > start && y < finish)),
-		finish
-	].sort((a, b) => a - b);
-	const offsets = levels.slice(1).map((top, i) => clearance(padded, (levels[i] + top) / 2));
-	const wall = section(tier, edge, finish);
-	if (wall.width < 0.5 || !members.fits([wall.point(0.5, Math.max(...offsets) + 0.26)])) return;
-	return { levels, offsets };
-}
-
-function clearance(bands: readonly SurfaceBand[], y: number): number {
-	return bands.reduce(
-		(offset, band) =>
-			y > band.bottom && y < band.top ? Math.max(offset, band.far + 0.34) : offset,
-		STANDOFF
-	);
-}
-
-function pathBands({ levels, offsets }: RiserPath): SurfaceBand[] {
-	return offsets.map((offset, i) => ({
-		bottom: levels[i],
-		top: levels[i + 1],
-		near: offset - 0.28,
-		far: offset + 0.29
-	}));
-}
-
-function emitRisers(context: TierComponents, edge: number, path: RiserPath, count: number): void {
-	const { tier, members } = context;
-	const { levels } = path;
-	const walls = levels.map((y) => section(tier, edge, y));
-	const width = Math.min(...walls.map((wall) => wall.width));
-	const radius = Math.min(0.18, width / (count * 3.6));
-	const feet: Vector3[] = [];
-	for (let i = 0; i < count; i++) {
-		const u = 0.5 + (i - (count - 1) / 2) * Math.min(0.24, (radius * 3.3) / width);
-		const pathPoints = riserPoints(walls, path.offsets, u);
-		emitPipeRun(members, pathPoints, radius);
-		const tip = pathPoints[pathPoints.length - 1];
-		members.pipe(tip, tip.clone().addScaledVector(UP, 0.28), radius * 1.18, 'metal', 'cone');
-		feet.push(pathPoints[0]);
-	}
-	emitPipeRun(members, feet, radius * 1.13);
-}
-
-function riserPoints(
-	walls: readonly ReturnType<typeof section>[],
-	offsets: readonly number[],
-	u: number
-): Vector3[] {
-	return walls.flatMap((wall, i) => {
-		const previous = offsets[i - 1];
-		const next = offsets[i];
-		if (previous === undefined) return [wall.point(u, next)];
-		if (next === undefined || next === previous) return [wall.point(u, previous)];
-		return [wall.point(u, previous), wall.point(u, next)];
+/** Lanes on the outermost bay piers first, then beside the corner piers, clear of the gate. */
+function riserLanes(
+	{ tier, occupancy }: TierComponents,
+	edge: number,
+	count: number,
+	params: IndustrialParams
+): RiserLane[] {
+	if (occupancy.isParty(tier.volume.tierIndex, edge)) return [];
+	const width = edgeWidth(tier.reference, edge);
+	const bays = bayCount(width, params.bayWidth);
+	const pitch = Math.min(MAX_PITCH_SHARE, PITCH / width);
+	const half = ((count - 1) / 2) * pitch;
+	const corner = Math.min(MAX_INSET_SHARE, CORNER_INSET / width) + half;
+	const centers = bays > 2 ? [1 / bays, 1 - 1 / bays, corner, 1 - corner] : [corner, 1 - corner];
+	const gate = entranceSpan(tier, edge, params);
+	const reach = half + RISER_CLEARANCE / width;
+	return centers.flatMap((center) => {
+		const span = [center - reach, center + reach] as const;
+		if (gate && spansOverlap(gate, span)) return [];
+		const axes = Array.from({ length: count }, (_, i) => center - half + i * pitch);
+		return [{ edge, axes, span, pitch }];
 	});
 }
 
-function emitPipeRun(
+function blockedBands({ tier, occupancy }: TierComponents, lane: RiserLane): SurfaceBand[] {
+	const bands = occupancy.bandsOn(tier.volume.tierIndex, lane.edge);
+	return bands.filter(({ span }) => spansOverlap(span, lane.span));
+}
+
+function fitsLane(
+	{ tier, members }: TierComponents,
+	{ edge, axes }: RiserLane,
+	stops: readonly RiserStop[]
+): boolean {
+	return stops.every(({ y, offset }) => {
+		const wall = section(tier, edge, y);
+		return members.fits(axes.map((u) => wall.point(u, offset + RISER_CLEARANCE)));
+	});
+}
+
+function laneBands({ span }: RiserLane, stops: readonly RiserStop[]): SurfaceBand[] {
+	return stops.slice(1).flatMap(({ y, offset }, i) => {
+		const bottom = stops[i].y;
+		return y > bottom ? [{ bottom, top: y, near: offset - 0.28, far: offset + 0.29, span }] : [];
+	});
+}
+
+/** Outer risers share one U-bend at the foot, which a middle riser drops into. */
+function emitRisers(
+	{ tier, members }: TierComponents,
+	{ edge, axes, pitch }: RiserLane,
+	stops: readonly RiserStop[]
+): void {
+	const walls = stops.map(({ y }) => section(tier, edge, y));
+	const width = Math.min(...walls.map((wall) => wall.width));
+	const radius = Math.min(MAX_RADIUS, (width * pitch) / PITCH_RADII);
+	const risers = axes.map((u) => walls.map((wall, i) => wall.point(u, stops[i].offset)));
+	const [first, ...others] = risers;
+	const last = others.pop() ?? [first[0].clone().setY(tier.volume.bottomY)];
+	members.pipeRun([...first.toReversed(), ...last], radius);
+	for (const middle of others) members.pipeRun(middle, radius);
+	for (const points of risers) {
+		const tip = points[points.length - 1];
+		members.pipe(tip, tip.clone().addScaledVector(UP, 0.28), radius * 1.18, 'metal', 'cone');
+		if (members.lod === 0) emitFlanges(members, points, radius);
+	}
+}
+
+/** Collars halfway along the longer straights of one riser. */
+function emitFlanges(
 	members: TierComponents['members'],
 	points: readonly Vector3[],
 	radius: number
 ): void {
 	for (let i = 1; i < points.length; i++) {
-		const start = points[i - 1];
-		const end = points[i];
-		const delta = end.clone().sub(start);
-		const extension = delta
-			.clone()
-			.normalize()
-			.multiplyScalar(radius * 0.78);
-		members.pipe(start.clone().sub(extension), end.clone().add(extension), radius);
-		if (i < points.length - 1) members.joint(end, radius * 1.16);
-		if (members.lod === 0 && delta.length() > 0.75) {
-			const midpoint = start.clone().lerp(end, 0.5);
-			const half = delta.normalize().multiplyScalar(0.07);
-			members.pipe(midpoint.clone().sub(half), midpoint.clone().add(half), radius * 1.24, 'metal');
-		}
+		const delta = points[i].clone().sub(points[i - 1]);
+		if (delta.length() <= MIN_FLANGED) continue;
+		const middle = points[i - 1].clone().lerp(points[i], 0.5);
+		const half = delta.normalize().multiplyScalar(0.07);
+		members.pipe(middle.clone().sub(half), middle.clone().add(half), radius * 1.24, 'metal');
 	}
 }
 
 function emitManifold(context: TierComponents): void {
-	const { tier, members } = context;
-	const elevations = preferredLevels(tier, 0.5);
-	elevations.push(tier.volume.bottomY + (tier.volume.topY - tier.volume.bottomY) * 0.35);
-	const run = claimRun(context, elevations, (y) => ({
-		bottom: y - 0.24,
-		top: y + 0.24,
-		near: 0.52,
-		far: 1.06
-	}));
+	const { tier, members, occupancy } = context;
+	const { bottomY, topY, tierIndex } = tier.volume;
+	const elevations = [...preferredLevels(tier, 0.5), bottomY + (topY - bottomY) * 0.35];
+	const band = (y: number) => ({ bottom: y - 0.24, top: y + 0.24, near: 0.52, far: 1.06 });
+	// The least interrupted level wins, so supports never cut the header into stubs.
+	const free = (y: number) =>
+		tier.edgeRoles.filter((_, edge) => occupancy.isFree(tierIndex, edge, band(y))).length;
+	const ranked = elevations
+		.map((y) => ({ y, edges: free(y) }))
+		.sort((a, b) => b.edges - a.edges)
+		.map(({ y }) => y);
+	const run = claimRun(context, ranked, band);
 	if (!run) return;
-	for (const edge of run.edges) {
-		const wall = section(tier, edge, run.y);
-		const connects = (neighbor: number) => run.edges.has(neighbor);
-		const [start, end] = runEnds(wall, STANDOFF, 0.43, connects);
-		members.pipe(start, end, 0.16);
-		if (connects(wall.next)) members.joint(end, 0.2);
+	const connects = (edge: number) => run.edges.has(edge);
+	const closed = run.edges.size === tier.edgeRoles.length;
+	for (const chain of headerChains(run.edges, tier.edgeRoles.length)) {
+		const walls = chain.map((edge) => section(tier, edge, run.y));
+		const ends = walls.map((wall) => runEnds(wall, STANDOFF, 0.43, connects));
+		// A closed header starts and ends flush on one straight, so every corner gets an elbow.
+		const seam = walls[0].point(0.5, STANDOFF);
+		const corners = ends.map(([, end]) => end);
+		members.pipeRun(closed ? [seam, ...corners, seam] : [ends[0][0], ...corners], HEADER_RADIUS);
 	}
+}
+
+/** Groups claimed edges into runs of consecutive neighbors around the ring. */
+function headerChains(edges: ReadonlySet<number>, count: number): number[][] {
+	const starts = [...edges].filter((edge) => !edges.has((edge + count - 1) % count));
+	return (starts.length ? starts : [0]).map((start) => {
+		const chain = [start];
+		for (let edge = (start + 1) % count; edges.has(edge) && edge !== start; ) {
+			chain.push(edge);
+			edge = (edge + 1) % count;
+		}
+		return chain;
+	});
 }

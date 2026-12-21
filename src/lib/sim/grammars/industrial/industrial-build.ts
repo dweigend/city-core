@@ -147,10 +147,10 @@ function emitBuilding(
 		emitHortonLegs(context);
 		emitRoof(streams.opaque, context.members, context.tier, cover, !parentClearance);
 	}
-	const catwalk = emitCatwalk(base, params.catwalk);
+	const catwalk = emitCatwalk(base, params);
 	const overhead = params.truss === 'roof-truss' || params.truss === 'gantry';
 	emitTruss(overhead ? roof : base, params.truss, catwalk);
-	emitPipes(base, params.pipes);
+	emitPipes(base, params);
 	if (streams.interior) emitInteriorFloors(streams.opaque, lattice);
 	occupancy.verifyInvariant();
 	return counts;

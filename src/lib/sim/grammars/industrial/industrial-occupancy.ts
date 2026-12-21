@@ -2,12 +2,17 @@
 
 import type { BuildingLattice } from './industrial-topology.ts';
 
-/** Exterior reservation in elevation and outward reach, in meters. */
+/** Lateral interval of a wall edge in edge fractions. */
+export type EdgeSpan = readonly [left: number, right: number];
+
+/** Exterior reservation in elevation and outward reach in meters. */
 export interface SurfaceBand {
 	readonly bottom: number;
 	readonly top: number;
 	readonly near: number;
 	readonly far: number;
+	/** Edge fractions covered by the reservation. The whole edge when omitted. */
+	readonly span?: EdgeSpan;
 }
 
 /** Tracks blocked edge sectors and opening claims across a multi-tier building. */
@@ -71,8 +76,14 @@ export class SurfaceOccupancy {
 	}
 }
 
+/** Whether two lateral intervals share wall width. An omitted interval covers the whole edge. */
+export function spansOverlap(first?: EdgeSpan, second?: EdgeSpan): boolean {
+	return !first || !second || (first[0] < second[1] && second[0] < first[1]);
+}
+
 function overlaps(first: SurfaceBand, second: SurfaceBand): boolean {
 	return (
+		spansOverlap(first.span, second.span) &&
 		first.bottom < second.top &&
 		second.bottom < first.top &&
 		first.near < second.far &&
