@@ -1,11 +1,10 @@
 /** Metric wall courses and normalized cell coordinates across tier profile stations. */
 
 import { edgeNormal } from '../../envelope/ring-mitre.ts';
-import { sampleProfileRing } from '../../envelope/volume-profile.ts';
 import type { Vec2, Vec3 } from '../../ports.ts';
 import { insetCorner } from './industrial-inset.ts';
 import type { IndustrialVertex } from './industrial-mesh.ts';
-import { edgeWidth, type TierLattice } from './industrial-topology.ts';
+import { edgeWidth, sampleTierRing, type TierLattice } from './industrial-topology.ts';
 
 /** One storey on one wall edge, including its folds in normalized height. */
 export interface WallCourse {
@@ -53,7 +52,7 @@ export function wallCourse(
 
 /** Samples one section ring without crossing a profile fold. */
 export function courseRing(course: WallCourse, v: number): readonly Vec2[] {
-	return sampleProfileRing(course.tier.profile, course.bottom + course.height * v);
+	return sampleTierRing(course.tier, course.bottom + course.height * v);
 }
 
 /** Evaluates one local course coordinate, optionally recessed along the ring mitres. */

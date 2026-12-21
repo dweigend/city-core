@@ -101,13 +101,12 @@ function opaqueMaterial(palette: PaletteLookup, cladding: Scalar, seed: Scalar, 
 		const detail = seed.add(tone.max(0).mul(255).floor()).toVar();
 		const brightness = tone.greaterThanEqual(0).select(mix(0.86, 1.14, tone), float(1));
 		const pixel = fwidth(uv()).toVar();
-		const frame = frameMask(meta).toVar();
-		const door = slattedDoor(meta, palette(Tone.metal), palette('frame')).toVar();
 		const albedo = property('vec3');
 		emission.assign(vec3(0));
 		roughness.assign(0.86);
 		metalness.assign(0);
 		If(isCode(meta.x, Role.glass), () => {
+			const frame = frameMask(meta, pixel).toVar();
 			const pane = parallaxGlass(meta, detail, palette('glass'), palette('frame'), frame);
 			albedo.assign(pane.color);
 			emission.assign(pane.emission);
@@ -115,7 +114,7 @@ function opaqueMaterial(palette: PaletteLookup, cladding: Scalar, seed: Scalar, 
 			metalness.assign(pane.metalness);
 		})
 			.ElseIf(isCode(meta.x, Role.door), () => {
-				albedo.assign(door);
+				albedo.assign(slattedDoor(meta, palette(Tone.metal), palette('frame'), pixel));
 				roughness.assign(0.58);
 				metalness.assign(0.44);
 			})

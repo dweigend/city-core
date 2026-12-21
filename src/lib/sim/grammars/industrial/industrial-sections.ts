@@ -2,9 +2,8 @@
 
 import { Vector3 } from 'three/src/math/Vector3.js';
 import { edgeNormal, mitreOffset } from '../../envelope/ring-mitre.ts';
-import { sampleProfileRing } from '../../envelope/volume-profile.ts';
 import type { Vec2, Vec3 } from '../../ports.ts';
-import { edgeWidth, type TierLattice, turn } from './industrial-topology.ts';
+import { edgeWidth, sampleTierRing, type TierLattice, turn } from './industrial-topology.ts';
 
 /** Upward direction for horizontal slabs and frames. */
 export const UP_VECTOR = new Vector3(0, 1, 0);
@@ -32,7 +31,7 @@ export interface WallEdge {
 
 /** One horizontal section of a wall. */
 export function section(tier: TierLattice, edge: number, y: number): WallEdge {
-	const ring = sampleProfileRing(tier.profile, y);
+	const ring = sampleTierRing(tier, y);
 	const [x, z] = edgeNormal(ring, edge, tier.reference);
 	const outward = new Vector3(x, 0, z);
 	const tangent = new Vector3(z, 0, -x);
