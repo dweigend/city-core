@@ -1,17 +1,7 @@
 /** Binds Skyways structure edits, A8 style uniforms, live load pulsing, and audit readouts to lil-gui. */
 
 import type { GUI } from 'three/addons/libs/lil-gui.module.min.js';
-import {
-	auditSkywayPlan,
-	type City,
-	type CityRenderer,
-	type CityScene,
-	createClearanceWorld,
-	type Paths,
-	type Skyways,
-	type SkywaysStyle,
-	type Terrain
-} from '#lib';
+import type { City, CityRenderer, CityScene, Paths, Skyways, SkywaysStyle, Terrain } from '#lib';
 
 /** Minimal orbit handle exposed to the Skyways lab controls. */
 export interface SkywaysOrbit {
@@ -160,7 +150,7 @@ function createLoadPulser(skyways: Skyways): () => void {
 }
 
 function addMetricsFolder(targets: LabTargets): () => void {
-	const { gui, renderer, skyways, city, paths, terrain } = targets;
+	const { gui, renderer, skyways } = targets;
 	const counts = {
 		runs: '0',
 		patches: '0',
@@ -187,7 +177,7 @@ function addMetricsFolder(targets: LabTargets): () => void {
 			counts.cores = String(plan.layers.reduce((sum, l) => sum + l.cores.length, 0));
 			counts.feasible = String(feasible);
 			counts.rejected = String(plan.reports.length - feasible);
-			counts.auditHits = String(auditCount(skyways, city, paths, terrain));
+			counts.auditHits = String(auditCount(skyways));
 		}
 		counts.geoRev = String(plan.revision);
 		counts.loadRev = String(plan.loadRevision);
@@ -196,17 +186,7 @@ function addMetricsFolder(targets: LabTargets): () => void {
 	};
 }
 
-function auditCount(skyways: Skyways, city: City, paths: Paths, terrain?: Terrain): number {
-	const surface = terrain?.currentSurface();
-	if (!surface) return 0;
-	const world = createClearanceWorld(
-		city.snapshot.units,
-		surface,
-		paths.plan,
-		terrain ? terrain.size * 0.5 : Infinity
-	);
-	const audit = auditSkywayPlan(world, skyways.plan, skyways.headroom, skyways.clashGap);
-	return (
-		audit.waterHits + audit.buildingHits + audit.terrainHits + audit.streetHits + audit.clashes
-	);
+/** Sum of all violations; a sound plan shows zero. */
+function auditCount(skyways: Skyways): number {
+	return Object.values(skyways.audit()).reduce((sum, hits) => sum + hits, 0);
 }

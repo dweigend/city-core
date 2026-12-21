@@ -78,7 +78,7 @@ skyways.reports; // Feasibility and LinkReason per LinkRequest across layers.
 skyways.children[4].setValues({ loads: updatedLoads }); // Live A8 update without rebuilding geometry.
 ```
 
-One root `Skyways` holds shared physical defaults in meters (`maxGrade: 0.06`, `headroom: 2.6`, `maxOutdoorRise: 1.5`, `width: 2.4`, `thickness: 0.34`, `minSpan: 6`, `maxSpan: 60`, `clashGap: 3.5`). Named child `Skyways` layers inherit those defaults and execute in sibling order with shared port and 3D envelope reservations. Editing child `n` keeps earlier siblings bit-identical and updates only child `n`'s GPU slot.
+One root `Skyways` holds shared physical defaults in meters (`maxGrade: 0.06`, `headroom: 2.6`, `maxOutdoorRise: 1.5`, `width: 2.4`, `thickness: 0.34`, `minSpan: 6`, `maxSpan: 60`, `clashGap: 3.5`). Named child `Skyways` layers inherit those defaults and execute in sibling order with shared port and 3D envelope reservations. Editing child `n` keeps earlier siblings bit-identical and updates only child `n`'s GPU slot. `skyways.audit()` counts violations of the clearance rules in the built plan; all counts of a sound plan are zero.
 
 `pattern` is `'requests'` (default), `'tags'`, `'gallery'`, `'spine'`, or `'spiral'`:
 - `'requests'` routes host-authored `LinkRequest[]` (`strategy: 'probe'` checks feasibility without emitting geometry; `strategy: 'adapter'` fits a local-frame transition adapter).

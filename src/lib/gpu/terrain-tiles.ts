@@ -13,13 +13,20 @@ type TileMesh = THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicNodeMaterial>;
 /** Contour opacity and triangle overlay at startup. */
 const defaults = { contours: 0.55, wireframe: false } as const;
 
+/** Live terrain appearance (A8). */
+export interface TerrainStyle {
+	/** Contour opacity from transparent to opaque. */
+	contours: number;
+	/** Visibility of the triangulation on both layers. */
+	wireframe: boolean;
+}
+
 /** Renderer-owned live uniforms and the current tile allocation. */
-export class TerrainStyle {
+export class TerrainOverlay implements TerrainStyle {
 	private readonly opacity = uniform(defaults.contours);
 	private readonly overlay = uniform(Number(defaults.wireframe));
 	private tiles?: TerrainTiles;
 
-	/** Contour opacity from transparent to opaque. */
 	get contours(): number {
 		return this.opacity.value;
 	}
@@ -29,7 +36,6 @@ export class TerrainStyle {
 		this.opacity.value = value;
 	}
 
-	/** Visibility of the triangulation on both layers. */
 	get wireframe(): boolean {
 		return Boolean(this.overlay.value);
 	}

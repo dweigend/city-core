@@ -30,7 +30,6 @@ export type {
 	TierVolume,
 	VolumeInput
 } from './envelope-volume.ts';
-export { PART_KINDS } from './grammar-part.ts';
 export type {
 	EnvelopePreset,
 	Finish as EnvelopeFinish,

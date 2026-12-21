@@ -7,6 +7,7 @@ import type { CitySnapshot } from '../city/city-snapshot.ts';
 import { CityNode, defineKind } from '../city-node.ts';
 import type { PathPlan } from '../paths/path-plan.ts';
 import type { LinkLoad, LinkReport, LinkRequest } from '../ports.ts';
+import type { SkywayAudit } from './audit.ts';
 import { resolveSkywayUpstream } from './skyway-dispatch.ts';
 import {
 	type AuthoredSkywaysOptions,
@@ -125,6 +126,12 @@ export class Skyways extends CityNode implements SkywaysInputs {
 		if (this === this.root) return full.reports;
 		const key = layerKeyOf(this, this.root);
 		return full.layers.find((layer) => layer.key === key)?.reports ?? Object.freeze([]);
+	}
+
+	/** Checks the built plan of all layers against water, buildings, terrain, streets and itself. */
+	audit(): SkywayAudit {
+		const { root } = this;
+		return root.cache.audit(root.plan, root.values);
 	}
 
 	/** Adds child Skyways layers in priority order; only Skyways instances are accepted. */

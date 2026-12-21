@@ -7,6 +7,7 @@ export type { GridStyle } from './gpu/grid-style.ts';
 export type { CityRendererOptions, RenderStats } from './gpu/renderer-options.ts';
 export type { SkywaysStyle } from './gpu/skyway-style.ts';
 export type { SpaceStyle } from './gpu/space-style.ts';
+export type { TerrainStyle } from './gpu/terrain-tiles.ts';
 export type { CityBlock } from './sim/city/blocks.ts';
 export { City } from './sim/city/city.ts';
 export type {
@@ -114,10 +115,7 @@ export type {
 	Vec3
 } from './sim/ports.ts';
 export { hashSeed, resolveSeed, rng } from './sim/seeded-random.ts';
-export type { AdapterKind, AdapterOptions, AdapterResult } from './sim/skyways/adapter.ts';
-export { auditSkywayPlan, type SkywayAudit } from './sim/skyways/audit.ts';
-export type { ClearanceCheckOptions } from './sim/skyways/clearance.ts';
-export { type ClearanceWorld, createClearanceWorld } from './sim/skyways/clearance-world.ts';
+export type { SkywayAudit } from './sim/skyways/audit.ts';
 export {
 	type SkywayMetrics,
 	type SkywayPattern,
@@ -175,4 +173,5 @@ export type {
 	TerrainJSON,
 	TerrainOptions
 } from './sim/terrain/terrain-inputs.ts';
+export type { TerrainSurface } from './sim/terrain/terrain-surface.ts';
 export type { ValueRule, ValueSchema } from './sim/value-validation.ts';

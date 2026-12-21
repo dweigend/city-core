@@ -1,16 +1,7 @@
 /** Binds closed-loop playback, demand scaling, replay verification, and A8 style to lil-gui. */
 
 import type { GUI } from 'three/addons/libs/lil-gui.module.min.js';
-import {
-	auditSkywayPlan,
-	type City,
-	type CityRenderer,
-	createClearanceWorld,
-	type Paths,
-	type Skyways,
-	type SkywaysStyle,
-	type Terrain
-} from '#lib';
+import type { City, CityRenderer, Paths, Skyways, SkywaysStyle, Terrain } from '#lib';
 import type { LiveTickOutput } from './live-sim.ts';
 
 /** Minimal orbit handle exposed to the live Skyways controls. */
@@ -128,7 +119,7 @@ function addMetricsFolder(host: LiveControlsHost): () => void {
 		const out = host.lastOutput();
 		if (plan.revision !== lastGeoRev) {
 			lastGeoRev = plan.revision;
-			m.auditHits = String(auditCount(host.skyways, host.city, host.paths, host.terrain));
+			m.auditHits = String(auditCount(host.skyways));
 		}
 		m.tick = String(out?.tick ?? 0);
 		m.activeLinks = String(out?.activeLinks ?? 0);
@@ -141,17 +132,7 @@ function addMetricsFolder(host: LiveControlsHost): () => void {
 	};
 }
 
-function auditCount(skyways: Skyways, city: City, paths: Paths, terrain?: Terrain): number {
-	const surface = terrain?.currentSurface();
-	if (!surface) return 0;
-	const world = createClearanceWorld(
-		city.snapshot.units,
-		surface,
-		paths.plan,
-		terrain ? terrain.size * 0.5 : Infinity
-	);
-	const audit = auditSkywayPlan(world, skyways.plan, skyways.headroom, skyways.clashGap);
-	return (
-		audit.waterHits + audit.buildingHits + audit.terrainHits + audit.streetHits + audit.clashes
-	);
+/** Sum of all violations; a sound plan shows zero. */
+function auditCount(skyways: Skyways): number {
+	return Object.values(skyways.audit()).reduce((sum, hits) => sum + hits, 0);
 }

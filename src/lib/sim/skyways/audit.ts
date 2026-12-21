@@ -1,5 +1,5 @@
 /**
- * Full-plan clearance and inter-skyway clash auditor shared by tests and preview labs.
+ * Full-plan clearance and inter-skyway clash auditor behind `skyways.audit()`.
  * Verifies every emitted Run, Pad, and Patch using the exact same SAT rules as routing.
  */
 
@@ -7,9 +7,9 @@ import type { LinkReason } from '../ports.ts';
 import { checkPatchClear, checkPolygonClear, checkSectionsClear } from './clearance.ts';
 import type { ClearanceWorld } from './clearance-world.ts';
 import { SkywayReservations } from './reservations.ts';
-import type { SkywayLayerPlan, SkywayPlan, SkywayRun } from './skyway-plan.ts';
+import type { SkywayLayerPlan, SkywayRun } from './skyway-plan.ts';
 
-/** Full-plan audit summary returned by auditSkywayPlan(). */
+/** Violations found by `skyways.audit()`. A sound plan has zero everywhere. */
 export interface SkywayAudit {
 	readonly waterHits: number;
 	readonly buildingHits: number;
@@ -26,10 +26,10 @@ interface MutableAudit {
 	clashes: number;
 }
 
-/** Audits every emitted Run, Pad, and Patch in a SkywayPlan using the exact same clearance rules. */
-export function auditSkywayPlan(
-	world: ClearanceWorld,
-	plan: SkywayPlan,
+/** Audits every emitted Run, Pad and Patch with the routing rules. Without a world nothing is built. */
+export function auditLayers(
+	world: ClearanceWorld | undefined,
+	layers: readonly SkywayLayerPlan[],
 	headroom: number,
 	clashGap: number
 ): SkywayAudit {
@@ -40,8 +40,9 @@ export function auditSkywayPlan(
 		streetHits: 0,
 		clashes: 0
 	};
+	if (!world) return counts;
 	const seen = new SkywayReservations();
-	for (const layer of plan.layers) auditLayer(world, layer, headroom, clashGap, seen, counts);
+	for (const layer of layers) auditLayer(world, layer, headroom, clashGap, seen, counts);
 	return Object.freeze(counts);
 }
 

@@ -114,18 +114,6 @@ function buildSurface(
 	});
 }
 
-/** Matches a coarser display lattice for draped edges while preserving finite query bounds. */
-export function drapeSurface(surface: TerrainSurface, spacing: number): TerrainSurface {
-	if (spacing === surface.spacing) return surface;
-	const { size, waterEnabled } = surface;
-	const cells = 2 * Math.ceil(size / 2 / spacing);
-	const elevations = new Float32Array((cells + 1) ** 2 * layout.stride);
-	const grid = raster(surface.field, -cells / 2, -cells / 2, spacing, cells, elevations);
-	const wet = grid.migrate(surface.phase, elevations);
-	const sample = triangleSampler(size, spacing, cells, elevations, waterEnabled);
-	return Object.freeze({ ...surface, cells, spacing, wet, sample, pack: () => elevations.slice() });
-}
-
 function triangleSampler(
 	size: number,
 	spacing: number,

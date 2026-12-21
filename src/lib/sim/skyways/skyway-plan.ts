@@ -9,10 +9,16 @@ import type { LinkLoad, LinkReport, Port, Section, Vec2, Vec3 } from '../ports.t
 import type { Space } from '../space/space.ts';
 import type { SpaceComplex } from '../space/space-complex.ts';
 import type { TerrainSurface } from '../terrain/terrain-surface.ts';
+import { auditLayers, type SkywayAudit } from './audit.ts';
 import { createClearanceWorld, type SkywayWorldIndex } from './clearance-world.ts';
 import { SkywayReservations } from './reservations.ts';
 import { buildSkywayLayer } from './skyway-dispatch.ts';
-import { type SkywayPattern, type SkywaysInputs, sameGeometryInputs } from './skyway-options.ts';
+import {
+	type SkywayMetrics,
+	type SkywayPattern,
+	type SkywaysInputs,
+	sameGeometryInputs
+} from './skyway-options.ts';
 
 /** Sampled 3D deck centerline with variable left/right widths (primitive 1 of 3). */
 export interface SkywayRun {
@@ -159,6 +165,11 @@ export class SkywayCache {
 			ports: this.ports
 		});
 		return this.last;
+	}
+
+	/** Rechecks a plan of this cache against the world it was routed through. */
+	audit({ layers }: SkywayPlan, { headroom, clashGap }: SkywayMetrics): SkywayAudit {
+		return auditLayers(this.world?.clearance, layers, headroom, clashGap);
 	}
 
 	private resetWorld(upstream: SkywayUpstream): SkywayWorldIndex {

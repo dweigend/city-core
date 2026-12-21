@@ -66,14 +66,6 @@ export function reliefSegments(scope: Scope): readonly ReliefSegment[] {
 	return bandSegments(scope, spanOf, off0, offEnd, offTop, offTopEnd);
 }
 
-/** Overall eight corners `[base0..3, top0..3]` of a box or band leaf in world meters. */
-export function reliefCorners(scope: Scope): readonly Vec3[] {
-	const segs = reliefSegments(scope);
-	const first = segs[0].corners;
-	const last = segs[segs.length - 1].corners;
-	return [...first.slice(0, 4), ...last.slice(4, 8)];
-}
-
 function boxCorners(
 	scope: Scope,
 	spanOf: (off: number) => readonly [number, number],

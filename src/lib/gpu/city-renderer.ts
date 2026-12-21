@@ -26,7 +26,7 @@ import { SpaceOverlay } from './space-overlay.ts';
 import type { SpaceStyle } from './space-style.ts';
 import { SunShadowWindow } from './sun-shadow-window.ts';
 import { checkedHorizon } from './terrain-horizon.ts';
-import { TerrainStyle } from './terrain-tiles.ts';
+import { TerrainOverlay, type TerrainStyle } from './terrain-tiles.ts';
 
 /** Owns the three.js backend, stage resources and one scene subscription. */
 export class CityRenderer {
@@ -34,9 +34,9 @@ export class CityRenderer {
 	readonly threeScene: THREE.Scene;
 	readonly domElement: HTMLCanvasElement;
 
-	private readonly terrain = new TerrainStyle();
+	private readonly terrain = new TerrainOverlay();
 	/** A8 live appearance controls, retained when switching scenes. */
-	readonly terrainStyle: Pick<TerrainStyle, 'contours' | 'wireframe'> = this.terrain;
+	readonly terrainStyle: TerrainStyle = this.terrain;
 
 	private readonly grid = new GridOverlay();
 	/** A8 live line opacities and visibility of the grid overlay, retained across scenes. */
