@@ -131,7 +131,7 @@ export class Skyways extends CityNode implements SkywaysInputs {
 	/** Checks the built plan of all layers against water, buildings, terrain, streets and itself. */
 	audit(): SkywayAudit {
 		const { root } = this;
-		return root.cache.audit(root.plan, root.values);
+		return root.cache.audit(root.plan);
 	}
 
 	/** Adds child Skyways layers in priority order; only Skyways instances are accepted. */

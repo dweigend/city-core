@@ -90,7 +90,7 @@ export class TriangleBatch {
 			if (this.extrusion) this.mark(this.extrusion, slot);
 			if (this.meta) this.mark(this.meta, slot);
 		}
-		this.geometry.boundingSphere = null;
+		this.geometry.boundingBox = this.geometry.boundingSphere = null;
 		return true;
 	}
 

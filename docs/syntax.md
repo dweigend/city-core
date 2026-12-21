@@ -12,7 +12,7 @@ See [Grid, terrain and rendering](syntax-world.md) for spatial queries, ceilings
 - **Values:** read directly (`paths.laneWidth`), change with `setValues(patch)`. Unknown keys or values out of range throw a `RangeError`.
 - **One name, one unit:** meters and radians, Y-up, no unit suffixes in keys and consistent meanings for each key.
 - **References:** `name` or `key` for stable references set by the user. `id` is only a runtime number.
-- **Randomness:** `seed` is a number or `'random'` (resolved once to a number, readable as `scene.seed`). Child seeds come from `hashSeed(parentSeed, kind, key)`, so adding an object never changes another one. `reroll()` explores variations in place, and `terrain.variants(n)` returns the next `n` rerolls as detached terrains.
+- **Randomness:** `seed` is a number or `'random'` (resolved once to a number, readable as `scene.seed`). Child seeds come from `hashSeed(parentSeed, kind, key)`, so adding an object never changes another one. `reroll()` explores variations in place, and `terrain.variants(n)` returns the next `n` rerolls as detached terrains. Add one to the scene to see its landscape, because seeds depend on the parent.
 - **One clock:** `scene.tick(n)` advances in whole steps, independent of wall-clock time. `play()`, `pause()`, `reset()` pace it with `tickMs`. A scene always starts paused.
 - **Serializable:** `scene.toJSON()` holds only user inputs. `CityScene.fromJSON(json)` rebuilds the identical scene.
 - **Events:** `addEventListener('change', fn)` and `removeEventListener` report changes to a host UI.

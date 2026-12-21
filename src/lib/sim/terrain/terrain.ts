@@ -76,8 +76,8 @@ export class Terrain extends CityNode implements TerrainInputs {
 	}
 
 	/**
-	 * Returns detached alternatives, one per following reroll, without changing the source. Each
-	 * keeps its own landscape when it replaces the source in a scene and after saving.
+	 * Returns detached alternatives, one per following reroll, without changing the source. Replace
+	 * the source with one to see it: a detached Terrain does not know the scene seed yet.
 	 */
 	variants(count: number): readonly Terrain[] {
 		const { children: _, ...source } = this.toJSON();

@@ -8,7 +8,7 @@ import {
 	type PlaygroundModules,
 	type PlaygroundRunner
 } from './script-runner.ts';
-import { watchMobileLayout } from './viewport-template.ts';
+import { frameRecovered, watchMobileLayout } from './viewport-template.ts';
 import './playground-shell.css';
 
 export interface PlaygroundOptions {
@@ -142,17 +142,20 @@ function bindSplitter(shell: HTMLElement, pane: HTMLElement, splitter: HTMLEleme
 	splitter.onlostpointercapture = () => shell.classList.remove('dragging');
 }
 
-/** Shows errors thrown after a successful start, in frames, controls or pending promises. */
-function watchRuntimeErrors(show: (message: string) => void): () => void {
+/** Shows errors thrown after a successful start and clears them once frames draw again. */
+function watchRuntimeErrors(show: (message: string | null) => void): () => void {
 	const onError = ({ error }: ErrorEvent) => {
 		// Browser notices such as ResizeObserver loops carry no error object.
 		if (error) show(errorMessage(error));
 	};
 	const onRejection = ({ reason }: PromiseRejectionEvent) => show(errorMessage(reason));
+	const onRecovery = () => show(null);
 	window.addEventListener('error', onError);
+	window.addEventListener(frameRecovered, onRecovery);
 	window.addEventListener('unhandledrejection', onRejection);
 	return () => {
 		window.removeEventListener('error', onError);
+		window.removeEventListener(frameRecovered, onRecovery);
 		window.removeEventListener('unhandledrejection', onRejection);
 	};
 }

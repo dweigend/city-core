@@ -4,7 +4,7 @@
  */
 
 import { uniformArray } from 'three/tsl';
-import { type BufferGeometry, Mesh, type MeshStandardNodeMaterial, type Scene } from 'three/webgpu';
+import type { MeshStandardNodeMaterial, Scene } from 'three/webgpu';
 import type { CityScene } from '../sim/city-scene.ts';
 import type { Port } from '../sim/ports.ts';
 import type { SkywayLayerPlan, SkywayPlan } from '../sim/skyways/skyway-plan.ts';
@@ -12,7 +12,7 @@ import { Skyways } from '../sim/skyways/skyways.ts';
 import { maxLoadSlots, skywayIndicatorMaterial, skywayMaterial } from './skyway-material.ts';
 import { skywayCoreSolid, skywayLayerSolid } from './skyway-solids.ts';
 import { SkywaysUniforms } from './skyway-style.ts';
-import { TriangleBatch, type Triangles } from './triangle-batch.ts';
+import { SolidDraw } from './solid-draw.ts';
 import { portSolid } from './unit-solids.ts';
 
 /** Manages skyway deck, core-marker, and port draws for one watched CityScene. */
@@ -24,9 +24,9 @@ export class SkywayOverlay {
 	private readonly loadSlots = new Map<string, number>();
 	private deckMat?: MeshStandardNodeMaterial;
 	private indicatorMat?: MeshStandardNodeMaterial;
-	private decks?: LayerDraw;
-	private cores?: LayerDraw;
-	private ports?: LayerDraw;
+	private decks?: SolidDraw;
+	private cores?: SolidDraw;
+	private ports?: SolidDraw;
 	private source?: CityScene;
 	private lastPlan?: SkywayPlan;
 	private lastLayers: readonly SkywayLayerPlan[] = [];
@@ -42,9 +42,10 @@ export class SkywayOverlay {
 			return;
 		}
 		const plan = root.plan;
-		const geoChanged = !this.lastPlan || plan.revision !== this.lastPlan.revision;
+		// Identities, not revisions: a replaced root starts counting again.
+		const geoChanged = plan.layers !== this.lastPlan?.layers;
 		if (geoChanged) this.syncGeometry(stage, plan);
-		if (geoChanged || plan.loadRevision !== this.lastPlan?.loadRevision) this.syncLoads(plan);
+		if (geoChanged || plan.loads !== this.lastPlan?.loads) this.syncLoads(plan);
 		this.lastPlan = plan;
 	}
 
@@ -84,8 +85,10 @@ export class SkywayOverlay {
 		const sameCount = layers.length === this.lastLayers.length && Boolean(this.decks);
 		if (sameCount && this.decks && this.cores) {
 			const changed = layers.flatMap((layer, i) => (layer === this.lastLayers[i] ? [] : [i]));
-			this.decks.replace(changed, (i) => skywayLayerSolid(layers[i], i, this.loadSlots));
-			this.cores.replace(changed, (i) => skywayCoreSolid(layers[i].cores));
+			this.decks.replace(
+				new Map(changed.map((i) => [i, skywayLayerSolid(layers[i], i, this.loadSlots)]))
+			);
+			this.cores.replace(new Map(changed.map((i) => [i, skywayCoreSolid(layers[i].cores)])));
 		} else {
 			this.rebuildLayers(stage, layers);
 		}
@@ -100,12 +103,12 @@ export class SkywayOverlay {
 		if (!layers.length) return;
 		this.deckMat ??= skywayMaterial(this.style, this.loadNode);
 		this.indicatorMat ??= skywayIndicatorMaterial(this.style);
-		this.decks = new LayerDraw(
+		this.decks = new SolidDraw(
 			stage,
 			layers.map((layer, i) => skywayLayerSolid(layer, i, this.loadSlots)),
 			this.deckMat
 		);
-		this.cores = new LayerDraw(
+		this.cores = new SolidDraw(
 			stage,
 			layers.map((layer) => skywayCoreSolid(layer.cores)),
 			this.indicatorMat
@@ -119,7 +122,7 @@ export class SkywayOverlay {
 		this.lastPorts = ports;
 		if (!ports.length) return;
 		this.indicatorMat ??= skywayIndicatorMaterial(this.style);
-		this.ports = new LayerDraw(stage, ports.map(portSolid), this.indicatorMat);
+		this.ports = new SolidDraw(stage, ports.map(portSolid), this.indicatorMat);
 	}
 
 	private assignLoadSlots(layers: readonly SkywayLayerPlan[]): void {
@@ -144,44 +147,6 @@ export class SkywayOverlay {
 			const load = plan.loads.get(key);
 			if (load) this.loadValues[slot] = load.capacity > 0 ? load.used / load.capacity : 0;
 		}
-	}
-}
-
-class LayerDraw {
-	private batch: TriangleBatch;
-	private readonly mesh: Mesh<BufferGeometry, MeshStandardNodeMaterial>;
-	private disposed = false;
-
-	constructor(
-		stage: Scene,
-		private readonly records: Triangles[],
-		material: MeshStandardNodeMaterial
-	) {
-		this.batch = new TriangleBatch(records, 0);
-		this.mesh = new Mesh(this.batch.geometry, material);
-		this.mesh.frustumCulled = false;
-		this.mesh.castShadow = this.mesh.receiveShadow = true;
-		stage.add(this.mesh);
-	}
-
-	replace(indices: readonly number[], build: (index: number) => Triangles): void {
-		if (!indices.length) return;
-		for (const index of indices) this.records[index] = build(index);
-		if (this.batch.update(this.records, indices)) return;
-		this.batch.dispose();
-		this.batch = new TriangleBatch(this.records, 0);
-		this.mesh.geometry = this.batch.geometry;
-	}
-
-	show(visible: boolean): void {
-		this.mesh.visible = visible && this.batch.geometry.drawRange.count > 0;
-	}
-
-	dispose(): void {
-		if (this.disposed) return;
-		this.disposed = true;
-		this.mesh.removeFromParent();
-		this.batch.dispose();
 	}
 }
 

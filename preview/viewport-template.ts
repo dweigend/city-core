@@ -109,6 +109,9 @@ export function releaseOnce(release: (() => Promise<void>) | undefined): () => P
 	};
 }
 
+/** Window event sent when frames draw again after a reported failure. */
+export const frameRecovered = 'frame-recovered';
+
 /**
  * Reports a failing frame once and keeps the loop alive, so undoing the edit that caused it brings
  * the picture back. The playground shell shows reported errors.
@@ -118,6 +121,7 @@ export function guardFrame(draw: (now: number) => void): (now: number) => void {
 	return (now) => {
 		try {
 			draw(now);
+			if (failing) window.dispatchEvent(new Event(frameRecovered));
 			failing = false;
 		} catch (error) {
 			if (!failing) reportError(error);

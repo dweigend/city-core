@@ -1,4 +1,4 @@
-/** One casting draw over replaceable triangle records, shared by city blocks, buildings and bridges. */
+/** One casting draw over replaceable triangle records, shared by the city and Skyways overlays. */
 
 import { type BufferGeometry, Mesh, type MeshStandardNodeMaterial, type Scene } from 'three/webgpu';
 import { TriangleBatch, type Triangles } from './triangle-batch.ts';

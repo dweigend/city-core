@@ -7,6 +7,7 @@ import type { LinkReason } from '../ports.ts';
 import { checkPatchClear, checkPolygonClear, checkSectionsClear } from './clearance.ts';
 import type { ClearanceWorld } from './clearance-world.ts';
 import { SkywayReservations } from './reservations.ts';
+import type { SkywayMetrics } from './skyway-options.ts';
 import type { SkywayLayerPlan, SkywayRun } from './skyway-plan.ts';
 
 /** Violations found by `skyways.audit()`. A sound plan has zero everywhere. */
@@ -26,12 +27,16 @@ interface MutableAudit {
 	clashes: number;
 }
 
+/** One built layer with the metrics it was routed by. */
+export interface RoutedLayer {
+	readonly layer: SkywayLayerPlan;
+	readonly inputs: Pick<SkywayMetrics, 'headroom' | 'clashGap'>;
+}
+
 /** Audits every emitted Run, Pad and Patch with the routing rules. Without a world nothing is built. */
 export function auditLayers(
 	world: ClearanceWorld | undefined,
-	layers: readonly SkywayLayerPlan[],
-	headroom: number,
-	clashGap: number
+	routed: readonly RoutedLayer[]
 ): SkywayAudit {
 	const counts: MutableAudit = {
 		waterHits: 0,
@@ -42,15 +47,13 @@ export function auditLayers(
 	};
 	if (!world) return counts;
 	const seen = new SkywayReservations();
-	for (const layer of layers) auditLayer(world, layer, headroom, clashGap, seen, counts);
+	for (const entry of routed) auditLayer(world, entry, seen, counts);
 	return Object.freeze(counts);
 }
 
 function auditLayer(
 	world: ClearanceWorld,
-	layer: SkywayLayerPlan,
-	headroom: number,
-	clashGap: number,
+	{ layer, inputs: { headroom, clashGap } }: RoutedLayer,
 	seen: SkywayReservations,
 	counts: MutableAudit
 ): void {
