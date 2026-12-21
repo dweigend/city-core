@@ -6,7 +6,8 @@
 
 import type { CityUnit } from '../city/massing.ts';
 import type { LinkReport } from '../ports.ts';
-import type { SkywayWorldIndex } from './pattern-requests.ts';
+import type { SkywayWorldIndex } from './clearance-world.ts';
+import { compareKeys } from './key-order.ts';
 import type { SkywayReservations } from './reservations.ts';
 import type { SkywaysInputs } from './skyway-options.ts';
 import type {
@@ -37,7 +38,7 @@ export function buildSpiralLayer(
 	const cores: SkywayCoreMarker[] = [];
 	const reports: LinkReport[] = [];
 	const target: SpiralAttachTarget = { world, child, inputs, reservations, runs, patches, reports };
-	for (const [land, candidates] of groupLandmarkCandidates(world.clearance.units)) {
+	for (const [land, candidates] of groupLandmarkCandidates(world.unitByKey.values())) {
 		fitLandSpiral(target, cores, land, candidates, upstream.floorHeight);
 	}
 	return Object.freeze({
@@ -52,7 +53,7 @@ export function buildSpiralLayer(
 	});
 }
 
-function groupLandmarkCandidates(units: readonly CityUnit[]): Map<number, CityUnit[]> {
+function groupLandmarkCandidates(units: Iterable<CityUnit>): Map<number, CityUnit[]> {
 	const byLand = new Map<number, CityUnit[]>();
 	for (const unit of units) {
 		if (unit.landmass < 0 || unit.floors < 4) continue;
@@ -61,7 +62,7 @@ function groupLandmarkCandidates(units: readonly CityUnit[]): Map<number, CityUn
 		byLand.set(unit.landmass, list);
 	}
 	for (const list of byLand.values()) {
-		list.sort((a, b) => b.topY - a.topY || a.key.localeCompare(b.key));
+		list.sort((a, b) => b.topY - a.topY || compareKeys(a.key, b.key));
 	}
 	return new Map([...byLand.entries()].sort((a, b) => a[0] - b[0]));
 }
@@ -124,7 +125,7 @@ function stageSpiralTower(
 	staging.reservations.reserveRun(run);
 	const hasOffRamp = attachSpiralOffRamp(staging, run, land);
 	if (!hasOffRamp && attachSpiralDocks(staging, run, tower) === 0) return false;
-	target.reservations.copyFrom(staging.reservations);
+	target.reservations.adopt(staging.reservations);
 	target.runs.push(...staging.runs);
 	target.patches.push(...staging.patches);
 	target.reports.push(...staging.reports);

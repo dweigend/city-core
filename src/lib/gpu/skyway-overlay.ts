@@ -83,9 +83,7 @@ export class SkywayOverlay {
 		this.assignLoadSlots(layers);
 		const sameCount = layers.length === this.lastLayers.length && Boolean(this.decks);
 		if (sameCount && this.decks && this.cores) {
-			const changed = layers.flatMap((layer, i) =>
-				layer.revision !== this.lastLayers[i]?.revision ? [i] : []
-			);
+			const changed = layers.flatMap((layer, i) => (layer === this.lastLayers[i] ? [] : [i]));
 			this.decks.replace(changed, (i) => skywayLayerSolid(layers[i], i, this.loadSlots));
 			this.cores.replace(changed, (i) => skywayCoreSolid(layers[i].cores));
 		} else {

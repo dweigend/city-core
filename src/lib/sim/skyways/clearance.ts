@@ -3,15 +3,11 @@
  * Shared by routing, adapters, patch sizing, and full-plan auditing so every surface obeys one truth.
  */
 
-import type { BuildingTier, CityUnit } from '../city/massing.ts';
-import type { PathPlan } from '../paths/path-plan.ts';
+import type { BuildingTier } from '../city/massing.ts';
 import type { LinkReason, Section, Vec2, Vec3 } from '../ports.ts';
-import type { Space } from '../space/space.ts';
-import type { TerrainSurface } from '../terrain/terrain-surface.ts';
 import { sampleGround } from '../terrain/waterline.ts';
 import {
 	boxesOverlap,
-	buildStreetStrip,
 	polyBounds,
 	polygonsOverlap,
 	type Rect2,
@@ -19,15 +15,8 @@ import {
 	samplePolygonPoints,
 	sectionQuad
 } from './clearance-geometry.ts';
-
-/** Immutable spatial environment shared across all clearance checks in one Skyways sync. */
-export interface ClearanceWorld {
-	readonly units: readonly CityUnit[];
-	readonly surface: TerrainSurface;
-	readonly halfWorld: number;
-	readonly streets: readonly StreetStrip[];
-	readonly space?: Space;
-}
+import type { ClearanceWorld } from './clearance-world.ts';
+import type { FootprintIndex } from './footprint-index.ts';
 
 /** Options controlling one prism or ribbon clearance test. */
 export interface ClearanceCheckOptions {
@@ -45,24 +34,6 @@ const limits = {
 	groundSink: 0.04,
 	satEpsilon: 1e-6
 } as const;
-
-/** Builds the shared ClearanceWorld from sibling City, Terrain, Paths, and optional Space. */
-export function createClearanceWorld(
-	units: readonly CityUnit[],
-	surface: TerrainSurface,
-	pathPlan: PathPlan,
-	halfWorld: number,
-	space?: Space
-): ClearanceWorld {
-	const streets: StreetStrip[] = [];
-	for (const edge of pathPlan.network.edges) {
-		if (!edge.open || edge.rank === 'bridge' || edge.from.land < 0) continue;
-		const w = pathPlan.widths[edge.index];
-		const strip = buildStreetStrip(edge.from.point, edge.to.point, w.left, w.right, surface);
-		if (strip) streets.push(strip);
-	}
-	return Object.freeze({ units, surface, halfWorld, streets: Object.freeze(streets), space });
-}
 
 /** Verifies every segment prism of a Section[] run against water, buildings, terrain, and streets. */
 export function checkSectionsClear(
@@ -119,7 +90,11 @@ export function checkPolygonClear(
 	if (span > world.halfWorld) return 'terrain';
 	const surfaceHit = checkSurface(world, polygon, lowY, highY, !!options.allowGroundTouch);
 	if (surfaceHit) return surfaceHit;
-	if (hitsAnyTier(world.units, polygon, box, lowY, highY, ignoreUnits)) return 'building';
+	const hitsBuilding = world.tiers.some(
+		box,
+		({ unit, tier }) => !ignoreUnits?.has(unit) && tierOverlap(tier, polygon, box, lowY, highY)
+	);
+	if (hitsBuilding) return 'building';
 	if (options.allowGroundTouch) return null;
 	return hitsAnyStreet(world.streets, polygon, box, lowY, options.headroom)
 		? 'street-clearance'
@@ -169,21 +144,6 @@ function checkSurface(
 	return null;
 }
 
-function hitsAnyTier(
-	units: readonly CityUnit[],
-	polygon: readonly Vec2[],
-	box: Rect2,
-	lowY: number,
-	highY: number,
-	ignoreUnits?: ReadonlySet<string>
-): boolean {
-	for (const unit of units) {
-		if (ignoreUnits?.has(unit.key)) continue;
-		if (unit.tiers.some((tier) => tierOverlap(tier, polygon, box, lowY, highY))) return true;
-	}
-	return false;
-}
-
 function tierOverlap(
 	tier: BuildingTier,
 	polygon: readonly Vec2[],
@@ -196,18 +156,20 @@ function tierOverlap(
 }
 
 function hitsAnyStreet(
-	streets: readonly StreetStrip[],
+	streets: FootprintIndex<StreetStrip>,
 	polygon: readonly Vec2[],
 	box: Rect2,
 	lowY: number,
 	headroom: number
 ): boolean {
 	const required = Math.max(limits.minStreetHeadroom, headroom);
-	for (const street of streets) {
-		if (lowY >= street.topY + required) continue;
-		if (boxesOverlap(street, box) && polygonsOverlap(polygon, street.quad)) return true;
-	}
-	return false;
+	return streets.some(
+		box,
+		(street) =>
+			lowY < street.topY + required &&
+			boxesOverlap(street, box) &&
+			polygonsOverlap(polygon, street.quad)
+	);
 }
 
 function segmentIgnore(

@@ -9,8 +9,7 @@ import type { LinkLoad, LinkReport, Port, Section, Vec2, Vec3 } from '../ports.t
 import type { Space } from '../space/space.ts';
 import type { SpaceComplex } from '../space/space-complex.ts';
 import type { TerrainSurface } from '../terrain/terrain-surface.ts';
-import { createClearanceWorld } from './clearance.ts';
-import type { SkywayWorldIndex } from './pattern-requests.ts';
+import { createClearanceWorld, type SkywayWorldIndex } from './clearance-world.ts';
 import { SkywayReservations } from './reservations.ts';
 import { buildSkywayLayer } from './skyway-dispatch.ts';
 import { type SkywayPattern, type SkywaysInputs, sameGeometryInputs } from './skyway-options.ts';
@@ -106,7 +105,7 @@ export interface SkywayLayerSpec {
 interface LayerCacheEntry {
 	readonly key: string;
 	readonly inputs: SkywaysInputs;
-	readonly priorDigest: string;
+	readonly before: SkywayReservations;
 	readonly layer: SkywayLayerPlan;
 	readonly after: SkywayReservations;
 }
@@ -125,107 +124,102 @@ export function emptySkywayPlan(): SkywayPlan {
 	return blankPlan;
 }
 
-/** Owns incremental per-child Skyways evaluation and isolates LinkLoad updates from geometry. */
+/**
+ * Keeps one plan current. Every read compares the inputs with the cached ones, so callers never
+ * invalidate it: unchanged layers are reused and load edits leave the geometry untouched (A8).
+ */
 export class SkywayCache {
-	private geoRevision = 0;
-	private loadRevision = 0;
 	private upstream?: SkywayUpstream;
 	private world?: SkywayWorldIndex;
-	private ports: readonly Port[] = Object.freeze([]);
-	private entries = new Map<object, LayerCacheEntry>();
-	private last?: SkywayPlan;
+	private ports: readonly Port[] = blankPlan.ports;
+	private entries: ReadonlyMap<object, LayerCacheEntry> = new Map();
+	private last = blankPlan;
 
-	/** Marks geometric structure dirty while keeping unchanged prefix children cached. */
-	invalidateGeometry(): void {
-		this.last = undefined;
-	}
-
-	/** Updates live LinkLoad values without bumping geometric revision or rebuilding layers (A8). */
-	updateLoads(loads: ReadonlyMap<string, LinkLoad>): void {
-		this.loadRevision++;
-		if (this.last)
-			this.last = Object.freeze({ ...this.last, loadRevision: this.loadRevision, loads });
-	}
-
-	/** Reads or incrementally rebuilds the plan for the supplied upstream snapshots and layers. */
+	/** Returns the previous plan, or a new one when upstream, layers or loads differ. */
 	read(
 		upstream: SkywayUpstream,
 		specs: readonly SkywayLayerSpec[],
 		loads: ReadonlyMap<string, LinkLoad>
 	): SkywayPlan {
 		const upstreamChanged = !sameUpstream(this.upstream, upstream);
-		if (!upstreamChanged && this.last) return this.last;
-		if (upstreamChanged) this.resetWorld(upstream);
-		const { layers, changed } = this.evaluate(specs);
-		if (changed || upstreamChanged || !this.last) this.geoRevision++;
+		const world = this.world && !upstreamChanged ? this.world : this.resetWorld(upstream);
+		const layers = this.evaluate(world, upstream, specs);
+		const { last } = this;
+		const layersChanged = upstreamChanged || !sameItems(layers, last.layers);
+		const loadsChanged = !sameItems([...loads.values()], [...last.loads.values()]);
+		if (!layersChanged && !loadsChanged) return last;
 		this.last = Object.freeze({
-			revision: this.geoRevision,
-			loadRevision: this.loadRevision,
-			layers: Object.freeze(layers),
-			reports: Object.freeze(layers.flatMap((layer) => layer.reports)),
+			revision: last.revision + Number(layersChanged),
+			loadRevision: last.loadRevision + Number(loadsChanged),
+			layers: layersChanged ? Object.freeze(layers) : last.layers,
+			reports: layersChanged
+				? Object.freeze(layers.flatMap((layer) => layer.reports))
+				: last.reports,
 			loads,
 			ports: this.ports
 		});
 		return this.last;
 	}
 
-	private resetWorld(u: SkywayUpstream): void {
-		this.upstream = u;
-		this.entries.clear();
-		this.ports = Object.freeze([...u.city.ports, ...u.pathPlan.ports]);
+	private resetWorld(upstream: SkywayUpstream): SkywayWorldIndex {
+		const { city, pathPlan, surface, halfWorld, space } = upstream;
+		this.upstream = upstream;
+		this.entries = new Map();
+		this.ports = Object.freeze([...city.ports, ...pathPlan.ports]);
+		const docks = city.ports.filter(({ kind }) => kind !== 'core' && kind !== 'ground');
 		this.world = {
-			clearance: createClearanceWorld(u.city.units, u.surface, u.pathPlan, u.halfWorld, u.space),
+			clearance: createClearanceWorld(city.units, surface, pathPlan, halfWorld, space),
 			portByKey: new Map(this.ports.map((port) => [port.key, port])),
-			unitByKey: new Map(u.city.units.map((unit) => [unit.key, unit]))
+			docksByUnit: Map.groupBy(docks, (port) => port.unit),
+			unitByKey: new Map(city.units.map((unit) => [unit.key, unit]))
 		};
+		return this.world;
 	}
 
-	private evaluate(specs: readonly SkywayLayerSpec[]): {
-		layers: SkywayLayerPlan[];
-		changed: boolean;
-	} {
-		if (!this.world || !this.upstream) return { layers: [], changed: false };
-		const reservations = new SkywayReservations();
-		const nextEntries = new Map<object, LayerCacheEntry>();
-		const layers: SkywayLayerPlan[] = [];
-		let changed = specs.length !== this.entries.size;
+	/** Builds layers in priority order; each one sees the reservations of all earlier layers. */
+	private evaluate(
+		world: SkywayWorldIndex,
+		upstream: SkywayUpstream,
+		specs: readonly SkywayLayerSpec[]
+	): SkywayLayerPlan[] {
+		const entries = new Map<object, LayerCacheEntry>();
+		let before = noReservations;
 		for (const spec of specs) {
-			const priorDigest = reservations.digest();
 			const hit = this.entries.get(spec.owner);
-			if (hit && canReuse(hit, spec, priorDigest)) {
-				layers.push(hit.layer);
-				nextEntries.set(spec.owner, hit);
-				reservations.copyFrom(hit.after);
-				continue;
-			}
-			const layer = buildSkywayLayer(
-				this.world,
-				this.upstream,
-				spec,
-				(hit?.layer.revision ?? 0) + 1,
-				reservations
-			);
-			layers.push(layer);
-			nextEntries.set(spec.owner, {
-				key: spec.key,
-				inputs: spec.inputs,
-				priorDigest,
-				layer,
-				after: reservations.clone()
-			});
-			changed = true;
+			const entry =
+				hit && canReuse(hit, spec, before)
+					? hit
+					: buildEntry(world, upstream, spec, before, (hit?.layer.revision ?? 0) + 1);
+			entries.set(spec.owner, entry);
+			before = entry.after;
 		}
-		this.entries = nextEntries;
-		return { layers, changed };
+		this.entries = entries;
+		return Array.from(entries.values(), (entry) => entry.layer);
 	}
 }
 
-function canReuse(hit: LayerCacheEntry, spec: SkywayLayerSpec, priorDigest: string): boolean {
+const noReservations = new SkywayReservations();
+
+function buildEntry(
+	world: SkywayWorldIndex,
+	upstream: SkywayUpstream,
+	spec: SkywayLayerSpec,
+	before: SkywayReservations,
+	revision: number
+): LayerCacheEntry {
+	const after = before.clone();
+	const layer = buildSkywayLayer(world, upstream, spec, revision, after);
+	return { key: spec.key, inputs: spec.inputs, before, layer, after };
+}
+
+function canReuse(hit: LayerCacheEntry, spec: SkywayLayerSpec, before: SkywayReservations) {
 	return (
-		hit.key === spec.key &&
-		hit.priorDigest === priorDigest &&
-		sameGeometryInputs(hit.inputs, spec.inputs)
+		hit.key === spec.key && sameGeometryInputs(hit.inputs, spec.inputs) && hit.before.equals(before)
 	);
+}
+
+function sameItems<T>(first: readonly T[], second: readonly T[]): boolean {
+	return first.length === second.length && first.every((item, i) => item === second[i]);
 }
 
 function sameUpstream(prev: SkywayUpstream | undefined, next: SkywayUpstream): boolean {

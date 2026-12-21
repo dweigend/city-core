@@ -8,7 +8,8 @@ import { QuadraticBezierCurve3 } from 'three/src/extras/curves/QuadraticBezierCu
 import { Vector3 } from 'three/src/math/Vector3.js';
 import type { Port, Vec2, Vec3 } from '../ports.ts';
 import { rightXZ, unitXZ } from './chord.ts';
-import { type ClearanceCheckOptions, type ClearanceWorld, checkPatchClear } from './clearance.ts';
+import { type ClearanceCheckOptions, checkPatchClear } from './clearance.ts';
+import type { ClearanceWorld } from './clearance-world.ts';
 import type { SkywayPatch } from './skyway-plan.ts';
 
 /** Sizing and clearance parameters for facade dock shoulder flares. */

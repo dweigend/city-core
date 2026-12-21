@@ -5,7 +5,8 @@
 
 import type { LinkReason, Port, Vec3 } from '../ports.ts';
 import { buildChordSections, rightXZ, type SampledRun, unitXZ } from './chord.ts';
-import { type ClearanceWorld, checkSectionsClear } from './clearance.ts';
+import { checkSectionsClear } from './clearance.ts';
+import type { ClearanceWorld } from './clearance-world.ts';
 import { buildFacadeFlarePatches } from './patch.ts';
 import type { SkywayPatch, SkywayRun } from './skyway-plan.ts';
 

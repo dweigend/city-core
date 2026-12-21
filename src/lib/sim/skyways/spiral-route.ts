@@ -6,7 +6,8 @@
 import type { CityUnit } from '../city/massing.ts';
 import type { Section, Vec3 } from '../ports.ts';
 import { buildSplineSections } from './chord.ts';
-import { type ClearanceWorld, checkSectionsClear } from './clearance.ts';
+import { checkSectionsClear } from './clearance.ts';
+import type { ClearanceWorld } from './clearance-world.ts';
 import type { SkywayReservations } from './reservations.ts';
 import type { SkywaysInputs } from './skyway-options.ts';
 import { buildOffsetLoop, type LoopSample, sampleLoopAt } from './spiral-loop.ts';

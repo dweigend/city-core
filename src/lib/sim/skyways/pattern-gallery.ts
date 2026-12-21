@@ -8,8 +8,8 @@ import { edges, type Point } from '../grid/planar-geometry.ts';
 import type { LinkReport, Section, Vec2 } from '../ports.ts';
 import { rightXZ, unitXZ } from './chord.ts';
 import { checkSectionsClear } from './clearance.ts';
+import type { SkywayWorldIndex } from './clearance-world.ts';
 import { connectGalleryBridges, type GallerySocket } from './gallery-bridges.ts';
-import type { SkywayWorldIndex } from './pattern-requests.ts';
 import type { SkywayReservations } from './reservations.ts';
 import type { SkywaysInputs } from './skyway-options.ts';
 import type { SkywayLayerPlan, SkywayRun } from './skyway-plan.ts';
@@ -46,7 +46,7 @@ export function buildGalleryLayer(
 		sockets: [],
 		reports: []
 	};
-	for (const unit of world.clearance.units) fitUnitGalleries(ctx, unit);
+	for (const unit of world.unitByKey.values()) fitUnitGalleries(ctx, unit);
 	connectGalleryBridges(world, child, inputs, ctx.sockets, reservations, ctx.runs, ctx.reports);
 	return Object.freeze({
 		key: child,

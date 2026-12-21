@@ -133,33 +133,21 @@ export class Skyways extends CityNode implements SkywaysInputs {
 			if (!(node instanceof Skyways))
 				throw new RangeError('Skyways children must be Skyways instances');
 		}
-		const result = super.add(...nodes);
-		this.root.cache.invalidateGeometry();
-		return result;
+		return super.add(...nodes);
 	}
 
-	/** Detaches child Skyways layers and invalidates the affected plan. */
-	override remove(...nodes: CityNode[]): this {
-		const before = this.children.length;
-		const result = super.remove(...nodes);
-		if (this.children.length !== before) this.root.cache.invalidateGeometry();
-		return result;
-	}
-
-	/** Applies validated edits atomically; loads-only edits skip the geometric cache (A8). */
+	/** Applies validated edits atomically; loads-only edits keep the planned geometry (A8). */
 	override setValues(patch: SkywaysOptions): this {
 		const { name = this.name, ...authored } = readSkywaysOptions(patch, this.authored);
-		const prev = this.values;
+		const { values } = this;
 		const next = resolveSkywaysInputs(authored, this.inheritedMetrics());
 		if (name && name !== this.name && this.parent?.children.some((child) => child.name === name))
 			throw new RangeError('name must be unique among siblings');
-		const geoSame = name === this.name && sameGeometryInputs(prev, next);
-		const loadsSame = sameLoads(prev.loads, next.loads);
-		if (geoSame && loadsSame) return this;
+		const unchanged =
+			name === this.name && sameGeometryInputs(values, next) && sameLoads(values.loads, next.loads);
+		if (unchanged) return this;
 		this.authored = authored;
 		if (name !== this.name) super.applyValue('name', name);
-		if (!geoSame) this.root.cache.invalidateGeometry();
-		if (!loadsSame) this.root.cache.updateLoads(this.root.collectLoads());
 		this.emitChange();
 		return this;
 	}

@@ -4,10 +4,12 @@
  */
 
 import type { LinkReason, Section, Vec3 } from '../ports.ts';
+import type { Rect2 } from './clearance-geometry.ts';
+import { FootprintIndex } from './footprint-index.ts';
 import type { SkywayPad, SkywayPatch, SkywayRun } from './skyway-plan.ts';
 
 /** Reserved deck segment prism for deterministic inter-skyway clash detection. */
-export interface ReservedPiece {
+interface ReservedPiece {
 	readonly a: Vec3;
 	readonly b: Vec3;
 	readonly half: number;
@@ -18,37 +20,51 @@ const clashMargin = 0.35;
 
 /** Tracks occupied docking ports and 3D deck envelopes in deterministic sibling order. */
 export class SkywayReservations {
-	readonly occupiedPorts: Set<string>;
-	readonly pieces: ReservedPiece[];
+	private ports = new Set<string>();
+	private pieces: ReservedPiece[] = [];
+	private index = new FootprintIndex<ReservedPiece>();
 
-	/** Creates an empty reservation table or clones an existing snapshot. */
-	constructor(ports?: Iterable<string>, pieces?: readonly ReservedPiece[]) {
-		this.occupiedPorts = new Set(ports);
-		this.pieces = pieces ? pieces.slice() : [];
+	/** Docking port keys that later links must not reuse. */
+	get occupiedPorts(): ReadonlySet<string> {
+		return this.ports;
 	}
 
-	/** Copies the current reservation state so earlier sibling layers stay isolated (A8). */
+	/** Returns an independent copy, so a candidate or later layer can extend it freely. */
 	clone(): SkywayReservations {
-		return new SkywayReservations(this.occupiedPorts, this.pieces);
+		const copy = new SkywayReservations();
+		copy.ports = new Set(this.ports);
+		copy.pieces = this.pieces.slice();
+		copy.index = this.index.clone();
+		return copy;
 	}
 
-	/** Copies another reservation table's contents into this instance in place. */
-	copyFrom(source: SkywayReservations): void {
-		this.occupiedPorts.clear();
-		for (const port of source.occupiedPorts) this.occupiedPorts.add(port);
-		this.pieces.length = 0;
-		this.pieces.push(...source.pieces);
+	/** Takes over the contents of an accepted candidate, which must not change afterwards. */
+	adopt(accepted: SkywayReservations): void {
+		this.ports = accepted.ports;
+		this.pieces = accepted.pieces;
+		this.index = accepted.index;
+	}
+
+	/** True when both tables block exactly the same ports and deck envelopes. */
+	equals(other: SkywayReservations): boolean {
+		return (
+			this === other ||
+			(this.ports.size === other.ports.size &&
+				this.pieces.length === other.pieces.length &&
+				[...this.ports].every((port) => other.ports.has(port)) &&
+				this.pieces.every((piece, i) => samePiece(piece, other.pieces[i])))
+		);
 	}
 
 	/** Reserves a docking port key and appends all pieces of a built Run. */
 	reserveRun(run: SkywayRun, extraHalf = 0): void {
-		if (run.fromPort) this.occupiedPorts.add(run.fromPort);
-		if (run.toPort) this.occupiedPorts.add(run.toPort);
+		if (run.fromPort) this.ports.add(run.fromPort);
+		if (run.toPort) this.ports.add(run.toPort);
 		for (let i = 1; i < run.sections.length; i++) {
 			const prev = run.sections[i - 1];
 			const next = run.sections[i];
 			const half = Math.max(prev.left, prev.right, next.left, next.right) + extraHalf;
-			this.pieces.push({ a: prev.point, b: next.point, half, owner: run.key });
+			this.reserve({ a: prev.point, b: next.point, half, owner: run.key });
 		}
 	}
 
@@ -71,7 +87,7 @@ export class SkywayReservations {
 		}
 		const [cx, cz] = [(minX + maxX) * 0.5, (minZ + maxZ) * 0.5];
 		const half = Math.max(maxX - minX, maxZ - minZ) * 0.5;
-		this.pieces.push({ a: [cx, pad.y, cz], b: [cx, pad.y, cz], half, owner: pad.key });
+		this.reserve({ a: [cx, pad.y, cz], b: [cx, pad.y, cz], half, owner: pad.key });
 	}
 
 	/** Checks whether any section segment clashes with reserved pieces within clashGap meters. */
@@ -85,14 +101,27 @@ export class SkywayReservations {
 			const p0 = sections[i - 1];
 			const p1 = sections[i];
 			const half = Math.max(p0.left, p0.right, p1.left, p1.right) + extraHalf;
-			if (hitsPieces(p0.point, p1.point, half, this.pieces, clashGap, ignoreOwner)) return 'clash';
+			if (this.isBlocked(p0.point, p1.point, half, clashGap, ignoreOwner)) return 'clash';
 		}
 		return null;
 	}
 
-	/** Deterministic digest for skipping downstream sibling rebuilds when nothing changed. */
-	digest(): string {
-		return `${this.occupiedPorts.size}:${this.pieces.length}:${[...this.occupiedPorts].join(',')}`;
+	private reserve(piece: ReservedPiece): void {
+		this.pieces.push(piece);
+		this.index.insert(piece, segmentBounds(piece.a, piece.b, piece.half + clashMargin));
+	}
+
+	private isBlocked(
+		a: Vec3,
+		b: Vec3,
+		half: number,
+		clashGap: number,
+		ignored?: string | ReadonlySet<string>
+	): boolean {
+		return this.index.some(segmentBounds(a, b, half), (piece) => {
+			const own = typeof ignored === 'string' ? piece.owner === ignored : ignored?.has(piece.owner);
+			return !own && clashes(a, b, half, piece, clashGap);
+		});
 	}
 
 	private reservePatchRow(owner: string, prev: readonly Vec3[], next: readonly Vec3[]): void {
@@ -101,31 +130,39 @@ export class SkywayReservations {
 			const midA = midpoint3(prev[col - 1], next[col - 1]);
 			const midB = midpoint3(prev[col], next[col]);
 			const span = Math.max(distXZ(prev[col - 1], next[col - 1]), distXZ(prev[col], next[col]));
-			this.pieces.push({ a: midA, b: midB, half: Math.max(0.25, span * 0.5), owner });
+			this.reserve({ a: midA, b: midB, half: Math.max(0.25, span * 0.5), owner });
 		}
 	}
 }
 
-function hitsPieces(
-	a: Vec3,
-	b: Vec3,
-	half: number,
-	pieces: readonly ReservedPiece[],
-	clashGap: number,
-	ignoreOwner?: string | ReadonlySet<string>
-): boolean {
-	for (const piece of pieces) {
-		if (
-			typeof ignoreOwner === 'string' ? piece.owner === ignoreOwner : ignoreOwner?.has(piece.owner)
-		)
-			continue;
-		const closest = closestSegmentsXZ(a, b, piece.a, piece.b);
-		if (closest.distance > half + piece.half + clashMargin) continue;
-		const ya = a[1] + (b[1] - a[1]) * closest.s;
-		const yb = piece.a[1] + (piece.b[1] - piece.a[1]) * closest.t;
-		if (Math.abs(ya - yb) < clashGap) return true;
-	}
-	return false;
+/** True when two deck segments overlap in plan and sit less than `clashGap` apart vertically. */
+function clashes(a: Vec3, b: Vec3, half: number, piece: ReservedPiece, clashGap: number): boolean {
+	const closest = closestSegmentsXZ(a, b, piece.a, piece.b);
+	if (closest.distance > half + piece.half + clashMargin) return false;
+	const ya = a[1] + (b[1] - a[1]) * closest.s;
+	const yb = piece.a[1] + (piece.b[1] - piece.a[1]) * closest.t;
+	return Math.abs(ya - yb) < clashGap;
+}
+
+function samePiece(first: ReservedPiece, second: ReservedPiece): boolean {
+	return (
+		first === second ||
+		(first.owner === second.owner &&
+			first.half === second.half &&
+			first.a.every((value, axis) => value === second.a[axis]) &&
+			first.b.every((value, axis) => value === second.b[axis]))
+	);
+}
+
+/** Bounds around a segment, widened by `reach` and a rounding margin so no contact is missed. */
+function segmentBounds(a: Vec3, b: Vec3, reach: number): Rect2 {
+	const margin = reach + 1e-6;
+	return {
+		minX: Math.min(a[0], b[0]) - margin,
+		maxX: Math.max(a[0], b[0]) + margin,
+		minZ: Math.min(a[2], b[2]) - margin,
+		maxZ: Math.max(a[2], b[2]) + margin
+	};
 }
 
 function closestSegmentsXZ(p0: Vec3, p1: Vec3, q0: Vec3, q1: Vec3) {

@@ -8,6 +8,7 @@ import type { PathPlan } from '../paths/path-plan.ts';
 import type { Junction, Street } from '../paths/street-graph.ts';
 import { walkingDistances } from '../paths/walking-distance.ts';
 import type { GroundLink, Port, PortRef, UnitRef, Vec2 } from '../ports.ts';
+import { compareKeys } from './key-order.ts';
 
 /** Coordinate-free unit and ground walking topology exposed to external simulations. */
 export interface SkywayTopology {
@@ -155,7 +156,7 @@ function nearestNeighbors(
 		const dist = walkBetween(source, other, fromTree, toTree);
 		if (dist <= limits.maxWalk) hits.push({ to: other.unit, length: Math.round(dist * 100) / 100 });
 	}
-	hits.sort((a, b) => a.length - b.length || a.to.localeCompare(b.to));
+	hits.sort((a, b) => a.length - b.length || compareKeys(a.to, b.to));
 	return hits.slice(0, limits.neighbors);
 }
 

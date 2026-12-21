@@ -7,8 +7,9 @@ import type { CityUnit } from '../city/massing.ts';
 import type { LinkReport, Port, Vec3 } from '../ports.ts';
 import { buildChordSections, facingCos, type SampledRun, unitXZ } from './chord.ts';
 import { checkSectionsClear } from './clearance.ts';
+import type { SkywayWorldIndex } from './clearance-world.ts';
+import { compareKeys } from './key-order.ts';
 import { buildFacadeFlarePatches } from './patch.ts';
-import type { SkywayWorldIndex } from './pattern-requests.ts';
 import type { SkywayReservations } from './reservations.ts';
 import type { SkywaysInputs } from './skyway-options.ts';
 import type { SkywayCoreMarker, SkywayPatch, SkywayRun } from './skyway-plan.ts';
@@ -49,9 +50,9 @@ export function connectSpineShortcuts(
 ): void {
 	const flanks = sampleSpineFlanks(spine);
 	if (!flanks.length) return;
-	const units = target.world.clearance.units
+	const units = [...target.world.unitByKey.values()]
 		.filter((u) => u.landmass === landmass)
-		.sort((a, b) => a.key.localeCompare(b.key));
+		.sort((a, b) => compareKeys(a.key, b.key));
 	let linked = 0;
 	for (const unit of units) {
 		if (linked >= target.inputs.maxLinks) break;
@@ -97,9 +98,7 @@ function rankUnitPairs(
 	unit: CityUnit,
 	flanks: readonly SpineFlank[]
 ): ShortcutPair[] {
-	const ports = [...target.world.portByKey.values()].filter(
-		(p) => p.unit === unit.key && p.kind !== 'core' && p.kind !== 'ground'
-	);
+	const ports = target.world.docksByUnit.get(unit.key) ?? [];
 	const maxDist = Math.min(target.inputs.maxSpan, limits.maxReach);
 	const list = ports.flatMap((port) =>
 		flanks.flatMap((flank) => {

@@ -6,7 +6,7 @@
 import type { Section, Vec2 } from '../ports.ts';
 import { sampleGround } from '../terrain/waterline.ts';
 import { checkSectionsClear } from './clearance.ts';
-import type { SkywayWorldIndex } from './pattern-requests.ts';
+import type { SkywayWorldIndex } from './clearance-world.ts';
 import type { SkywayReservations } from './reservations.ts';
 import type { SkywaysInputs } from './skyway-options.ts';
 import type { SkywayLayerPlan, SkywayRun, SkywayUpstream } from './skyway-plan.ts';
@@ -57,7 +57,7 @@ export function buildSpineLayer(
 		const corrs = findSpineCorridors(edges, upstream.pathPlan, upstream.surface);
 		const staged = fitLandSpine(ctx, land, corrs);
 		if (!staged) continue;
-		ctx.reservations.copyFrom(staged.reservations);
+		ctx.reservations.adopt(staged.reservations);
 		ctx.runs.push(...staged.runs);
 		ctx.patches.push(...staged.patches);
 		ctx.cores.push(...staged.cores);

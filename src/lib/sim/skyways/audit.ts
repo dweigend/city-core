@@ -4,12 +4,8 @@
  */
 
 import type { LinkReason } from '../ports.ts';
-import {
-	type ClearanceWorld,
-	checkPatchClear,
-	checkPolygonClear,
-	checkSectionsClear
-} from './clearance.ts';
+import { checkPatchClear, checkPolygonClear, checkSectionsClear } from './clearance.ts';
+import type { ClearanceWorld } from './clearance-world.ts';
 import { SkywayReservations } from './reservations.ts';
 import type { SkywayLayerPlan, SkywayPlan, SkywayRun } from './skyway-plan.ts';
 

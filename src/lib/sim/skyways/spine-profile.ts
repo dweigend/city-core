@@ -6,7 +6,8 @@
 import type { Section } from '../ports.ts';
 import type { TerrainSurface } from '../terrain/terrain-surface.ts';
 import { sampleGround } from '../terrain/waterline.ts';
-import { type ClearanceWorld, checkSectionsClear } from './clearance.ts';
+import { checkSectionsClear } from './clearance.ts';
+import type { ClearanceWorld } from './clearance-world.ts';
 import type { SkywayReservations } from './reservations.ts';
 import type { SkywaysInputs } from './skyway-options.ts';
 import type { SkywayRun } from './skyway-plan.ts';

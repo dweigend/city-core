@@ -7,8 +7,8 @@ import type { CityUnit } from '../city/massing.ts';
 import type { LinkReport, Port, Section } from '../ports.ts';
 import { buildChordSections, facingCos, type SampledRun, unitXZ } from './chord.ts';
 import { checkSectionsClear } from './clearance.ts';
+import type { SkywayWorldIndex } from './clearance-world.ts';
 import { buildFacadeFlarePatches } from './patch.ts';
-import type { SkywayWorldIndex } from './pattern-requests.ts';
 import type { SkywayReservations } from './reservations.ts';
 import type { SkywaysInputs } from './skyway-options.ts';
 import type { SkywayPatch, SkywayRun } from './skyway-plan.ts';
@@ -54,9 +54,7 @@ export function attachSpiralDocks(
 	spiral: SkywayRun,
 	tower: CityUnit
 ): number {
-	const ports = [...target.world.portByKey.values()].filter(
-		(p) => p.unit === tower.key && p.kind !== 'core' && p.kind !== 'ground'
-	);
+	const ports = target.world.docksByUnit.get(tower.key) ?? [];
 	const dockedLevels = new Set<number>();
 	let count = 0;
 	for (const port of ports) {

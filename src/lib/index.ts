@@ -104,11 +104,8 @@ export type {
 export { hashSeed, resolveSeed, rng } from './sim/seeded-random.ts';
 export type { AdapterKind, AdapterOptions, AdapterResult } from './sim/skyways/adapter.ts';
 export { auditSkywayPlan, type SkywayAudit } from './sim/skyways/audit.ts';
-export {
-	type ClearanceCheckOptions,
-	type ClearanceWorld,
-	createClearanceWorld
-} from './sim/skyways/clearance.ts';
+export type { ClearanceCheckOptions } from './sim/skyways/clearance.ts';
+export { type ClearanceWorld, createClearanceWorld } from './sim/skyways/clearance-world.ts';
 export {
 	type SkywayMetrics,
 	type SkywayPattern,

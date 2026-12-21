@@ -8,8 +8,8 @@ import type { CityUnit } from '../city/massing.ts';
 import type { LinkReport, Port } from '../ports.ts';
 import { buildChordSections, unitXZ } from './chord.ts';
 import { checkSectionsClear } from './clearance.ts';
+import type { SkywayWorldIndex } from './clearance-world.ts';
 import { buildFacadeFlarePatches } from './patch.ts';
-import type { SkywayWorldIndex } from './pattern-requests.ts';
 import type { SkywayReservations } from './reservations.ts';
 import {
 	collectTagCandidates,

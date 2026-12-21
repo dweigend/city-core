@@ -3,7 +3,7 @@
 import type { LinkReport, Vec3 } from '../ports.ts';
 import { buildChordSections, facingCos, unitXZ } from './chord.ts';
 import { checkSectionsClear } from './clearance.ts';
-import type { SkywayWorldIndex } from './pattern-requests.ts';
+import type { SkywayWorldIndex } from './clearance-world.ts';
 import type { SkywayReservations } from './reservations.ts';
 import type { SkywaysInputs } from './skyway-options.ts';
 import type { SkywayRun } from './skyway-plan.ts';

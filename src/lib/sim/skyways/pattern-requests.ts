@@ -3,22 +3,15 @@
  * against shared port and 3D envelope reservations, emitting Runs, flare Patches, Cores, and Reports.
  */
 
-import type { CityUnit } from '../city/massing.ts';
 import type { LinkReason, LinkReport, LinkRequest, Port } from '../ports.ts';
 import { fitPortAdapter } from './adapter.ts';
 import { buildChordSections, facingCos, unitXZ } from './chord.ts';
-import { type ClearanceWorld, checkSectionsClear } from './clearance.ts';
+import { checkSectionsClear } from './clearance.ts';
+import type { SkywayWorldIndex } from './clearance-world.ts';
 import { buildFacadeFlarePatches } from './patch.ts';
 import type { SkywayReservations } from './reservations.ts';
 import type { SkywaysInputs } from './skyway-options.ts';
 import type { SkywayCoreMarker, SkywayLayerPlan, SkywayPatch, SkywayRun } from './skyway-plan.ts';
-
-/** Lookup maps shared across all sibling layers during one planning pass. */
-export interface SkywayWorldIndex {
-	readonly clearance: ClearanceWorld;
-	readonly portByKey: ReadonlyMap<string, Port>;
-	readonly unitByKey: ReadonlyMap<string, CityUnit>;
-}
 
 interface RouteContext {
 	readonly world: SkywayWorldIndex;
