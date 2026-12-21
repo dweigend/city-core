@@ -1,33 +1,19 @@
 /** Binds Skyways structure edits, A8 style uniforms, live load pulsing, and audit readouts to lil-gui. */
 
 import type { GUI } from 'three/addons/libs/lil-gui.module.min.js';
-import type { City, CityRenderer, CityScene, Paths, Skyways, SkywaysStyle, Terrain } from '#lib';
-
-/** Minimal orbit handle exposed to the Skyways lab controls. */
-export interface SkywaysOrbit {
-	view: 'Overview' | 'Close-Up' | 'Low Deck';
-	place(): void;
-}
+import type { CityRenderer, CityScene, Skyways, SkywaysStyle } from '#lib';
 
 interface LabTargets {
 	readonly gui: GUI;
 	readonly renderer: CityRenderer;
 	readonly scene: CityScene;
 	readonly skyways: Skyways;
-	readonly city: City;
-	readonly paths: Paths;
-	readonly terrain?: Terrain;
-	readonly orbit: SkywaysOrbit;
 }
 
 const colorModes: SkywaysStyle['colorMode'][] = ['material', 'grade', 'load', 'layer'];
 
 /** Populates the Skyways lab GUI and returns a per-frame metrics refresh callback. */
 export function mountSkywaysControls(targets: LabTargets): () => void {
-	targets.gui
-		.add(targets.orbit, 'view', ['Overview', 'Close-Up', 'Low Deck'])
-		.name('View')
-		.onChange(targets.orbit.place);
 	addStructureFolder(targets);
 	addStyleFolder(targets);
 	return addMetricsFolder(targets);
@@ -69,68 +55,19 @@ function addStructureFolder({ gui, scene, skyways }: LabTargets): void {
 
 function addStyleFolder({ gui, renderer, skyways }: LabTargets): void {
 	const style = renderer.skywaysStyle;
-	const state = {
-		visible: style.visible,
-		opacity: style.opacity,
-		colorMode: style.colorMode,
-		sectionCut: style.sectionY !== null,
-		sectionY: 28,
-		cores: style.cores,
-		ports: style.ports,
-		pulseLoads: createLoadPulser(skyways)
+	const cut = { active: style.sectionY !== null, height: 28 };
+	const applyCut = () => {
+		style.sectionY = cut.active ? cut.height : null;
 	};
 	const folder = gui.addFolder('Skyways Style (A8)');
-	bindStyleSwitches(folder, style, state);
-	folder
-		.add(state, 'opacity', 0.1, 1, 0.05)
-		.name('Opacity')
-		.onChange((v: number) => {
-			style.opacity = v;
-		});
-	folder
-		.add(state, 'colorMode', colorModes)
-		.name('Color mode')
-		.onChange((v: SkywaysStyle['colorMode']) => {
-			style.colorMode = v;
-		});
-	folder
-		.add(state, 'sectionY', 6, 60, 1)
-		.name('Section Y (m)')
-		.onChange((y: number) => {
-			if (state.sectionCut) style.sectionY = y;
-		});
-	folder.add(state, 'pulseLoads').name('Pulse loads (A8)');
-}
-
-function bindStyleSwitches(
-	folder: GUI,
-	style: SkywaysStyle,
-	state: { visible: boolean; sectionCut: boolean; sectionY: number; cores: boolean; ports: boolean }
-): void {
-	folder
-		.add(state, 'visible')
-		.name('Visible')
-		.onChange((v: boolean) => {
-			style.visible = v;
-		});
-	folder
-		.add(state, 'sectionCut')
-		.name('Section Y cut')
-		.onChange((on: boolean) => {
-			style.sectionY = on ? state.sectionY : null;
-		});
-	folder
-		.add(state, 'cores')
-		.name('Show cores')
-		.onChange((v: boolean) => {
-			style.cores = v;
-		});
-	folder
-		.add(state, 'ports')
-		.name('Show ports')
-		.onChange((v: boolean) => {
-			style.ports = v;
-		});
+	folder.add(style, 'visible').name('Visible');
+	folder.add(cut, 'active').name('Section Y cut').onChange(applyCut);
+	folder.add(cut, 'height', 6, 60, 1).name('Section Y (m)').onChange(applyCut);
+	folder.add(style, 'cores').name('Show cores');
+	folder.add(style, 'ports').name('Show ports');
+	folder.add(style, 'opacity', 0.1, 1, 0.05).name('Opacity');
+	folder.add(style, 'colorMode', colorModes).name('Color mode');
+	folder.add({ pulse: createLoadPulser(skyways) }, 'pulse').name('Pulse loads (A8)');
 }
 
 function createLoadPulser(skyways: Skyways): () => void {

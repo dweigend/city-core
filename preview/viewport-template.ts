@@ -104,6 +104,23 @@ export function releaseOnce(release: (() => Promise<void>) | undefined): () => P
 	};
 }
 
+/**
+ * Reports a failing frame once and keeps the loop alive, so undoing the edit that caused it brings
+ * the picture back. The playground shell shows reported errors.
+ */
+export function guardFrame(draw: (now: number) => void): (now: number) => void {
+	let failing = false;
+	return (now) => {
+		try {
+			draw(now);
+			failing = false;
+		} catch (error) {
+			if (!failing) reportError(error);
+			failing = true;
+		}
+	};
+}
+
 /** Applies the current layout and subsequent breakpoint changes until the caller unsubscribes. */
 export function watchMobileLayout(apply: (mobile: boolean) => void): () => void {
 	const query = window.matchMedia(`(max-width: ${mobileWidth}px)`);
@@ -148,7 +165,8 @@ function buildCamera(renderer: CityRenderer) {
 
 function addRendererStats(gui: GUI, renderer: CityRenderer) {
 	const info = gui.addFolder('renderer.stats');
-	const metrics = { drawCalls: 0, frameMs: 0 };
+	const metrics = { backend: renderer.backend ?? '', drawCalls: 0, frameMs: 0 };
+	info.add(metrics, 'backend').disable();
 	const calls = info.add(metrics, 'drawCalls').disable();
 	const time = info.add(metrics, 'frameMs').decimals(frameTimeDecimals).disable();
 	return () => {
@@ -188,17 +206,20 @@ function startFrameLoop(
 	function request(): void {
 		if (!frame) frame = requestAnimationFrame(animate);
 	}
-	function animate(): void {
+	const draw = guardFrame(() => {
+		controls.update();
+		renderer.render(scene, camera);
+		updateStats();
+		stats.update();
+	});
+	function animate(now: number): void {
 		frame = 0;
 		if (!renderer.domElement.isConnected) {
 			onDetach();
 			return;
 		}
 		if (!onDemand) request();
-		controls.update();
-		renderer.render(scene, camera);
-		updateStats();
-		stats.update();
+		draw(now);
 	}
 	if (onDemand) {
 		scene.addEventListener('change', request);

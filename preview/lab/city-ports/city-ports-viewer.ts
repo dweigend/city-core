@@ -1,66 +1,29 @@
-/** Mounts the CPU massing & ports verification lab inside #viewport with live lil-gui controls. */
+/** Mounts the CPU massing and ports lab inside #viewport with live lil-gui controls. */
 
-import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import type { GUI } from 'three/addons/libs/lil-gui.module.min.js';
-import { Color, DirectionalLight, PerspectiveCamera } from 'three/webgpu';
-import { City, CityRenderer, type CityScene, Paths, type PortKind } from '#lib';
-import {
-	mobileWidth,
-	mountViewportPanels,
-	releaseOnce,
-	startRenderer
-} from '../../viewport-template.ts';
+import { City, type CityRenderer, type CityScene, Paths, type PortKind } from '#lib';
+import { type CityViewer, mountCityViewer, requireLayer } from '../../city-viewer.ts';
 
-const viewport = { panel: 248, fov: 45, near: 2, far: 1800, sky: 0xeeebe4 };
-const poses = {
+const views = {
 	Overview: { eye: [145, 165, 175], target: [-6, 16, 0] },
 	'Close-Up': { eye: [28, 42, 92], target: [4, 14, 34] }
 } as const;
-type Pose = keyof typeof poses;
 
 /** Mounts a CityScene with active massing and derived ports. Export dispose from the script. */
-export async function createCityPortsLab(scene: CityScene): Promise<{ dispose(): Promise<void> }> {
-	const container = document.getElementById('viewport');
-	if (!container) throw new Error('Missing #viewport');
-	const city = scene.children.find((child) => child instanceof City);
-	const paths = scene.children.find((child) => child instanceof Paths);
-	if (!city || !paths) throw new RangeError('City Ports lab needs sibling Paths and City');
-	const renderer = new CityRenderer({ container });
-	const host = await startRenderer(renderer, () => renderer.dispose());
-	const panels = mountViewportPanels(host, 'City Massing & Ports', viewport.panel);
-	const orbit = mountOrbit(host, renderer);
-	let stop: (() => void) | undefined;
-	const dispose = releaseOnce(async () => {
-		stop?.();
-		scene.pause();
-		orbit.dispose();
-		panels.dispose();
-		await renderer.dispose();
-	});
-	try {
-		configureRenderer(renderer);
-		const updateMetrics = addControls(panels.gui, renderer, scene, city, paths, orbit);
-		stop = startFrames(renderer, scene, orbit, panels, updateMetrics, dispose);
-		return { dispose };
-	} catch (error) {
-		await dispose();
-		throw error;
-	}
-}
-
-function configureRenderer(renderer: CityRenderer): void {
-	renderer.gridStyle.visible = false;
-	renderer.spaceStyle.visible = false;
-	renderer.cityStyle.ports = true;
-	renderer.terrainStyle.contours = 0.12;
-	renderer.threeScene.fog = null;
-	renderer.threeScene.background = new Color(viewport.sky);
-	renderer.threeScene.traverse((light) => {
-		if (!(light instanceof DirectionalLight) || !light.castShadow) return;
-		light.shadow.camera.left = -180;
-		light.shadow.camera.right = 180;
-		light.shadow.camera.top = 180;
-		light.shadow.camera.bottom = -180;
+export function createCityPortsLab(scene: CityScene): Promise<CityViewer> {
+	return mountCityViewer(scene, {
+		title: 'City Massing & Ports',
+		views,
+		setup(renderer, gui) {
+			renderer.cityStyle.ports = true;
+			return addControls(
+				gui,
+				renderer,
+				scene,
+				requireLayer(scene, City),
+				requireLayer(scene, Paths)
+			);
+		}
 	});
 }
 
@@ -69,10 +32,8 @@ function addControls(
 	renderer: CityRenderer,
 	scene: CityScene,
 	city: City,
-	paths: Paths,
-	orbit: ReturnType<typeof mountOrbit>
+	paths: Paths
 ): () => void {
-	gui.add(orbit, 'view', ['Overview', 'Close-Up']).name('View').onChange(orbit.place);
 	const state = {
 		minFloors: city.massing?.minFloors ?? 2,
 		maxFloors: city.massing?.maxFloors ?? 14,
@@ -128,60 +89,4 @@ function addMetrics(gui: GUI, city: City, paths: Paths, renderer: CityRenderer):
 		counts.draws = String(renderer.stats.drawCalls);
 		for (const controller of controllers) controller.updateDisplay();
 	};
-}
-
-function startFrames(
-	renderer: CityRenderer,
-	scene: CityScene,
-	orbit: ReturnType<typeof mountOrbit>,
-	panels: ReturnType<typeof mountViewportPanels>,
-	updateMetrics: () => void,
-	dispose: () => Promise<void>
-): () => void {
-	let frame = requestAnimationFrame(animate);
-	return () => cancelAnimationFrame(frame);
-
-	function animate(): void {
-		if (!renderer.domElement.isConnected) return void dispose();
-		try {
-			orbit.controls.update();
-			renderer.render(scene, orbit.camera);
-			updateMetrics();
-			panels.stats.update();
-			frame = requestAnimationFrame(animate);
-		} catch (error) {
-			void dispose();
-			throw error;
-		}
-	}
-}
-
-function mountOrbit(host: HTMLElement, renderer: CityRenderer) {
-	const camera = new PerspectiveCamera(viewport.fov, 1, viewport.near, viewport.far);
-	const controls = new OrbitControls(camera, renderer.domElement);
-	controls.enableDamping = true;
-	const state = { view: 'Overview' as Pose, camera, controls, place, dispose };
-	function resize(): void {
-		const width = Math.max(host.clientWidth, 1);
-		const height = Math.max(host.clientHeight, 1);
-		renderer.setSize(width, height);
-		camera.aspect = width / height;
-		camera.updateProjectionMatrix();
-	}
-	function place(): void {
-		const pose = poses[state.view];
-		const scale = host.clientWidth <= mobileWidth ? 1.15 : 1;
-		camera.position.set(pose.eye[0] * scale, pose.eye[1] * scale, pose.eye[2] * scale);
-		controls.target.set(pose.target[0], pose.target[1], pose.target[2]);
-		controls.update();
-	}
-	const observer = new ResizeObserver(resize);
-	observer.observe(host);
-	resize();
-	place();
-	function dispose(): void {
-		observer.disconnect();
-		controls.dispose();
-	}
-	return state;
 }

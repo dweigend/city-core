@@ -84,7 +84,10 @@ body:has(.playground-shell) {
 	overflow: hidden;
 }
 .playground-shell .error-bar {
-	padding: 6px 12px;
+	position: fixed;
+	inset: auto 0 0;
+	z-index: 7;
+	padding: 6px 72px 6px 12px;
 	background: #3b1f24;
 	border-top: 1px solid #6b2c35;
 	color: #ffb3ba;

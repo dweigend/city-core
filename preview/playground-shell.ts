@@ -4,6 +4,7 @@ import type { EditorView } from 'codemirror';
 import { createCodeEditor } from './code-editor.ts';
 import {
 	createPlaygroundRunner,
+	errorMessage,
 	type PlaygroundModules,
 	type PlaygroundRunner
 } from './script-runner.ts';
@@ -33,7 +34,12 @@ export function mountPlaygroundShell(target: HTMLElement, options: PlaygroundOpt
 	const splitter = requiredElement(shell, '.splitter');
 	const errorBar = requiredElement(shell, '.error-bar');
 	const runner = createPlaygroundRunner(requiredElement(shell, '#viewport'), options.extraModules);
-	const { run, scheduleRun, cancelRun } = createDebouncedRun(runner, errorBar);
+	const showError = (message: string | null) => {
+		errorBar.textContent = message;
+		errorBar.hidden = message === null;
+	};
+	const { run, scheduleRun, cancelRun } = createDebouncedRun(runner, showError);
+	const stopErrors = watchRuntimeErrors(showError);
 
 	bindSplitter(shell, pane, splitter);
 	if (options.title !== undefined) document.title = options.title;
@@ -50,6 +56,7 @@ export function mountPlaygroundShell(target: HTMLElement, options: PlaygroundOpt
 	void run(editor);
 	return () => {
 		stopLayout();
+		stopErrors();
 		cancelRun();
 		runner.stop();
 		editor.destroy();
@@ -72,14 +79,14 @@ function createLayout(): HTMLElement {
 				</div>
 			</header>
 			<div class="editor-host"></div>
-			<div class="error-bar" role="alert" hidden></div>
 		</section>
 		<hr class="splitter" aria-orientation="vertical">
 		<section class="viewport-pane" aria-label="Live WebGPU viewport">
 			<div id="viewport" class="viewport"></div>
 			<button type="button" class="toggle-btn" aria-controls="playground-editor"
 				aria-label="Toggle code editor">&lt;/&gt;</button>
-		</section>`;
+		</section>
+		<div class="error-bar" role="alert" hidden></div>`;
 	return shell;
 }
 
@@ -135,7 +142,22 @@ function bindSplitter(shell: HTMLElement, pane: HTMLElement, splitter: HTMLEleme
 	splitter.onlostpointercapture = () => shell.classList.remove('dragging');
 }
 
-function createDebouncedRun(runner: PlaygroundRunner, errorBar: HTMLElement) {
+/** Shows errors thrown after a successful start, in frames, controls or pending promises. */
+function watchRuntimeErrors(show: (message: string) => void): () => void {
+	const onError = ({ error }: ErrorEvent) => {
+		// Browser notices such as ResizeObserver loops carry no error object.
+		if (error) show(errorMessage(error));
+	};
+	const onRejection = ({ reason }: PromiseRejectionEvent) => show(errorMessage(reason));
+	window.addEventListener('error', onError);
+	window.addEventListener('unhandledrejection', onRejection);
+	return () => {
+		window.removeEventListener('error', onError);
+		window.removeEventListener('unhandledrejection', onRejection);
+	};
+}
+
+function createDebouncedRun(runner: PlaygroundRunner, showError: (message: string | null) => void) {
 	let timer: ReturnType<typeof setTimeout>;
 	let revision = 0;
 
@@ -143,9 +165,7 @@ function createDebouncedRun(runner: PlaygroundRunner, errorBar: HTMLElement) {
 		clearTimeout(timer);
 		const current = ++revision;
 		const error = await runner.run(editor.state.doc.toString());
-		if (current !== revision) return;
-		errorBar.textContent = error;
-		errorBar.hidden = error === null;
+		if (current === revision) showError(error);
 	}
 
 	function scheduleRun(editor: EditorView): void {

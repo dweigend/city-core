@@ -135,6 +135,7 @@ async function release(dispose?: () => void | Promise<void>): Promise<void> {
 	}
 }
 
-function errorMessage(error: unknown): string {
+/** Text shown to the user for any thrown value. */
+export function errorMessage(error: unknown): string {
 	return error instanceof Error ? error.message : String(error);
 }

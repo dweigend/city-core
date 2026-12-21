@@ -16,6 +16,7 @@ city-core/
 │   ├── playground-shell.ts    Shared split-view TypeScript editor and WebGPU viewport
 │   ├── playground-shell.css   Shared playground styles
 │   ├── viewport-template.ts   Renderer start, camera, controls, GUI, frame loop and one-time teardown for viewers
+│   ├── city-viewer.ts         Shared orbit views, panels and frames of the city and skyways labs
 │   ├── code-editor.ts         CodeMirror TypeScript editor
 │   ├── script-imports.ts      TypeScript transpiler and per-run virtual module bindings
 │   ├── script-runner.ts       Script runner and cleanup queue
@@ -92,7 +93,7 @@ Every demo under `preview/` and `preview/lab/<name>/`, and every experiment unde
 
 Editable scripts may import the virtual modules `'city-core'`, `'city-template'`, `'three'`, `'three/webgpu'`, `'three/tsl'`, `'three/addons/controls/OrbitControls.js'`, `'three/addons/libs/stats.module.js'`, and `'three/addons/libs/lil-gui.module.min.js'` (plus per-run `'city-frames'` prepended automatically for `requestAnimationFrame` cleanup), and must `export { dispose }` so re-runs tear down WebGPU and animation loops cleanly. Preview Svelte components use Svelte 5 runes (`runes: true` in `vite.config.ts`).
 
-The City Flow lab at `/lab/city-flow` runs the editable `city-flow-script.txt` with `city-core` and the virtual `city-flow-viewer` binding. `city-districts.ts` builds the district tree. The viewer owns its perspective orbit, overview and river views, frame loop and disposal. `city-flow-controls.ts` and `city-flow-edits.ts` bind the viewport settings, local edits and metrics.
+The City Flow lab at `/lab/city-flow` runs the editable `city-flow-script.txt` with `city-core` and the virtual `city-flow-viewer` binding. `city-districts.ts` builds the district tree. `city-viewer.ts` supplies orbit, views, frame loop and disposal. `city-flow-controls.ts` and `city-flow-edits.ts` bind the viewport settings, local edits and metrics.
 
 The City Massing & Ports lab at `/lab/city-ports` runs the editable `city-ports-script.txt` with `city-ports-viewer` and `city-districts.ts` to verify opt-in `City.massing` tiers, derived facade/terrace/roof/core ports, `Paths` ground street ports and the live `cityStyle.ports` draw switch.
 

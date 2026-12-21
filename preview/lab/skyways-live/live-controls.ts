@@ -1,106 +1,53 @@
 /** Binds closed-loop playback, demand scaling, replay verification, and A8 style to lil-gui. */
 
 import type { GUI } from 'three/addons/libs/lil-gui.module.min.js';
-import type { City, CityRenderer, Paths, Skyways, SkywaysStyle, Terrain } from '#lib';
+import type { CityRenderer, Skyways, SkywaysStyle } from '#lib';
 import type { LiveTickOutput } from './live-sim.ts';
 
-/** Minimal orbit handle exposed to the live Skyways controls. */
-export interface LiveOrbit {
-	view: 'Overview' | 'Close-Up';
-	place(): void;
-}
-
-/** Control hooks supplied by live-viewer.ts to drive the closed-loop host. */
-export interface LiveControlsHost {
-	readonly gui: GUI;
-	readonly renderer: CityRenderer;
+/** Closed loop between the simulated host and the live Skyways layer. */
+export interface LiveLoop {
 	readonly skyways: Skyways;
-	readonly city: City;
-	readonly paths: Paths;
-	readonly terrain?: Terrain;
-	readonly orbit: LiveOrbit;
+	/** Runs a tick at a fixed pace while true. */
 	playing: boolean;
-	stepOnce(): LiveTickOutput;
-	resetLoop(): void;
+	readonly lastOutput: LiveTickOutput | undefined;
+	stepOnce(): void;
+	reset(): void;
 	setDemand(scale: number): void;
-	lastOutput(): LiveTickOutput | undefined;
 }
 
 const colorModes: SkywaysStyle['colorMode'][] = ['load', 'material', 'grade', 'layer'];
 
 /** Mounts live loop controls and returns a per-frame metrics refresh callback. */
-export function mountLiveControls(host: LiveControlsHost): () => void {
-	host.gui
-		.add(host.orbit, 'view', ['Overview', 'Close-Up'])
-		.name('View')
-		.onChange(host.orbit.place);
-	addLoopFolder(host);
-	addStyleFolder(host);
-	return addMetricsFolder(host);
+export function mountLiveControls(gui: GUI, renderer: CityRenderer, loop: LiveLoop): () => void {
+	addLoopFolder(gui, loop);
+	const { skywaysStyle: style } = renderer;
+	const folder = gui.addFolder('Skyways Style (A8)');
+	folder.add(style, 'colorMode', colorModes).name('Color mode');
+	folder.add(style, 'opacity', 0.1, 1, 0.05).name('Opacity');
+	folder.add(style, 'cores').name('Show cores');
+	folder.add(style, 'ports').name('Show ports');
+	return addMetricsFolder(gui, renderer, loop);
 }
 
-function addLoopFolder(host: LiveControlsHost): void {
-	const state = {
-		playing: host.playing,
+function addLoopFolder(gui: GUI, loop: LiveLoop): void {
+	const actions = {
 		demand: 1,
-		step1: () => host.stepOnce(),
 		step5: () => {
-			for (let i = 0; i < 5; i++) host.stepOnce();
-		},
-		reset: () => host.resetLoop()
+			for (let i = 0; i < 5; i++) loop.stepOnce();
+		}
 	};
-	const folder = host.gui.addFolder('Live Host Loop');
+	const folder = gui.addFolder('Live Host Loop');
+	folder.add(loop, 'playing').name('Auto-tick');
 	folder
-		.add(state, 'playing')
-		.name('Auto-tick')
-		.onChange((v: boolean) => {
-			host.playing = v;
-		});
-	folder
-		.add(state, 'demand', 0.5, 2.5, 0.25)
+		.add(actions, 'demand', 0.5, 2.5, 0.25)
 		.name('Demand scale')
-		.onChange((v: number) => host.setDemand(v));
-	folder.add(state, 'step1').name('Step 1 tick');
-	folder.add(state, 'step5').name('Step 5 ticks');
-	folder.add(state, 'reset').name('Reset (tick 0)');
+		.onChange((scale: number) => loop.setDemand(scale));
+	folder.add(loop, 'stepOnce').name('Step 1 tick');
+	folder.add(actions, 'step5').name('Step 5 ticks');
+	folder.add(loop, 'reset').name('Reset (tick 0)');
 }
 
-function addStyleFolder(host: LiveControlsHost): void {
-	const style = host.renderer.skywaysStyle;
-	const state = {
-		colorMode: style.colorMode,
-		opacity: style.opacity,
-		cores: style.cores,
-		ports: style.ports
-	};
-	const folder = host.gui.addFolder('Skyways Style (A8)');
-	folder
-		.add(state, 'colorMode', colorModes)
-		.name('Color mode')
-		.onChange((v: SkywaysStyle['colorMode']) => {
-			style.colorMode = v;
-		});
-	folder
-		.add(state, 'opacity', 0.1, 1, 0.05)
-		.name('Opacity')
-		.onChange((v: number) => {
-			style.opacity = v;
-		});
-	folder
-		.add(state, 'cores')
-		.name('Show cores')
-		.onChange((v: boolean) => {
-			style.cores = v;
-		});
-	folder
-		.add(state, 'ports')
-		.name('Show ports')
-		.onChange((v: boolean) => {
-			style.ports = v;
-		});
-}
-
-function addMetricsFolder(host: LiveControlsHost): () => void {
+function addMetricsFolder(gui: GUI, renderer: CityRenderer, loop: LiveLoop): () => void {
 	const m = {
 		tick: '0',
 		activeLinks: '0',
@@ -111,15 +58,15 @@ function addMetricsFolder(host: LiveControlsHost): () => void {
 		loadRev: '0',
 		draws: '0'
 	};
-	const folder = host.gui.addFolder('Live Metrics');
+	const folder = gui.addFolder('Live Metrics');
 	const ctrls = Object.keys(m).map((k) => folder.add(m, k as keyof typeof m).disable());
 	let lastGeoRev = -1;
 	return () => {
-		const plan = host.skyways.plan;
-		const out = host.lastOutput();
+		const plan = loop.skyways.plan;
+		const out = loop.lastOutput;
 		if (plan.revision !== lastGeoRev) {
 			lastGeoRev = plan.revision;
-			m.auditHits = String(auditCount(host.skyways));
+			m.auditHits = String(auditCount(loop.skyways));
 		}
 		m.tick = String(out?.tick ?? 0);
 		m.activeLinks = String(out?.activeLinks ?? 0);
@@ -127,7 +74,7 @@ function addMetricsFolder(host: LiveControlsHost): () => void {
 		m.meanDist = `${(out?.meanDist ?? 0).toFixed(1)} m`;
 		m.geoRev = String(plan.revision);
 		m.loadRev = String(plan.loadRevision);
-		m.draws = String(host.renderer.stats.drawCalls);
+		m.draws = String(renderer.stats.drawCalls);
 		for (const ctrl of ctrls) ctrl.updateDisplay();
 	};
 }
