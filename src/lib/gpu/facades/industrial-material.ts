@@ -1,22 +1,6 @@
 /** Industrial facade shading for the baked hull, members and opaque or clear glazing streams. */
 
-import {
-	attribute,
-	color,
-	Fn,
-	float,
-	fract,
-	fwidth,
-	hash,
-	If,
-	mix,
-	property,
-	smoothstep,
-	uniform,
-	uv,
-	vec2,
-	vec3
-} from 'three/tsl';
+import { attribute, Fn, float, fwidth, If, mix, property, uniform, uv, vec3 } from 'three/tsl';
 import { FrontSide, MeshStandardNodeMaterial, type Node } from 'three/webgpu';
 import type { EnvelopeAttributes } from '../../sim/envelope/envelope-scope.ts';
 import { CLADDING_KINDS, grammars, MaterialRole as Role } from '../../sim/grammars/index.ts';
@@ -26,13 +10,8 @@ import {
 } from '../../sim/grammars/industrial/industrial-surfaces.ts';
 import { hashSeed } from '../../sim/seeded-random.ts';
 import { type FacadeShading, INSTANCE_TONE } from './facade-shading.ts';
-import {
-	claddingFactor,
-	distantReflectance,
-	groundShade,
-	hashSalt,
-	seam
-} from './facade-surface.ts';
+import { claddingFactor, distantReflectance, groundShade, seam } from './facade-surface.ts';
+import { DistantWall } from './industrial-distant.ts';
 import { clearGlass, frameMask, parallaxGlass, slattedDoor } from './industrial-glass.ts';
 import { IndustrialPalette } from './industrial-palettes.ts';
 
@@ -40,16 +19,16 @@ type Scalar = Node<'float'>;
 type Albedo = Node<'vec3'>;
 type PaletteLookup = IndustrialPalette['lookup'];
 
-/** Role followed by tone/finish, pane size/shape or distant bay/storey counts. */
+/** Role followed by tone/finish, pane size/shape or distant bay/storey sizes and counts. */
 const meta = attribute<'vec4'>('matMeta', 'vec4');
-const WARM_LAMP = color(0xf0c98a).rgb;
 
-/** Owns the industrial materials and the live cladding, palette and seed uniforms (A8). */
+/** Owns the industrial materials and the live cladding, palette, distant wall and seed uniforms (A8). */
 export class IndustrialShading implements FacadeShading {
 	readonly opaque: MeshStandardNodeMaterial;
 	readonly glass: MeshStandardNodeMaterial;
 	readonly distant?: MeshStandardNodeMaterial;
 	private readonly palette = new IndustrialPalette();
+	private readonly wall = new DistantWall();
 	private readonly claddingIndex = uniform(0);
 	private readonly detailSeed = uniform(0);
 	private readonly reflectance = uniform(1);
@@ -60,7 +39,10 @@ export class IndustrialShading implements FacadeShading {
 		const palette = this.palette.lookup;
 		const tone = instanced ? attribute<'float'>(INSTANCE_TONE, 'float') : float(-1);
 		this.opaque = opaqueMaterial(palette, this.claddingIndex, this.detailSeed, tone);
-		if (instanced) this.distant = distantMaterial(palette, this.reflectance, this.detailSeed, tone);
+		if (instanced) {
+			const { wall, reflectance, detailSeed } = this;
+			this.distant = distantMaterial(wall, palette, reflectance, detailSeed, tone);
+		}
 		this.glass = instanced ? this.opaque : clearGlass(meta, palette('glass'), palette('frame'));
 	}
 
@@ -68,6 +50,7 @@ export class IndustrialShading implements FacadeShading {
 	setValues(params: EnvelopeAttributes, seed = 0): void {
 		const appearance = grammars.industrial.extract(params);
 		this.palette.set(appearance.palette);
+		this.wall.set(appearance);
 		this.reflectance.value = distantReflectance[appearance.cladding];
 		this.claddingIndex.value = CLADDING_KINDS.indexOf(appearance.cladding);
 		this.detailSeed.value = hashSeed(seed, 'industrial', 'surface') & 0xff;
@@ -168,40 +151,25 @@ function hull(
 	return base.mul(shade);
 }
 
-function distantMaterial(palette: PaletteLookup, cladding: Scalar, seed: Scalar, tone: Scalar) {
+function distantMaterial(
+	wall: DistantWall,
+	palette: PaletteLookup,
+	cladding: Scalar,
+	seed: Scalar,
+	tone: Scalar
+) {
 	const material = new MeshStandardNodeMaterial({ roughness: 0.86 });
 	material.colorNode = Fn(() => {
-		const detail = seed.add(tone.max(0).mul(255).floor());
+		const detail = seed.add(tone.max(0).mul(255).floor()).toVar();
 		const brightness = tone.greaterThanEqual(0).select(mix(0.86, 1.14, tone), float(1));
 		const pixel = fwidth(uv()).toVar();
 		const albedo = property('vec3');
 		If(isCode(meta.x, Role.distant), () => {
-			albedo.assign(distantWall(uv().mul(meta.yz), pixel.mul(meta.yz), cladding, palette, detail));
+			albedo.assign(wall.color({ meta, cells: uv(), pixel, palette, cladding, seed: detail }));
 		}).Else(() => {
 			albedo.assign(palette(meta.y.add(0.5)));
 		});
 		return albedo.mul(brightness);
 	})();
 	return material;
-}
-
-function distantWall(
-	cells: Node<'vec2'>,
-	cellPixel: Node<'vec2'>,
-	cladding: Scalar,
-	palette: PaletteLookup,
-	seed: Scalar
-): Albedo {
-	const cell = fract(cells);
-	const center = cell.x.sub(0.5).abs();
-	const edge = center.sub(0.32).max(float(0.24).sub(cell.y)).max(cell.y.sub(0.83));
-	const rate = cellPixel.x.max(cellPixel.y).clamp(0.008, 0.2);
-	const window = smoothstep(rate.negate(), rate, edge).oneMinus();
-	const frame = smoothstep(rate.negate(), rate, edge.add(0.036)).oneMinus();
-	const mullion = smoothstep(0.014, rate.add(0.03), center).oneMinus();
-	const room = hash(cells.floor().dot(vec2(47, 131)).add(hashSalt(seed)));
-	const glass = mix(palette('glass').mul(0.85), WARM_LAMP, room.mul(0.35).add(0.02));
-	const pane = mix(palette('frame'), glass, frame.mul(mullion.oneMinus()));
-	const wall = palette(Tone.wall).mul(cladding).mul(groundShade());
-	return mix(wall, pane, window);
 }

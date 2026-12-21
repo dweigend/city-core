@@ -4,6 +4,7 @@
  * The offset trio sphere uses single-placement parallax. The standalone sphere supports clear glass.
  */
 import { Envelope, EnvelopeSet, grammars, type IndustrialParams, type IndustrialPresetName } from 'city-core';
+import { Mesh, MeshStandardNodeMaterial, PlaneGeometry } from 'three/webgpu';
 import { createCityTemplate } from 'city-template';
 import { INDUSTRIAL_PROTOTYPES, industrialPlacements, industrialVolumes } from 'industrial-district';
 
@@ -28,6 +29,14 @@ const state = {
 const params = { ...industrial.presets[state.preset] };
 let roll = state.seed;
 let buildings: (Envelope | EnvelopeSet)[] = [];
+// The stage ground covers one study. The campus plane carries every block out to the full fog.
+const campusGround = new Mesh(
+	new PlaneGeometry(4800, 4800).rotateX(-Math.PI / 2),
+	new MeshStandardNodeMaterial({ color: 0x252b36, roughness: 0.92, metalness: 0.05 })
+);
+campusGround.position.y = -0.03;
+campusGround.receiveShadow = true;
+renderer.threeScene.add(campusGround);
 
 /** Applies one design to the study; the campus shares the edit through its overlay. */
 function applyDesign(): void {
@@ -87,6 +96,7 @@ function rebuild(): void {
 /** Frames each study; the campus camera looks down an aisle toward the far blocks. */
 function frame(): void {
 	const campus = state.shape === 'district-1000';
+	campusGround.visible = campus;
 	const [near, far, clip] = campus ? [260, 1450, 2000] : [120, 260, 500];
 	const fog = renderer.threeScene.fog;
 	if (fog && 'near' in fog) Object.assign(fog, { near, far });
@@ -189,10 +199,13 @@ rebuild();
 frame();
 syncControls();
 
-/** Restores LOD near threshold and releases the template on reload or navigation. */
+/** Restores the LOD thresholds and releases the campus ground and template on reload or navigation. */
 function dispose(): Promise<void> {
 	style.lod.mid = Math.max(style.lod.mid, initialNear);
 	style.lod.near = initialNear;
+	campusGround.removeFromParent();
+	campusGround.geometry.dispose();
+	campusGround.material.dispose();
 	return release();
 }
 

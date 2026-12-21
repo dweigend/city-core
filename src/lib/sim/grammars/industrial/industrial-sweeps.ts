@@ -22,7 +22,10 @@ export interface FrameSpec {
 /** Corners that turn at least this far get a kite section with faces parallel to both walls. */
 const HARD_CORNER = Math.cos((32 * Math.PI) / 180);
 
-/** Horizontal section centered on ring vertex `vertex` at `y`, symmetric about the corner mitre. */
+/**
+ * Horizontal section centered on ring vertex `vertex` at `y`, symmetric about the corner mitre.
+ * At a hard inner corner the section fills the angle between both walls, `front - back` wide.
+ */
 export function vertexSection(
 	tier: TierLattice,
 	vertex: number,
@@ -37,7 +40,18 @@ export function vertexSection(
 	const outer = at(front);
 	const alongBefore = new Vector3(-before.z, 0, before.x).multiplyScalar(width / 2);
 	const alongAfter = new Vector3(after.z, 0, -after.x).multiplyScalar(width / 2);
-	if (before.dot(after) <= HARD_CORNER) {
+	const hard = before.dot(after) <= HARD_CORNER;
+	if (hard && before.x * after.z - before.z * after.x > 0) {
+		const inner = at(back);
+		const run = (front - back) / (width / 2);
+		return [
+			inner,
+			inner.clone().addScaledVector(alongBefore, run),
+			outer,
+			inner.clone().addScaledVector(alongAfter, run)
+		];
+	}
+	if (hard) {
 		return [at(back), outer.clone().add(alongBefore), outer, outer.clone().add(alongAfter)];
 	}
 	const tangent = alongBefore.sub(alongAfter).multiplyScalar(0.5);

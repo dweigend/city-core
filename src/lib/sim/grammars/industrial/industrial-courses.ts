@@ -4,7 +4,7 @@ import { edgeNormal } from '../../envelope/ring-mitre.ts';
 import type { Vec2, Vec3 } from '../../ports.ts';
 import { insetCorner } from './industrial-inset.ts';
 import type { IndustrialVertex } from './industrial-mesh.ts';
-import { edgeWidth, sampleTierRing, type TierLattice } from './industrial-topology.ts';
+import { edgeWidth, sampleTierRing, slantTravel, type TierLattice } from './industrial-topology.ts';
 
 /** One storey on one wall edge, including its folds in normalized height. */
 export interface WallCourse {
@@ -14,7 +14,6 @@ export interface WallCourse {
 	readonly bays: number;
 	readonly bottom: number;
 	readonly top: number;
-	readonly width: number;
 	readonly height: number;
 	readonly outward: Vec3;
 	readonly folds: readonly number[];
@@ -44,7 +43,6 @@ export function wallCourse(
 		bottom,
 		top,
 		folds,
-		width: edgeWidth(tier.reference, edge),
 		height: top - bottom,
 		outward: [x, 0, z]
 	};
@@ -55,13 +53,19 @@ export function courseRing(course: WallCourse, v: number): readonly Vec2[] {
 	return sampleTierRing(course.tier, course.bottom + course.height * v);
 }
 
+/** Metric cladding coordinates: meters from the wall's centerline and up its slope. */
+export function wallUv(tier: TierLattice, edge: number, u: number, y: number): Vec2 {
+	const width = edgeWidth(sampleTierRing(tier, y), edge);
+	return [(u - 0.5) * width, slantTravel(tier, edge, y)];
+}
+
 /** Evaluates one local course coordinate, optionally recessed along the ring mitres. */
 export function wallVertex(
 	course: WallCourse,
 	u: number,
 	v: number,
 	depth = 0,
-	uv: Vec2 = [u * course.width, course.bottom - course.tier.volume.bottomY + course.height * v]
+	uv: Vec2 = wallUv(course.tier, course.edge, u, course.bottom + course.height * v)
 ): IndustrialVertex {
 	const ring = courseRing(course, v);
 	const next = (course.edge + 1) % ring.length;

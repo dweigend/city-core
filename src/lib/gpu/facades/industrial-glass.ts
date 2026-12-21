@@ -5,12 +5,10 @@ import {
 	color,
 	cross,
 	Fn,
-	floor,
 	fwidth,
 	hash,
 	mix,
 	normalWorldGeometry,
-	positionGeometry,
 	positionWorld,
 	smoothstep,
 	uv,
@@ -18,7 +16,10 @@ import {
 	vec3
 } from 'three/tsl';
 import { DoubleSide, MeshStandardNodeMaterial, type Node } from 'three/webgpu';
-import { INDUSTRIAL_PANE as Pane } from '../../sim/grammars/industrial/industrial-surfaces.ts';
+import {
+	INDUSTRIAL_PANE_CODES as PANE_CODES,
+	INDUSTRIAL_PANE as Pane
+} from '../../sim/grammars/industrial/industrial-surfaces.ts';
 import { hashSalt, seam } from './facade-surface.ts';
 
 type Scalar = Node<'float'>;
@@ -64,8 +65,9 @@ export function frameMask(meta: Node<'vec4'>, pixel: Node<'vec2'> = fwidth(uv())
 	const fan = spokes(arch, smear, 0).max(ring(arch, radius.mul(0.5), smear));
 	const arched = archTop.select(fan, bars).max(bar(arch.y.abs(), smear));
 	const curvedEdge = archTop.select(radius.sub(arch.length()), rectEdge);
-	const isRound = meta.w.equal(Pane.round);
-	const isArch = meta.w.equal(Pane.arch);
+	const { shape } = paneCode(meta);
+	const isRound = shape.equal(Pane.round);
+	const isArch = shape.equal(Pane.arch);
 	const edge = isRound.select(radius.sub(round.length()), isArch.select(curvedEdge, rectEdge));
 	const muntins = isRound.select(roundBars, isArch.select(arched, bars));
 	const rimMask = smoothstep(0.06, smear.add(0.075), edge).oneMinus();
@@ -81,7 +83,7 @@ export function parallaxGlass(
 	mask: Scalar
 ): GlassLook {
 	const { normal, view, fresnel, sky } = glassView();
-	const room = interiorRoom(meta.yz, normal, view, seed);
+	const room = interiorRoom(meta, normal, view, seed);
 	const reflection = mix(tint, sky, 0.55);
 	return {
 		color: mix(mix(room, reflection, fresnel.mul(0.75).add(0.12)), frame, mask),
@@ -89,6 +91,11 @@ export function parallaxGlass(
 		roughness: mix(0.12, 0.67, mask),
 		metalness: mix(0.27, 0.5, mask)
 	};
+}
+
+/** Lamp or daylight tone of one room from its hash in [0, 1). */
+export function roomColor(room: Scalar): Tone {
+	return mix(COOL_ROOM, WARM_ROOM, room.mul(0.62).add(0.13));
 }
 
 /** Real clear glass for individual envelopes, with solid steel mullions and live palette colors. */
@@ -124,6 +131,13 @@ export function slattedDoor(
 	return mix(metal.mul(mix(1.5, 0.72, slats)), frame, edge);
 }
 
+/** Rounds the interpolated pane channel, then splits its outline code from the baked room key. */
+function paneCode(meta: Node<'vec4'>): { readonly shape: Scalar; readonly room: Scalar } {
+	const packed = meta.w.round().toVar();
+	const room = packed.div(PANE_CODES).floor();
+	return { shape: packed.sub(room.mul(PANE_CODES)), room };
+}
+
 /** Anti-aliased bar of metric half-width `BAR` at metric distance `distance` from its axis. */
 function bar(distance: Scalar, smear: Scalar): Scalar {
 	return smoothstep(smear.negate().add(BAR), smear.add(BAR), distance).oneMinus();
@@ -150,7 +164,7 @@ function glassView() {
 	return { normal, view, fresnel, sky };
 }
 
-function interiorRoom(size: Node<'vec2'>, normal: Tone, view: Tone, seed: Scalar): Tone {
+function interiorRoom(meta: Node<'vec4'>, normal: Tone, view: Tone, seed: Scalar): Tone {
 	const horizontal = cross(vec3(0, 1, 0), normal);
 	const tangent = normal.y
 		.abs()
@@ -160,15 +174,14 @@ function interiorRoom(size: Node<'vec2'>, normal: Tone, view: Tone, seed: Scalar
 	const up = cross(normal, tangent).normalize();
 	const facing = normal.dot(view).max(0.18);
 	const ray = vec2(view.dot(tangent), view.dot(up)).negate().div(facing);
-	const roomSize = size.max(0.8);
+	const roomSize = meta.yz.max(0.8);
 	const origin = uv().mul(roomSize);
 	const far = mix(origin, roomSize.sub(origin), smoothstep(-0.001, 0.001, ray));
 	const travel = far.div(ray.abs().max(0.001));
 	const backWall = smoothstep(3.2, 3.6, travel.x.min(travel.y));
 	const sideWall = smoothstep(-0.08, 0.08, travel.y.sub(travel.x));
 	const floorLight = mix(0.85, 0.38, smoothstep(-0.01, 0.01, ray.y));
-	const cell = floor(positionGeometry.mul(vec3(0.35, 0.3, 0.35)));
-	const roomKey = cell.dot(vec3(73, 193, 37)).add(hashSalt(seed));
-	const roomTone = mix(COOL_ROOM, WARM_ROOM, hash(roomKey).mul(0.62).add(0.13));
+	const roomKey = paneCode(meta).room.add(hashSalt(seed));
+	const roomTone = roomColor(hash(roomKey));
 	return roomTone.mul(mix(floorLight, 0.96, sideWall)).mul(mix(1, 0.62, backWall));
 }

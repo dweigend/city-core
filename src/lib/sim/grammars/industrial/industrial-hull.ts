@@ -1,10 +1,7 @@
-/** Plans occupied courses and emits full openings or one distant panel per profile interval. */
+/** Plans occupied courses, emits their openings and counts the dressed facade. */
 
-import { edgeNormal } from '../../envelope/ring-mitre.ts';
-import type { Vec3 } from '../../ports.ts';
-import { MaterialRole as Role } from '../facade/facade-types.ts';
 import { type WallCourse, wallCourse } from './industrial-courses.ts';
-import type { IndustrialMeta, IndustrialVertex } from './industrial-mesh.ts';
+import { emitFlatWall } from './industrial-flat-wall.ts';
 import type { SurfaceOccupancy } from './industrial-occupancy.ts';
 import { isAttic, isGround, type OpeningPlan, planOpening } from './industrial-opening-plan.ts';
 import { emitOpening } from './industrial-openings.ts';
@@ -14,7 +11,6 @@ import {
 	type BuildingLattice,
 	bayCount,
 	edgeWidth,
-	sampleTierRing,
 	type TierLattice
 } from './industrial-topology.ts';
 
@@ -74,55 +70,17 @@ function emitTier(
 	const floors = tier.storeys.length - 1;
 	for (let edge = 0; edge < tier.edgeRoles.length; edge++) {
 		const party = tier.edgeRoles[edge] === 'party';
-		const width = edgeWidth(tier.reference, edge);
-		const bays = party ? 1 : bayCount(width, params.bayWidth);
+		const bays = party ? 1 : bayCount(edgeWidth(tier.reference, edge), params.bayWidth);
 		if (!party) {
 			counts.walls++;
 			counts.bays += bays;
 			counts.floors += floors;
 		}
 		if (streams.lod === 2 || party) {
-			emitUncutWall(streams, tier, edge, bays, width, party);
+			emitFlatWall(streams, tier, edge, bays, params);
 			continue;
 		}
 		for (let i = 0; i < floors; i++) emit(wallCourse(tier, edge, i, bays));
-	}
-}
-
-/** A straight wall needs no subdivisions at floor boundaries. Curved walls keep every fold. */
-function emitUncutWall(
-	streams: HullStreams,
-	tier: TierLattice,
-	edge: number,
-	bays: number,
-	width: number,
-	party: boolean
-): void {
-	const { profile, volume, storeys } = tier;
-	const [x, z] = edgeNormal(tier.reference, edge);
-	const outward: Vec3 = [x, 0, z];
-	const inward: Vec3 = [-x, 0, -z];
-	const meta: IndustrialMeta = party
-		? SurfaceMeta.wall
-		: [Role.distant, bays, storeys.length - 1, 0];
-	const next = (edge + 1) % tier.reference.length;
-	const height = volume.topY - volume.bottomY;
-	const vertex = (level: number, corner: number, u: number): IndustrialVertex => {
-		const y = profile[level]?.y ?? volume.topY;
-		const [x, z] = sampleTierRing(tier, y)[corner];
-		const v = y - volume.bottomY;
-		return { position: [x, y, z], uv: party ? [u * width, v] : [u, v / height] };
-	};
-	let left = vertex(0, edge, 0);
-	let right = vertex(0, next, 1);
-	for (let i = 1; i < Math.max(2, profile.length); i++) {
-		const upperLeft = vertex(i, edge, 0);
-		const upperRight = vertex(i, next, 1);
-		const panel = [left, right, upperRight, upperLeft] as const;
-		streams.opaque.quad(panel, outward, meta);
-		if (streams.interior) streams.opaque.quad(panel, inward, SurfaceMeta.interior);
-		left = upperLeft;
-		right = upperRight;
 	}
 }
 
@@ -134,8 +92,10 @@ function planBays(
 	const { tier, edge, storey, bays } = course;
 	const openings: (OpeningPlan | null)[] = [];
 	for (let bay = 0; bay < bays; bay++) {
-		const opening = planOpening(course, bay, params);
-		const free = opening && occupancy.claimOpening(tier.volume.tierIndex, edge, storey, bay);
+		const { tierIndex } = tier.volume;
+		const landing = occupancy.isLanding(tierIndex, edge, storey, bay);
+		const opening = planOpening(course, bay, params, landing);
+		const free = opening && occupancy.claimOpening(tierIndex, edge, storey, bay);
 		openings.push(free ? opening : null);
 	}
 	return openings;
