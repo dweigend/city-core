@@ -29,6 +29,8 @@ export const industrial = Object.freeze({
 	ranges: INDUSTRIAL_RANGES,
 	options: INDUSTRIAL_OPTIONS,
 	parameters: INDUSTRIAL_PARAMETERS,
+	/** The derived seed only drives shader detail (A8). */
+	seedCadence: 'uniform' as const,
 	presets: INDUSTRIAL_PRESETS,
 	sample: sampleIndustrial,
 	validate: validateIndustrial,

@@ -8,10 +8,11 @@ import {
 	hash,
 	mix,
 	mx_noise_float,
-	positionLocal,
+	positionGeometry,
 	smoothstep
 } from 'three/tsl';
 import type { Node } from 'three/webgpu';
+import { CLADDING_KINDS, type CladdingKind } from '../../sim/grammars/facade/facade-appearance.ts';
 
 type Scalar = Node<'float'>;
 
@@ -57,7 +58,7 @@ export function seam(coord: Scalar, rate: Scalar, pitch: number, width: number):
 
 /** Ground darkening over the lowest 1.5 m of the local mesh. */
 export function groundShade(): Scalar {
-	return mix(0.85, 1, smoothstep(0, 1.5, positionLocal.y));
+	return mix(0.85, 1, smoothstep(0, 1.5, positionGeometry.y));
 }
 
 /**
@@ -68,23 +69,27 @@ export function claddingFactor(u: Scalar, v: Scalar, claddingIndex: Scalar, seed
 	const rateU = fwidth(u).toVar();
 	const rateV = fwidth(v).toVar();
 	const salt = hashSalt(seed);
-	const stain = mx_noise_float(positionLocal.mul(0.32)).mul(0.06);
-	const brick = brickPattern(u, v, rateU, rateV, salt);
-	const concrete = panelPattern(u, v, rateU, rateV, salt, CONCRETE).add(stain);
-	const plaster = stain.mul(0.7).add(0.98);
+	const stain = mx_noise_float(positionGeometry.mul(0.32)).mul(0.06);
+	const patterns: Record<CladdingKind, Scalar> = {
+		brick: brickPattern(u, v, rateU, rateV, salt),
+		concrete: panelPattern(u, v, rateU, rateV, salt, CONCRETE).add(stain),
+		plaster: stain.mul(0.7).add(0.98),
+		corrugated: corrugatedPattern(u, v, rateU, rateV),
+		'steel-panel': panelPattern(u, v, rateU, rateV, salt, STEEL_PANEL)
+	};
+	return CLADDING_KINDS.map((kind) => patterns[kind]).reduceRight((fallback, pattern, index) =>
+		claddingIndex.lessThan(index + 0.5).select(pattern, fallback)
+	);
+}
+
+function corrugatedPattern(u: Scalar, v: Scalar, rateU: Scalar, rateV: Scalar): Scalar {
 	const flutes = u.mul((Math.PI * 2) / 0.34).cos();
 	const fluteFade = smoothstep(0.06, 0.16, rateU).oneMinus();
-	const corrugated = flutes
+	return flutes
 		.mul(fluteFade)
 		.mul(0.13)
 		.add(0.98)
 		.mul(seam(v, rateV, 5.5, 0.05).mul(-0.22).add(1));
-	const panels = panelPattern(u, v, rateU, rateV, salt, STEEL_PANEL);
-	const sheet = claddingIndex.lessThan(3.5).select(corrugated, panels);
-	const smooth = claddingIndex.lessThan(2.5).select(plaster, sheet);
-	return claddingIndex
-		.lessThan(0.5)
-		.select(brick, claddingIndex.lessThan(1.5).select(concrete, smooth));
 }
 
 const CONCRETE: SurfacePanelSpec = {

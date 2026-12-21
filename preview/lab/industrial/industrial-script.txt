@@ -1,6 +1,7 @@
 /**
  * Industrial Grammar · Compare one design on the trio, inspect a party-wall row,
  * or restyle a 1,000-building campus. The View folder exposes the district's LOD tiers.
+ * The offset trio sphere uses single-placement parallax. The standalone sphere supports clear glass.
  */
 import { Envelope, EnvelopeSet, grammars, type IndustrialParams, type IndustrialPresetName } from 'city-core';
 import { createCityTemplate } from 'city-template';
@@ -10,6 +11,8 @@ const { industrial } = grammars;
 const { scene, renderer, camera, controls, gui, dispose: release } =
 	await createCityTemplate({ seed: 7, title: 'Industrial Grammar' });
 const style = renderer.envelopeStyle;
+const initialNear = style.lod.near;
+const lodDistances = { near: initialNear, mid: style.lod.mid };
 const shapes = ['trio', 'cube', 'pyramid', 'sphere', 'cylinder', 'pentagon', 'stepped', 'street-row', 'district-1000'];
 const state = {
 	shape: 'trio',
@@ -69,20 +72,29 @@ function frame(): void {
 	camera.far = clip;
 	camera.filmOffset = 0;
 	camera.updateProjectionMatrix();
-	style.lod.near = campus ? 45 : 120;
-	const wide = state.shape === 'trio' || state.shape === 'street-row';
+	setNear(campus ? initialNear : 120);
 	let pos: [number, number, number] = [20, 15, 26];
 	let target: [number, number, number] = [0, state.height * 0.44, 0];
 	if (campus) {
 		pos = [-118, 48, 382];
 		target = [25, 9, 130];
-	} else if (wide) {
+	} else if (state.shape === 'trio') {
+		pos = [15, 20, 118];
+		target = [13, state.height * 0.44, 0];
+	} else if (state.shape === 'street-row') {
 		pos = [10, 18, 72];
 		target = [8, state.height * 0.44, 0];
 	}
 	camera.position.fromArray(pos);
 	controls.target.fromArray(target);
 	controls.update();
+}
+
+/** Applies a valid near distance before either LOD threshold changes. */
+function setNear(targetNear: number, mid = style.lod.mid): void {
+	style.lod.near = Math.min(targetNear, mid);
+	lodDistances.near = style.lod.near;
+	nearControl.updateDisplay();
 }
 
 /** Synchronizes controls after a preset, randomization or shape switch. */
@@ -145,8 +157,11 @@ view.add(style, 'wireframe');
 view.add(style, 'axes');
 const lod = view.addFolder('LOD');
 lod.add(style.lod, 'enabled');
-lod.add(style.lod, 'near', 0, 90, 1);
-lod.add(style.lod, 'mid', 90, 400, 1);
+const nearControl = lod.add(lodDistances, 'near', 0, 120, 1).onChange((near: number) => setNear(near));
+lod.add(lodDistances, 'mid', 90, 400, 1).onChange((mid: number) => {
+	setNear(style.lod.near, mid);
+	style.lod.mid = mid;
+});
 lod.add(style.lod, 'budget', 0, 1000, 1);
 
 rebuild();
@@ -155,7 +170,8 @@ syncControls();
 
 /** Restores LOD near threshold and releases the template on reload or navigation. */
 function dispose(): Promise<void> {
-	style.lod.near = 45;
+	style.lod.mid = Math.max(style.lod.mid, initialNear);
+	style.lod.near = initialNear;
 	return release();
 }
 

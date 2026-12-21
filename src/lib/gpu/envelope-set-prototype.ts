@@ -74,7 +74,7 @@ export class PrototypeDraw {
 	 * @returns Whether any visible LOD needs rebuilding, even with a still camera.
 	 */
 	sync(prototype: Envelope, params: EnvelopeAttributes, capacity: number): boolean {
-		const effective = this.kind.instancedParams ? this.kind.instancedParams(params) : params;
+		const effective = this.kind.instancedParams?.(params) ?? params;
 		this.shading.setValues(effective, prototype.seed);
 		const resized = prototype.roots !== this.roots;
 		const structural = needsFacadeRebuild(

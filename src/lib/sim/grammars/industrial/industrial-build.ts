@@ -12,7 +12,7 @@ import { SurfaceOccupancy } from './industrial-occupancy.ts';
 import type { IndustrialParams } from './industrial-params.ts';
 import { emitPipes } from './industrial-pipes.ts';
 import { emitRoof } from './industrial-roof.ts';
-import { partyClearance } from './industrial-sections.ts';
+import { type PartyClearance, partyClearance } from './industrial-sections.ts';
 import { emitShaft } from './industrial-shafts.ts';
 import { emitHortonLegs, emitStructure } from './industrial-structure.ts';
 import type { HullStreams } from './industrial-surfaces.ts';
@@ -47,10 +47,16 @@ export function buildIndustrial(
 	};
 	const plan = planCrown(buildLattice(envelope, lod), params.crown, lod);
 	const cover = plan.drum ? { tiers: [...plan.body.tiers, plan.drum] } : plan.body;
-	const counts = emitBuilding(streams, plan.body, cover, params, false);
+	const counts = emitBuilding(streams, plan.body, cover, params);
 	if (plan.drum) {
 		const child = { tiers: [plan.drum] };
-		const crown = emitBuilding(streams, child, child, { ...params, ...CROWN_DETAILS }, true);
+		const crown = emitBuilding(
+			streams,
+			child,
+			child,
+			{ ...params, ...CROWN_DETAILS },
+			plan.clearance
+		);
 		for (const key of ['walls', 'bays', 'floors', 'openings'] as const) counts[key] += crown[key];
 		if (plan.apex !== undefined) emitCrownCap(streams.opaque, plan.drum, plan.apex);
 	}
@@ -69,13 +75,17 @@ function emitBuilding(
 	lattice: BuildingLattice,
 	cover: BuildingLattice,
 	params: IndustrialParams,
-	crown: boolean
+	parentClearance?: PartyClearance
 ): ReturnType<typeof emitHull> {
 	const occupancy = new SurfaceOccupancy(lattice);
 	const contexts = lattice.tiers.map((tier) => ({
 		tier,
 		occupancy,
-		members: new IndustrialMembers(streams.opaque, streams.lod, partyClearance(tier))
+		members: new IndustrialMembers(
+			streams.opaque,
+			streams.lod,
+			partyClearance(tier, parentClearance)
+		)
 	}));
 	const base = contexts.reduce((lowest, part) =>
 		part.tier.volume.bottomY < lowest.tier.volume.bottomY ? part : lowest
@@ -95,7 +105,7 @@ function emitBuilding(
 	for (const context of contexts) {
 		emitStructure(context, params);
 		emitHortonLegs(context);
-		emitRoof(streams.opaque, context.members, context.tier, cover, !crown);
+		emitRoof(streams.opaque, context.members, context.tier, cover, !parentClearance);
 	}
 	const catwalk = emitCatwalk(base, params.catwalk);
 	const overhead = params.truss === 'roof-truss' || params.truss === 'gantry';

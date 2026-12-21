@@ -4,10 +4,17 @@ import { Vector3 } from 'three/src/math/Vector3.js';
 import { edgeNormal, mitreOffset } from '../../envelope/ring-mitre.ts';
 import { sampleProfileRing } from '../../envelope/volume-profile.ts';
 import type { Vec2, Vec3 } from '../../ports.ts';
-import { edgeWidth, type TierLattice } from './industrial-topology.ts';
+import { edgeWidth, type TierLattice, turn } from './industrial-topology.ts';
 
 /** Upward direction for horizontal slabs and frames. */
-export const UP = new Vector3(0, 1, 0);
+export const UP_VECTOR = new Vector3(0, 1, 0);
+export { UP_VECTOR as UP };
+
+const PARTY_EPS = 1e-6;
+const CONVEX_END_MARGIN = 0.05;
+
+/** Checks a mesh point against inherited or local party walls. */
+export type PartyClearance = (point: Vector3) => boolean;
 
 /** One horizontal wall section and its local axes. */
 export interface WallEdge {
@@ -55,21 +62,41 @@ export function atHeight([x, z]: Vec2, y: number): Vector3 {
 	return new Vector3(x, y, z);
 }
 
-/** Constructs the party half-planes of a tier, extended vertically for adjacent details. */
-export function partyClearance(tier: TierLattice): (point: Vector3) => boolean {
-	const planes = tier.edgeRoles.flatMap((role, edge) => {
-		if (role !== 'party') return [];
-		const [x, z] = edgeNormal(tier.reference, edge);
-		const [originX, originZ] = tier.reference[edge];
-		return [{ x, z, limit: x * originX + z * originZ }];
+/** Constructs vertical party planes, bounded along the wall on concave tiers. */
+export function partyClearance(tier: TierLattice, inherited?: PartyClearance): PartyClearance {
+	const { reference, edgeRoles } = tier;
+	const reflex = reference.map((point, i) => {
+		const length = reference.length;
+		return turn(reference[(i + length - 1) % length], point, reference[(i + 1) % length]) > 0;
 	});
-	return (point) =>
-		planes.every(
-			({ x, z, limit }) => x * Math.fround(point.x) + z * Math.fround(point.z) <= limit + 1e-6
-		);
+	const bounded = reflex.some(Boolean);
+	const planes = edgeRoles.flatMap((role, edge) =>
+		role === 'party' ? [partyPlane(reference, edge, bounded, reflex)] : []
+	);
+	return (point) => (inherited?.(point) ?? true) && planes.every((clear) => clear(point));
 }
 
 /** Converts working vectors to mesh tuples. */
 export function xyz(point: Vector3): Vec3 {
 	return [point.x, point.y, point.z];
+}
+
+function partyPlane(
+	ring: readonly Vec2[],
+	edge: number,
+	bounded: boolean,
+	reflex: readonly boolean[]
+): PartyClearance {
+	const [normalX, normalZ] = edgeNormal(ring, edge);
+	const [originX, originZ] = ring[edge];
+	const next = (edge + 1) % ring.length;
+	const start = reflex[edge] ? 0 : -CONVEX_END_MARGIN;
+	const end = edgeWidth(ring, edge) + (reflex[next] ? 0 : CONVEX_END_MARGIN);
+	return (point) => {
+		const x = Math.fround(point.x) - originX;
+		const z = Math.fround(point.z) - originZ;
+		if (x * normalX + z * normalZ <= PARTY_EPS) return true;
+		const along = x * normalZ - z * normalX;
+		return bounded && (along < start || along > end);
+	};
 }

@@ -36,7 +36,7 @@ export interface FacadeKind {
 	readonly parameters: Readonly<Record<string, FacadeParameterDescriptor>>;
 	/** Which buffers or uniforms depend on the seed. Defaults to geometry. */
 	readonly seedCadence?: 'geometry' | 'uniform';
-	/** Adapts authored parameters to a single opaque instanced stream. */
+	/** Validates and adapts authored parameters to a single opaque instanced stream. */
 	readonly instancedParams?: (params: EnvelopeAttributes) => EnvelopeAttributes;
 	/** `instanced` shading reads per-instance attributes and shades glazing in `opaque`. */
 	readonly createShading: (instanced: boolean) => FacadeShading;
@@ -52,8 +52,8 @@ const FACADES: Readonly<Record<string, FacadeKind>> = Object.freeze({
 	industrial: {
 		build: grammars.industrial.build,
 		parameters: grammars.industrial.parameters,
-		seedCadence: 'uniform',
-		instancedParams: (params) => ({ ...params, glass: 'parallax' }),
+		seedCadence: grammars.industrial.seedCadence,
+		instancedParams: (params) => ({ ...grammars.industrial.extract(params), glass: 'parallax' }),
 		createShading: (instanced) => new IndustrialShading(instanced)
 	}
 });

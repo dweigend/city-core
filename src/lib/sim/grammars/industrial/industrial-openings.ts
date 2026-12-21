@@ -11,6 +11,7 @@ import {
 import type { IndustrialMeta } from './industrial-mesh.ts';
 import type { OpeningPlan } from './industrial-opening-plan.ts';
 import {
+	ARCH_SPRING,
 	type HullStreams,
 	INDUSTRIAL_PANE,
 	opposite,
@@ -22,7 +23,6 @@ import {
 type BaySpan = readonly [left: number, right: number];
 
 const CURVE_STEPS = [8, 4, 0] as const;
-const ARCH_SPRING = 0.65;
 
 /** Emits a cutout, its reveal and either opaque infill or a pane in the glass stream. */
 export function emitOpening(

@@ -37,6 +37,15 @@ export interface EnvelopeSetJSON extends CityNodeJSON {
 interface PlacementSnapshot {
 	readonly transforms: Float32Array;
 	readonly spheres: Float32Array;
+	readonly prototypes: readonly PrototypeSnapshot[];
+}
+
+/** Snapshot keys for bounds and the renderer's placement-to-draw bindings. */
+interface PrototypeSnapshot {
+	readonly child: Envelope;
+	readonly name: string;
+	readonly volume: Envelope['volume'];
+	readonly facade: Envelope['facade'];
 }
 
 const OPTION_KEYS = new Set(['name', 'placements', 'params']);
@@ -134,10 +143,24 @@ export class EnvelopeSet extends CityNode {
 		return CityNode.restore(json, kind) as EnvelopeSet;
 	}
 
-	/** Child edits and tree changes can replace or resize a referenced volume. */
+	/** Retains placement data across prototype edits that leave bounds and draw bindings intact. */
 	protected override emitChange(source: CityNode = this): void {
-		this.snapshot = null;
+		if (this.snapshot && !this.matchesPrototypes(this.snapshot.prototypes)) this.snapshot = null;
 		super.emitChange(source);
+	}
+
+	private matchesPrototypes(previous: readonly PrototypeSnapshot[]): boolean {
+		const current = this.prototypes;
+		return (
+			current.length === previous.length &&
+			previous.every(
+				({ child, name, volume, facade }, i) =>
+					current[i] === child &&
+					child.name === name &&
+					child.volume === volume &&
+					child.facade === facade
+			)
+		);
 	}
 
 	private ensureSnapshot(): PlacementSnapshot {
@@ -145,15 +168,17 @@ export class EnvelopeSet extends CityNode {
 		const count = this.placementList.length;
 		const transforms = new Float32Array(count * 16);
 		const spheres = new Float32Array(count * 4);
-		const bounds = new Map(
-			this.prototypes.map((child) => [child.name, reliefBounds(child.volume)])
-		);
+		const prototypes = this.prototypes.map((child) => {
+			const { name, volume, facade } = child;
+			return { child, name, volume, facade };
+		});
+		const bounds = new Map(prototypes.map(({ name, volume }) => [name, reliefBounds(volume)]));
 		for (const [i, placement] of this.placementList.entries()) {
 			writePlacementMatrix(placement, transforms, i * 16);
 			const local = bounds.get(placement.prototype) ?? null;
 			writePlacementSphere(transforms, i * 16, local, spheres, i * 4);
 		}
-		this.snapshot = { transforms, spheres };
+		this.snapshot = { transforms, spheres, prototypes };
 		return this.snapshot;
 	}
 }

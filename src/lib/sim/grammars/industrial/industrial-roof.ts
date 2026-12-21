@@ -15,7 +15,8 @@ import { SurfaceMeta } from './industrial-surfaces.ts';
 import type { BuildingLattice, TierLattice } from './industrial-topology.ts';
 
 /** Upward face direction for horizontal decks. */
-export const UP: Vec3 = [0, 1, 0];
+export const UP_AXIS: Vec3 = [0, 1, 0];
+export { UP_AXIS as UP };
 
 /** Emits a roof or terrace, clipping its deck against tiers immediately above it. */
 export function emitRoof(
@@ -32,7 +33,7 @@ export function emitRoof(
 		.filter(({ volume }) => volume.bottomY <= y && volume.topY > y)
 		.map(({ profile }) => sampleProfileRing(profile, y));
 	const deck = exposedDeck(ring, cover);
-	for (const component of deck) emitDeck(mesh, component, y, UP, SurfaceMeta.roof);
+	for (const component of deck) emitDeck(mesh, component, y, UP_AXIS, SurfaceMeta.roof);
 	if (parapet && members.lod < 2) emitParapets(members, tier, deck);
 }
 

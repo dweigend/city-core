@@ -43,6 +43,16 @@ export function edgeWidth(ring: readonly Vec2[], edge: number): number {
 	return Math.hypot(end[0] - start[0], end[1] - start[1]);
 }
 
+/** Fits at least one bay to the wall's width in meters. */
+export function bayCount(width: number, bayWidth: number): number {
+	return Math.max(1, Math.round(width / bayWidth));
+}
+
+/** Signed turn through three XZ points. Positive turns are reflex in normalized rings. */
+export function turn(a: Vec2, b: Vec2, c: Vec2): number {
+	return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+}
+
 /** Derives one tier directly, including tiers constructed for a crown. */
 export function buildTier(volume: TierVolume, floorHeight: number, lod: FacadeLod): TierLattice {
 	const original = tierProfile(volume);

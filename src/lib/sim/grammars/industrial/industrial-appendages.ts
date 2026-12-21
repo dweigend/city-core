@@ -5,7 +5,9 @@ import { bandSlab, claimRun, preferredLevels, type TierComponents } from './indu
 import { type WallCourse, wallVertex } from './industrial-courses.ts';
 import type { OpeningPlan } from './industrial-opening-plan.ts';
 import type { IndustrialParams } from './industrial-params.ts';
-import { runEnds, section, UP } from './industrial-sections.ts';
+import { runEnds, section, UP_VECTOR } from './industrial-sections.ts';
+
+import { ARCH_SPRING } from './industrial-surfaces.ts';
 
 const LEVEL = { lower: 0, mid: 0.5, upper: 1 } as const;
 const WALK_REACH = 1.24;
@@ -56,13 +58,18 @@ function emitRails(
 ): void {
 	const [start, end] = runEnds(wall, WALK_REACH - 0.06, 0.46, connects);
 	for (const point of [start, end]) {
-		members.box(point, point.clone().addScaledVector(UP, 1.12), wall.tangent, [0.055, 0.055]);
+		members.box(
+			point,
+			point.clone().addScaledVector(UP_VECTOR, 1.12),
+			wall.tangent,
+			[0.055, 0.055]
+		);
 	}
 	for (const rise of [0.62, 1.12]) {
 		members.box(
-			start.clone().addScaledVector(UP, rise),
-			end.clone().addScaledVector(UP, rise),
-			UP,
+			start.clone().addScaledVector(UP_VECTOR, rise),
+			end.clone().addScaledVector(UP_VECTOR, rise),
+			UP_VECTOR,
 			[0.065, 0.065],
 			rise > 1 ? 'accent' : 'metal'
 		);
@@ -104,7 +111,7 @@ function emitCanopy(
 		members.box(
 			tip.clone().addScaledVector(wall.tangent, shift),
 			anchor.clone().addScaledVector(wall.tangent, shift),
-			UP,
+			UP_VECTOR,
 			[0.055, 0.055]
 		);
 	}
@@ -122,10 +129,12 @@ function emitLouvers(
 		const center = new Vector3(...wallVertex(course, plan.center, v, plan.depth * 0.7).position);
 		const wall = section(tier, course.edge, center.y);
 		const ordinate =
-			plan.shape === 'round' ? 2 * progress - 1 : Math.max(0, (progress - 0.65) / 0.35);
+			plan.shape === 'round'
+				? 2 * progress - 1
+				: Math.max(0, (progress - ARCH_SPRING) / (1 - ARCH_SPRING));
 		const span = plan.shape === 'rect' ? 1 : Math.sqrt(1 - ordinate * ordinate);
 		const half = span * plan.halfSpan * wall.width * 0.94;
-		const tilt = UP.clone().addScaledVector(wall.outward, 1.35);
+		const tilt = UP_VECTOR.clone().addScaledVector(wall.outward, 1.35);
 		members.box(
 			center.clone().addScaledVector(wall.tangent, -half),
 			center.clone().addScaledVector(wall.tangent, half),

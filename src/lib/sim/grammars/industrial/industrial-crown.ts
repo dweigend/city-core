@@ -7,9 +7,15 @@ import type { Vec2 } from '../../ports.ts';
 import type { FacadeLod } from '../facade/facade-types.ts';
 import type { IndustrialMeshWriter } from './industrial-mesh.ts';
 import type { IndustrialParams } from './industrial-params.ts';
-import { atHeight, partyClearance, section, xyz } from './industrial-sections.ts';
+import {
+	atHeight,
+	type PartyClearance,
+	partyClearance,
+	section,
+	xyz
+} from './industrial-sections.ts';
 import { SurfaceMeta } from './industrial-surfaces.ts';
-import { type BuildingLattice, buildTier, type TierLattice } from './industrial-topology.ts';
+import { type BuildingLattice, buildTier, type TierLattice, turn } from './industrial-topology.ts';
 
 const MIN_CROWN_RADIUS = 0.62;
 const LANTERN_SCALE = 0.64;
@@ -21,11 +27,12 @@ const LANTERN_CAP_RATIO = 0.61;
 const TRUNCATE_RADIUS_RATIO = 0.33;
 const MIN_TOP_STOREY = 0.65;
 
-interface CrownPlan {
+type CrownPlan = {
 	readonly body: BuildingLattice;
-	readonly drum?: TierLattice;
-	readonly apex?: number;
-}
+} & (
+	| { readonly drum: TierLattice; readonly apex?: number; readonly clearance: PartyClearance }
+	| { readonly drum?: undefined }
+);
 
 /** Selects a crown and, for lanterns, opens a matching flat shoulder below the drum. */
 export function planCrown(
@@ -39,7 +46,15 @@ export function planCrown(
 	if (mode === 'off' || (mode === 'auto' && tier.volume.openTop && tier.profile.length <= 2)) {
 		return { body: lattice };
 	}
-	const lantern = mode === 'lantern' || tier.volume.openTop === true;
+	return fitCrown(lattice, tier, mode === 'lantern' || tier.volume.openTop === true, lod);
+}
+
+function fitCrown(
+	lattice: BuildingLattice,
+	tier: TierLattice,
+	lantern: boolean,
+	lod: FacadeLod
+): CrownPlan {
 	const top = tier.volume.openTop ? truncate(tier) : tier;
 	const sectionRing = top.profile[top.profile.length - 1].ring;
 	const radius = ringMeanRadius(sectionRing);
@@ -49,26 +64,26 @@ export function planCrown(
 	const maxHeight = lantern ? LANTERN_MAX_HEIGHT : MONITOR_MAX_HEIGHT;
 	const height = Math.min(maxHeight, radius * CROWN_HEIGHT_RATIO);
 	const topY = bottomY + height;
-	const clear = partyClearance(tier);
-	if (!ring.every((point) => clear(atHeight(point, bottomY)))) return { body: lattice };
+	const clearance = partyClearance(tier);
+	const apex = lantern ? topY + ringMeanRadius(ring) * LANTERN_CAP_RATIO : undefined;
+	if (!ring.every((point) => clearance(atHeight(point, bottomY)))) return { body: lattice };
+	if (apex !== undefined && !clearance(atHeight(ringCentroid(ring), apex)))
+		return { body: lattice };
 	// Single-storey drum: pass drum height as storey span so it forms one continuous clerestory band.
-	const drum = buildTier(
-		{
-			key: `${tier.volume.key}/crown`,
-			tierIndex: lattice.tiers.length,
-			ring,
-			bottomY,
-			topY,
-			isTerrace: false,
-			openTop: lantern
-		},
-		height,
-		lod
-	);
+	const volume = {
+		key: `${tier.volume.key}/crown`,
+		tierIndex: lattice.tiers.length,
+		ring,
+		bottomY,
+		topY,
+		isTerrace: false,
+		openTop: lantern
+	};
 	return {
 		body: { tiers: lattice.tiers.map((item) => (item === tier ? top : item)) },
-		drum,
-		apex: lantern ? topY + ringMeanRadius(ring) * LANTERN_CAP_RATIO : undefined
+		drum: buildTier(volume, height, lod),
+		apex,
+		clearance
 	};
 }
 
@@ -136,8 +151,4 @@ function largestTriangle(ring: readonly Vec2[]): readonly Vec2[] {
 		area = Math.abs(next);
 	}
 	return best;
-}
-
-function turn(a: Vec2, b: Vec2, c: Vec2): number {
-	return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
 }

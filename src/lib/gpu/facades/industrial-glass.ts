@@ -10,7 +10,7 @@ import {
 	hash,
 	mix,
 	normalWorldGeometry,
-	positionLocal,
+	positionGeometry,
 	positionWorld,
 	smoothstep,
 	uv,
@@ -18,7 +18,10 @@ import {
 	vec3
 } from 'three/tsl';
 import { DoubleSide, MeshStandardNodeMaterial, type Node } from 'three/webgpu';
-import { INDUSTRIAL_PANE as Pane } from '../../sim/grammars/industrial/industrial-surfaces.ts';
+import {
+	ARCH_SPRING,
+	INDUSTRIAL_PANE as Pane
+} from '../../sim/grammars/industrial/industrial-surfaces.ts';
 import { hashSalt, seam } from './facade-surface.ts';
 
 type Scalar = Node<'float'>;
@@ -32,7 +35,6 @@ interface GlassLook {
 	readonly metalness: Scalar;
 }
 
-const ARCH_SPRING = 0.65;
 const PANE_OPACITY = 0.28;
 const SKY_HORIZON = color(0xb0cadb).rgb;
 const SKY_ZENITH = color(0x7ca6bf).rgb;
@@ -154,7 +156,7 @@ function interiorRoom(size: Node<'vec2'>, normal: Tone, view: Tone, seed: Scalar
 	const backWall = smoothstep(3.2, 3.6, travel.x.min(travel.y));
 	const sideWall = smoothstep(-0.08, 0.08, travel.y.sub(travel.x));
 	const floorLight = mix(0.85, 0.38, smoothstep(-0.01, 0.01, ray.y));
-	const cell = floor(positionLocal.mul(vec3(0.35, 0.3, 0.35)));
+	const cell = floor(positionGeometry.mul(vec3(0.35, 0.3, 0.35)));
 	const roomKey = cell.dot(vec3(73, 193, 37)).add(hashSalt(seed));
 	const roomTone = mix(COOL_ROOM, WARM_ROOM, hash(roomKey).mul(0.62).add(0.13));
 	return roomTone.mul(mix(floorLight, 0.96, sideWall)).mul(mix(1, 0.62, backWall));

@@ -1,6 +1,6 @@
 # Grammars
 
-Facade grammar sets above [`envelope/`](../envelope/README.md) (A1). A grammar resolves authored inputs for an `Envelope` and builds indexed facade meshes from its root walls. `envelope/` knows no style; nothing here is imported by `envelope/`.
+Facade grammar sets above [`envelope/`](../envelope/README.md) (A1). A grammar resolves authored inputs for an `Envelope` and builds indexed facade meshes. Both grammars share `facade-types.ts` and `facade-appearance.ts`. Historic builds from `envelope.roots` using `Surface` and `MeshWriter`. Industrial reads `envelope.volume.tiers` directly and uses its own `IndustrialMeshWriter`. The Envelope layer is style-independent.
 
 ```ts
 import { Envelope, grammars } from 'city-core';
@@ -33,6 +33,6 @@ const { opaque, glass, stats } = grammars.historic.build(house, { lod: 0 });
 Both grammars expose `defaults`, `ranges`, `parameters`, `presets`, `validate`, `extract`, `resolve(presetOrPatch) -> FacadePlan` and `build(envelope, { lod, params }) -> FacadeMesh`. Parameter descriptors carry a label and cadence (`layout | geometry | uniform`), plus ranges and steps or `choice` options. Historic exposes `lerp` for interpolation. Industrial exposes deterministic `sample(roll)` for a complete design.
 
 - **A3:** `resolve()` returns `{ facade, params }` only; `Envelope.toJSON()` stores both as inputs.
-- **A6:** grammar params never carry a seed. Historic per-bay variation hashes `envelope.seed` with stable scope and bay keys. Industrial uses the derived seed in its shader detail.
+- **A6/A8:** grammar params never carry a seed. Historic uses the default geometry `seedCadence` and hashes `envelope.seed` with stable scope and bay keys. Industrial declares `seedCadence: 'uniform'` and uses the derived seed for shader detail only.
 - **Party walls:** root walls with `edgeRole: 'party'` stay blank, without openings, balconies or quoins past the wall plane.
-- **Output:** `opaque` and `glass` streams of world-space positions, unit normals, metric UVs, `matMeta` (role and grammar-specific shading data) and `Uint32` indices. LOD 2 walls carry normalized cell UVs for procedural shading.
+- **Output:** `opaque` and `glass` streams of world-space positions, unit normals, UVs, `matMeta` (role and grammar-specific shading data) and `Uint32` indices. Panes and LOD 2 wall cells carry normalized UVs. Industrial emits parallax panes in `opaque` and clear panes in `glass`.

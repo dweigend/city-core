@@ -44,15 +44,15 @@ type PaletteLookup = (index: number | Scalar) => Albedo;
 
 /** Role followed by tone/finish, pane size/shape or distant bay/storey counts. */
 const meta = attribute<'vec4'>('matMeta', 'vec4');
-const GLASS = 8;
-const FRAME = 9;
+const GLASS = Object.keys(Tone).length;
+const FRAME = GLASS + 1;
 const WARM_LAMP = color(0xf0c98a).rgb;
 
 /** Owns the industrial materials and the live cladding, palette and seed uniforms (A8). */
 export class IndustrialShading implements FacadeShading {
 	readonly opaque: MeshStandardNodeMaterial;
 	readonly glass: MeshStandardNodeMaterial;
-	private readonly colors = Array.from({ length: 10 }, () => new Color());
+	private readonly colors = Array.from({ length: FRAME + 1 }, () => new Color());
 	private readonly palette = uniformArray<'color'>(this.colors, 'color');
 	private readonly claddingIndex = uniform(0);
 	private readonly detailSeed = uniform(0);
@@ -96,6 +96,10 @@ export class IndustrialShading implements FacadeShading {
 	}
 }
 
+function isCode(value: Scalar, code: number): Node<'bool'> {
+	return value.sub(code).abs().lessThan(0.5);
+}
+
 function opaqueMaterial(palette: PaletteLookup, cladding: Scalar, seed: Scalar, tone: Scalar) {
 	const material = new MeshStandardNodeMaterial({ side: FrontSide });
 	const emission = property('vec3');
@@ -109,19 +113,19 @@ function opaqueMaterial(palette: PaletteLookup, cladding: Scalar, seed: Scalar, 
 		emission.assign(vec3(0));
 		roughness.assign(0.86);
 		metalness.assign(0);
-		If(meta.x.equal(Role.glass), () => {
+		If(isCode(meta.x, Role.glass), () => {
 			const pane = parallaxGlass(meta, detail, palette(GLASS), palette(FRAME), prepared.frame);
 			albedo.assign(pane.color);
 			emission.assign(pane.emission);
 			roughness.assign(pane.roughness);
 			metalness.assign(pane.metalness);
 		})
-			.ElseIf(meta.x.equal(Role.door).and(meta.w.equal(Pane.door)), () => {
+			.ElseIf(isCode(meta.x, Role.door).and(isCode(meta.w, Pane.door)), () => {
 				albedo.assign(prepared.door);
 				roughness.assign(0.58);
 				metalness.assign(0.44);
 			})
-			.ElseIf(meta.x.equal(Role.distant), () => {
+			.ElseIf(isCode(meta.x, Role.distant), () => {
 				albedo.assign(distantWall(prepared, palette, detail));
 			})
 			.Else(() => {
@@ -138,10 +142,9 @@ function opaqueMaterial(palette: PaletteLookup, cladding: Scalar, seed: Scalar, 
 function prepareSurface(cladding: Scalar, seed: Scalar, palette: PaletteLookup) {
 	const surfaceUv = uv();
 	const cells = surfaceUv.mul(meta.yz);
-	const pixel = fwidth(surfaceUv).toVar();
 	const cellPixel = fwidth(cells).toVar();
 	// Distant quads have normalized UVs. Estimate cladding scale from the authored cell counts.
-	const distant = meta.x.equal(Role.distant).toFloat();
+	const distant = isCode(meta.x, Role.distant).toFloat();
 	const metric = mix(surfaceUv, cells.mul(vec2(3.2, 3.8)), distant);
 	const door = slattedDoor(meta, palette(Tone.metal), palette(FRAME)).toVar();
 	const frame = frameMask(meta).toVar();
@@ -151,8 +154,8 @@ function prepareSurface(cladding: Scalar, seed: Scalar, palette: PaletteLookup) 
 		door,
 		frame,
 		cladding: claddingFactor(metric.x, metric.y, cladding, seed).toVar(),
-		roof: seam(surfaceUv.x, pixel.x, 0.8, 0.04).mul(-0.1).add(1),
-		louver: seam(surfaceUv.y, pixel.y, 1 / 14, 0.018)
+		roof: seam(surfaceUv.x, fwidth(surfaceUv.x), 0.8, 0.04).mul(-0.1).add(1),
+		louver: seam(surfaceUv.y, fwidth(surfaceUv.y), 1 / 14, 0.018)
 			.mul(-0.55)
 			.add(0.78)
 	};
@@ -164,28 +167,27 @@ function hull(
 	roughness: Scalar,
 	metalness: Scalar
 ): Albedo {
-	const base = palette(meta.y).toVar();
-	const finish = meta.z;
+	const base = palette(meta.y.add(0.5)).toVar();
 	const shade = float(1).toVar();
-	If(finish.equal(Finish.cladding), () => {
+	If(isCode(meta.z, Finish.cladding), () => {
 		shade.assign(surface.cladding.mul(groundShade()));
 	})
-		.ElseIf(finish.equal(Finish.roof), () => {
+		.ElseIf(isCode(meta.z, Finish.roof), () => {
 			shade.assign(surface.roof);
 			roughness.assign(0.68);
 		})
-		.ElseIf(finish.equal(Finish.interior), () => {
+		.ElseIf(isCode(meta.z, Finish.interior), () => {
 			shade.assign(0.42);
 		})
-		.ElseIf(finish.equal(Finish.steel), () => {
+		.ElseIf(isCode(meta.z, Finish.steel), () => {
 			roughness.assign(0.45);
 			metalness.assign(0.5);
 		})
-		.ElseIf(finish.equal(Finish.pipe), () => {
+		.ElseIf(isCode(meta.z, Finish.pipe), () => {
 			roughness.assign(0.42);
 			metalness.assign(0.35);
 		})
-		.ElseIf(finish.equal(Finish.louver), () => {
+		.ElseIf(isCode(meta.z, Finish.louver), () => {
 			shade.assign(surface.louver);
 			metalness.assign(0.28);
 		});

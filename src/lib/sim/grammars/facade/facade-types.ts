@@ -22,7 +22,7 @@ export const MaterialRole = Object.freeze({
 	spandrel: 7,
 	/** Door leaves and other wooden fittings. */
 	door: 8,
-	/** Window panes, always emitted into the glass stream. */
+	/** Window panes: opaque parallax in `opaque`, clear glazing in `glass`. */
 	glass: 9,
 	/** Flat procedural facade cell drawn at distance (LOD 2). */
 	distant: 10
@@ -38,7 +38,7 @@ export interface FacadeMeshBuffers {
 	readonly positions: Float32Array;
 	/** Unit XYZ vertex normals. */
 	readonly normals: Float32Array;
-	/** Metric wall-space UVs in meters, or normalized facade cells on distant quads. */
+	/** Wall-space UVs in meters, or normalized [0, 1] UVs on panes and distant facade cells. */
 	readonly uvs: Float32Array;
 	/** `(role, ...)` where `matMeta.x` is `MaterialRole` and `yzw` are grammar-specific. */
 	readonly matMeta: Float32Array;

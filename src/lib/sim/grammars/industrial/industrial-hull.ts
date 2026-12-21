@@ -7,7 +7,12 @@ import { isAttic, isGround, type OpeningPlan, planOpening } from './industrial-o
 import { emitOpening } from './industrial-openings.ts';
 import type { IndustrialParams } from './industrial-params.ts';
 import { type HullStreams, SurfaceMeta, solidStrip } from './industrial-surfaces.ts';
-import { type BuildingLattice, edgeWidth, type TierLattice } from './industrial-topology.ts';
+import {
+	type BuildingLattice,
+	bayCount,
+	edgeWidth,
+	type TierLattice
+} from './industrial-topology.ts';
 
 interface CoursePlan {
 	readonly course: WallCourse;
@@ -55,9 +60,7 @@ function planTier(
 	const floors = tier.storeys.length - 1;
 	return tier.edgeRoles.flatMap((_, edge) => {
 		const party = occupancy.isParty(tierIndex, edge);
-		const bays = party
-			? 1
-			: Math.max(1, Math.round(edgeWidth(tier.reference, edge) / params.bayWidth));
+		const bays = party ? 1 : bayCount(edgeWidth(tier.reference, edge), params.bayWidth);
 		if (!party) {
 			counts.walls++;
 			counts.bays += bays;

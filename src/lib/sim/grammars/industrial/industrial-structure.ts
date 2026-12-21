@@ -3,9 +3,9 @@
 import { edgeCornerAngleDeg, ringMeanRadius } from '../../envelope/ring-mitre.ts';
 import { bandSlab, type TierComponents } from './industrial-bands.ts';
 import type { IndustrialParams } from './industrial-params.ts';
-import { section, UP } from './industrial-sections.ts';
+import { section, UP_VECTOR } from './industrial-sections.ts';
 import type { IndustrialTone } from './industrial-surfaces.ts';
-import { edgeWidth } from './industrial-topology.ts';
+import { bayCount, edgeWidth } from './industrial-topology.ts';
 
 interface StructureSpec {
 	readonly pier: number;
@@ -64,7 +64,7 @@ export function emitHortonLegs(context: TierComponents): void {
 		const feet = heads.map((head) => head.clone().setY(bottomY));
 		members.box(feet[0], heads[0], wall.tangent, [0.39, 0.39]);
 		members.box(feet[1], heads[1], wall.tangent, [0.39, 0.39]);
-		members.box(heads[0], heads[1], UP, [0.4, 0.28], 'metal');
+		members.box(heads[0], heads[1], UP_VECTOR, [0.4, 0.28], 'metal');
 		members.box(feet[0], feet[1].clone().lerp(heads[1], 0.72), wall.tangent, [0.14, 0.14]);
 		if (members.lod === 0)
 			members.box(feet[1], feet[0].clone().lerp(heads[0], 0.72), wall.tangent, [0.14, 0.14]);
@@ -93,7 +93,7 @@ function emitWallRibs(
 	const { tier, members } = context;
 	const { storeys, reference } = tier;
 	const hard = edgeCornerAngleDeg(reference, edge) >= 32;
-	const bays = Math.max(1, Math.round(edgeWidth(reference, edge) / params.bayWidth));
+	const bays = bayCount(edgeWidth(reference, edge), params.bayWidth);
 	const levels = ribElevations(
 		tier.profile.map(({ y }) => y),
 		storeys
