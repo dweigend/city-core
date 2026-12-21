@@ -6,7 +6,6 @@ import { bandSlab, type TierComponents } from './industrial-bands.ts';
 import type { IndustrialMembers } from './industrial-members.ts';
 import { atHeight, section, UP, type WallEdge } from './industrial-sections.ts';
 import { type FrameSpec, framePost, frameWebs, vertexSection } from './industrial-sweeps.ts';
-import { edgeWidth } from './industrial-topology.ts';
 
 /** Chord, post and depth of every industrial steel truss. */
 export const TRUSS: FrameSpec = { chord: 0.15, post: 0.12, depth: 0.15 };
@@ -74,9 +73,11 @@ function ringBay({ tier, members }: TierComponents, edge: number, run: RingRun, 
 		run.edges.has((edge + count - 1) % count),
 		run.edges.has((edge + 1) % count)
 	] as const;
-	const lower = ringNodes(tier, edge, run, run.levels[k - 1], ends);
-	const upper = ringNodes(tier, edge, run, run.levels[k], ends);
 	const wall = section(tier, edge, run.levels[k - 1]);
+	const narrow = Math.min(wall.width, section(tier, edge, run.levels[k]).width);
+	const panels = Math.max(1, Math.round(narrow / run.panel));
+	const lower = ringNodes(tier, edge, [run, panels], run.levels[k - 1], ends);
+	const upper = ringNodes(tier, edge, [run, panels], run.levels[k], ends);
 	for (let i = 0; i < lower.length; i++) {
 		const corner = (i === 0 && ends[0]) || (i === lower.length - 1 && ends[1]);
 		if (corner || (members.lod !== 0 && i > 0 && i < lower.length - 1)) continue;
@@ -91,7 +92,7 @@ function ringBay({ tier, members }: TierComponents, edge: number, run: RingRun, 
 function ringNodes(
 	tier: TierComponents['tier'],
 	edge: number,
-	run: RingRun,
+	[run, panels]: readonly [RingRun, number],
 	y: number,
 	ends: readonly [boolean, boolean]
 ): Vector3[] {
@@ -100,7 +101,6 @@ function ringNodes(
 	const inset = Math.min(0.45, RUN_MARGIN / width) + TRUSS.post / 2 / width;
 	const first = ends[0] ? 0 : inset;
 	const last = ends[1] ? 1 : 1 - inset;
-	const panels = Math.max(1, Math.round(edgeWidth(tier.reference, edge) / run.panel));
 	return Array.from({ length: panels + 1 }, (_, i) => {
 		const u = first + ((last - first) * i) / panels;
 		if (u === 0 || u === 1) {

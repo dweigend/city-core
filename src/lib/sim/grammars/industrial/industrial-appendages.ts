@@ -89,14 +89,15 @@ function emitCanopy(
 ): void {
 	const y = course.bottom + plan.top * course.height + 0.2;
 	const wall = section(tier, course.edge, y);
-	const width = Math.min(
-		plan.width + 0.72,
-		wall.width * (2 * Math.min(plan.center, 1 - plan.center)) - 0.15
-	);
+	// A twin portal on an even bay count shares one canopy centered on the edge.
+	const twin = Math.abs(plan.center - 0.5) * course.bays < 0.75 && course.bays % 2 === 0;
+	const center = twin ? 0.5 : plan.center;
+	const span = plan.width + (twin ? wall.width / course.bays : 0);
+	const width = Math.min(span + 0.72, wall.width * (2 * Math.min(center, 1 - center)) - 0.15);
 	const anchorY = Math.min(y + 1.45, tier.volume.topY - 0.08);
 	const reach = Math.min(2.6, width);
 	if (
-		width < plan.width ||
+		width < span ||
 		!occupancy.claimBands(tier.volume.tierIndex, course.edge, [
 			{
 				bottom: y - 0.1,
@@ -107,11 +108,11 @@ function emitCanopy(
 		])
 	)
 		return;
-	const head = wall.point(plan.center);
-	const tip = wall.point(plan.center, reach);
+	const head = wall.point(center);
+	const tip = wall.point(center, reach);
 	members.box(head, tip, wall.tangent, [width, 0.18], 'trim', 'slab');
 	if (members.lod !== 0 || anchorY < y + 0.25) return;
-	const anchor = section(tier, course.edge, anchorY).point(plan.center);
+	const anchor = section(tier, course.edge, anchorY).point(center);
 	for (const sign of [-1, 1]) {
 		const shift = sign * width * 0.38;
 		members.box(
