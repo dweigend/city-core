@@ -7,8 +7,11 @@ import { attribute, clamp, color, int, mix, select, type uniformArray } from 'th
 import { DoubleSide, MeshStandardNodeMaterial, type Node } from 'three/webgpu';
 import type { SkywaysUniforms } from './skyway-style.ts';
 
-/** Uniform-array slot capacity for live per-link utilization coloring (slot 0 = unloaded). */
-export const maxLoadSlots = 256;
+/**
+ * Live utilization slots (16 KiB of uniforms); slot 0 means unloaded. A layer holds at most 120
+ * authored links, so this covers every practical network. Links beyond it stay uncolored.
+ */
+export const maxLoadSlots = 1024;
 
 /** Shared TSL material reading live skywaysStyle uniforms and the uniformArray load table. */
 export function skywayMaterial(

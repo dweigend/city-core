@@ -20,11 +20,11 @@ import {
 	type Disposable,
 	mountCanvas
 } from './renderer-stage.ts';
-import { fitSunShadow } from './shadow-filter.ts';
 import { SkywayOverlay } from './skyway-overlay.ts';
 import type { SkywaysStyle } from './skyway-style.ts';
 import { SpaceOverlay } from './space-overlay.ts';
 import type { SpaceStyle } from './space-style.ts';
+import { SunShadowWindow } from './sun-shadow-window.ts';
 import { checkedHorizon } from './terrain-horizon.ts';
 import { TerrainStyle } from './terrain-tiles.ts';
 
@@ -61,6 +61,7 @@ export class CityRenderer {
 	readonly envelopeStyle: EnvelopeStyle = this.envelope.style;
 	private readonly ground = buildGround();
 	private readonly sun: THREE.DirectionalLight;
+	private readonly shadowWindow: SunShadowWindow;
 	private radius: number | null = null;
 	private lastFrame: RenderStats = Object.freeze({ drawCalls: 0, frameMs: 0 });
 	private readonly disposables: readonly Disposable[];
@@ -91,6 +92,7 @@ export class CityRenderer {
 		this.threeScene = stage.scene;
 		this.sun = stage.sun;
 		this.sun.shadow.camera.layers.enable(SHADOW_CASTER_LAYER);
+		this.shadowWindow = new SunShadowWindow(this.sun);
 		this.disposables = stage.disposables;
 	}
 
@@ -152,10 +154,7 @@ export class CityRenderer {
 		this.flow.track();
 		this.skyways.track();
 		const visibilityChanged = this.envelope.track(camera);
-		if (!this.autoUpdateShadows && (visibilityChanged || this.sun.shadow.needsUpdate)) {
-			fitSunShadow(this.sun, this.threeScene, this.ground.group);
-			this.sun.shadow.needsUpdate = true;
-		}
+		this.updateShadows(camera, visibilityChanged);
 		this.renderer.info.reset();
 		this.renderer.render(this.threeScene, camera);
 		this.lastFrame = Object.freeze({
@@ -189,6 +188,16 @@ export class CityRenderer {
 		if (this.disposal) throw new Error('CityRenderer has been disposed');
 	}
 
+	/** Runs after all `track()` calls, because only visible casters count. */
+	private updateShadows(camera: THREE.Camera, visibilityChanged: boolean): void {
+		const { shadow } = this.sun;
+		if (visibilityChanged || shadow.needsUpdate) {
+			this.shadowWindow.fit(this.threeScene, this.ground.group);
+			shadow.needsUpdate = true;
+		}
+		if (this.shadowWindow.follow(camera)) shadow.needsUpdate = true;
+	}
+
 	private syncScene(scene: CityScene): void {
 		if (scene !== this.watched) {
 			this.watched?.removeEventListener('change', this.markDirty);
@@ -206,8 +215,7 @@ export class CityRenderer {
 		this.space.sync(this.threeScene, scene);
 		this.skyways.sync(this.threeScene, scene);
 		const castersChanged = this.envelope.sync(this.threeScene, scene);
-		if (this.autoUpdateShadows) fitSunShadow(this.sun, this.threeScene, this.ground.group);
-		else if (castersChanged) this.sun.shadow.needsUpdate = true;
+		if (castersChanged || this.autoUpdateShadows) this.sun.shadow.needsUpdate = true;
 		// Cleared only after success, so a failed sync retries on the next render.
 		this.dirty = false;
 	}

@@ -6,6 +6,7 @@
 import { attribute, clamp, float, int, round, select, type uniformArray } from 'three/tsl';
 import { DoubleSide, MeshStandardNodeMaterial, type Node } from 'three/webgpu';
 import type { Finish } from '../sim/envelope/grammar-rules.ts';
+import { isPlainRecord } from '../sim/value-validation.ts';
 import { evaluateSurfacePattern, PATTERN_IDS } from './envelope-pattern.ts';
 
 /** Optional TSL node overrides for `createEnvelopeMaterial`. */
@@ -64,16 +65,9 @@ export function createEnvelopeMaterial(
 	return material;
 }
 
-/** Returns true when `value` is a plain object (`Object.prototype` or `null` prototype). */
-export function isPlainObject(value: unknown): value is Record<string, unknown> {
-	if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
-	const proto = Object.getPrototypeOf(value);
-	return proto === Object.prototype || proto === null;
-}
-
 /** Validates an entire `Palette` object atomically before any GPU uniforms mutate. */
 export function parsePalette(next: unknown, maxTokens: number): Record<string, Finish> {
-	if (!isPlainObject(next)) throw new RangeError('palette must be a plain object');
+	if (!isPlainRecord(next)) throw new RangeError('palette must be a plain object');
 	const entries = Object.entries(next);
 	if (entries.length > maxTokens) {
 		throw new RangeError(`EnvelopeStyle supports at most ${maxTokens} material tokens`);
@@ -91,7 +85,7 @@ export function parsePalette(next: unknown, maxTokens: number): Record<string, F
 
 /** Validates one palette `Finish` entry, throwing `RangeError` on invalid keys, ranges, or patterns. */
 export function validateFinish(token: string, finish: unknown): asserts finish is Finish {
-	if (!isPlainObject(finish)) {
+	if (!isPlainRecord(finish)) {
 		throw new RangeError(`Palette '${token}' must be a plain object`);
 	}
 	checkFinishKeys(token, finish);
