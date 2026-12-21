@@ -81,7 +81,8 @@ export const SurfaceMeta = Object.freeze({
 	roof: surfaceMeta('roof', INDUSTRIAL_FINISH.roof),
 	spandrel: surfaceMeta('infill', INDUSTRIAL_FINISH.matte),
 	interior: surfaceMeta('infill', INDUSTRIAL_FINISH.interior),
-	louver: surfaceMeta('infill', INDUSTRIAL_FINISH.louver)
+	cap: surfaceMeta('trim', INDUSTRIAL_FINISH.roof),
+	louver: surfaceMeta('metal', INDUSTRIAL_FINISH.louver)
 });
 
 /** Writers, interior visibility and roof cover for one facade build. */

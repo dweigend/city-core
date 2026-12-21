@@ -69,13 +69,14 @@ function emitLouvers(
 		const center = new Vector3(...wallVertex(course, plan.center, v, plan.depth * 0.7).position);
 		const wall = section(tier, course.edge, center.y);
 		const half = paneHalfWidth(plan, t) * 0.94;
-		const tilt = UP_VECTOR.clone().addScaledVector(wall.outward, 1.35);
+		// The outer edge hangs lower, so the lit upper face shows from the street.
+		const tilt = UP_VECTOR.clone().addScaledVector(wall.outward, -1.35);
 		members.box(
 			center.clone().addScaledVector(wall.tangent, -half),
 			center.clone().addScaledVector(wall.tangent, half),
 			tilt,
 			[Math.min(0.23, plan.height / blades), 0.027],
-			'metal',
+			'roof',
 			'slab'
 		);
 	}

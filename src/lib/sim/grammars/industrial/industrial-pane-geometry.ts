@@ -3,6 +3,7 @@
 import { Vector3 } from 'three/src/math/Vector3.js';
 import type { Vec3 } from '../../ports.ts';
 import { courseRing, sectionHeights, type WallCourse, wallVertex } from './industrial-courses.ts';
+import type { GlassNormal } from './industrial-glass-normals.ts';
 import { type OpeningPlan, paneHalfWidth, slantAt, slantToV } from './industrial-opening-plan.ts';
 import { recessFraction } from './industrial-recess.ts';
 import { edgeWidth } from './industrial-topology.ts';
@@ -29,19 +30,23 @@ export function paneCuts(course: WallCourse, plan: OpeningPlan, steps: number): 
 		.map((t) => [slantToV(plan.slant, t), t, paneHalfWidth(plan, t)] as const);
 }
 
-/** Face and recessed vertices of one band; panes carry metric (s, t) normalized by their size. */
+/**
+ * Face and recessed vertices of one band. Panes carry metric (s, t) normalized by their size and,
+ * on curved walls, the `smooth` normal that lets highlights glide over facet folds.
+ */
 export function bandVertices(
 	course: WallCourse,
 	plan: OpeningPlan,
-	[lower, upper]: readonly [PaneCut, PaneCut]
+	[lower, upper]: readonly [PaneCut, PaneCut],
+	smooth?: GlassNormal
 ) {
 	const up = slope(course, plan, lower, upper);
 	const face = (cut: PaneCut, side: -1 | 1) => cutFraction(course, plan, cut, side, 0);
-	const glass = (cut: PaneCut, side: -1 | 1) =>
-		wallVertex(course, cutFraction(course, plan, cut, side, plan.depth), cut[0], plan.depth, [
-			0.5 + (side * cut[2]) / plan.width,
-			cut[1] / plan.height
-		]);
+	const glass = (cut: PaneCut, side: -1 | 1) => {
+		const u = cutFraction(course, plan, cut, side, plan.depth);
+		const uv = [0.5 + (side * cut[2]) / plan.width, cut[1] / plan.height] as const;
+		return { ...wallVertex(course, u, cut[0], plan.depth, uv), normal: smooth?.(u, cut[0]) };
+	};
 	const solid = (cut: PaneCut, side: -1 | 1) => ({
 		...wallVertex(course, face(cut, side), cut[0]),
 		normal: revealNormal(course, plan, cut, side, up)

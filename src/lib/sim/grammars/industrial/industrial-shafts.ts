@@ -5,9 +5,10 @@ import type { TierComponents } from './industrial-bands.ts';
 import { emitChimney } from './industrial-chimney.ts';
 import { emitCoreTower } from './industrial-core-tower.ts';
 import type { IndustrialParams } from './industrial-params.ts';
-import { section, UP } from './industrial-sections.ts';
+import { section } from './industrial-sections.ts';
 import { type ShaftMode, type ShaftSite, shaftSites } from './industrial-shaft-site.ts';
 import { emitStairTower, LANDING_DEPTH, stairReach } from './industrial-stair-tower.ts';
+import { INDUSTRIAL_FINISH } from './industrial-surfaces.ts';
 import { warrenTruss } from './industrial-warren-truss.ts';
 
 /** Share of a solid shaft's depth at which bridges and ducts end inside its shell. */
@@ -20,6 +21,9 @@ const FLUE_LIFT = 0.12;
 /** Sleeve and flange around a flue: size in flue radii and reach from the wall in meters. */
 const SLEEVE = [1.16, 0.6] as const;
 const FLANGE = [1.42, 0.5, 0.6] as const;
+
+/** Radius of a silo's foot ring in silo radii and its height in meters. */
+const SKIRT = [1.11, 0.48] as const;
 
 /** Reserves a docking lane, marks the bridge doors and emits the primary mass and its bridges. */
 export function emitShaft(context: TierComponents, params: IndustrialParams, roofY: number): void {
@@ -75,18 +79,33 @@ function emitMass(
 	}
 }
 
+/** Two shells clad like the facade under sheet-metal cones, on steel foot rings. */
 function emitSilos(
 	members: TierComponents['members'],
 	{ center, wall, half, top }: ShaftSite
 ): void {
 	const radius = half * 0.45;
+	const height = top - center.y;
+	const shoulder = height * 0.88;
+	const shell = [
+		[radius, 0],
+		[radius, shoulder]
+	] as const;
+	const cone = [
+		[radius, shoulder],
+		[0, height]
+	] as const;
+	const skirt = [
+		[radius * SKIRT[0], 0],
+		[radius * SKIRT[0], SKIRT[1]],
+		[radius, SKIRT[1]]
+	] as const;
 	for (const sign of [-1, 1]) {
 		const foot = center.clone().addScaledVector(wall.tangent, sign * half * 0.53);
-		const shoulder = foot.clone().lerp(foot.clone().setY(top), 0.88);
-		members.pipe(foot, shoulder, radius, 'wall');
-		members.pipe(shoulder, foot.clone().setY(top), radius, 'roof', 'cone');
-		if (members.lod === 0)
-			members.pipe(foot, foot.clone().addScaledVector(UP, 0.48), radius * 1.11, 'metal');
+		const axis = [foot, foot.clone().setY(top)] as const;
+		members.drum(axis, shell, 'wall');
+		members.drum(axis, cone, 'roof', INDUSTRIAL_FINISH.roof);
+		if (members.lod === 0) members.drum(axis, skirt, 'metal', INDUSTRIAL_FINISH.steel);
 	}
 }
 

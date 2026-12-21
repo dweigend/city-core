@@ -22,7 +22,7 @@ import {
 	INDUSTRIAL_WALL as Wall
 } from '../../sim/grammars/industrial/industrial-surfaces.ts';
 import { groundShade, hashSalt } from './facade-surface.ts';
-import { roomColor } from './industrial-glass.ts';
+import { doorTone, roomColor } from './industrial-glass.ts';
 import type { IndustrialPalette } from './industrial-palettes.ts';
 
 type Scalar = Node<'float'>;
@@ -82,7 +82,7 @@ export class DistantWall {
 		const window = paneCover(meta, wall, pixel, vec4(rule.xy, sill, rule.w), shape);
 		const room = hash(wall.column.mul(47).add(wall.row.mul(131)).add(hashSalt(seed)));
 		const glass = mix(roomColor(room), palette('glass'), REFLECTION_SHARE);
-		const leaf = gate.select(palette(Tone.metal), glass);
+		const leaf = gate.select(doorTone(palette(Tone.metal), palette(Tone.trim)), glass);
 		const base = palette(plinth.select(float(Tone.plinth), float(Tone.wall)).add(0.5));
 		const clad = base.mul(cladding).mul(groundShade());
 		const filled = rule.x.greaterThan(0).and(sill.lessThan(MAX_SPANDREL)).and(plinth.not());

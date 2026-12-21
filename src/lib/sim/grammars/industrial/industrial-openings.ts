@@ -3,6 +3,7 @@
 import type { Vec3 } from '../../ports.ts';
 import { MaterialRole as Role } from '../facade/facade-types.ts';
 import { type WallCourse, wallVertex } from './industrial-courses.ts';
+import { glassNormals } from './industrial-glass-normals.ts';
 import type { IndustrialMeta } from './industrial-mesh.ts';
 import { isGround, type OpeningPlan } from './industrial-opening-plan.ts';
 import { bandVertices, cutFraction, type PaneCut, paneCuts } from './industrial-pane-geometry.ts';
@@ -29,12 +30,19 @@ export function emitOpening(
 	clear: boolean
 ): void {
 	const { bottom, top } = plan;
+	const infill = clear ? streams.glass : streams.opaque;
 	const surround = plan.fill === 'door' ? meta : wallInfill(meta, bottom);
 	solidStrip(streams, course, [bay[0], bay[1], 0, bottom], surround);
 	solidStrip(streams, course, [bay[0], bay[1], top, 1], meta);
+	const smooth = glassNormals(course);
 	const cuts = paneCuts(course, plan, CURVE_STEPS[streams.lod]);
 	for (let i = 1; i < cuts.length; i++) {
-		emitOpeningBand(streams, course, bay, [cuts[i - 1], cuts[i]], plan, meta, clear);
+		const [lower, upper] = [cuts[i - 1], cuts[i]];
+		const vertices = bandVertices(course, plan, [lower, upper], smooth);
+		emitOpeningBand(streams, course, bay, [lower, upper], vertices, meta);
+		const { glass } = vertices;
+		const pane = [glass(lower, -1), glass(lower, 1), glass(upper, 1), glass(upper, -1)] as const;
+		infill.quad(pane, course.outward, paneMeta(plan));
 	}
 	// A ground gate stands on the ground plane, which already closes its reveal.
 	if (plan.fill !== 'door' || !isGround(course))
@@ -46,17 +54,15 @@ function wallInfill(meta: IndustrialMeta, bottom: number): IndustrialMeta {
 	return meta === SurfaceMeta.wall && bottom < 0.2 ? SurfaceMeta.spandrel : meta;
 }
 
+/** Wall on both sides of one pane band and the reveals between wall and pane. */
 function emitOpeningBand(
 	streams: HullStreams,
 	course: WallCourse,
 	[left, right]: BaySpan,
-	band: readonly [PaneCut, PaneCut],
-	plan: OpeningPlan,
-	meta: IndustrialMeta,
-	clear: boolean
+	[lower, upper]: readonly [PaneCut, PaneCut],
+	{ face, solid, pane }: ReturnType<typeof bandVertices>,
+	meta: IndustrialMeta
 ): void {
-	const [lower, upper] = band;
-	const { face, solid, pane, glass } = bandVertices(course, plan, band);
 	wallPanel(
 		streams,
 		course,
@@ -81,12 +87,6 @@ function emitOpeningBand(
 		[solid(lower, 1), solid(upper, 1), pane(upper, 1), pane(lower, 1)],
 		opposite(tangent),
 		SurfaceMeta.reveal
-	);
-	const mesh = clear ? streams.glass : streams.opaque;
-	mesh.quad(
-		[glass(lower, -1), glass(lower, 1), glass(upper, 1), glass(upper, -1)],
-		course.outward,
-		paneMeta(plan)
 	);
 }
 

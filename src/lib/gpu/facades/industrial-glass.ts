@@ -2,12 +2,15 @@
 
 import {
 	cameraPosition,
+	cameraViewMatrix,
 	color,
 	cross,
 	Fn,
+	fract,
 	fwidth,
 	hash,
 	mix,
+	normalFlat,
 	normalWorldGeometry,
 	positionWorld,
 	smoothstep,
@@ -74,16 +77,21 @@ export function frameMask(meta: Node<'vec4'>, pixel: Node<'vec2'> = fwidth(uv())
 	return muntins.max(rimMask);
 }
 
-/** Opaque glass uses a recessed room and emissive sky reflection under reveal shadows. */
+/**
+ * Opaque glass with a recessed room and an emissive sky reflection under reveal shadows. The
+ * reflection follows the smooth normal. The room needs `facet`, the flat normal of the pane from
+ * `facetNormal()`, or its walls would bend.
+ */
 export function parallaxGlass(
 	meta: Node<'vec4'>,
 	seed: Scalar,
 	tint: Tone,
 	frame: Tone,
-	mask: Scalar
+	mask: Scalar,
+	facet: Tone
 ): GlassLook {
-	const { normal, view, fresnel, sky } = glassView();
-	const room = interiorRoom(meta, normal, view, seed);
+	const { view, fresnel, sky } = glassView();
+	const room = interiorRoom(meta, facet, view, seed);
 	const reflection = mix(tint, sky, 0.55);
 	return {
 		color: mix(mix(room, reflection, fresnel.mul(0.75).add(0.12)), frame, mask),
@@ -91,6 +99,11 @@ export function parallaxGlass(
 		roughness: mix(0.12, 0.67, mask),
 		metalness: mix(0.27, 0.5, mask)
 	};
+}
+
+/** Flat world normal of the triangle. Takes derivatives, so callers hoist it above any branch. */
+export function facetNormal(): Tone {
+	return normalFlat.transformNormalByInverseViewMatrix(cameraViewMatrix);
 }
 
 /** Lamp or daylight tone of one room from its hash in [0, 1). */
@@ -115,10 +128,24 @@ export function clearGlass(meta: Node<'vec4'>, tint: Tone, frame: Tone): MeshSta
 	return material;
 }
 
-/** Slatted metal leaves with a solid perimeter frame; `pixel` is the pane UV derivative. */
+/** Sheet-metal tone of door leaves, light enough to read in the shadow of a canopy. */
+export function doorTone(metal: Tone, trim: Tone): Tone {
+	return mix(metal, trim, 0.22);
+}
+
+/**
+ * Shade of overlapping slats: each catches light on its upper edge and falls off toward the next.
+ * Slats narrower than a pixel average out. `rate` is the screen derivative of `coord`.
+ */
+export function slatShade(coord: Scalar, rate: Scalar, pitch: number, contrast: number): Scalar {
+	const resolved = smoothstep(0.2, 0.6, rate.div(pitch)).oneMinus();
+	return fract(coord.div(pitch)).sub(0.5).mul(resolved).mul(contrast).add(1);
+}
+
+/** Roller door with a solid perimeter frame; `pixel` is the pane UV derivative. */
 export function slattedDoor(
 	meta: Node<'vec4'>,
-	metal: Tone,
+	leaf: Tone,
 	frame: Tone,
 	uvPixel: Node<'vec2'> = fwidth(uv())
 ): Tone {
@@ -127,8 +154,8 @@ export function slattedDoor(
 	const pixel = uvPixel.mul(size).toVar();
 	const rim = metric.min(size.sub(metric));
 	const edge = smoothstep(0.07, pixel.x.max(pixel.y).add(0.09), rim.x.min(rim.y)).oneMinus();
-	const slats = seam(metric.y, pixel.y, 0.14, 0.024);
-	return mix(metal.mul(mix(1.5, 0.72, slats)), frame, edge);
+	const gaps = seam(metric.y, pixel.y, 0.14, 0.018).mul(-0.45).add(1.06);
+	return mix(leaf.mul(slatShade(metric.y, pixel.y, 0.14, 0.5)).mul(gaps), frame, edge);
 }
 
 /** Rounds the interpolated pane channel, then splits its outline code from the baked room key. */
@@ -161,7 +188,7 @@ function glassView() {
 	const view = cameraPosition.sub(positionWorld).normalize();
 	const fresnel = normal.dot(view).abs().clamp().oneMinus().pow(2.4);
 	const sky = mix(SKY_HORIZON, SKY_ZENITH, uv().y.mul(0.55).add(normal.y.mul(0.35)).clamp());
-	return { normal, view, fresnel, sky };
+	return { view, fresnel, sky };
 }
 
 function interiorRoom(meta: Node<'vec4'>, normal: Tone, view: Tone, seed: Scalar): Tone {

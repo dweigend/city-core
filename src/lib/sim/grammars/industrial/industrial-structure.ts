@@ -6,9 +6,9 @@ import { bandCorners, runJoint, type TierComponents } from './industrial-bands.t
 import { emitDiagrid } from './industrial-diagrid.ts';
 import type { IndustrialParams } from './industrial-params.ts';
 import { section } from './industrial-sections.ts';
-import { STRUCTURE_SPECS, type StructureSpec } from './industrial-structure-spec.ts';
+import { RIB_BACK, STRUCTURE_SPECS, type StructureSpec } from './industrial-structure-spec.ts';
 import { edgeSection, type MemberSection, vertexSection } from './industrial-sweeps.ts';
-import { bayCount, edgeWidth, type TierLattice } from './industrial-topology.ts';
+import { bayCount, edgeWidth } from './industrial-topology.ts';
 
 /** Shares of the relief depth. Belts pass in front of every pier face, even on faceted walls. */
 const PIER_DEPTH = 0.8;
@@ -62,32 +62,39 @@ function emitBelts(context: TierComponents, edge: number, spec: StructureSpec): 
 
 /** One continuous pier swept up a shared corner mitre, split only where an edge vanishes. */
 function emitCornerRib(
-	{ tier, members }: TierComponents,
+	context: TierComponents,
 	vertex: number,
 	levels: readonly number[],
 	spec: StructureSpec
 ): void {
+	const { tier, members } = context;
 	const { reference, edgeRoles } = tier;
 	const previous = (vertex + reference.length - 1) % reference.length;
 	const party = [edgeRoles[previous] === 'party', edgeRoles[vertex] === 'party'];
 	if (party[0] && party[1]) return;
-	const share = cornerTurnDeg(reference, vertex) >= 32 ? 1 : 0.63;
+	const hard = cornerTurnDeg(reference, vertex) >= 32;
+	const share = hard ? 1 : 0.63;
 	const front = spec.depth * PIER_DEPTH;
 	const sections = levels.flatMap((y) => {
 		const { ring } = section(tier, vertex, y);
 		const width = Math.min(edgeWidth(ring, vertex), edgeWidth(ring, previous));
 		const pier = Math.min(spec.pier * share, width * 0.34);
 		if (pier < 0.05) return [];
-		if (party[0]) return [halfPier(tier, vertex, 0, y, [pier, front])];
-		if (party[1]) return [halfPier(tier, previous, 1, y, [pier, front])];
-		return [vertexSection(tier, vertex, y, [pier, 0, front])];
+		if (party[0]) return [halfPier(context, vertex, 0, y, [pier, front])];
+		if (party[1]) return [halfPier(context, previous, 1, y, [pier, front])];
+		return [vertexSection(tier, vertex, y, [pier, RIB_BACK, front])];
 	});
-	members.sweep(sections, spec.tone);
+	// The kite section of a free hard corner has no side facing the wall.
+	if (hard && !party[0] && !party[1]) members.sweep(sections, spec.tone);
+	else members.anchored(sections, spec.tone);
 }
 
-/** Half of a pier flush with a party line. The neighboring lot supplies its other half. */
+/**
+ * Half of a pier flush with a party line. The neighboring lot supplies its other half. At an acute
+ * party corner the anchorage would cross the lot line, so the pier starts on the wall face there.
+ */
 function halfPier(
-	tier: TierLattice,
+	{ tier, members }: TierComponents,
 	edge: number,
 	end: 0 | 1,
 	y: number,
@@ -96,7 +103,13 @@ function halfPier(
 	const wall = section(tier, edge, y);
 	const inner = Math.abs(end - pier / 2 / wall.width);
 	const [from, to] = end ? [inner, 1] : [0, inner];
-	return [wall.point(from), wall.point(to), wall.point(to, front), wall.point(from, front)];
+	const back = members.fits([wall.point(end, RIB_BACK)]) ? RIB_BACK : 0;
+	return [
+		wall.point(from, back),
+		wall.point(to, back),
+		wall.point(to, front),
+		wall.point(from, front)
+	];
 }
 
 /** Mullions on the bay axes, up to the storey line where a tapered wall crowds them. */
@@ -109,10 +122,10 @@ function emitMullions(
 ): void {
 	if (!spec.mullion) return;
 	const bays = bayCount(edgeWidth(tier.reference, edge), bayWidth);
-	const size = [spec.mullion, 0, spec.depth * MULLION_DEPTH] as const;
+	const size = [spec.mullion, RIB_BACK, spec.depth * MULLION_DEPTH] as const;
 	const open = levels.filter((y) => section(tier, edge, y).width / bays >= MIN_MULLION_BAY);
 	for (let i = 1; i < bays; i++) {
-		members.sweep(
+		members.anchored(
 			open.map((y) => edgeSection(tier, edge, i / bays, y, size)),
 			spec.tone
 		);

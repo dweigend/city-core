@@ -27,6 +27,8 @@ const BOX_CORNERS = [
 ] as const;
 /** Sides of a round section per LOD. */
 const TUBE_SEGMENTS = [8, 6, 4] as const;
+/** Sides of a stack or silo per LOD, enough to round its silhouette at street level. */
+const DRUM_SEGMENTS = [16, 8, 4] as const;
 /** Largest elbow turn in radians between two sections per LOD. */
 const ARC_STEPS = [Math.PI / 6, Math.PI / 2, Math.PI] as const;
 
@@ -65,8 +67,18 @@ export class IndustrialMembers {
 		this.prism(translate(offsets, start), translate(offsets, end), tone, kind);
 	}
 
-	/** Extrudes matching quadrilateral sections through stations, capping only the two open ends. */
-	sweep(rings: readonly Ring[], tone: IndustrialTone, kind: 'steel' | 'slab' = 'slab'): void {
+	/** Sweeps a rib whose first side is buried in the wall and would only show through clear glass. */
+	anchored(rings: readonly Ring[], tone: IndustrialTone): void {
+		this.sweep(rings, tone, 'slab', 1);
+	}
+
+	/** Extrudes quadrilateral sections through stations, capped at both ends, from `firstSide` on. */
+	sweep(
+		rings: readonly Ring[],
+		tone: IndustrialTone,
+		kind: 'steel' | 'slab' = 'slab',
+		firstSide = 0
+	): void {
 		if (rings.length < 2 || !rings.every((ring) => this.fits(ring))) return;
 		const finish = kind === 'slab' ? INDUSTRIAL_FINISH.matte : INDUSTRIAL_FINISH.steel;
 		const meta = surfaceMeta(tone, finish);
@@ -76,7 +88,7 @@ export class IndustrialMembers {
 		this.mesh.quad(quad(rings[last]), xyz(centers[last].clone().sub(centers[last - 1])), meta);
 		for (let s = 1; s <= last; s++) {
 			const middle = centers[s - 1].clone().lerp(centers[s], 0.5);
-			for (let i = 0; i < 4; i++) {
+			for (let i = firstSide; i < 4; i++) {
 				const next = (i + 1) % 4;
 				const points = [rings[s - 1][i], rings[s - 1][next], rings[s][next], rings[s][i]];
 				this.mesh.quad(quad(points), xyz(center(points).sub(middle)), meta);
@@ -100,21 +112,19 @@ export class IndustrialMembers {
 		const length = start.distanceTo(end);
 		if (length < 1e-5 || radius <= 0) return;
 		const wall: TurnedCorner[] = kind === 'cone' ? [] : [[radius, length]];
-		this.turned([start, end], [[0, 0], [radius, 0], ...wall, [0, length]], tone);
+		const profile: TurnedCorner[] = [[0, 0], [radius, 0], ...wall, [0, length]];
+		const meta = surfaceMeta(tone, INDUSTRIAL_FINISH.pipe);
+		this.turned([start, end], profile, TUBE_SEGMENTS[this.lod], meta);
 	}
 
-	/** Turns a profile of radii and rises around the axis from `start` toward `end`. */
-	turned(
-		[start, end]: readonly [Vector3, Vector3],
+	/** Turns the open profile of a stack or silo, clad like the facade unless `finish` differs. */
+	drum(
+		axis: readonly [Vector3, Vector3],
 		profile: readonly TurnedCorner[],
 		tone: IndustrialTone,
-		finish: IndustrialFinish = INDUSTRIAL_FINISH.pipe
+		finish: IndustrialFinish = INDUSTRIAL_FINISH.cladding
 	): void {
-		const axis = end.clone().sub(start).normalize();
-		this.tube(
-			turnedBands(start, axis, profile, TUBE_SEGMENTS[this.lod]),
-			surfaceMeta(tone, finish)
-		);
+		this.turned(axis, profile, DRUM_SEGMENTS[this.lod], surfaceMeta(tone, finish));
 	}
 
 	/** Emits one continuous pipe through every point, with smooth tangent elbows at its corners. */
@@ -122,6 +132,17 @@ export class IndustrialMembers {
 		if (radius <= 0) return;
 		const bands = runBands(points, radius, TUBE_SEGMENTS[this.lod], ARC_STEPS[this.lod]);
 		this.tube(bands, surfaceMeta(tone, INDUSTRIAL_FINISH.pipe));
+	}
+
+	/** Turns a profile of radii and rises around the axis from `start` toward `end`. */
+	private turned(
+		[start, end]: readonly [Vector3, Vector3],
+		profile: readonly TurnedCorner[],
+		segments: number,
+		meta: IndustrialMeta
+	): void {
+		const axis = end.clone().sub(start).normalize();
+		this.tube(turnedBands(start, axis, profile, segments), meta);
 	}
 
 	private tube(bands: readonly TubeBand[], meta: IndustrialMeta): void {
