@@ -10,32 +10,68 @@ import {
 } from './industrial-courses.ts';
 import type { IndustrialMeshWriter, IndustrialMeta } from './industrial-mesh.ts';
 
+/** Palette tone indices written to `matMeta.y` on hull and member vertices. */
+export const INDUSTRIAL_TONE = Object.freeze({
+	wall: 0,
+	plinth: 1,
+	trim: 2,
+	roof: 3,
+	metal: 4,
+	accent: 5,
+	pipe: 6,
+	infill: 7
+});
+
+/** Surface finish codes written to `matMeta.z` on hull and member vertices. */
+export const INDUSTRIAL_FINISH = Object.freeze({
+	cladding: 0,
+	matte: 1,
+	roof: 2,
+	interior: 3,
+	steel: 4,
+	pipe: 5,
+	louver: 6
+});
+
+/** Opening pane codes written to `matMeta.w` on `Role.glass` and `Role.door` vertices. */
+export const INDUSTRIAL_PANE = Object.freeze({
+	rect: 0,
+	door: 1,
+	arch: 2,
+	round: 3
+});
+
 const TONES = {
-	wall: [Role.wall, 0],
-	plinth: [Role.plinth, 1],
-	trim: [Role.trim, 2],
-	roof: [Role.roof, 3],
-	metal: [Role.metal, 4],
-	accent: [Role.accent, 5],
-	pipe: [Role.metal, 6]
+	wall: [Role.wall, INDUSTRIAL_TONE.wall],
+	plinth: [Role.plinth, INDUSTRIAL_TONE.plinth],
+	trim: [Role.trim, INDUSTRIAL_TONE.trim],
+	roof: [Role.roof, INDUSTRIAL_TONE.roof],
+	metal: [Role.metal, INDUSTRIAL_TONE.metal],
+	accent: [Role.accent, INDUSTRIAL_TONE.accent],
+	pipe: [Role.metal, INDUSTRIAL_TONE.pipe],
+	infill: [Role.spandrel, INDUSTRIAL_TONE.infill]
 } as const;
 
 /** Named industrial tones shared by the hull and baked members. */
 export type IndustrialTone = keyof typeof TONES;
 
+/** Named surface finish code written to `matMeta.z`. */
+export type IndustrialFinish = (typeof INDUSTRIAL_FINISH)[keyof typeof INDUSTRIAL_FINISH];
+
 /** Encodes a neutral role, tone index and geometry finish. */
-export function surfaceMeta(tone: IndustrialTone, finish: number): IndustrialMeta {
+export function surfaceMeta(tone: IndustrialTone, finish: IndustrialFinish): IndustrialMeta {
 	return [...TONES[tone], finish, 0];
 }
 
 /** Fixed role, tone and finish encodings for the industrial hull. */
 export const SurfaceMeta = Object.freeze({
-	wall: surfaceMeta('wall', 0),
-	plinth: surfaceMeta('plinth', 0),
-	reveal: surfaceMeta('trim', 1),
-	roof: surfaceMeta('roof', 2),
-	spandrel: [Role.spandrel, TONES.pipe[1], 1, 0] as const,
-	interior: [Role.spandrel, TONES.pipe[1], 3, 0] as const
+	wall: surfaceMeta('wall', INDUSTRIAL_FINISH.cladding),
+	plinth: surfaceMeta('plinth', INDUSTRIAL_FINISH.cladding),
+	reveal: surfaceMeta('trim', INDUSTRIAL_FINISH.matte),
+	roof: surfaceMeta('roof', INDUSTRIAL_FINISH.roof),
+	spandrel: surfaceMeta('infill', INDUSTRIAL_FINISH.matte),
+	interior: surfaceMeta('infill', INDUSTRIAL_FINISH.interior),
+	louver: surfaceMeta('infill', INDUSTRIAL_FINISH.louver)
 });
 
 /** Writers and interior visibility for one facade build. */

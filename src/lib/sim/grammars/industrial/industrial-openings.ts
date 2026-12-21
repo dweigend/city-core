@@ -12,6 +12,7 @@ import type { IndustrialMeta } from './industrial-mesh.ts';
 import type { OpeningPlan } from './industrial-opening-plan.ts';
 import {
 	type HullStreams,
+	INDUSTRIAL_PANE,
 	opposite,
 	SurfaceMeta,
 	solidStrip,
@@ -113,9 +114,12 @@ function emitOpeningBand(
 }
 
 function paneMeta(plan: OpeningPlan): IndustrialMeta {
-	if (plan.fill === 'door') return [Role.door, plan.width, plan.height, 1];
-	if (plan.fill === 'louver') return SurfaceMeta.spandrel;
-	return [Role.glass, plan.width, plan.height, plan.shape === 'round' ? 3 : 0];
+	if (plan.fill === 'door') return [Role.door, plan.width, plan.height, INDUSTRIAL_PANE.door];
+	if (plan.fill === 'louver') return SurfaceMeta.louver;
+	let shape: number = INDUSTRIAL_PANE.rect;
+	if (plan.shape === 'round') shape = INDUSTRIAL_PANE.round;
+	else if (plan.shape === 'arch') shape = INDUSTRIAL_PANE.arch;
+	return [Role.glass, plan.width, plan.height, shape];
 }
 
 function emitSill(

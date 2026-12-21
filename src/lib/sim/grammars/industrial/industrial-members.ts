@@ -4,7 +4,7 @@ import { Vector3 } from 'three/src/math/Vector3.js';
 import type { FacadeLod } from '../facade/facade-types.ts';
 import type { IndustrialMeshWriter, IndustrialMeta, IndustrialVertex } from './industrial-mesh.ts';
 import { UP, xyz } from './industrial-sections.ts';
-import { type IndustrialTone, surfaceMeta } from './industrial-surfaces.ts';
+import { INDUSTRIAL_FINISH, type IndustrialTone, surfaceMeta } from './industrial-surfaces.ts';
 
 type Ring = readonly Vector3[];
 const BOX_CORNERS = [
@@ -52,7 +52,10 @@ export class IndustrialMembers {
 	/** Extrudes a quadrilateral between two matching sections with flat face normals. */
 	prism(lower: Ring, upper: Ring, tone: IndustrialTone, kind: 'steel' | 'slab' = 'slab'): void {
 		if (!this.fits(lower) || !this.fits(upper)) return;
-		const meta = surfaceMeta(tone, kind === 'slab' ? 1 : 4);
+		const meta = surfaceMeta(
+			tone,
+			kind === 'slab' ? INDUSTRIAL_FINISH.matte : INDUSTRIAL_FINISH.steel
+		);
 		const start = center(lower);
 		const end = center(upper);
 		const axis = end.clone().sub(start);
@@ -88,7 +91,7 @@ export class IndustrialMembers {
 		const upper = translate(radial, end, kind === 'cone' ? 0 : radius);
 		if (!this.fits(lower) || !this.fits(upper)) return;
 		const slope = kind === 'cone' ? radius / length : 0;
-		const meta = surfaceMeta(tone, 5);
+		const meta = surfaceMeta(tone, INDUSTRIAL_FINISH.pipe);
 		for (let i = 0; i < segments; i++) {
 			const next = (i + 1) % segments;
 			const normals = [radial[i], radial[next]].map((n) =>
@@ -114,7 +117,8 @@ export class IndustrialMembers {
 			point.clone().addScaledVector(UP, radius)
 		];
 		if (!this.fits([...ring, ...poles])) return;
-		for (const pole of poles) this.cap(ring, pole, pole.clone().sub(point), surfaceMeta(tone, 5));
+		const meta = surfaceMeta(tone, INDUSTRIAL_FINISH.pipe);
+		for (const pole of poles) this.cap(ring, pole, pole.clone().sub(point), meta);
 	}
 
 	private pipeSide(

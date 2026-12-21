@@ -4,7 +4,12 @@ import { Vector3 } from 'three/src/math/Vector3.js';
 import type { Vec2, Vec3 } from '../../ports.ts';
 import type { FacadeMeshBuffers, MaterialRole } from '../facade/facade-types.ts';
 
-/** Material role followed by the industrial shader's three channels. */
+/**
+ * Per-vertex `matMeta` channels:
+ * - Hull & members: `[role, toneIndex (INDUSTRIAL_TONE), finish (INDUSTRIAL_FINISH), 0]`
+ * - Glazing (`Role.glass | Role.door`): `[role, widthMeters, heightMeters, pane (INDUSTRIAL_PANE)]`
+ * - Distant LOD 2 (`Role.distant`): `[Role.distant, bayCount, storeyCount, 0]`
+ */
 export type IndustrialMeta = readonly [MaterialRole, number, number, number];
 
 /** World-space vertex with metric or cell UVs and an optional smooth normal. */

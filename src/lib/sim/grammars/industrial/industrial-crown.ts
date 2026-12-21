@@ -11,6 +11,16 @@ import { atHeight, partyClearance, section, xyz } from './industrial-sections.ts
 import { SurfaceMeta } from './industrial-surfaces.ts';
 import { type BuildingLattice, buildTier, type TierLattice } from './industrial-topology.ts';
 
+const MIN_CROWN_RADIUS = 0.62;
+const LANTERN_SCALE = 0.64;
+const MONITOR_SCALE = 0.43;
+const LANTERN_MAX_HEIGHT = 2.45;
+const MONITOR_MAX_HEIGHT = 1.8;
+const CROWN_HEIGHT_RATIO = 0.75;
+const LANTERN_CAP_RATIO = 0.61;
+const TRUNCATE_RADIUS_RATIO = 0.33;
+const MIN_TOP_STOREY = 0.65;
+
 interface CrownPlan {
 	readonly body: BuildingLattice;
 	readonly drum?: TierLattice;
@@ -33,13 +43,15 @@ export function planCrown(
 	const top = tier.volume.openTop ? truncate(tier) : tier;
 	const sectionRing = top.profile[top.profile.length - 1].ring;
 	const radius = ringMeanRadius(sectionRing);
-	if (radius < 0.62) return { body: lattice };
-	const ring = fitCrownRing(sectionRing, lantern ? 0.64 : 0.43);
+	if (radius < MIN_CROWN_RADIUS) return { body: lattice };
+	const ring = fitCrownRing(sectionRing, lantern ? LANTERN_SCALE : MONITOR_SCALE);
 	const bottomY = top.volume.topY;
-	const height = Math.min(lantern ? 2.45 : 1.8, radius * 0.75);
+	const maxHeight = lantern ? LANTERN_MAX_HEIGHT : MONITOR_MAX_HEIGHT;
+	const height = Math.min(maxHeight, radius * CROWN_HEIGHT_RATIO);
 	const topY = bottomY + height;
 	const clear = partyClearance(tier);
 	if (!ring.every((point) => clear(atHeight(point, bottomY)))) return { body: lattice };
+	// Single-storey drum: pass drum height as storey span so it forms one continuous clerestory band.
 	const drum = buildTier(
 		{
 			key: `${tier.volume.key}/crown`,
@@ -56,7 +68,7 @@ export function planCrown(
 	return {
 		body: { tiers: lattice.tiers.map((item) => (item === tier ? top : item)) },
 		drum,
-		apex: lantern ? topY + ringMeanRadius(ring) * 0.61 : undefined
+		apex: lantern ? topY + ringMeanRadius(ring) * LANTERN_CAP_RATIO : undefined
 	};
 }
 
@@ -81,7 +93,7 @@ export function emitCrownCap(mesh: IndustrialMeshWriter, tier: TierLattice, apex
 function truncate(tier: TierLattice): TierLattice {
 	const { topY, bottomY } = tier.volume;
 	const shoulder = tier.profile.find(({ ring }) => ring === tier.reference)?.y ?? bottomY;
-	const target = ringMeanRadius(tier.reference) * 0.33;
+	const target = ringMeanRadius(tier.reference) * TRUNCATE_RADIUS_RATIO;
 	let low = shoulder;
 	let high = topY;
 	for (let i = 0; i < 16; i++) {
@@ -91,7 +103,7 @@ function truncate(tier: TierLattice): TierLattice {
 	}
 	const ring = sampleProfileRing(tier.profile, low);
 	const storeys = tier.storeys.filter((y) => y < low);
-	if (storeys.length > 1 && low - storeys[storeys.length - 1] < 0.65) storeys.pop();
+	if (storeys.length > 1 && low - storeys[storeys.length - 1] < MIN_TOP_STOREY) storeys.pop();
 	return {
 		...tier,
 		volume: { ...tier.volume, topY: low, openTop: false },
