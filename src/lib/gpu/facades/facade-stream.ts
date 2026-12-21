@@ -52,10 +52,14 @@ export class FacadeStream {
 	 */
 	write(data: FacadeMeshBuffers, bounds: Box3): void {
 		const geometry = this.mesh.geometry;
+		this.indexCount = data.indices.length;
+		if (this.empty) {
+			geometry.setDrawRange(0, 0);
+			return;
+		}
 		writeFacade(geometry, data);
 		geometry.boundingBox = bounds.clone();
 		geometry.boundingSphere = bounds.getBoundingSphere(new Sphere());
-		this.indexCount = data.indices.length;
 		this.uploads++;
 	}
 
@@ -83,7 +87,7 @@ export function writeFacade(
 	for (const [name, key, size] of FACADE_ATTRIBUTES) {
 		const attribute = geometry.getAttribute(name) as BufferAttribute;
 		attribute.array.set(data[key]);
-		if (glass) attribute.array.set(glass[key], data.vertexCount * size);
+		if (glass?.vertexCount) attribute.array.set(glass[key], data.vertexCount * size);
 		upload(attribute, vertices * size);
 	}
 	index.array.set(data.indices);
@@ -108,14 +112,16 @@ function reserve(geometry: BufferGeometry, vertices: number, indices: number): B
 	for (const [name, , size] of FACADE_ATTRIBUTES) {
 		geometry.setAttribute(name, new BufferAttribute(new Float32Array(vertexCount * size), size));
 	}
-	const next = new BufferAttribute(new Uint32Array(indexCount), 1);
+	// Leave 0xffff free for primitive restart. A larger batch promotes once on growth.
+	const IndexArray = vertexCount <= 0xffff ? Uint16Array : Uint32Array;
+	const next = new BufferAttribute(new IndexArray(indexCount), 1);
 	geometry.setIndex(next);
 	return next;
 }
 
-/** Replaces any pending upload with the live prefix for the next render. */
-export function upload(attribute: BufferAttribute, count: number): void {
+/** Replaces the pending upload with the live element range for the next render. */
+export function upload(attribute: BufferAttribute, count: number, start = 0): void {
 	attribute.clearUpdateRanges();
-	if (count > 0) attribute.addUpdateRange(0, count);
+	if (count > 0) attribute.addUpdateRange(start, count);
 	attribute.needsUpdate = true;
 }

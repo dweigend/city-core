@@ -11,6 +11,8 @@ export interface CityTemplateOptions extends CitySceneOptions {
 	readonly container?: HTMLElement;
 	/** Heading of the scene control panel. */
 	readonly title?: string;
+	/** Render a static study on scene, GUI, orbit and layout changes only. */
+	readonly renderOnDemand?: boolean;
 }
 
 export interface CityTemplate {
@@ -57,19 +59,17 @@ export async function createCityTemplate(options: CityTemplateOptions = {}): Pro
 	const { camera, controls } = buildCamera(renderer);
 	const panels = mountViewportPanels(container, options.title ?? defaults.title);
 	const { gui, stats } = panels;
-	addRendererStats(gui, renderer);
-	const stopResize = watchResize(container, renderer, camera);
 	const viewport = { scene, renderer, camera, controls, gui, stats };
-	let stopFrames: (() => void) | undefined;
+	const frames = startFrameLoop(viewport, () => void dispose(), options.renderOnDemand);
+	const stopResize = watchResize(container, viewport, frames.request);
 	const dispose = releaseOnce(async () => {
-		stopFrames?.();
+		frames.stop();
 		stopResize();
 		scene.pause();
 		controls.dispose();
 		panels.dispose();
 		await renderer.dispose();
 	});
-	stopFrames = startFrameLoop(viewport, () => void dispose());
 	return { ...viewport, dispose };
 }
 
@@ -146,30 +146,30 @@ function buildCamera(renderer: CityRenderer) {
 	return { camera, controls };
 }
 
-function addRendererStats(gui: GUI, renderer: CityRenderer): void {
+function addRendererStats(gui: GUI, renderer: CityRenderer) {
 	const info = gui.addFolder('renderer.stats');
-	const metrics = {
-		get drawCalls(): number {
-			return renderer.stats.drawCalls;
-		},
-		get frameMs(): number {
-			return renderer.stats.frameMs;
-		}
+	const metrics = { drawCalls: 0, frameMs: 0 };
+	const calls = info.add(metrics, 'drawCalls').disable();
+	const time = info.add(metrics, 'frameMs').decimals(frameTimeDecimals).disable();
+	return () => {
+		const changed = metrics.drawCalls !== renderer.stats.drawCalls;
+		Object.assign(metrics, renderer.stats);
+		if (changed) calls.updateDisplay();
+		time.updateDisplay();
 	};
-	info.add(metrics, 'drawCalls').disable().listen();
-	info.add(metrics, 'frameMs').decimals(frameTimeDecimals).disable().listen();
 }
 
 function watchResize(
 	container: HTMLElement,
-	renderer: CityRenderer,
-	camera: THREE.PerspectiveCamera
+	{ renderer, camera }: Pick<CityTemplate, 'renderer' | 'camera'>,
+	request: () => void
 ): () => void {
 	function resize(): void {
 		const { clientWidth: width, clientHeight: height } = container;
 		camera.aspect = Math.max(1, width) / Math.max(1, height);
 		camera.updateProjectionMatrix();
 		renderer.setSize(width, height);
+		request();
 	}
 	// The editor splitter can resize the viewport without resizing the window.
 	const observer = new ResizeObserver(resize);
@@ -179,20 +179,36 @@ function watchResize(
 }
 
 function startFrameLoop(
-	{ scene, renderer, camera, controls, stats }: Omit<CityTemplate, 'dispose'>,
-	onDetach: () => void
-): () => void {
+	{ scene, renderer, camera, controls, gui, stats }: Omit<CityTemplate, 'dispose'>,
+	onDetach: () => void,
+	onDemand = false
+) {
+	const updateStats = addRendererStats(gui, renderer);
+	let frame = 0;
+	function request(): void {
+		if (!frame) frame = requestAnimationFrame(animate);
+	}
 	function animate(): void {
-		// A script can fail after setup, before the runner has its dispose export.
+		frame = 0;
 		if (!renderer.domElement.isConnected) {
 			onDetach();
 			return;
 		}
-		frame = requestAnimationFrame(animate);
+		if (!onDemand) request();
 		controls.update();
 		renderer.render(scene, camera);
+		updateStats();
 		stats.update();
 	}
-	let frame = requestAnimationFrame(animate);
-	return () => cancelAnimationFrame(frame);
+	if (onDemand) {
+		scene.addEventListener('change', request);
+		controls.addEventListener('change', request);
+		gui.onChange(request);
+	}
+	function stop(): void {
+		cancelAnimationFrame(frame);
+		scene.removeEventListener('change', request);
+		controls.removeEventListener('change', request);
+	}
+	return { request, stop };
 }

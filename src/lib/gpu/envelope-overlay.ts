@@ -23,31 +23,39 @@ export class EnvelopeOverlay {
 	private readonly sets = new Map<EnvelopeSet, EnvelopeSetDraw>();
 	private materials: OverlayMaterials | null = null;
 	private source: CityScene | null = null;
+	private castersVisible = false;
 
-	/** Reconciles node ownership and structural changes, including nested groups. */
-	sync(stage: THREE.Scene, scene: CityScene): void {
-		if (this.source !== scene) this.clearDraws();
+	/** Reconciles ownership and reports changed shadow casters, including nested groups. */
+	sync(stage: THREE.Scene, scene: CityScene): boolean {
+		let changed = this.source !== scene;
+		if (changed) this.clearDraws();
 		this.source = scene;
 		const active = new Set<CityNode>();
 		scene.traverse((node) => {
 			if (node instanceof EnvelopeSet) active.add(node);
 			else if (node instanceof Envelope && !(node.parent instanceof EnvelopeSet)) active.add(node);
 		});
+		changed ||= this.draws.size + this.sets.size !== active.size;
 		prune(this.draws, active);
 		prune(this.sets, active);
 		for (const node of active) {
-			if (node instanceof EnvelopeSet) this.setDrawFor(stage, node).sync(node);
-			else if (node instanceof Envelope) this.drawFor(stage, node).sync(node, this.style);
+			if (node instanceof EnvelopeSet) changed = this.setDrawFor(stage, node).sync(node) || changed;
+			if (node instanceof Envelope) changed = this.syncEnvelope(stage, node) || changed;
 		}
+		return changed;
 	}
 
 	/** Applies A8 switches, overrides and camera LOD tiers; never rebuilds on overrides. */
-	track(camera: THREE.Camera): void {
+	track(camera: THREE.Camera): boolean {
 		for (const [node, draw] of this.draws) {
 			if (draw instanceof FacadeDraw) draw.track(this.style);
 			else draw.track(node, this.style);
 		}
 		for (const draw of this.sets.values()) draw.track(camera, this.style);
+		const visible = this.style.visible && this.style.parts;
+		const changed = this.castersVisible !== visible;
+		this.castersVisible = visible;
+		return changed;
 	}
 
 	/** Idempotently releases all draws and shared materials. */
@@ -56,6 +64,13 @@ export class EnvelopeOverlay {
 		this.source = null;
 		for (const material of Object.values(this.materials ?? {})) material.dispose();
 		this.materials = null;
+	}
+
+	private syncEnvelope(stage: THREE.Scene, node: Envelope): boolean {
+		const draw = this.drawFor(stage, node);
+		if (draw instanceof FacadeDraw) return draw.sync(node);
+		draw.sync(node, this.style);
+		return true;
 	}
 
 	private setDrawFor(stage: THREE.Scene, node: EnvelopeSet): EnvelopeSetDraw {

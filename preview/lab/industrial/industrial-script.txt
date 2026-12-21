@@ -9,7 +9,9 @@ import { INDUSTRIAL_PROTOTYPES, industrialPlacements, industrialVolumes } from '
 
 const { industrial } = grammars;
 const { scene, renderer, camera, controls, gui, dispose: release } =
-	await createCityTemplate({ seed: 7, title: 'Industrial Grammar' });
+	await createCityTemplate({ seed: 7, title: 'Industrial Grammar', renderOnDemand: true });
+// Only structural edits move shadow casters in this study.
+renderer.autoUpdateShadows = false;
 const style = renderer.envelopeStyle;
 const initialNear = style.lod.near;
 const lodDistances = { near: initialNear, mid: style.lod.mid };
@@ -35,7 +37,17 @@ function applyDesign(): void {
 /** Standalone Envelopes preserve the glazing mode. The offset sphere uses a single placement. */
 function buildStudy(): (Envelope | EnvelopeSet)[] {
 	const { width, height, depth, floorHeight } = state;
-	return industrialVolumes(state.shape, { width, height, depth }).map(({ name, volume, offsetX }) => {
+	const study = industrialVolumes(state.shape, { width, height, depth });
+	// Keep the draws and their pipelines while resizing or switching between standalone shapes.
+	if (study.length === buildings.length && buildings[0] instanceof Envelope) {
+		study.forEach(({ name, volume }, index) => {
+			const node = buildings[index];
+			const envelope = node instanceof Envelope ? node : node.prototypes[0];
+			envelope.setValues({ name, volume, floorHeight });
+		});
+		return buildings;
+	}
+	return study.map(({ name, volume, offsetX }) => {
 		const envelope = new Envelope({ name, volume, floorHeight, ...industrial.resolve(params) });
 		if (offsetX === undefined) return envelope;
 		const set = new EnvelopeSet({ name: `${name}-placement`, params });
@@ -57,7 +69,16 @@ function buildDistrict(): EnvelopeSet {
 
 /** Resizes the current study while keeping the user's camera position. */
 function rebuild(): void {
-	const next = state.shape === 'district-1000' ? [buildDistrict()] : buildStudy();
+	const district = state.shape === 'district-1000';
+	const [current] = buildings;
+	if (district && current instanceof EnvelopeSet) {
+		for (const prototype of current.prototypes) {
+			prototype.setValues({ floorHeight: state.floorHeight });
+		}
+		return;
+	}
+	const next = district ? [buildDistrict()] : buildStudy();
+	if (next === buildings) return;
 	scene.remove(...buildings);
 	scene.add(...next);
 	buildings = next;

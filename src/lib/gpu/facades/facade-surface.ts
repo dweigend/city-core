@@ -1,16 +1,6 @@
 /** Grammar-neutral facade palette contract and derivative-filtered cladding patterns. */
 
-import {
-	float,
-	floor,
-	fract,
-	fwidth,
-	hash,
-	mix,
-	mx_noise_float,
-	positionGeometry,
-	smoothstep
-} from 'three/tsl';
+import { float, floor, fract, hash, If, mix, positionGeometry, smoothstep, vec2 } from 'three/tsl';
 import type { Node } from 'three/webgpu';
 import { CLADDING_KINDS, type CladdingKind } from '../../sim/grammars/facade/facade-appearance.ts';
 
@@ -61,25 +51,54 @@ export function groundShade(): Scalar {
 	return mix(0.85, 1, smoothstep(0, 1.5, positionGeometry.y));
 }
 
-/**
- * Selects brick, concrete, plaster, corrugated or steel-panel shading by cladding index.
- * Call in uniform fragment flow so metric UV derivatives are valid across role boundaries.
- */
-export function claddingFactor(u: Scalar, v: Scalar, claddingIndex: Scalar, seed: Scalar): Scalar {
-	const rateU = fwidth(u).toVar();
-	const rateV = fwidth(v).toVar();
+/** Mean reflectance of unresolved cladding, including the area covered by joints. */
+export const distantReflectance = {
+	brick: 0.92,
+	concrete: 0.955,
+	plaster: 0.98,
+	corrugated: 0.978,
+	'steel-panel': 0.963
+} as const satisfies Record<CladdingKind, number>;
+
+/** Evaluates just the selected pattern. The caller supplies UV widths from uniform control flow. */
+export function claddingFactor(
+	metric: Node<'vec2'>,
+	pixel: Node<'vec2'>,
+	claddingIndex: Scalar,
+	seed: Scalar
+): Scalar {
+	const { x: u, y: v } = metric;
+	const { x: rateU, y: rateV } = pixel;
 	const salt = hashSalt(seed);
-	const stain = mx_noise_float(positionGeometry.mul(0.32)).mul(0.06);
-	const patterns: Record<CladdingKind, Scalar> = {
-		brick: brickPattern(u, v, rateU, rateV, salt),
-		concrete: panelPattern(u, v, rateU, rateV, salt, CONCRETE).add(stain),
-		plaster: stain.mul(0.7).add(0.98),
-		corrugated: corrugatedPattern(u, v, rateU, rateV),
-		'steel-panel': panelPattern(u, v, rateU, rateV, salt, STEEL_PANEL)
-	};
-	return CLADDING_KINDS.map((kind) => patterns[kind]).reduceRight((fallback, pattern, index) =>
-		claddingIndex.lessThan(index + 0.5).select(pattern, fallback)
-	);
+	const matches = (kind: CladdingKind) => claddingIndex.equal(CLADDING_KINDS.indexOf(kind));
+	const shade = float(1).toVar();
+	If(matches('brick'), () => {
+		shade.assign(brickPattern(u, v, rateU, rateV, salt));
+	})
+		.ElseIf(matches('corrugated'), () => {
+			shade.assign(corrugatedPattern(u, v, rateU, rateV));
+		})
+		.ElseIf(matches('steel-panel'), () => {
+			shade.assign(panelPattern(u, v, rateU, rateV, salt, STEEL_PANEL));
+		})
+		.Else(() => {
+			const stain = stainVariation(salt).toVar();
+			shade.assign(stain.mul(0.7).add(0.98));
+			If(matches('concrete'), () => {
+				shade.assign(panelPattern(u, v, rateU, rateV, salt, CONCRETE).add(stain));
+			});
+		});
+	return shade;
+}
+
+// A continuous projection across corners needs only four hashes for low-contrast weathering.
+function stainVariation(salt: Scalar): Scalar {
+	const point = positionGeometry.xy.add(positionGeometry.z.mul(vec2(0.67, 0.81))).mul(0.32);
+	const blend = smoothstep(0, 1, fract(point));
+	const cell = floor(point).dot(vec2(1, 977)).add(salt);
+	const lower = mix(hash(cell), hash(cell.add(1)), blend.x);
+	const upper = mix(hash(cell.add(977)), hash(cell.add(978)), blend.x);
+	return mix(lower, upper, blend.y).sub(0.5).mul(0.075);
 }
 
 function corrugatedPattern(u: Scalar, v: Scalar, rateU: Scalar, rateV: Scalar): Scalar {

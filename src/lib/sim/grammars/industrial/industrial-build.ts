@@ -1,7 +1,12 @@
 /** Assembles the headless industrial hull, glazing, interior and baked components. */
 
 import type { Envelope } from '../../envelope/envelope.ts';
-import type { FacadeLod, FacadeMesh, FacadeStats } from '../facade/facade-types.ts';
+import type {
+	FacadeLod,
+	FacadeMesh,
+	FacadeMeshBuffers,
+	FacadeStats
+} from '../facade/facade-types.ts';
 import { emitCatwalk, emitOpeningDetail } from './industrial-appendages.ts';
 import { emitCrownCap, planCrown } from './industrial-crown.ts';
 import { emitHull } from './industrial-hull.ts';
@@ -12,6 +17,7 @@ import { SurfaceOccupancy } from './industrial-occupancy.ts';
 import type { IndustrialParams } from './industrial-params.ts';
 import { emitPipes } from './industrial-pipes.ts';
 import { emitRoof } from './industrial-roof.ts';
+import { INDUSTRIAL_PARAMETERS } from './industrial-schema.ts';
 import { type PartyClearance, partyClearance } from './industrial-sections.ts';
 import { emitShaft } from './industrial-shafts.ts';
 import { emitHortonLegs, emitStructure } from './industrial-structure.ts';
@@ -33,12 +39,51 @@ const CROWN_DETAILS = {
 	bayWidth: 2.2
 } as const;
 
+// A preset cycle can revisit up to six designs × three LODs for each volume.
+// Only the live volume retains its meshes. The global LRU holds weak eviction handles.
+const MAX_REUSE_BYTES = 24 * 1024 * 1024;
+const MAX_VARIANTS = 128;
+const geometryKeys = (Object.keys(INDUSTRIAL_PARAMETERS) as (keyof IndustrialParams)[]).filter(
+	(key) => INDUSTRIAL_PARAMETERS[key].cadence !== 'uniform'
+);
+
+interface Eviction {
+	readonly owner: WeakRef<Variants>;
+	readonly key: string;
+	readonly bytes: number;
+}
+
+type Variants = Map<string, { readonly mesh: FacadeMesh; readonly handle: Eviction }>;
+const variantsByVolume = new WeakMap<Envelope['volume'], Variants>();
+const recent = new Set<Eviction>();
+let retainedBytes = 0;
+
 /** Builds the Envelope facade in world meters using the supplied authored coordinates. */
 export function buildIndustrial(
 	envelope: Envelope,
 	params: IndustrialParams,
 	lod: FacadeLod
 ): FacadeMesh {
+	const { volume, floorHeight } = envelope;
+	let variants = variantsByVolume.get(volume);
+	if (!variants) {
+		variants = new Map();
+		variantsByVolume.set(volume, variants);
+	}
+	let key = `${lod}/${floorHeight}`;
+	for (const name of geometryKeys) key += `/${params[name]}`;
+	const previous = variants.get(key);
+	if (previous) {
+		recent.delete(previous.handle);
+		recent.add(previous.handle);
+		return copyFacade(previous.mesh);
+	}
+	const mesh = assemble(envelope, params, lod);
+	remember(variants, key, mesh);
+	return mesh;
+}
+
+function assemble(envelope: Envelope, params: IndustrialParams, lod: FacadeLod): FacadeMesh {
 	const streams = {
 		lod,
 		opaque: new IndustrialMeshWriter(lod === 2 ? 128 : 2048),
@@ -109,4 +154,37 @@ function emitBuilding(
 	if (streams.interior) emitInteriorFloors(streams.opaque, lattice);
 	occupancy.verifyInvariant();
 	return counts;
+}
+
+function remember(owner: Variants, key: string, mesh: FacadeMesh): void {
+	const components = mesh.stats.vertices * 12 + mesh.stats.triangles * 3;
+	const bytes = components * Float32Array.BYTES_PER_ELEMENT;
+	if (bytes > MAX_REUSE_BYTES || !bytes) return;
+	const handle = { owner: new WeakRef(owner), key, bytes };
+	owner.set(key, { mesh: copyFacade(mesh), handle });
+	recent.add(handle);
+	retainedBytes += bytes;
+	for (const oldest of recent) {
+		if (retainedBytes <= MAX_REUSE_BYTES && recent.size <= MAX_VARIANTS) break;
+		recent.delete(oldest);
+		oldest.owner.deref()?.delete(oldest.key);
+		retainedBytes -= oldest.bytes;
+	}
+}
+
+// FacadeMesh exposes mutable typed arrays. Keep tight private snapshots isolated from callers.
+function copyFacade({ opaque, glass, stats }: FacadeMesh): FacadeMesh {
+	return { opaque: copyStream(opaque), glass: copyStream(glass), stats: { ...stats } };
+}
+
+function copyStream(stream: FacadeMeshBuffers): FacadeMeshBuffers {
+	return {
+		positions: stream.positions.slice(),
+		normals: stream.normals.slice(),
+		uvs: stream.uvs.slice(),
+		matMeta: stream.matMeta.slice(),
+		indices: stream.indices.slice(),
+		vertexCount: stream.vertexCount,
+		triangleCount: stream.triangleCount
+	};
 }

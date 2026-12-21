@@ -11,6 +11,8 @@ export const INSTANCE_TONE = 'instanceTone';
 export interface FacadeShading {
 	/** Material of the opaque relief stream. */
 	readonly opaque: Material;
+	/** Optional cheaper material for flat procedural LOD 2 batches. */
+	readonly distant?: Material;
 	/** Material of the glazing stream. */
 	readonly glass: Material;
 	/**

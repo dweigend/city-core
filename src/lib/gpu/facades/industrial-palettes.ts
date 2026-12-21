@@ -1,5 +1,9 @@
 /** Calibrated industrial surface palettes mapped over the shared `SurfacePalette` roles. */
 
+import { uniformArray, uniformGroup } from 'three/tsl';
+import { Color, type Node } from 'three/webgpu';
+import type { IndustrialParams } from '../../sim/grammars/industrial/industrial-params.ts';
+import { INDUSTRIAL_TONE as Tone } from '../../sim/grammars/industrial/industrial-surfaces.ts';
 import type { SurfacePalette } from './facade-surface.ts';
 
 /** Six calibrated industrial palettes with dark infill keyed to each frame color. */
@@ -77,3 +81,37 @@ export const INDUSTRIAL_PALETTES = {
 		frame: 0x333c42
 	}
 } as const satisfies Readonly<Record<string, SurfacePalette>>;
+
+const tones = Object.entries(Tone) as [keyof typeof Tone, number][];
+
+const GLASS = tones.length;
+const FRAME = GLASS + 1;
+
+/** A single palette shared by all material passes of one facade or prototype. */
+export class IndustrialPalette {
+	private readonly colors = Array.from({ length: FRAME + 1 }, () => new Color());
+	private readonly table = uniformArray<'color'>(this.colors, 'color').setGroup(
+		uniformGroup('industrialPalette')
+	);
+	private current?: IndustrialParams['palette'];
+
+	/** Reads a hull tone or one of the two glazing slots in linear working space. */
+	readonly lookup = (index: number | Node<'float'> | 'glass' | 'frame'): Node<'vec3'> => {
+		if (index === 'glass') return this.table.element(GLASS).rgb;
+		if (index === 'frame') return this.table.element(FRAME).rgb;
+		return this.table.element(index).rgb;
+	};
+
+	/** Update the padded table once per palette change, including after shader setup. */
+	set(name: IndustrialParams['palette']): void {
+		if (name === this.current) return;
+		this.current = name;
+		const palette = INDUSTRIAL_PALETTES[name];
+		for (const [key, index] of tones) this.colors[index].setHex(palette[key]);
+		this.colors[GLASS].setHex(palette.glass);
+		this.colors[FRAME].setHex(palette.frame);
+		this.table.updateType = 'none';
+		if (this.table.value) this.table.updateBuffer();
+		this.table.groupNode.needsUpdate = true;
+	}
+}

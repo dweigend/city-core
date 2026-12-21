@@ -199,6 +199,8 @@ Change `cladding` and `palette` in the authored params or the set overlay to upd
 
 Standalone Envelopes support `glass: 'mixed' | 'transparent'` for clear panes where the design has openings, with opaque parallax shading available as `'parallax'`. Industrial instances use opaque parallax glazing in their merged draw. The [Industrial Grammar lab](../preview/lab/industrial/industrial-script.txt) includes single forms, a party-wall street row and a campus of 1,000 placements.
 
+For static facade studies, set `renderer.autoUpdateShadows = false` to reuse the sun shadow map during camera motion and uniform edits. Changes to facade geometry, placement proxies or part visibility refresh the map on the next render. Leave the default `true` for moving casters, other overlays or a changing sun.
+
 ### Instanced envelope sets
 
 ```ts

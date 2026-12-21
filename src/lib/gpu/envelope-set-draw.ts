@@ -38,6 +38,7 @@ export class EnvelopeSetDraw {
 	private readonly proxyMaterial = new MeshBasicNodeMaterial();
 	private proxies: InstancedMesh | null = null;
 	private buckets?: EnvelopeBuckets;
+	private readonly counts = new Map<string, number>();
 	private needsBuild = false;
 	private disposed = false;
 
@@ -48,20 +49,27 @@ export class EnvelopeSetDraw {
 
 	/**
 	 * Scene cadence: reconciles prototypes, params, placements and shadow proxies; an unchanged
-	 * set keeps its layout. Throws `RangeError` before any draw changes when a placed prototype
-	 * has no `facade` or a `facade` is unknown.
+	 * set keeps its layout. Returns whether the shadow proxies changed.
+	 *
+	 * @throws RangeError before any draw changes for a missing or unknown placed facade.
 	 */
-	sync(set: EnvelopeSet): void {
-		const counts = new Map<string, number>();
-		for (const { prototype } of set.placements)
-			counts.set(prototype, (counts.get(prototype) ?? 0) + 1);
-		checkFacades(set, counts);
-		this.reconcile(set);
+	sync(set: EnvelopeSet): boolean {
+		// The set replaces transforms for any change of placements, bounds or prototype binding.
+		const changed = set.transforms !== this.buckets?.transforms;
+		if (changed) {
+			this.counts.clear();
+			for (const { prototype } of set.placements) {
+				this.counts.set(prototype, (this.counts.get(prototype) ?? 0) + 1);
+			}
+			checkFacades(set, this.counts);
+			this.reconcile(set);
+		}
 		for (const [prototype, draw] of this.draws) {
-			const count = counts.get(prototype.name) ?? 0;
+			const count = this.counts.get(prototype.name) ?? 0;
 			if (draw.sync(prototype, set.resolvedParams(prototype), count)) this.needsBuild = true;
 		}
-		if (set.transforms !== this.buckets?.transforms) this.layout(set);
+		if (changed) this.layout(set);
+		return changed;
 	}
 
 	/** Frame cadence: live uniforms every frame, culling and LOD tiers on camera changes. */

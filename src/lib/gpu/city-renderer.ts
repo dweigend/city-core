@@ -105,6 +105,16 @@ export class CityRenderer {
 		this.dirty = true;
 	}
 
+	/** Defaults to true. Disable for static facade studies to reuse shadows across camera moves. */
+	get autoUpdateShadows(): boolean {
+		return this.sun.shadow.autoUpdate;
+	}
+	set autoUpdateShadows(value: boolean) {
+		if (typeof value !== 'boolean') throw new RangeError('autoUpdateShadows must be boolean');
+		this.sun.shadow.autoUpdate = value;
+		this.sun.shadow.needsUpdate = true;
+	}
+
 	/** Immutable snapshot, initially zero until the first render. */
 	get stats(): Readonly<RenderStats> {
 		return this.lastFrame;
@@ -141,7 +151,11 @@ export class CityRenderer {
 		this.space.track();
 		this.flow.track();
 		this.skyways.track();
-		this.envelope.track(camera);
+		const visibilityChanged = this.envelope.track(camera);
+		if (!this.autoUpdateShadows && (visibilityChanged || this.sun.shadow.needsUpdate)) {
+			fitSunShadow(this.sun, this.threeScene, this.ground.group);
+			this.sun.shadow.needsUpdate = true;
+		}
 		this.renderer.info.reset();
 		this.renderer.render(this.threeScene, camera);
 		this.lastFrame = Object.freeze({
@@ -191,8 +205,9 @@ export class CityRenderer {
 		this.grid.sync(this.threeScene, scene, surface, tiles);
 		this.space.sync(this.threeScene, scene);
 		this.skyways.sync(this.threeScene, scene);
-		this.envelope.sync(this.threeScene, scene);
-		fitSunShadow(this.sun, this.threeScene, this.ground.group);
+		const castersChanged = this.envelope.sync(this.threeScene, scene);
+		if (this.autoUpdateShadows) fitSunShadow(this.sun, this.threeScene, this.ground.group);
+		else if (castersChanged) this.sun.shadow.needsUpdate = true;
 		// Cleared only after success, so a failed sync retries on the next render.
 		this.dirty = false;
 	}

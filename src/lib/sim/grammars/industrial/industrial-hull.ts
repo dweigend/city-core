@@ -14,6 +14,7 @@ import {
 	type BuildingLattice,
 	bayCount,
 	edgeWidth,
+	sampleTierRing,
 	type TierLattice
 } from './industrial-topology.ts';
 
@@ -107,9 +108,8 @@ function emitUncutWall(
 	const next = (edge + 1) % tier.reference.length;
 	const height = volume.topY - volume.bottomY;
 	const vertex = (level: number, corner: number, u: number): IndustrialVertex => {
-		const station = profile[level] ?? profile[0];
 		const y = profile[level]?.y ?? volume.topY;
-		const [x, z] = station.ring[corner];
+		const [x, z] = sampleTierRing(tier, y)[corner];
 		const v = y - volume.bottomY;
 		return { position: [x, y, z], uv: party ? [u * width, v] : [u, v / height] };
 	};

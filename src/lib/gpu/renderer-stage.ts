@@ -1,6 +1,6 @@
 /** Builds the renderer backend, canvas mount, scene, lighting and fallback ground. */
 
-import { color } from 'three/tsl';
+import { color, shadow, uniformFlow } from 'three/tsl';
 import * as THREE from 'three/webgpu';
 import type { PavingMaterial } from './paving-material.ts';
 import { attachSmoothShadow } from './shadow-filter.ts';
@@ -135,6 +135,8 @@ function buildLights(): StageGroup & { readonly sun: THREE.DirectionalLight } {
 	sun.shadow.bias = light.shadowBias;
 	sun.shadow.normalBias = light.shadowNormalBias;
 	attachSmoothShadow(sun);
+	// A PCF comparison uses implicit derivatives, including at the shadow frustum edge.
+	Object.assign(sun.shadow, { shadowNode: uniformFlow(shadow(sun)) });
 	const shadowCamera = sun.shadow.camera;
 	shadowCamera.near = light.shadowNear;
 	shadowCamera.far = light.shadowFar;

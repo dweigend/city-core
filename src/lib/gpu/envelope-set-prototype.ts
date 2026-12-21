@@ -26,7 +26,9 @@ interface Batch {
 	/** Source placement per slot, or -1 until written for the current layout. */
 	readonly placements: Int32Array;
 	geometryDirty: boolean;
-	instancesDirty: boolean;
+	/** Half-open interval of instance slots changed since the last submission. */
+	first: number;
+	end: number;
 }
 
 const EMPTY_TRANSFORMS = new Float32Array(0);
@@ -118,7 +120,8 @@ export class PrototypeDraw {
 		const slot = batch.mesh.count++;
 		if (batch.placements[slot] === index) return;
 		batch.placements[slot] = index;
-		batch.instancesDirty = true;
+		batch.first = Math.min(batch.first, slot);
+		batch.end = Math.max(batch.end, slot + 1);
 		const matrices = batch.mesh.instanceMatrix.array;
 		for (let i = 0; i < 16; i++) matrices[slot * 16 + i] = this.transforms[index * 16 + i];
 		batch.tones.array[slot] = tone;
@@ -136,10 +139,11 @@ export class PrototypeDraw {
 			mesh.visible = mesh.count > 0;
 			if (!mesh.visible) continue;
 			if (batch.geometryDirty) this.build(batch);
-			if (!batch.instancesDirty) continue;
-			uploadInstances(mesh.instanceMatrix, mesh.count * 16);
-			uploadInstances(tones, mesh.count);
-			batch.instancesDirty = false;
+			if (batch.first >= batch.end) continue;
+			uploadInstances(mesh.instanceMatrix, batch.first, batch.end);
+			uploadInstances(tones, batch.first, batch.end);
+			batch.first = Infinity;
+			batch.end = 0;
 		}
 		return this.sphere.radius > radius;
 	}
@@ -172,14 +176,16 @@ export class PrototypeDraw {
 		this.batches = LODS.map((lod) => {
 			const placements = new Int32Array(capacity);
 			const tones = new InstancedBufferAttribute(new Float32Array(capacity), 1);
-			const mesh = new InstancedMesh(new BufferGeometry(), this.shading.opaque, capacity);
+			const material =
+				lod === 2 ? (this.shading.distant ?? this.shading.opaque) : this.shading.opaque;
+			const mesh = new InstancedMesh(new BufferGeometry(), material, capacity);
 			mesh.geometry.setAttribute(INSTANCE_TONE, tones);
 			mesh.frustumCulled = mesh.castShadow = false;
 			mesh.receiveShadow = true;
 			mesh.count = 0;
 			mesh.visible = false;
 			this.group.add(mesh);
-			return { lod, mesh, placements, tones, geometryDirty: true, instancesDirty: false };
+			return { lod, mesh, placements, tones, geometryDirty: true, first: Infinity, end: 0 };
 		});
 	}
 
@@ -195,7 +201,9 @@ export class PrototypeDraw {
 }
 
 /** Keeps a range no render has consumed yet, so slots skipped by `place()` are never lost. */
-function uploadInstances(attribute: InstancedBufferAttribute, count: number): void {
-	const pending = attribute.updateRanges[0]?.count ?? 0;
-	upload(attribute, Math.max(pending, count));
+function uploadInstances(attribute: InstancedBufferAttribute, first: number, end: number): void {
+	const pending = attribute.updateRanges[0];
+	const start = Math.min(first * attribute.itemSize, pending?.start ?? Infinity);
+	const stop = Math.max(end * attribute.itemSize, pending ? pending.start + pending.count : 0);
+	upload(attribute, stop - start, start);
 }

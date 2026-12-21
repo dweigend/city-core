@@ -97,27 +97,39 @@ export class FacadeDraw {
 	}
 
 	/** Scene cadence: rebuilds geometry only when roots or a geometry-dependent input changed. */
-	sync(node: Envelope): void {
+	sync(node: Envelope): boolean {
 		const { roots, seed, params } = node;
-		this.shading.setValues(params, seed);
 		const rootsChanged = roots !== this.roots;
-		if (!needsFacadeRebuild(this.kind, rootsChanged, seed, this.seed, params, this.params)) return;
+		if (!rootsChanged && params === this.params && seed === this.seed) return false;
+		this.shading.setValues(params, seed);
+		if (!needsFacadeRebuild(this.kind, rootsChanged, seed, this.seed, params, this.params)) {
+			this.params = params;
+			this.seed = seed;
+			return false;
+		}
 		const mesh = this.kind.build(node);
 		const bounds = new Box3().setFromArray(mesh.opaque.positions);
 		bounds.union(new Box3().setFromArray(mesh.glass.positions));
 		this.opaque.write(mesh.opaque, bounds);
 		this.glass.write(mesh.glass, bounds);
-		if (rootsChanged) this.replaceGuides(roots);
+		if (rootsChanged) this.clearGuides();
 		this.roots = roots;
 		this.seed = seed;
 		this.params = params;
+		return true;
 	}
 
-	/** Frame cadence: draw switches and live uniforms, never vertex data. */
+	/** Frame cadence: update visibility and uniforms. Build guides only on first display. */
 	track(style: Readonly<EnvelopeStyle>): void {
 		this.group.visible = style.visible;
 		this.opaque.mesh.visible = style.parts && !this.opaque.empty;
 		this.glass.mesh.visible = style.parts && !this.glass.empty;
+		if (this.roots && style.wireframe && !this.wire) {
+			this.wire = this.addLines(buildWireGeometry(this.roots), this.lines.wire);
+		}
+		if (this.roots && style.axes && !this.axes) {
+			this.axes = this.addLines(buildAxisGeometry(this.roots), this.lines.axis);
+		}
 		if (this.wire) this.wire.visible = style.wireframe;
 		if (this.axes) this.axes.visible = style.axes;
 		this.shading.track(style.overrides);
@@ -130,16 +142,15 @@ export class FacadeDraw {
 		this.opaque.dispose();
 		this.glass.dispose();
 		this.shading.dispose();
-		releaseLines(this.wire);
-		releaseLines(this.axes);
+		this.clearGuides();
 		this.group.removeFromParent();
 	}
 
-	private replaceGuides(roots: readonly Scope[]): void {
+	private clearGuides(): void {
 		releaseLines(this.wire);
 		releaseLines(this.axes);
-		this.wire = this.addLines(buildWireGeometry(roots), this.lines.wire);
-		this.axes = this.addLines(buildAxisGeometry(roots), this.lines.axis);
+		this.wire = undefined;
+		this.axes = undefined;
 	}
 
 	private addLines(geometry: BufferGeometry, material: LineBasicNodeMaterial): LineSegments {

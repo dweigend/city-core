@@ -7,6 +7,7 @@ import { edgeNormal } from '../../envelope/ring-mitre.ts';
 import { azimuthToOrientation, normalAzimuthDeg } from '../../envelope/scope-frame.ts';
 import {
 	type ProfileStation,
+	sampleProfileRing,
 	tierProfile,
 	widestProfileRing
 } from '../../envelope/volume-profile.ts';
@@ -30,10 +31,30 @@ export interface BuildingLattice {
 
 // Bound tessellation for submillimeter story pitches while keeping normal pitches exact.
 const MAX_STOREYS = 512;
+const sampledSections = new WeakMap<TierLattice, Map<number, readonly Vec2[]>>();
 
 /** Derives the lattice from the original Envelope without materializing another volume. */
 export function buildLattice(envelope: Envelope, lod: FacadeLod): BuildingLattice {
 	return { tiers: envelope.volume.tiers.map((tier) => buildTier(tier, envelope.floorHeight, lod)) };
+}
+
+/**
+ * Shares a sampled XZ section across walls, reveals and anchors at the same elevation.
+ * The derived tier owns the cache lifetime, so a new profile cannot reuse stale rings.
+ */
+export function sampleTierRing(tier: TierLattice, y: number): readonly Vec2[] {
+	const { profile } = tier;
+	if (profile.length === 1) return tier.reference;
+	let sections = sampledSections.get(tier);
+	if (!sections) {
+		sections = new Map(profile.map((station) => [station.y, station.ring]));
+		sampledSections.set(tier, sections);
+	}
+	const known = sections.get(y);
+	if (known) return known;
+	const ring = sampleProfileRing(profile, y);
+	sections.set(y, ring);
+	return ring;
 }
 
 /** Length in meters of the indexed edge of an XZ ring. */
