@@ -36,11 +36,11 @@ export type FacadeLod = 0 | 1 | 2;
 export interface FacadeMeshBuffers {
 	/** World-space XYZ in meters. */
 	readonly positions: Float32Array;
-	/** Unit XYZ face normals, one per vertex. */
+	/** Unit XYZ vertex normals. */
 	readonly normals: Float32Array;
 	/** Metric wall-space UVs in meters, or normalized facade cells on distant quads. */
 	readonly uvs: Float32Array;
-	/** `(role, drift, phase, visibility)` per vertex; distant quads encode grammar-specific cells. */
+	/** `(role, ...)` where `matMeta.x` is `MaterialRole` and `yzw` are grammar-specific. */
 	readonly matMeta: Float32Array;
 	/** Counterclockwise outward-facing triangles. */
 	readonly indices: Uint32Array;
@@ -67,19 +67,40 @@ export interface FacadeMesh {
 	readonly stats: FacadeStats;
 }
 
-/** UI and cadence description of one grammar parameter (A8). */
-export interface FacadeParameterDescriptor {
+interface FacadeParameter {
 	/** Short human-readable label. */
 	readonly label: string;
-	/** `number` for continuous sliders, `boolean` for toggles (range `[0, 1]`, step `1`). */
-	readonly type: 'number' | 'boolean';
+	/** `layout` rebuilds bays/stories, `geometry` rebuilds relief, `uniform` only changes shading. */
+	readonly cadence: 'layout' | 'geometry' | 'uniform';
+}
+
+/** Slider for a continuous grammar coordinate. */
+export interface FacadeNumberParameter extends FacadeParameter {
+	readonly type: 'number';
 	/** Inclusive bounds. */
 	readonly range: readonly [number, number];
 	/** Suggested slider step. */
 	readonly step: number;
-	/** `layout` rebuilds bays/stories, `geometry` rebuilds relief, `uniform` only changes shading. */
-	readonly cadence: 'layout' | 'geometry' | 'uniform';
 }
+
+/** Toggle with the numeric bounds used by existing controls. */
+export interface FacadeBooleanParameter extends FacadeParameter {
+	readonly type: 'boolean';
+	readonly range: readonly [0, 1];
+	readonly step: 1;
+}
+
+/** Menu of accepted string values. */
+export interface FacadeChoiceParameter extends FacadeParameter {
+	readonly type: 'choice';
+	readonly options: readonly string[];
+}
+
+/** UI and cadence description of one grammar parameter (A8). */
+export type FacadeParameterDescriptor =
+	| FacadeNumberParameter
+	| FacadeBooleanParameter
+	| FacadeChoiceParameter;
 
 /** Envelope inputs produced by a grammar's `resolve()`; spread into `new Envelope({...})`. */
 export interface FacadePlan {

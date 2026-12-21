@@ -185,7 +185,8 @@ function roofContext(
 	});
 }
 
-function resolveEdgeRole(
+/** Resolves an authored edge role or the default role for its orientation. */
+export function resolveEdgeRole(
 	roles: readonly EdgeRole[] | undefined,
 	index: number,
 	orientation: Orientation

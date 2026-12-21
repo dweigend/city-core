@@ -1,11 +1,15 @@
 /** Shared facade builder kit: material roles, metric wall frame, mesh writer and corner profiles. */
 
 export { type CornerCuts, cornerCut, sweepProfile } from './corner-profile.ts';
+export { CLADDING_KINDS, type CladdingKind, type FacadeAppearance } from './facade-appearance.ts';
 export {
+	type FacadeBooleanParameter,
 	type FacadeBuildOptions,
+	type FacadeChoiceParameter,
 	type FacadeLod,
 	type FacadeMesh,
 	type FacadeMeshBuffers,
+	type FacadeNumberParameter,
 	type FacadeParameterDescriptor,
 	type FacadePlan,
 	type FacadeStats,

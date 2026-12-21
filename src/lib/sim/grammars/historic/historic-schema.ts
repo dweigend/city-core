@@ -1,7 +1,7 @@
 /** Parameter descriptors (A8 cadence) and boundary validation of historic facade coordinates. */
 
 import type { EnvelopeAttributes } from '../../envelope/envelope-scope.ts';
-import type { FacadeParameterDescriptor } from '../facade/facade-types.ts';
+import type { FacadeBooleanParameter, FacadeNumberParameter } from '../facade/facade-types.ts';
 import {
 	HISTORIC_DEFAULTS,
 	HISTORIC_RANGES,
@@ -10,9 +10,9 @@ import {
 } from './historic-params.ts';
 
 /** Slider label, step and cadence of each coordinate; `bayScale` and story-driving ones re-layout. */
-export const HISTORIC_PARAMETERS: Readonly<
-	Record<keyof HistoricParams, FacadeParameterDescriptor>
-> = Object.freeze({
+export const HISTORIC_PARAMETERS: Readonly<Record<HistoricNumberKey, FacadeNumberParameter>> & {
+	readonly balconiesEnabled: FacadeBooleanParameter;
+} = Object.freeze({
 	bayScale: number('Bay pitch (m)', 'bayScale', 0.05, 'layout'),
 	hierarchy: number('Story hierarchy', 'hierarchy', 0.01, 'layout'),
 	arch: number('Window arch', 'arch', 0.01, 'geometry'),
@@ -91,7 +91,7 @@ function number(
 	label: string,
 	key: HistoricNumberKey,
 	step: number,
-	cadence: FacadeParameterDescriptor['cadence']
-): FacadeParameterDescriptor {
+	cadence: FacadeNumberParameter['cadence']
+): FacadeNumberParameter {
 	return Object.freeze({ label, type: 'number', range: HISTORIC_RANGES[key], step, cadence });
 }
