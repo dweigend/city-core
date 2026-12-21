@@ -41,9 +41,6 @@ export const INDUSTRIAL_PANE = Object.freeze({
 	round: 3
 });
 
-/** Normalized pane height where an arched opening starts to curve. */
-export const ARCH_SPRING = 0.65;
-
 const TONES = {
 	wall: [Role.wall, INDUSTRIAL_TONE.wall],
 	plinth: [Role.plinth, INDUSTRIAL_TONE.plinth],

@@ -1,4 +1,4 @@
-/** Industrial glazing and door patterns from normalized pane UVs and metric opening sizes. */
+/** Industrial glazing and door patterns from size-normalized metric pane UVs. */
 
 import {
 	cameraPosition,
@@ -18,10 +18,7 @@ import {
 	vec3
 } from 'three/tsl';
 import { DoubleSide, MeshStandardNodeMaterial, type Node } from 'three/webgpu';
-import {
-	ARCH_SPRING,
-	INDUSTRIAL_PANE as Pane
-} from '../../sim/grammars/industrial/industrial-surfaces.ts';
+import { INDUSTRIAL_PANE as Pane } from '../../sim/grammars/industrial/industrial-surfaces.ts';
 import { hashSalt, seam } from './facade-surface.ts';
 
 type Scalar = Node<'float'>;
@@ -41,35 +38,37 @@ const SKY_ZENITH = color(0x7ca6bf).rgb;
 const COOL_ROOM = color(0x2d4252).rgb;
 const WARM_ROOM = color(0xe4b472).rgb;
 
-/** Computes pane mullions and rim before role branching, with derivatives in uniform flow. */
-export function frameMask(meta: Node<'vec4'>): Scalar {
-	const pane = uv();
+/** Metric half-width of every glazing bar in meters. */
+const BAR = 0.022;
+
+/**
+ * Pane mullions and rim from metric pane coordinates. `pixel` is the screen derivative of the
+ * pane UV; callers may hoist it so this function itself never takes a derivative.
+ */
+export function frameMask(meta: Node<'vec4'>, pixel: Node<'vec2'> = fwidth(uv())): Scalar {
 	const size = meta.yz.max(0.01);
-	const metric = pane.mul(size);
-	const pixel = fwidth(metric).toVar();
-	const grid = pane.mul(size.div(vec2(0.68, 0.62)).round().max(1));
-	const gridPixel = fwidth(grid).toVar();
-	const arch = vec2(pane.x.mul(2).sub(1), pane.y.sub(ARCH_SPRING).div(1 - ARCH_SPRING));
-	const round = pane.sub(0.5).mul(2);
-	const archBars = radialBars(arch);
-	const roundBars = radialBars(round);
+	const metric = uv().mul(size);
+	const blur = pixel.mul(size).toVar();
+	const smear = blur.x.max(blur.y);
+	const radius = size.x.mul(0.5);
+	const cells = size.div(vec2(0.68, 0.62)).round().max(1);
+	const grid = uv().mul(cells);
+	const gridPixel = pixel.mul(cells);
 	const bars = seam(grid.x, gridPixel.x, 1, 0.065).max(seam(grid.y, gridPixel.y, 1, 0.065));
 	const rim = metric.min(size.sub(metric));
 	const rectEdge = rim.x.min(rim.y);
-	const roundEdge = round.length().oneMinus().mul(size.x.min(size.y)).mul(0.5);
-	const archEdge = arch
-		.length()
-		.oneMinus()
-		.mul(size.x.mul(0.5).min(size.y.mul(1 - ARCH_SPRING)));
-	const archTop = pane.y.greaterThan(ARCH_SPRING);
-	const springBar = seam(metric.y.sub(size.y.mul(ARCH_SPRING)), pixel.y, 10, 0.07);
-	const arched = archTop.select(archBars, bars).max(springBar);
-	const curvedEdge = archTop.select(archEdge, rectEdge);
+	const round = metric.sub(size.mul(0.5));
+	const roundBars = spokes(round, smear, 1).max(ring(round, radius.mul(0.5), smear));
+	const arch = metric.sub(vec2(radius, size.y.sub(radius)));
+	const archTop = arch.y.greaterThan(0);
+	const fan = spokes(arch, smear, 0).max(ring(arch, radius.mul(0.5), smear));
+	const arched = archTop.select(fan, bars).max(bar(arch.y.abs(), smear));
+	const curvedEdge = archTop.select(radius.sub(arch.length()), rectEdge);
 	const isRound = meta.w.equal(Pane.round);
 	const isArch = meta.w.equal(Pane.arch);
-	const edge = isRound.select(roundEdge, isArch.select(curvedEdge, rectEdge));
+	const edge = isRound.select(radius.sub(round.length()), isArch.select(curvedEdge, rectEdge));
 	const muntins = isRound.select(roundBars, isArch.select(arched, bars));
-	const rimMask = smoothstep(0.06, pixel.x.max(pixel.y).add(0.075), edge).oneMinus();
+	const rimMask = smoothstep(0.06, smear.add(0.075), edge).oneMinus();
 	return muntins.max(rimMask);
 }
 
@@ -109,26 +108,38 @@ export function clearGlass(meta: Node<'vec4'>, tint: Tone, frame: Tone): MeshSta
 	return material;
 }
 
-/** Slatted metal leaves with a solid perimeter frame, using an unconditional UV derivative. */
-export function slattedDoor(meta: Node<'vec4'>, metal: Tone, frame: Tone): Tone {
+/** Slatted metal leaves with a solid perimeter frame; `pixel` is the pane UV derivative. */
+export function slattedDoor(
+	meta: Node<'vec4'>,
+	metal: Tone,
+	frame: Tone,
+	uvPixel: Node<'vec2'> = fwidth(uv())
+): Tone {
 	const size = meta.yz.max(0.01);
 	const metric = uv().mul(size);
-	const pixel = fwidth(metric).toVar();
+	const pixel = uvPixel.mul(size).toVar();
 	const rim = metric.min(size.sub(metric));
 	const edge = smoothstep(0.07, pixel.x.max(pixel.y).add(0.09), rim.x.min(rim.y)).oneMinus();
 	const slats = seam(metric.y, pixel.y, 0.14, 0.024);
 	return mix(metal.mul(mix(1.5, 0.72, slats)), frame, edge);
 }
 
-function radialBars(centered: Node<'vec2'>): Scalar {
-	const radius = centered.length();
-	const angle = centered.y
-		.atan(centered.x)
-		.div(Math.PI * 2)
-		.add(0.5);
-	const angularPixel = fwidth(angle).toVar();
-	const radialPixel = fwidth(radius).toVar();
-	return seam(angle, angularPixel, 1 / 8, 0.012).max(seam(radius, radialPixel, 0.5, 0.045));
+/** Anti-aliased bar of metric half-width `BAR` at metric distance `distance` from its axis. */
+function bar(distance: Scalar, smear: Scalar): Scalar {
+	return smoothstep(smear.negate().add(BAR), smear.add(BAR), distance).oneMinus();
+}
+
+/** Constant-width spokes through `centered` at 45° steps; `level` keeps or drops the horizontal. */
+function spokes(centered: Node<'vec2'>, smear: Scalar, level: number): Scalar {
+	const diagonal = centered.x.sub(centered.y).abs().min(centered.x.add(centered.y).abs());
+	const upright = centered.x.abs().min(diagonal.mul(Math.SQRT1_2));
+	const distance = level ? upright.min(centered.y.abs()) : upright;
+	return bar(distance, smear);
+}
+
+/** Constant-width concentric ring of metric radius `radius`. */
+function ring(centered: Node<'vec2'>, radius: Scalar, smear: Scalar): Scalar {
+	return bar(centered.length().sub(radius).abs(), smear);
 }
 
 function glassView() {

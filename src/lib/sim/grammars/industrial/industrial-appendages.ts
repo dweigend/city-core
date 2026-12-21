@@ -1,16 +1,22 @@
 /** Opening-mounted solar blades and canopies, and open-run maintenance catwalks. */
 
 import { Vector3 } from 'three/src/math/Vector3.js';
-import { bandSlab, claimRun, preferredLevels, type TierComponents } from './industrial-bands.ts';
+import {
+	bandCorners,
+	bandSlab,
+	claimRun,
+	preferredLevels,
+	type TierComponents
+} from './industrial-bands.ts';
 import { type WallCourse, wallVertex } from './industrial-courses.ts';
-import type { OpeningPlan } from './industrial-opening-plan.ts';
+import { type OpeningPlan, paneHalfWidth, slantToV } from './industrial-opening-plan.ts';
 import type { IndustrialParams } from './industrial-params.ts';
 import { runEnds, section, UP_VECTOR } from './industrial-sections.ts';
 
-import { ARCH_SPRING } from './industrial-surfaces.ts';
-
 const LEVEL = { lower: 0, mid: 0.5, upper: 1 } as const;
 const WALK_REACH = 1.24;
+/** Deck stand-off that clears the deepest corner rib face, so no pier pierces the walkway. */
+const WALK_BACK = 0.34;
 
 /** Fits loading canopies and ventilation blades to actual emitted openings. */
 export function emitOpeningDetail(
@@ -40,7 +46,7 @@ export function emitCatwalk(
 	for (const edge of band.edges) {
 		const wall = section(tier, edge, band.y);
 		const connects = (neighbor: number) => band.edges.has(neighbor);
-		bandSlab(members, wall, [0.01, WALK_REACH], [0.1, 0.46], connects, 'metal');
+		bandSlab(members, wall, [WALK_BACK, WALK_REACH], [0.1, 0.46], connects, 'metal');
 		const lowerY = Math.max(tier.volume.bottomY, band.y - 1.05);
 		const lower = section(tier, edge, lowerY);
 		for (const u of [0.26, 0.74]) {
@@ -51,28 +57,28 @@ export function emitCatwalk(
 	return band.y;
 }
 
+/** Mitred handrail and knee rail around the run, with posts only at its open ends. */
 function emitRails(
 	{ members }: TierComponents,
 	wall: ReturnType<typeof section>,
 	connects: (edge: number) => boolean
 ): void {
-	const [start, end] = runEnds(wall, WALK_REACH - 0.06, 0.46, connects);
-	for (const point of [start, end]) {
-		members.box(
-			point,
-			point.clone().addScaledVector(UP_VECTOR, 1.12),
-			wall.tangent,
-			[0.055, 0.055]
-		);
-	}
+	const rail = [WALK_REACH - 0.0925, WALK_REACH - 0.0275] as const;
 	for (const rise of [0.62, 1.12]) {
-		members.box(
-			start.clone().addScaledVector(UP_VECTOR, rise),
-			end.clone().addScaledVector(UP_VECTOR, rise),
-			UP_VECTOR,
-			[0.065, 0.065],
-			rise > 1 ? 'accent' : 'metal'
-		);
+		const y = wall.y + 0.1 + rise - 0.0325;
+		const lower = bandCorners(wall, rail, 0.46, connects).map((point) => point.setY(y));
+		const upper = lower.map((point) => point.clone().setY(y + 0.065));
+		members.prism(lower, upper, rise > 1 ? 'accent' : 'metal');
+	}
+	const [start, end] = runEnds(wall, WALK_REACH - 0.06, 0.46 + 0.0275, connects);
+	const ends = [
+		connects((wall.edge + wall.ring.length - 1) % wall.ring.length),
+		connects(wall.next)
+	];
+	for (const [i, point] of [start, end].entries()) {
+		if (ends[i]) continue;
+		const foot = point.clone().addScaledVector(UP_VECTOR, 0.1);
+		members.box(foot, foot.clone().setY(wall.y + 1.1875), wall.tangent, [0.055, 0.055]);
 	}
 }
 
@@ -124,16 +130,11 @@ function emitLouvers(
 ): void {
 	const blades = Math.min(12, Math.max(2, Math.ceil(plan.height / 0.32)));
 	for (let i = 0; i < blades; i++) {
-		const progress = (i + 0.5) / blades;
-		const v = plan.bottom + (plan.top - plan.bottom) * progress;
+		const t = ((i + 0.5) / blades) * plan.height;
+		const v = slantToV(plan.slant, t);
 		const center = new Vector3(...wallVertex(course, plan.center, v, plan.depth * 0.7).position);
 		const wall = section(tier, course.edge, center.y);
-		const ordinate =
-			plan.shape === 'round'
-				? 2 * progress - 1
-				: Math.max(0, (progress - ARCH_SPRING) / (1 - ARCH_SPRING));
-		const span = plan.shape === 'rect' ? 1 : Math.sqrt(1 - ordinate * ordinate);
-		const half = span * plan.halfSpan * wall.width * 0.94;
+		const half = paneHalfWidth(plan, t) * 0.94;
 		const tilt = UP_VECTOR.clone().addScaledVector(wall.outward, 1.35);
 		members.box(
 			center.clone().addScaledVector(wall.tangent, -half),

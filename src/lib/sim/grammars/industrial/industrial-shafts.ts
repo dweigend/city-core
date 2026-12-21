@@ -161,6 +161,7 @@ function emitTower({ members, tier }: TierComponents, site: ShaftSite, stair: bo
 	);
 }
 
+/** One flight on the tower's centerline, inside its posts, with mirrored handrails. */
 function emitStairFlight(
 	members: TierComponents['members'],
 	{ wall, half }: ShaftSite,
@@ -168,22 +169,17 @@ function emitStairFlight(
 	lower: number,
 	y: number
 ): void {
-	const width = half * 1.56;
-	members.box(
-		corners[0].clone().setY(lower),
-		corners[1].clone().setY(y),
-		wall.tangent,
-		[width, 0.11],
-		'trim',
-		'slab'
-	);
-	if (members.lod === 0)
-		members.box(
-			corners[2].clone().setY(lower),
-			corners[3].clone().setY(y),
-			wall.tangent,
-			[0.09, 0.09]
-		);
+	const start = corners[0].clone().lerp(corners[2], 0.5).setY(lower);
+	const end = corners[1].clone().lerp(corners[3], 0.5).setY(y);
+	members.box(start, end, wall.tangent, [half * 1.4, 0.11], 'trim', 'slab');
+	if (members.lod !== 0) return;
+	for (const sign of [-1, 1]) {
+		const rail = wall.tangent
+			.clone()
+			.multiplyScalar(sign * half * 0.66)
+			.setY(0.9);
+		members.box(start.clone().add(rail), end.clone().add(rail), wall.tangent, [0.07, 0.07]);
+	}
 }
 
 function emitBridge(
