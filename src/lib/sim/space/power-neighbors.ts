@@ -1,7 +1,13 @@
 /** Traverses a spatial tree with a conservative power-plane bound for every subtree. */
 
 import { Vector3 } from 'three/src/math/Vector3.js';
-import { type ConvexCell, clipPolyhedron, planeTolerance, type Vec3 } from './polyhedron.ts';
+import {
+	type ConvexCell,
+	clipPolyhedron,
+	extendsBeyond,
+	planeTolerance,
+	type Vec3
+} from './polyhedron.ts';
 import type { PowerSite } from './power-sites.ts';
 
 /** Actual site bounds, rebuilt after each Lloyd step. */
@@ -72,23 +78,26 @@ function visit(tree: SiteTree, search: Search): Search {
 	return visit(first, visit(second, search));
 }
 
-function clipLeaf(sites: readonly PowerSite[], search: Search): Search {
-	const { site } = search;
-	const position = new Vector3(...site.position);
-	const ordered = sites
-		.filter((other) => other !== site)
-		.map((other) => {
-			const difference = new Vector3(...other.position).sub(position);
-			return { other, difference, gap: difference.length() };
-		})
-		.sort((first, second) => first.gap - second.gap);
-	return ordered.reduce(clipSite, search);
+interface Neighbor {
+	readonly other: PowerSite;
+	/** Distance between the two sites in meters. */
+	readonly gap: number;
 }
 
-function clipSite(
-	search: Search,
-	{ other, difference, gap }: { other: PowerSite; difference: Vector3; gap: number }
-): Search {
+function clipLeaf(sites: readonly PowerSite[], search: Search): Search {
+	const { site } = search;
+	return sites
+		.filter((other) => other !== site)
+		.map((other) => ({ other, gap: siteGap(site, other) }))
+		.sort((first, second) => first.gap - second.gap)
+		.reduce(clipSite, search);
+}
+
+function siteGap({ position: [x, y, z] }: PowerSite, { position }: PowerSite): number {
+	return Math.sqrt((position[0] - x) ** 2 + (position[1] - y) ** 2 + (position[2] - z) ** 2);
+}
+
+function clipSite(search: Search, { other, gap }: Neighbor): Search {
 	const { site, cell } = search;
 	if (!cell || beyondReach(search, gap)) return search;
 	if (gap === 0) {
@@ -96,21 +105,32 @@ function clipSite(
 			site.weight > other.weight || (site.weight === other.weight && site.key < other.key);
 		return wins ? search : { ...search, cell: null };
 	}
-	const normal = difference.divideScalar(gap);
+	const [x, y, z] = site.position;
+	const scale = 1 / gap;
+	const normalX = (other.position[0] - x) * scale;
+	const normalY = (other.position[1] - y) * scale;
+	const normalZ = (other.position[2] - z) * scale;
+	const normal: Vec3 = [normalX, normalY, normalZ];
 	const offset =
-		normal.dot(new Vector3(...site.position)) +
+		normalX * x +
+		normalY * y +
+		normalZ * z +
 		((gap ** 2 + site.weight - other.weight) * midpoint) / gap;
-	const keys = site.key < other.key ? [site.key, other.key] : [other.key, site.key];
+	// Most neighbors miss the shrunken cell, so the face tag is only built for a real cut.
+	if (!extendsBeyond(cell, normal, offset)) return search;
 	const clipped = clipPolyhedron(
 		cell,
-		normal.toArray(),
+		normal,
 		offset,
-		other.void
-			? 'border:wall'
-			: `power:${keys.map((key) => key.replaceAll('%', '%25').replaceAll('|', '%7C')).join('|')}`
+		other.void ? 'border:wall' : pairTag(site, other)
 	);
-	if (clipped === cell) return search;
 	return { ...search, cell: clipped, reach: clipped ? reach(clipped, site) : 0 };
+}
+
+/** Names the face shared by two sites identically from both sides. */
+function pairTag(site: PowerSite, other: PowerSite): string {
+	const keys = site.key < other.key ? [site.key, other.key] : [other.key, site.key];
+	return `power:${keys.map((key) => key.replaceAll('%', '%25').replaceAll('|', '%7C')).join('|')}`;
 }
 
 /** Minimizes the plane distance over all gaps beyond the subtree's near edge. */

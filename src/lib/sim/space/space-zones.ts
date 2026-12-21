@@ -9,7 +9,8 @@ import { fitsCeiling } from './ceiling.ts';
 import { buildPowerCells } from './power-cells.ts';
 import type { PowerZone } from './power-sites.ts';
 import type { Space } from './space.ts';
-import type { SpaceComplex } from './space-complex.ts';
+import type { DraftCell, SpaceComplex } from './space-complex.ts';
+import { sameSpaceInputs } from './space-options.ts';
 import { packSpaceComplex } from './space-packing.ts';
 import { buildStackCells } from './stack-cells.ts';
 
@@ -23,24 +24,50 @@ export function readSpaceGridMesh(grid: Grid | undefined): GridMesh {
 	return fallbackMesh;
 }
 
-/** Builds a snapshot using the root's datum and the zones matched by Grid district key. */
-export function buildSpaceComplex(
+/** Every generated cell, before the ceiling removes any, with the inputs that shaped it. */
+export interface SpaceCells {
+	readonly mesh: GridMesh;
+	readonly zones: ReadonlyMap<number, ZoneInputs>;
+	readonly drafts: readonly DraftCell[];
+}
+
+/** Generates the zones matched by Grid district key, or returns the previous cells unchanged. */
+export function buildSpaceCells(
 	root: Space,
 	mesh: GridMesh,
-	grid: Grid | undefined,
-	readInputs: (zone: Space) => ZoneInputs
-): SpaceComplex {
-	const zones = resolveZones(root, mesh, grid !== undefined, readInputs);
-	const footprintBounds = readFootprintBounds(mesh, grid);
+	bound: boolean,
+	readInputs: (zone: Space) => ZoneInputs,
+	previous?: SpaceCells
+): SpaceCells {
+	const zones = resolveZones(root, mesh, bound, readInputs);
+	if (previous?.mesh === mesh && sameZones(previous.zones, zones)) return previous;
 	const hasVolumetric = [...zones.values()].some(({ pattern }) => pattern !== 'stack');
 	if (hasVolumetric) validateSlices(mesh, zones);
-	const cells = hasVolumetric ? buildPowerCells(mesh, zones) : buildStackCells(mesh, zones);
-	const ceiling = root.ceiling;
+	const drafts = hasVolumetric ? buildPowerCells(mesh, zones) : buildStackCells(mesh, zones);
+	return { mesh, zones, drafts };
+}
+
+/** Packs the cells below the root's ceiling into a snapshot with the root's datum. */
+export function buildSpaceComplex(
+	{ ceiling, floorHeight }: Space,
+	{ mesh, drafts }: SpaceCells,
+	grid: Grid | undefined
+): SpaceComplex {
 	return packSpaceComplex(
-		ceiling ? cells.filter((cell) => fitsCeiling(cell, ceiling)) : cells,
-		root.floorHeight,
+		ceiling ? drafts.filter((cell) => fitsCeiling(cell, ceiling)) : drafts,
+		floorHeight,
 		mesh.districtKeys,
-		footprintBounds
+		readFootprintBounds(mesh, grid)
+	);
+}
+
+function sameZones(first: SpaceCells['zones'], second: SpaceCells['zones']): boolean {
+	return (
+		first.size === second.size &&
+		[...first].every(([district, inputs]) => {
+			const other = second.get(district);
+			return other?.seed === inputs.seed && sameSpaceInputs(inputs, other);
+		})
 	);
 }
 

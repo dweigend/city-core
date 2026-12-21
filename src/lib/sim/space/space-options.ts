@@ -151,8 +151,8 @@ export function changedSpaceInputs(
 
 /** Compares scalar inputs and the contents of the normalized ceiling. */
 export function sameSpaceInputs(
-	{ ceiling: firstCeiling, ...first }: AuthoredSpaceOptions,
-	{ ceiling: secondCeiling, ...second }: AuthoredSpaceOptions
+	{ ceiling: firstCeiling, ...first }: SpaceOptions,
+	{ ceiling: secondCeiling, ...second }: SpaceOptions
 ): boolean {
 	return (
 		sameCeiling(firstCeiling, secondCeiling) &&

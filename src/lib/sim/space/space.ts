@@ -26,7 +26,12 @@ import {
 	type SpaceCell,
 	type SpaceNeighbors
 } from './space-queries.ts';
-import { buildSpaceComplex, readSpaceGridMesh } from './space-zones.ts';
+import {
+	buildSpaceCells,
+	buildSpaceComplex,
+	readSpaceGridMesh,
+	type SpaceCells
+} from './space-zones.ts';
 
 interface SpaceSource {
 	readonly mesh: GridMesh;
@@ -39,6 +44,8 @@ type SpaceSnapshot = SpaceResult | (SpaceSource & { readonly error: unknown });
 export class Space extends CityNode {
 	private inputs: AuthoredSpaceOptions;
 	private snapshot: SpaceSnapshot | undefined;
+	/** Outlives the snapshot, so a ceiling edit only repacks. */
+	private cells: SpaceCells | undefined;
 	/** Creates detached Space with validated metric defaults. */
 	constructor(options: SpaceOptions = {}) {
 		const { name, ...inputs } = readSpaceOptions(options);
@@ -175,9 +182,13 @@ export class Space extends CityNode {
 
 	private derive(source: SpaceSource, grid: Grid | undefined): SpaceSnapshot {
 		try {
-			const readInputs = (zone: Space) => ({ ...zone.values, seed: zone.seed });
-			const complex = buildSpaceComplex(this, source.mesh, grid, readInputs);
-			return { ...source, complex };
+			const readInputs = (zone: Space) => ({
+				...zone.values,
+				ceiling: undefined,
+				seed: zone.seed
+			});
+			this.cells = buildSpaceCells(this, source.mesh, !!grid, readInputs, this.cells);
+			return { ...source, complex: buildSpaceComplex(this, this.cells, grid) };
 		} catch (error) {
 			return { ...source, error };
 		}

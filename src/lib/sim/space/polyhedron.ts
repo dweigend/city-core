@@ -1,7 +1,5 @@
 /** Clips convex Float64 polyhedra while preserving the generator provenance of each face. */
 
-import { Vector3 } from 'three/src/math/Vector3.js';
-
 /** XYZ coordinates of a point in meters or a direction. */
 export type Vec3 = readonly [x: number, y: number, z: number];
 
@@ -75,6 +73,17 @@ export function verticalBounds({
 	return [low, high];
 }
 
+/** Tells whether any vertex lies past the plane `normal · point = offset`, beyond the tolerance. */
+export function extendsBeyond(
+	{ vertices }: Pick<ConvexCell, 'vertices'>,
+	[normalX, normalY, normalZ]: Vec3,
+	offset: number
+): boolean {
+	return vertices.some(
+		([x, y, z]) => normalX * x + normalY * y + normalZ * z - offset > planeTolerance
+	);
+}
+
 /**
  * Keeps `normal · point <= offset` for a unit normal and assigns the cap its own tag.
  * Returns null for a rejected or collapsed cell.
@@ -87,13 +96,12 @@ export function clipPolyhedron(
 	offset: number,
 	capTag: string
 ): ConvexCell | null {
-	const direction = new Vector3(...normal);
-	const point = new Vector3();
-	const distance = cell.vertices.map((vertex) => {
-		const signed = direction.dot(point.fromArray(vertex)) - offset;
+	if (!extendsBeyond(cell, normal, offset)) return cell;
+	const [normalX, normalY, normalZ] = normal;
+	const distance = cell.vertices.map(([x, y, z]) => {
+		const signed = normalX * x + normalY * y + normalZ * z - offset;
 		return Math.abs(signed) <= planeTolerance ? 0 : signed;
 	});
-	if (!distance.some((signed) => signed > 0)) return cell;
 	if (!distance.some((signed) => signed < 0)) return null;
 
 	const placed = placeClipVertices(cell.vertices, distance);
@@ -115,13 +123,14 @@ function clipFace(
 	distance: readonly number[],
 	placed: ClipVertices
 ): number[] {
-	return face.flatMap((start, i) => {
+	const loop: number[] = [];
+	for (let i = 0; i < face.length; i++) {
+		const start = face[i];
 		const end = face[(i + 1) % face.length];
-		const kept = distance[start] <= 0 ? [placed.keep(start)] : [];
-		const crosses =
-			distance[start] < 0 ? distance[end] > 0 : distance[start] > 0 && distance[end] < 0;
-		return crosses ? [...kept, placed.cut(start, end)] : kept;
-	});
+		if (distance[start] <= 0) loop.push(placed.keep(start));
+		if (distance[start] * distance[end] < 0) loop.push(placed.cut(start, end));
+	}
+	return loop;
 }
 
 /** Uses one output index per original vertex or undirected cut edge. */
@@ -129,29 +138,34 @@ function placeClipVertices(points: readonly Vec3[], distance: readonly number[])
 	const vertices: Vec3[] = [];
 	const indices = new Map<number, number>();
 	const onPlane = new Set<number>();
-	const from = new Vector3();
-	const to = new Vector3();
-	const place = (key: number, create: () => Vec3, planar: boolean): number => {
-		const index = indices.get(key) ?? vertices.push(create()) - 1;
+	const place = (key: number, point: Vec3): number => {
+		const index = vertices.push(point) - 1;
 		indices.set(key, index);
-		if (planar) onPlane.add(index);
 		return index;
 	};
-	const keep = (index: number) => place(index, () => points[index], distance[index] === 0);
+	const keep = (index: number) => {
+		const placed = indices.get(index) ?? place(index, points[index]);
+		if (distance[index] === 0) onPlane.add(placed);
+		return placed;
+	};
 	const cut = (start: number, end: number) => {
 		const low = Math.min(start, end);
 		const high = Math.max(start, end);
 		const key = points.length + low * points.length + high;
-		return place(
-			key,
-			() => {
-				const fraction = distance[low] / (distance[low] - distance[high]);
-				return from.fromArray(points[low]).lerp(to.fromArray(points[high]), fraction).toArray();
-			},
-			true
-		);
+		const fraction = distance[low] / (distance[low] - distance[high]);
+		const placed = indices.get(key) ?? place(key, mix(points[low], points[high], fraction));
+		onPlane.add(placed);
+		return placed;
 	};
 	return { vertices, onPlane, keep, cut };
+}
+
+function mix([startX, startY, startZ]: Vec3, [endX, endY, endZ]: Vec3, fraction: number): Vec3 {
+	return [
+		startX + (endX - startX) * fraction,
+		startY + (endY - startY) * fraction,
+		startZ + (endZ - startZ) * fraction
+	];
 }
 
 /** Reverses the exposed plane edges of the retained faces to wind the cap outward. */
@@ -174,10 +188,11 @@ function addCapEdges(
 	face: readonly number[],
 	onPlane: ReadonlySet<number>
 ): void {
-	face.forEach((start, i) => {
+	for (let i = 0; i < face.length; i++) {
+		const start = face[i];
 		const end = face[(i + 1) % face.length];
-		if (!onPlane.has(start) || !onPlane.has(end)) return;
+		if (!onPlane.has(start) || !onPlane.has(end)) continue;
 		if (next.get(start) === end) next.delete(start);
 		else next.set(end, start);
-	});
+	}
 }

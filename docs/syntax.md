@@ -7,7 +7,7 @@ See [Grid, terrain and rendering](syntax-world.md) for spatial queries, ceilings
 ## Rules
 
 - **Classes** accept an optional options object. Examples include `new CityScene({ seed })`, `new Terrain()` and `new City()`.
-- **Scene graph** operations include `scene.add(grid, paths, city)`, `grid.add(district)`, `remove`, `removeFromParent` and `traverse`. Each layer defines its own behavior for absent dependencies.
+- **Scene graph** operations include `scene.add(grid, paths, city)`, `grid.add(district)`, `remove`, `removeFromParent` and `traverse`. Each layer defines its own behavior for absent dependencies. Pass several nodes to one `add` call when you have them: the batch is checked once.
 - **No `load*` methods:** in three.js, `load` means reading a file. Procedural layers are added like any object: `scene.add(new Terrain())`.
 - **Values:** read directly (`paths.laneWidth`), change with `setValues(patch)`. Unknown keys or values out of range throw a `RangeError`.
 - **One name, one unit:** meters and radians, Y-up, no unit suffixes in keys and consistent meanings for each key.

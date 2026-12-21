@@ -47,10 +47,10 @@ export function readCeiling(input: unknown): Required<CeilingOptions> | undefine
 	return Object.freeze({ points: Object.freeze(copy), base: baseHeight });
 }
 
-/** Compares profiles by normalized base and ordered point coordinates. */
+/** Compares normalized profiles by base and ordered point coordinates. */
 export function sameCeiling(
-	first: Required<CeilingOptions> | undefined,
-	second: Required<CeilingOptions> | undefined
+	first: CeilingOptions | undefined,
+	second: CeilingOptions | undefined
 ): boolean {
 	if (first === second) return true;
 	if (

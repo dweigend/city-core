@@ -1,15 +1,6 @@
 /** Clips nearest-site cells by perpendicular bisectors, visiting nearby sites first. */
 
-import {
-	bounds,
-	dot,
-	edges,
-	midpoint,
-	mix,
-	type Point,
-	type Ring,
-	subtract
-} from './planar-geometry.ts';
+import { bounds, midpoint, mix, type Point, type Ring, subtract } from './planar-geometry.ts';
 
 interface Branch {
 	readonly site: Point;
@@ -48,23 +39,22 @@ function trim(ring: Ring, site: Point, branch?: Branch): Ring {
 	const clipped = site === other ? near : bisect(near, site, other);
 	// A site farther than twice the current radius cannot win any point of the cell.
 	const limit = (offset / 2) ** 2;
-	const reachable = clipped.some((point) => {
-		const delta = subtract(point, site);
-		return dot(delta, delta) >= limit;
-	});
+	const reachable = clipped.some(([x, z]) => (x - site[0]) ** 2 + (z - site[1]) ** 2 >= limit);
 	return reachable ? trim(clipped, site, offset < 0 ? upper : lower) : clipped;
 }
 
 function bisect(ring: Ring, site: Point, other: Point): Ring {
-	const normal = subtract(other, site);
-	const middle = midpoint(site, other);
-	const signed = (point: Point) => dot(subtract(point, middle), normal);
+	const [normalX, normalZ] = subtract(other, site);
+	const [middleX, middleZ] = midpoint(site, other);
+	const signed = ([x, z]: Point) => (x - middleX) * normalX + (z - middleZ) * normalZ;
 	const result: Point[] = [];
-	for (const [start, end] of edges(ring)) {
-		const first = signed(start);
-		const second = signed(end);
+	const distances = ring.map(signed);
+	ring.forEach((start, i) => {
+		const next = (i + 1) % ring.length;
+		const first = distances[i];
+		const second = distances[next];
 		if (first <= 0) result.push(start);
-		if (first * second < 0) result.push(mix(start, end, first / (first - second)));
-	}
+		if (first * second < 0) result.push(mix(start, ring[next], first / (first - second)));
+	});
 	return result;
 }

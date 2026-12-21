@@ -26,13 +26,16 @@ const QUARTER_TURNS = 4;
 
 /** Smallest signed sine of the corner angles. A square scores one. */
 export function cornerQuality(ring: Ring): number {
-	return Math.min(
-		...ring.map((start, i) => {
-			const middle = ring[(i + 1) % ring.length];
-			const end = ring[(i + 2) % ring.length];
-			return turn(start, middle, end) / (distance(start, middle) * distance(middle, end));
-		})
-	);
+	let quality = Infinity;
+	let start = ring[ring.length - 2];
+	let middle = ring[ring.length - 1];
+	for (const end of ring) {
+		const sine = turn(start, middle, end) / (distance(start, middle) * distance(middle, end));
+		quality = Math.min(quality, sine);
+		start = middle;
+		middle = end;
+	}
+	return quality;
 }
 
 /** Jitters interior triangle vertices with one stable random stream per component and vertex. */
@@ -85,9 +88,9 @@ export function relaxQuads(
 	}
 	const movable = points.map((_, vertex) => vertex).filter((vertex) => !pinned.has(vertex));
 	function relaxStep(): void {
-		const targets = squareTargets(points, faces);
+		const targets = squareTargets(points, faces, incident);
 		for (const vertex of movable) {
-			const goal = mix(center(targets[vertex]), anchors[vertex], organic * ANCHOR_WEIGHT);
+			const goal = mix(targets[vertex], anchors[vertex], organic * ANCHOR_WEIGHT);
 			const target = mix(points[vertex], goal, STEP_SIZE);
 			moveVertex(points, vertex, target, incident[vertex], floors[vertex]);
 		}
@@ -127,8 +130,9 @@ function moveVertex(
 	points[vertex] = original;
 }
 
-function squareTargets(points: Ring, faces: Faces): Point[][] {
-	const targets = points.map((): Point[] => []);
+/** Averages, for every vertex, its corner in the best-fitting square of each incident face. */
+function squareTargets(points: Ring, faces: Faces, incident: readonly Faces[]): Point[] {
+	const targets = points.map((): [x: number, z: number] => [0, 0]);
 	for (const face of faces) {
 		const corners = face.map((vertex) => points[vertex]);
 		const middle = center(corners);
@@ -136,33 +140,23 @@ function squareTargets(points: Ring, faces: Faces): Point[][] {
 		const mean = center(
 			corners.map((point, i) => rotate(subtract(point, middle), QUARTER_TURNS - i))
 		);
-		appendTargets(targets, face, middle, mean);
+		face.forEach((vertex, i) => {
+			const [x, z] = rotate(mean, i);
+			const share = incident[vertex].length;
+			targets[vertex][0] += (middle[0] + x) / share;
+			targets[vertex][1] += (middle[1] + z) / share;
+		});
 	}
 	return targets;
 }
 
 function rotate([x, z]: Point, count: number): Point {
-	const directions: Ring = [
-		[x, z],
-		[-z, x],
-		[-x, -z],
-		[z, -x]
-	];
-	return directions[count % QUARTER_TURNS];
+	const turns = count % QUARTER_TURNS;
+	if (turns === 0) return [x, z];
+	if (turns === 1) return [-z, x];
+	return turns === 2 ? [-x, -z] : [z, -x];
 }
 
 function registerFace(incident: (readonly number[])[][], face: readonly number[]): void {
 	for (const vertex of face) incident[vertex].push(face);
-}
-
-function appendTargets(
-	targets: Point[][],
-	face: readonly number[],
-	middle: Point,
-	mean: Point
-): void {
-	for (const [i, vertex] of face.entries()) {
-		const [x, z] = rotate(mean, i);
-		targets[vertex].push([middle[0] + x, middle[1] + z]);
-	}
 }

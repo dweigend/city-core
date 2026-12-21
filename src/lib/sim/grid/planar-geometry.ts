@@ -50,7 +50,9 @@ export function dot(first: Point, second: Point): number {
 
 /** Returns twice the signed triangle area, positive for a left turn. */
 export function turn(start: Point, middle: Point, end: Point): number {
-	return cross(subtract(middle, start), subtract(end, start));
+	return (
+		(middle[0] - start[0]) * (end[1] - start[1]) - (middle[1] - start[1]) * (end[0] - start[0])
+	);
 }
 
 /** Interpolates along a directed segment, with endpoints at zero and one. */
@@ -65,11 +67,13 @@ export function midpoint(start: Point, end: Point): Point {
 
 /** Averages vertex positions with equal weight. */
 export function center(points: Ring): Point {
-	const count = points.length;
-	return points.reduce<Point>(
-		([x, z], point) => [x + point[0] / count, z + point[1] / count],
-		[0, 0]
-	);
+	let x = 0;
+	let z = 0;
+	for (const point of points) {
+		x += point[0] / points.length;
+		z += point[1] / points.length;
+	}
+	return [x, z];
 }
 
 /** Measures signed area in square meters relative to the first vertex. */
