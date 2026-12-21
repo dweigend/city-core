@@ -78,7 +78,7 @@ city-core/
 - `envelope-set-draw.ts` draws an `EnvelopeSet`: frustum culling on the derived spheres, distance tiers from `envelopeStyle.lod` and one shadow-only box batch on `SHADOW_CASTER_LAYER`. `envelope-set-prototype.ts` holds one prototype's shading and its three `InstancedMesh` LODs (opaque and glass merged, per-instance `INSTANCE_TONE` from `facades/facade-shading.ts` for historic warmth or industrial brightness and weathering), built lazily on first use. Camera changes upload only the slot range spanning changed placements in each batch.
 - `renderer-stage.ts` builds the backend, canvas mount, scene, lighting and fallback ground for `city-renderer.ts`. Static facade viewers can reuse the sun shadow map. The overlay reports changes to geometry, placement proxies and visibility.
 - **Belongs here:** `CityRenderer`, three.js `Scene`/meshes/lights/buffers, one `InstancedMesh` per kind, TSL shader nodes. Reads data from `sim/` and draws it.
-- **Must NOT go here:** simulation truth/state, `tick`/`toJSON`/collision logic, GPU-to-CPU readback, Svelte/UI code, CodeMirror, `lil-gui`, `Stats`, or imports from `preview/` or `experiments/`.
+- **Must NOT go here:** simulation truth/state, `tick`/`toJSON`/collision logic, readback the simulation depends on (A7), Svelte/UI code, CodeMirror, `lil-gui`, `Stats`, or imports from `preview/` or `experiments/`.
 
 ### `src/lib/index.ts` — Public library entry point
 - **Belongs here:** clean re-exports of the public classes, functions, and types of `city-core`.
