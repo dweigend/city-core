@@ -50,17 +50,22 @@ export const defaults = {
 } as const;
 
 /** Mounts a live scene in the viewport. Export its dispose function for script teardown. */
-export async function createCityTemplate(options: CityTemplateOptions = {}): Promise<CityTemplate> {
-	const container = options.container ?? document.getElementById(defaults.containerId);
+export async function createCityTemplate({
+	container: target,
+	title = defaults.title,
+	renderOnDemand,
+	...sceneOptions
+}: CityTemplateOptions = {}): Promise<CityTemplate> {
+	const container = target ?? document.getElementById(defaults.containerId);
 	if (!container) throw new Error(`Missing #${defaults.containerId}`);
-	const scene = new CityScene(options);
+	const scene = new CityScene(sceneOptions);
 	const renderer = new CityRenderer({ container });
 	await startRenderer(renderer, () => renderer.dispose());
 	const { camera, controls } = buildCamera(renderer);
-	const panels = mountViewportPanels(container, options.title ?? defaults.title);
+	const panels = mountViewportPanels(container, title);
 	const { gui, stats } = panels;
 	const viewport = { scene, renderer, camera, controls, gui, stats };
-	const frames = startFrameLoop(viewport, () => void dispose(), options.renderOnDemand);
+	const frames = startFrameLoop(viewport, () => void dispose(), renderOnDemand);
 	const stopResize = watchResize(container, viewport, frames.request);
 	const dispose = releaseOnce(async () => {
 		frames.stop();
