@@ -154,10 +154,11 @@ function prepareSurface(cladding: Scalar, seed: Scalar, palette: PaletteLookup) 
 		door,
 		frame,
 		cladding: claddingFactor(metric.x, metric.y, cladding, seed).toVar(),
-		roof: seam(surfaceUv.x, fwidth(surfaceUv.x), 0.8, 0.04).mul(-0.1).add(1),
+		roof: seam(surfaceUv.x, fwidth(surfaceUv.x), 0.8, 0.04).mul(-0.1).add(1).toVar(),
 		louver: seam(surfaceUv.y, fwidth(surfaceUv.y), 1 / 14, 0.018)
 			.mul(-0.55)
 			.add(0.78)
+			.toVar()
 	};
 }
 

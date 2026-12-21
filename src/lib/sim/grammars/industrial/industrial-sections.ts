@@ -11,7 +11,8 @@ export const UP_VECTOR = new Vector3(0, 1, 0);
 export { UP_VECTOR as UP };
 
 const PARTY_EPS = 1e-6;
-const CONVEX_END_MARGIN = 0.05;
+/** Covers parapet coping and corner-pier mitre overshoot past a convex party-wall end. */
+const CONVEX_END_MARGIN = 0.25;
 
 /** Checks a mesh point against inherited or local party walls. */
 export type PartyClearance = (point: Vector3) => boolean;
