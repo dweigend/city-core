@@ -55,7 +55,11 @@ export function turn(a: Vec2, b: Vec2, c: Vec2): number {
 
 /** Derives one tier directly, including tiers constructed for a crown. */
 export function buildTier(volume: TierVolume, floorHeight: number, lod: FacadeLod): TierLattice {
-	const original = tierProfile(volume);
+	// An extrusion has one constant section. Re-interpolating identical endpoints
+	// at every corner would allocate an entire ring for a single wall vertex.
+	const original = volume.profile
+		? tierProfile(volume)
+		: [{ y: volume.bottomY, ring: volume.ring }];
 	const profile = lod === 2 && original.length > 2 ? distantProfile(original) : original;
 	const reference = widestProfileRing(profile);
 	const edgeRoles = reference.map((_, edge) => {
@@ -86,6 +90,7 @@ function storeyElevations(bottom: number, top: number, floorHeight: number): rea
 }
 
 function distantProfile(profile: readonly ProfileStation[]): readonly ProfileStation[] {
+	if (profile.length <= 21 && profile[0].ring.length <= 24) return profile;
 	const sections = Math.min(20, profile.length - 1);
 	const sides = Math.min(24, profile[0].ring.length);
 	return Array.from({ length: sections + 1 }, (_, step) => {

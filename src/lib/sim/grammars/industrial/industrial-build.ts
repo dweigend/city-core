@@ -41,7 +41,7 @@ export function buildIndustrial(
 ): FacadeMesh {
 	const streams = {
 		lod,
-		opaque: new IndustrialMeshWriter(),
+		opaque: new IndustrialMeshWriter(lod === 2 ? 128 : 2048),
 		glass: new IndustrialMeshWriter(),
 		interior: lod === 0 && params.glass !== 'parallax'
 	};
@@ -95,12 +95,7 @@ function emitBuilding(
 	);
 	emitShaft(base, params, roof.tier.volume.topY);
 	const counts = emitHull(streams, lattice, params, occupancy, (course, opening) => {
-		emitOpeningDetail(
-			contexts.find(({ tier }) => tier === course.tier) ?? base,
-			course,
-			opening,
-			params
-		);
+		emitOpeningDetail(contexts[course.tier.volume.tierIndex] ?? base, course, opening, params);
 	});
 	for (const context of contexts) {
 		emitStructure(context, params);

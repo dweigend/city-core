@@ -1,7 +1,10 @@
-/** Plans and emits occupied and exposed industrial wall courses at LOD 0–2. */
+/** Plans occupied courses and emits full openings or one distant panel per profile interval. */
 
-import { type FacadeLod, MaterialRole as Role } from '../facade/facade-types.ts';
+import { edgeNormal } from '../../envelope/ring-mitre.ts';
+import type { Vec3 } from '../../ports.ts';
+import { MaterialRole as Role } from '../facade/facade-types.ts';
 import { type WallCourse, wallCourse } from './industrial-courses.ts';
+import type { IndustrialMeta, IndustrialVertex } from './industrial-mesh.ts';
 import type { SurfaceOccupancy } from './industrial-occupancy.ts';
 import { isAttic, isGround, type OpeningPlan, planOpening } from './industrial-opening-plan.ts';
 import { emitOpening } from './industrial-openings.ts';
@@ -16,7 +19,6 @@ import {
 
 interface CoursePlan {
 	readonly course: WallCourse;
-	readonly party: boolean;
 	readonly openings: readonly (OpeningPlan | null)[];
 }
 
@@ -39,45 +41,89 @@ export function emitHull(
 	occupancy: SurfaceOccupancy,
 	detail: OpeningDetail
 ): HullCounts {
-	const { lod } = streams;
 	const counts = { walls: 0, bays: 0, floors: 0, openings: 0 };
-	const courses = lattice.tiers.flatMap((tier) => planTier(tier, occupancy, params, lod, counts));
-	const louverTop = params.louvers && lod === 0 ? highestGlazing(courses) : -Infinity;
-	for (const plan of courses) {
-		counts.openings += emitCourse(streams, plan, params, louverTop, detail);
+	const deferred: CoursePlan[] = [];
+	const louvers = streams.lod === 0 && params.louvers;
+	let highestGlass = -Infinity;
+	function emit(course: WallCourse): void {
+		const openings = planBays(course, occupancy, params);
+		if (!louvers) {
+			counts.openings += emitCourse(streams, { course, openings }, params, -Infinity, detail);
+			return;
+		}
+		if (course.top > highestGlass && openings.some((opening) => opening?.fill === 'glass')) {
+			highestGlass = course.top;
+		}
+		deferred.push({ course, openings });
+	}
+	for (const tier of lattice.tiers) emitTier(streams, tier, params, counts, emit);
+	for (const plan of deferred) {
+		counts.openings += emitCourse(streams, plan, params, highestGlass, detail);
 	}
 	return counts;
 }
 
-function planTier(
+function emitTier(
+	streams: HullStreams,
 	tier: TierLattice,
-	occupancy: SurfaceOccupancy,
 	params: IndustrialParams,
-	lod: FacadeLod,
-	counts: HullCounts
-): CoursePlan[] {
-	const { tierIndex } = tier.volume;
+	counts: HullCounts,
+	emit: (course: WallCourse) => void
+): void {
 	const floors = tier.storeys.length - 1;
-	return tier.edgeRoles.flatMap((_, edge) => {
-		const party = occupancy.isParty(tierIndex, edge);
-		const bays = party ? 1 : bayCount(edgeWidth(tier.reference, edge), params.bayWidth);
+	for (let edge = 0; edge < tier.edgeRoles.length; edge++) {
+		const party = tier.edgeRoles[edge] === 'party';
+		const width = edgeWidth(tier.reference, edge);
+		const bays = party ? 1 : bayCount(width, params.bayWidth);
 		if (!party) {
 			counts.walls++;
 			counts.bays += bays;
 			counts.floors += floors;
 		}
-		if (lod === 2) {
-			const course = wallCourse(tier, edge, 0, bays);
-			const height = tier.volume.topY - tier.volume.bottomY;
-			const folds = tier.profile.slice(1, -1).map(({ y }) => (y - course.bottom) / height);
-			return [{ course: { ...course, top: tier.volume.topY, height, folds }, party, openings: [] }];
+		if (streams.lod === 2 || party) {
+			emitUncutWall(streams, tier, edge, bays, width, party);
+			continue;
 		}
-		return Array.from({ length: floors }, (_, storey) => {
-			const course = wallCourse(tier, edge, storey, bays);
-			const openings = party ? [] : planBays(course, occupancy, params);
-			return { course, party, openings };
-		});
-	});
+		for (let i = 0; i < floors; i++) emit(wallCourse(tier, edge, i, bays));
+	}
+}
+
+/** A straight wall needs no subdivisions at floor boundaries. Curved walls keep every fold. */
+function emitUncutWall(
+	streams: HullStreams,
+	tier: TierLattice,
+	edge: number,
+	bays: number,
+	width: number,
+	party: boolean
+): void {
+	const { profile, volume, storeys } = tier;
+	const [x, z] = edgeNormal(tier.reference, edge);
+	const outward: Vec3 = [x, 0, z];
+	const inward: Vec3 = [-x, 0, -z];
+	const meta: IndustrialMeta = party
+		? SurfaceMeta.wall
+		: [Role.distant, bays, storeys.length - 1, 0];
+	const next = (edge + 1) % tier.reference.length;
+	const height = volume.topY - volume.bottomY;
+	const vertex = (level: number, corner: number, u: number): IndustrialVertex => {
+		const station = profile[level] ?? profile[0];
+		const y = profile[level]?.y ?? volume.topY;
+		const [x, z] = station.ring[corner];
+		const v = y - volume.bottomY;
+		return { position: [x, y, z], uv: party ? [u * width, v] : [u, v / height] };
+	};
+	let left = vertex(0, edge, 0);
+	let right = vertex(0, next, 1);
+	for (let i = 1; i < Math.max(2, profile.length); i++) {
+		const upperLeft = vertex(i, edge, 0);
+		const upperRight = vertex(i, next, 1);
+		const panel = [left, right, upperRight, upperLeft] as const;
+		streams.opaque.quad(panel, outward, meta);
+		if (streams.interior) streams.opaque.quad(panel, inward, SurfaceMeta.interior);
+		left = upperLeft;
+		right = upperRight;
+	}
 }
 
 function planBays(
@@ -85,57 +131,41 @@ function planBays(
 	occupancy: SurfaceOccupancy,
 	params: IndustrialParams
 ): (OpeningPlan | null)[] {
-	return Array.from({ length: course.bays }, (_, bay) => {
+	const { tier, edge, storey, bays } = course;
+	const openings: (OpeningPlan | null)[] = [];
+	for (let bay = 0; bay < bays; bay++) {
 		const opening = planOpening(course, bay, params);
-		const { tier, edge, storey } = course;
-		if (opening && occupancy.claimOpening(tier.volume.tierIndex, edge, storey, bay)) return opening;
-		return null;
-	});
-}
-
-function highestGlazing(courses: readonly CoursePlan[]): number {
-	let top = -Infinity;
-	for (const { course, openings } of courses) {
-		if (course.top > top && openings.some((opening) => opening?.fill === 'glass')) top = course.top;
+		const free = opening && occupancy.claimOpening(tier.volume.tierIndex, edge, storey, bay);
+		openings.push(free ? opening : null);
 	}
-	return top;
+	return openings;
 }
 
 function emitCourse(
 	streams: HullStreams,
-	{ course, party, openings }: CoursePlan,
+	{ course, openings }: CoursePlan,
 	params: IndustrialParams,
 	louverTop: number,
 	detail: OpeningDetail
 ): number {
-	if (party) {
-		solidStrip(streams, course, [0, 1, 0, 1], SurfaceMeta.wall);
-		return 0;
-	}
-	if (streams.lod === 2) {
-		solidStrip(
-			streams,
-			course,
-			[0, 1, 0, 1],
-			[Role.distant, course.bays, course.tier.storeys.length - 1, 0]
-		);
-		return 0;
-	}
 	const meta =
 		isGround(course) && params.zoning === 'plinth-gate' ? SurfaceMeta.plinth : SurfaceMeta.wall;
+	const clear = clearCourse(course, params);
 	let count = 0;
-	for (const [bay, opening] of openings.entries()) {
-		const span = [bay / course.bays, (bay + 1) / course.bays] as const;
-		if (!opening) {
-			solidStrip(streams, course, [...span, 0, 1], meta);
-			continue;
-		}
-		const fill = course.top === louverTop && opening.fill === 'glass' ? 'louver' : opening.fill;
-		const clear = fill === 'glass' && clearCourse(course, params);
-		emitOpening(streams, course, span, { ...opening, fill }, meta, clear);
-		detail(course, { ...opening, fill });
+	let start = 0;
+	for (let bay = 0; bay < openings.length; bay++) {
+		const opening = openings[bay];
+		if (!opening) continue;
+		const left = bay / course.bays;
+		if (left > start) solidStrip(streams, course, [start, left, 0, 1], meta);
+		start = (bay + 1) / course.bays;
+		const louver = course.top === louverTop && opening.fill === 'glass';
+		const plan = louver ? { ...opening, fill: 'louver' as const } : opening;
+		emitOpening(streams, course, [left, start], plan, meta, clear && plan.fill === 'glass');
+		detail(course, plan);
 		count++;
 	}
+	if (start < 1) solidStrip(streams, course, [start, 1, 0, 1], meta);
 	return count;
 }
 

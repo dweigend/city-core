@@ -26,46 +26,42 @@ const MIN_CROSS_SQUARED = 1e-28;
 
 /** One indexed FrontSide output stream. */
 export class IndustrialMeshWriter {
-	private positions = new Float32Array(768);
-	private normals = new Float32Array(768);
-	private uvs = new Float32Array(512);
-	private matMeta = new Float32Array(1024);
-	private indices = new Uint32Array(384);
+	private positions: Float32Array;
+	private normals: Float32Array;
+	private uvs: Float32Array;
+	private matMeta: Float32Array;
+	private indices: Uint32Array;
 	private vertexCount = 0;
 	private indexCount = 0;
 	private readonly firstNormal = new Vector3();
 	private readonly secondNormal = new Vector3();
 	private readonly edge = new Vector3();
 
-	/** Emits a triangle with winding corrected against the requested face direction. */
-	triangle(vertices: Triangle, outward: Vec3, meta: IndustrialMeta): void {
-		const direction = this.orient(vertices, outward, this.firstNormal);
-		if (!direction) return;
-		this.append(vertices, this.firstNormal, meta, [
-			0,
-			direction > 0 ? 1 : 2,
-			direction > 0 ? 2 : 1
-		]);
+	/** Reserves the expected vertex count. Empty glazing streams allocate on first use. */
+	constructor(capacity = 0) {
+		this.positions = new Float32Array(capacity * 3);
+		this.normals = new Float32Array(capacity * 3);
+		this.uvs = new Float32Array(capacity * 2);
+		this.matMeta = new Float32Array(capacity * 4);
+		this.indices = new Uint32Array(capacity * 1.5);
 	}
 
-	/** Shares corners across a planar quad; folded quads retain independent flat normals. */
-	quad(vertices: Quad, outward: Vec3, meta: IndustrialMeta): void {
-		const [first, second, third, fourth] = vertices;
-		const front: Triangle = [first, second, third];
-		const back: Triangle = [first, third, fourth];
-		const a = this.orient(front, outward, this.firstNormal);
-		const b = this.orient(back, outward, this.secondNormal);
-		if (a === b && a && this.firstNormal.dot(this.secondNormal) > 0.999999) {
-			this.append(
-				vertices,
-				this.firstNormal,
-				meta,
-				a > 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]
-			);
+	/** Emits a triangle with winding corrected against the requested face direction. */
+	triangle([first, second, third]: Triangle, outward: Vec3, meta: IndustrialMeta): void {
+		const direction = this.orient(first, second, third, outward, this.firstNormal);
+		if (direction) this.append(first, second, third, this.firstNormal, direction, meta);
+	}
+
+	/** Shares corners across a planar quad. Each non-degenerate half of a fold keeps its normal. */
+	quad([first, second, third, fourth]: Quad, outward: Vec3, meta: IndustrialMeta): void {
+		const front = this.orient(first, second, third, outward, this.firstNormal);
+		const back = this.orient(first, third, fourth, outward, this.secondNormal);
+		if (front && front === back && this.firstNormal.dot(this.secondNormal) > 0.999999) {
+			this.append(first, second, third, this.firstNormal, front, meta, fourth);
 			return;
 		}
-		this.triangle(front, outward, meta);
-		this.triangle(back, outward, meta);
+		if (front) this.append(first, second, third, this.firstNormal, front, meta);
+		if (back) this.append(first, third, fourth, this.secondNormal, back, meta);
 	}
 
 	/** Exposes the tight used prefixes without copying. */
@@ -82,54 +78,76 @@ export class IndustrialMeshWriter {
 		};
 	}
 
-	private orient(vertices: Triangle, outward: Vec3, out: Vector3): number {
-		const [origin, second, third] = vertices;
+	private orient(
+		origin: IndustrialVertex,
+		second: IndustrialVertex,
+		third: IndustrialVertex,
+		outward: Vec3,
+		out: Vector3
+	): number {
 		edgeVector(out, origin.position, second.position);
 		edgeVector(this.edge, origin.position, third.position);
 		out.cross(this.edge);
-		if (out.lengthSq() <= MIN_CROSS_SQUARED) return 0;
+		const squared = out.lengthSq();
+		if (squared <= MIN_CROSS_SQUARED) return 0;
 		const dot = out.x * outward[0] + out.y * outward[1] + out.z * outward[2];
 		if (!dot) return 0;
 		const direction = Math.sign(dot);
-		out.normalize().multiplyScalar(direction);
+		out.multiplyScalar(direction / Math.sqrt(squared));
 		return direction;
 	}
 
 	private append(
-		vertices: readonly IndustrialVertex[],
+		first: IndustrialVertex,
+		second: IndustrialVertex,
+		third: IndustrialVertex,
 		normal: Vector3,
+		direction: number,
 		meta: IndustrialMeta,
-		indices: readonly number[]
+		fourth?: IndustrialVertex
 	): void {
 		const start = this.vertexCount;
-		this.reserve(start + vertices.length, this.indexCount + indices.length);
-		for (const vertex of vertices) this.writeVertex(vertex, normal, meta);
-		for (const index of indices) this.indices[this.indexCount++] = start + index;
+		this.reserve(start + (fourth ? 4 : 3), this.indexCount + (fourth ? 6 : 3));
+		this.writeVertex(first, normal, meta);
+		this.writeVertex(second, normal, meta);
+		this.writeVertex(third, normal, meta);
+		this.indices[this.indexCount++] = start;
+		this.indices[this.indexCount++] = start + (direction > 0 ? 1 : 2);
+		this.indices[this.indexCount++] = start + (direction > 0 ? 2 : 1);
+		if (!fourth) return;
+		this.writeVertex(fourth, normal, meta);
+		this.indices[this.indexCount++] = start;
+		this.indices[this.indexCount++] = start + (direction > 0 ? 2 : 3);
+		this.indices[this.indexCount++] = start + (direction > 0 ? 3 : 2);
 	}
 
 	private writeVertex(vertex: IndustrialVertex, flat: Vector3, meta: IndustrialMeta): void {
 		const index = this.vertexCount++;
-		this.positions.set(vertex.position, index * 3);
-		this.uvs.set(vertex.uv, index * 2);
-		this.matMeta.set(meta, index * 4);
-		if (vertex.normal) {
-			this.edge
-				.set(...vertex.normal)
-				.normalize()
-				.toArray(this.normals, index * 3);
-			return;
-		}
-		flat.toArray(this.normals, index * 3);
+		const { position, uv, normal } = vertex;
+		const direction = normal ? this.edge.fromArray(normal).normalize() : flat;
+		this.positions[index * 3] = position[0];
+		this.positions[index * 3 + 1] = position[1];
+		this.positions[index * 3 + 2] = position[2];
+		this.normals[index * 3] = direction.x;
+		this.normals[index * 3 + 1] = direction.y;
+		this.normals[index * 3 + 2] = direction.z;
+		this.uvs[index * 2] = uv[0];
+		this.uvs[index * 2 + 1] = uv[1];
+		this.matMeta[index * 4] = meta[0];
+		this.matMeta[index * 4 + 1] = meta[1];
+		this.matMeta[index * 4 + 2] = meta[2];
+		this.matMeta[index * 4 + 3] = meta[3];
 	}
 
 	private reserve(vertices: number, indices: number): void {
 		if (vertices * 3 > this.positions.length) {
+			vertices = Math.max(128, vertices);
 			this.positions = grow(this.positions, vertices * 3);
 			this.normals = grow(this.normals, vertices * 3);
 			this.uvs = grow(this.uvs, vertices * 2);
 			this.matMeta = grow(this.matMeta, vertices * 4);
 		}
-		if (indices > this.indices.length) this.indices = grow(this.indices, indices);
+		if (indices > this.indices.length) this.indices = grow(this.indices, Math.max(192, indices));
 	}
 }
 
