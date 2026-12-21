@@ -27,10 +27,15 @@ export function emitStructure(context: TierComponents, params: IndustrialParams)
 	const { tier, members } = context;
 	if (members.lod === 2) return;
 	const spec = STRUCTURE_SPECS[params.structure];
-	const levels = ribElevations(
-		tier.profile.map(({ y }) => y),
-		tier.storeys
-	);
+	// An extruded pier has the same section at every floor. Tapered piers need the
+	// intermediate widths and cutoff heights where their edges disappear.
+	const levels =
+		tier.profile.length === 1 && members.lod === 1
+			? [tier.volume.bottomY, tier.volume.topY]
+			: ribElevations(
+					tier.profile.map(({ y }) => y),
+					tier.storeys
+				);
 	for (const [edge, role] of tier.edgeRoles.entries()) {
 		emitCornerRib(context, edge, levels, spec);
 		if (role === 'party') continue;

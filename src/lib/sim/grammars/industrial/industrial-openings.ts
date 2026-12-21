@@ -6,7 +6,7 @@ import { type WallCourse, wallVertex } from './industrial-courses.ts';
 import { glassNormals } from './industrial-glass-normals.ts';
 import type { IndustrialMeta } from './industrial-mesh.ts';
 import { isGround, type OpeningPlan } from './industrial-opening-plan.ts';
-import { bandVertices, cutFraction, type PaneCut, paneCuts } from './industrial-pane-geometry.ts';
+import { type PaneSection, paneCuts, paneSection, revealBand } from './industrial-pane-geometry.ts';
 import {
 	type HullStreams,
 	INDUSTRIAL_PANE,
@@ -17,8 +17,16 @@ import {
 	wallPanel
 } from './industrial-surfaces.ts';
 
-type BaySpan = readonly [left: number, right: number];
-const CURVE_STEPS = [16, 10, 6] as const;
+interface BaySpan {
+	readonly left: number;
+	readonly right: number;
+	/** One continuous wall between matching openings, mirrored across each bay boundary. */
+	readonly joined: boolean;
+}
+
+/** Cuts per semicircle. Even counts retain both poles and the exact widest section. */
+const NEAR_STEPS = 16;
+const MID_STEPS = 6;
 
 /** Emits a cutout, its reveal and either opaque infill or a pane in the glass stream. */
 export function emitOpening(
@@ -30,61 +38,78 @@ export function emitOpening(
 	clear: boolean
 ): void {
 	const { bottom, top } = plan;
-	const infill = clear ? streams.glass : streams.opaque;
-	const surround = plan.fill === 'door' ? meta : wallInfill(meta, bottom);
-	solidStrip(streams, course, [bay[0], bay[1], 0, bottom], surround);
-	solidStrip(streams, course, [bay[0], bay[1], top, 1], meta);
+	const infill = clear && plan.fill === 'glass' ? streams.glass : streams.opaque;
+	if (!bay.joined || bay.left === 0) {
+		const surround = plan.fill === 'door' ? meta : wallInfill(meta, bottom);
+		const end = bay.joined ? 1 : bay.right;
+		solidStrip(streams, course, [bay.left, end, 0, bottom], surround);
+		solidStrip(streams, course, [bay.left, end, top, 1], meta);
+	}
 	const smooth = glassNormals(course);
-	const cuts = paneCuts(course, plan, CURVE_STEPS[streams.lod]);
+	const cuts = paneCuts(course, plan, streams.lod === 0 ? NEAR_STEPS : MID_STEPS);
+	const material = paneMeta(plan);
+	const first = paneSection(course, plan, cuts[0], smooth);
+	let lower = first;
 	for (let i = 1; i < cuts.length; i++) {
-		const [lower, upper] = [cuts[i - 1], cuts[i]];
-		const vertices = bandVertices(course, plan, [lower, upper], smooth);
-		emitOpeningBand(streams, course, bay, [lower, upper], vertices, meta);
-		const { glass } = vertices;
-		const pane = [glass(lower, -1), glass(lower, 1), glass(upper, 1), glass(upper, -1)] as const;
-		infill.quad(pane, course.outward, paneMeta(plan));
+		const upper = paneSection(course, plan, cuts[i], smooth);
+		emitSides(streams, course, bay, lower, upper, meta);
+		emitReveals(streams, course, plan, lower, upper);
+		const { left, right } = lower;
+		const pane = [left.glass, right.glass, upper.right.glass, upper.left.glass] as const;
+		infill.quad(pane, course.outward, material);
+		lower = upper;
 	}
 	// A ground gate stands on the ground plane, which already closes its reveal.
-	if (plan.fill !== 'door' || !isGround(course))
-		emitSill(streams, course, plan, cuts[0], [0, 1, 0]);
-	emitSill(streams, course, plan, cuts[cuts.length - 1], [0, -1, 0]);
+	if (plan.fill !== 'door' || !isGround(course)) emitSill(streams, course, plan, first, [0, 1, 0]);
+	emitSill(streams, course, plan, lower, [0, -1, 0]);
 }
 
 function wallInfill(meta: IndustrialMeta, bottom: number): IndustrialMeta {
 	return meta === SurfaceMeta.wall && bottom < 0.2 ? SurfaceMeta.spandrel : meta;
 }
 
-/** Wall on both sides of one pane band and the reveals between wall and pane. */
-function emitOpeningBand(
+function emitSides(
 	streams: HullStreams,
 	course: WallCourse,
-	[left, right]: BaySpan,
-	[lower, upper]: readonly [PaneCut, PaneCut],
-	{ face, solid, pane }: ReturnType<typeof bandVertices>,
+	{ left, right, joined }: BaySpan,
+	lower: PaneSection,
+	upper: PaneSection,
 	meta: IndustrialMeta
 ): void {
+	const start = (face: number) => (joined && left > 0 ? 2 * left - face : left);
 	wallPanel(
 		streams,
 		course,
-		[left, face(lower, -1), lower[0]],
-		[left, face(upper, -1), upper[0]],
+		[start(lower.left.face), lower.left.face, lower.v],
+		[start(upper.left.face), upper.left.face, upper.v],
 		meta
 	);
+	if (joined && right < 1) return;
 	wallPanel(
 		streams,
 		course,
-		[face(lower, 1), right, lower[0]],
-		[face(upper, 1), right, upper[0]],
+		[lower.right.face, right, lower.v],
+		[upper.right.face, right, upper.v],
 		meta
 	);
+}
+
+function emitReveals(
+	streams: HullStreams,
+	course: WallCourse,
+	plan: OpeningPlan,
+	lower: PaneSection,
+	upper: PaneSection
+): void {
+	const { lowerLeft, lowerRight, upperLeft, upperRight } = revealBand(course, plan, lower, upper);
 	const tangent: Vec3 = [course.outward[2], 0, -course.outward[0]];
 	streams.opaque.quad(
-		[solid(lower, -1), pane(lower, -1), pane(upper, -1), solid(upper, -1)],
+		[lowerLeft.solid, lowerLeft.pane, upperLeft.pane, upperLeft.solid],
 		tangent,
 		SurfaceMeta.reveal
 	);
 	streams.opaque.quad(
-		[solid(lower, 1), solid(upper, 1), pane(upper, 1), pane(lower, 1)],
+		[lowerRight.solid, upperRight.solid, upperRight.pane, lowerRight.pane],
 		opposite(tangent),
 		SurfaceMeta.reveal
 	);
@@ -103,25 +128,16 @@ function emitSill(
 	streams: HullStreams,
 	course: WallCourse,
 	plan: OpeningPlan,
-	cut: PaneCut,
+	{ cut, left, right, v }: PaneSection,
 	normal: Vec3
 ): void {
 	if (cut[2] <= 1e-6) return;
-	const v = cut[0];
-	const [left, right] = [
-		cutFraction(course, plan, cut, -1, 0),
-		cutFraction(course, plan, cut, 1, 0)
-	];
-	const [innerLeft, innerRight] = [
-		cutFraction(course, plan, cut, -1, plan.depth),
-		cutFraction(course, plan, cut, 1, plan.depth)
-	];
 	streams.opaque.quad(
 		[
-			wallVertex(course, left, v),
-			wallVertex(course, right, v),
-			wallVertex(course, innerRight, v, plan.depth),
-			wallVertex(course, innerLeft, v, plan.depth)
+			left.solid,
+			right.solid,
+			wallVertex(course, right.u, v, plan.depth),
+			wallVertex(course, left.u, v, plan.depth)
 		],
 		normal,
 		SurfaceMeta.reveal

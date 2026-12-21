@@ -75,22 +75,31 @@ function fitCrown(
 	if (!footprint.every((point) => clearance(atHeight(point, bottomY)))) return { body: lattice };
 	if (apex !== undefined && !clearance(atHeight(ringCentroid(ring), apex)))
 		return { body: lattice };
-	// Single-storey drum: pass drum height as storey span so it forms one continuous clerestory band.
+	const drum = crownDrum(lattice, top, ring, height, lantern, lod);
+	const body = { tiers: lattice.tiers.map((item) => (item === tier ? top : item)) };
+	return { body, drum, apex, clearance };
+}
+
+/** The drum height is one storey so that the clerestory is a continuous band. */
+function crownDrum(
+	lattice: BuildingLattice,
+	tier: TierLattice,
+	ring: readonly Vec2[],
+	height: number,
+	lantern: boolean,
+	lod: FacadeLod
+): TierLattice {
+	const bottomY = tier.volume.topY;
 	const volume = {
 		key: `${tier.volume.key}/crown`,
 		tierIndex: lattice.tiers.length,
 		ring,
 		bottomY,
-		topY,
+		topY: bottomY + height,
 		isTerrace: false,
 		openTop: lantern
 	};
-	return {
-		body: { tiers: lattice.tiers.map((item) => (item === tier ? top : item)) },
-		drum: buildTier(volume, [bottomY, height], lod),
-		apex,
-		clearance
-	};
+	return buildTier(volume, [bottomY, height], lod);
 }
 
 /** Roofs the lantern with eaves that cover its ribs: flat soffit, fascia and pyramidal cap. */

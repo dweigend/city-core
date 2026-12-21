@@ -27,7 +27,6 @@ export function recessFraction(
 	depth: number
 ): number {
 	const face = Math.max(edgeWidth(ring, edge), 1e-6);
-	if (!depth) return along / face;
 	const [start, end] = cornerDrift(ring, edge, depth);
 	return (along - start) / Math.max(face - start - end, 1e-6);
 }

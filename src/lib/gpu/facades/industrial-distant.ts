@@ -78,8 +78,8 @@ export class DistantWall {
 		const plinth = wall.row
 			.equal(0)
 			.and(wall.code.equal(Wall.plinth).or(wall.code.equal(Wall.gate)));
-		const sill = plinth.and(gate.not()).select(rule.z.max(PLINTH_SILL), rule.z);
-		const window = paneCover(meta, wall, pixel, vec4(rule.xy, sill, rule.w), shape);
+		const sill = plinth.and(gate.not()).select(rule.z.max(PLINTH_SILL), rule.z).toVar();
+		const window = paneCover(meta, wall, pixel, vec4(rule.xy, sill, rule.w).toVar(), shape);
 		const room = hash(wall.column.mul(47).add(wall.row.mul(131)).add(hashSalt(seed)));
 		const glass = mix(roomColor(room), palette('glass'), REFLECTION_SHARE);
 		const leaf = gate.select(doorTone(palette(Tone.metal), palette(Tone.trim)), glass);

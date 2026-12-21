@@ -16,7 +16,6 @@ import {
 	clearGlass,
 	doorTone,
 	facetNormal,
-	frameMask,
 	parallaxGlass,
 	slatShade,
 	slattedDoor
@@ -89,9 +88,7 @@ function isCode(value: Scalar, code: number): Node<'bool'> {
 
 function opaqueMaterial(palette: PaletteLookup, cladding: Scalar, seed: Scalar, tone: Scalar) {
 	const material = new MeshStandardNodeMaterial({ side: FrontSide });
-	const emission = property('vec3');
-	const roughness = property('float');
-	const metalness = property('float');
+	const { emission, roughness, metalness } = surfaceChannels(material);
 	material.colorNode = Fn(({ material }) => {
 		// Three.js also requests colorNode.a while casting. All of this stream is opaque.
 		if ('isShadowPassMaterial' in material && material.isShadowPassMaterial) return vec3(0);
@@ -104,8 +101,7 @@ function opaqueMaterial(palette: PaletteLookup, cladding: Scalar, seed: Scalar, 
 		roughness.assign(0.86);
 		metalness.assign(0);
 		If(isCode(meta.x, Role.glass), () => {
-			const frame = frameMask(meta, pixel).toVar();
-			const pane = parallaxGlass(meta, detail, palette('glass'), palette('frame'), frame, facet);
+			const pane = parallaxGlass(meta, detail, palette('glass'), palette('frame'), pixel, facet);
 			albedo.assign(pane.color);
 			emission.assign(pane.emission);
 			roughness.assign(pane.roughness);
@@ -122,10 +118,18 @@ function opaqueMaterial(palette: PaletteLookup, cladding: Scalar, seed: Scalar, 
 			});
 		return albedo.mul(brightness);
 	})();
+	return material;
+}
+
+/** All branches write the same physical channels before standard lighting runs. */
+function surfaceChannels(material: MeshStandardNodeMaterial) {
+	const emission = property('vec3');
+	const roughness = property('float');
+	const metalness = property('float');
 	material.emissiveNode = emission;
 	material.roughnessNode = roughness;
 	material.metalnessNode = metalness;
-	return material;
+	return { emission, roughness, metalness };
 }
 
 function hull(

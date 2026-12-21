@@ -41,7 +41,7 @@ const CROWN_DETAILS = {
 	bayWidth: 2.2
 } as const;
 
-// The complete lab cycle of four prototypes × six designs × three LODs occupies 42.2 MiB.
+// The complete lab cycle of four prototypes × six designs × three LODs occupies 37.8 MiB.
 // Only the live volume retains its meshes. The global LRU holds weak eviction handles.
 const MAX_REUSE_BYTES = 48 * 1024 * 1024;
 const MAX_VARIANTS = 128;
@@ -125,15 +125,11 @@ function emitBuilding(
 	parentClearance?: PartyClearance
 ): ReturnType<typeof emitHull> {
 	const occupancy = new SurfaceOccupancy(lattice);
-	const contexts = lattice.tiers.map((tier) => ({
-		tier,
-		occupancy,
-		members: new IndustrialMembers(
-			streams.opaque,
-			streams.lod,
-			partyClearance(tier, parentClearance)
-		)
-	}));
+	const contexts = lattice.tiers.map((tier) => {
+		const allowed = partyClearance(tier, parentClearance);
+		const members = new IndustrialMembers(streams.opaque, streams.lod, allowed);
+		return { tier, occupancy, members };
+	});
 	const ascending = contexts.toSorted((a, b) => a.tier.volume.topY - b.tier.volume.topY);
 	const base = contexts.reduce((lowest, part) =>
 		part.tier.volume.bottomY < lowest.tier.volume.bottomY ? part : lowest
@@ -152,7 +148,6 @@ function emitBuilding(
 	emitTruss(ascending, params, catwalk);
 	emitPipes(base, params);
 	if (streams.interior) emitInteriorFloors(streams.opaque, lattice);
-	occupancy.verifyInvariant();
 	return counts;
 }
 

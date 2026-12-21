@@ -30,51 +30,50 @@ export function paneCuts(course: WallCourse, plan: OpeningPlan, steps: number): 
 		.map((t) => [slantToV(plan.slant, t), t, paneHalfWidth(plan, t)] as const);
 }
 
-/**
- * Face and recessed vertices of one band. Panes carry metric (s, t) normalized by their size and,
- * on curved walls, the `smooth` normal that lets highlights glide over facet folds.
- */
-export function bandVertices(
+/** Samples the two jambs once, shared by the bands above and below this cut. */
+export function paneSection(
 	course: WallCourse,
 	plan: OpeningPlan,
-	[lower, upper]: readonly [PaneCut, PaneCut],
+	cut: PaneCut,
 	smooth?: GlassNormal
 ) {
-	const up = slope(course, plan, lower, upper);
-	const face = (cut: PaneCut, side: -1 | 1) => cutFraction(course, plan, cut, side, 0);
-	const glass = (cut: PaneCut, side: -1 | 1) => {
-		const u = cutFraction(course, plan, cut, side, plan.depth);
-		const uv = [0.5 + (side * cut[2]) / plan.width, cut[1] / plan.height] as const;
-		return { ...wallVertex(course, u, cut[0], plan.depth, uv), normal: smooth?.(u, cut[0]) };
+	const [v, t, half] = cut;
+	const ring = courseRing(course, v);
+	const width = edgeWidth(ring, course.edge);
+	const jamb = (side: -1 | 1) => {
+		const along = plan.center * width + side * half;
+		const face = along / Math.max(width, 1e-6);
+		const u = recessFraction(ring, course.edge, along, plan.depth);
+		const uv = [0.5 + (side * half) / plan.width, t / plan.height] as const;
+		const glass = { ...wallVertex(course, u, v, plan.depth, uv), normal: smooth?.(u, v) };
+		return { face, u, glass, solid: wallVertex(course, face, v) };
 	};
-	const solid = (cut: PaneCut, side: -1 | 1) => ({
-		...wallVertex(course, face(cut, side), cut[0]),
-		normal: revealNormal(course, plan, cut, side, up)
-	});
-	const pane = (cut: PaneCut, side: -1 | 1) => ({
-		...glass(cut, side),
-		normal: revealNormal(course, plan, cut, side, up)
-	});
-	return { face, solid, pane, glass };
+	return { cut, v, left: jamb(-1), right: jamb(1) };
 }
 
-/** Edge fraction of a cut side, so its metric half-width holds on the face or recessed ring. */
-export function cutFraction(
+/** One horizontal section with its outer and recessed edges. */
+export type PaneSection = ReturnType<typeof paneSection>;
+
+/** Reveal normals belong to one band only. A fold can change the slope at a shared cut. */
+export function revealBand(
 	course: WallCourse,
 	plan: OpeningPlan,
-	[v, , half]: PaneCut,
-	side: -1 | 1,
-	depth: number
-): number {
-	const ring = courseRing(course, v);
-	const along = plan.center * edgeWidth(ring, course.edge) + side * half;
-	return recessFraction(ring, course.edge, along, depth);
-}
-
-/** In-plane direction of increasing slant across one band of the pane. */
-function slope(course: WallCourse, plan: OpeningPlan, lower: PaneCut, upper: PaneCut): Vector3 {
+	lower: PaneSection,
+	upper: PaneSection
+) {
 	const at = (v: number) => new Vector3(...wallVertex(course, plan.center, v).position);
-	return at(upper[0]).sub(at(lower[0])).normalize();
+	const up = at(upper.v).sub(at(lower.v)).normalize();
+	const end = (section: PaneSection, side: -1 | 1) => {
+		const { glass, solid } = side === -1 ? section.left : section.right;
+		const normal = revealNormal(course, plan, section.cut, side, up);
+		return { solid: { ...solid, normal }, pane: { ...glass, normal } };
+	};
+	return {
+		lowerLeft: end(lower, -1),
+		lowerRight: end(lower, 1),
+		upperLeft: end(upper, -1),
+		upperRight: end(upper, 1)
+	};
 }
 
 /** Smooth reveal normal pointing from the cut edge toward the pane's circle or jamb center. */

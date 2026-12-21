@@ -7,19 +7,20 @@ export type EdgeSpan = readonly [left: number, right: number];
 
 /** Exterior reservation in elevation and outward reach in meters. */
 export interface SurfaceBand {
+	/** World elevations of the lower and upper limits in meters. */
 	readonly bottom: number;
 	readonly top: number;
+	/** Inner and outer distances from the wall in meters. */
 	readonly near: number;
 	readonly far: number;
 	/** Edge fractions covered by the reservation. The whole edge when omitted. */
 	readonly span?: EdgeSpan;
 }
 
-/** Tracks blocked edge sectors and opening claims across a multi-tier building. */
+/** Tracks blocked edge sectors and bridge landings across a multi-tier building. */
 export class SurfaceOccupancy {
 	private readonly party = new Set<string>();
 	private readonly bands = new Map<string, SurfaceBand[]>();
-	private readonly openings = new Set<string>();
 	private readonly landings = new Set<string>();
 
 	/** Reserves every party edge sector through the full height of its tier. */
@@ -34,14 +35,6 @@ export class SurfaceOccupancy {
 	/** Whether the edge sector is reserved as a continuous blank wall. */
 	isParty(tier: number, edge: number): boolean {
 		return this.party.has(`${tier}/${edge}`);
-	}
-
-	/** Reserves one exposed opening cell if its tier edge and bay are available. */
-	claimOpening(tier: number, edge: number, storey: number, bay: number): boolean {
-		const key = `${tier}/${edge}/${storey}/${bay}`;
-		if (this.isParty(tier, edge) || this.openings.has(key)) return false;
-		this.openings.add(key);
-		return true;
 	}
 
 	/** Marks the cell where a shaft bridge lands, which becomes a door. */
@@ -68,22 +61,15 @@ export class SurfaceOccupancy {
 
 	/** Atomically reserves all depth and elevation ranges for one component on an edge. */
 	claimBands(tier: number, edge: number, bands: readonly SurfaceBand[]): boolean {
-		if (!bands.every((band) => this.isFree(tier, edge, band))) return false;
+		if (this.isParty(tier, edge)) return false;
 		const key = `${tier}/${edge}`;
-		this.bands.set(key, [...this.bandsOn(tier, edge), ...bands]);
-		return true;
-	}
-
-	/** Asserts that no sectors or reserved regions overlap. */
-	verifyInvariant(): void {
-		for (const [key, bands] of this.bands) {
-			if (
-				this.party.has(key) ||
-				bands.some((band, i) => bands.slice(0, i).some((other) => overlaps(band, other)))
-			) {
-				throw new Error(`Overlapping industrial occupancy on ${key}`);
-			}
+		const claimed = [...this.bandsOn(tier, edge)];
+		for (const band of bands) {
+			if (claimed.some((other) => overlaps(other, band))) return false;
+			claimed.push(band);
 		}
+		this.bands.set(key, claimed);
+		return true;
 	}
 }
 

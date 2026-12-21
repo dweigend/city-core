@@ -151,10 +151,16 @@ function storeyElevations(
 	const step = Math.max(pitch, (top - bottom) / MAX_STOREYS);
 	const lowest = bottom + Math.min(MIN_BASE_STOREY, step / 2);
 	const highest = top - Math.min(MIN_TOP_STOREY, step / 2);
-	const first = Math.max(0, Math.ceil((lowest - datum) / step - 1e-9));
+	// A distant datum can put the first floor beyond the last exact integer. Shift
+	// the grid by whole steps before counting locally, so every iteration advances.
+	const distant = (lowest - datum) / step > Number.MAX_SAFE_INTEGER - MAX_STOREYS;
+	const origin = distant ? bottom - (bottom % step) + (datum % step) - 2 * step : datum;
+	const first = Math.max(0, Math.ceil((lowest - origin) / step - 1e-9));
 	const elevations = [bottom];
-	for (let i = first; datum + i * step <= highest + 1e-9; i++) {
-		elevations.push(datum + i * step);
+	for (let i = 0; i < MAX_STOREYS - 1; i++) {
+		const y = origin + (first + i) * step;
+		if (y > highest + 1e-9 || y >= top) break;
+		if (y > elevations[elevations.length - 1]) elevations.push(y);
 	}
 	elevations.push(top);
 	return elevations;

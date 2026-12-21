@@ -55,13 +55,7 @@ export function vertexSection(
 		return [at(back), outer.clone().add(alongBefore), outer, outer.clone().add(alongAfter)];
 	}
 	const tangent = alongBefore.sub(alongAfter).multiplyScalar(0.5);
-	const inner = at(back);
-	return [
-		inner.clone().add(tangent),
-		inner.clone().sub(tangent),
-		outer.clone().sub(tangent),
-		outer.clone().add(tangent)
-	];
+	return rectangularSection(at(back), outer, tangent.negate());
 }
 
 /** Horizontal section centered at fraction `u` of an edge at `y`, square to the wall. */
@@ -74,8 +68,10 @@ export function edgeSection(
 ): MemberSection {
 	const wall = section(tier, edge, y);
 	const half = wall.tangent.clone().multiplyScalar(width / 2);
-	const inner = wall.point(u, back);
-	const outer = wall.point(u, front);
+	return rectangularSection(wall.point(u, back), wall.point(u, front), half);
+}
+
+function rectangularSection(inner: Vector3, outer: Vector3, half: Vector3): MemberSection {
 	return [
 		inner.clone().sub(half),
 		inner.clone().add(half),
