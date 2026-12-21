@@ -1,7 +1,7 @@
 /** Validates metric network inputs and snapshots local street edits by stable address. */
 
 import type { CityNodeJSON, CityNodeOptions } from '../city-node.ts';
-import { validateNumber } from '../value-validation.ts';
+import { isPlainRecord, validateNumber } from '../value-validation.ts';
 
 /** Citywide planning parameters. All lengths are in meters. */
 export interface PathsInputs {
@@ -91,7 +91,7 @@ export function readScope(options: PathsOptions, previous?: PathScope): PathScop
 	if (!Object.hasOwn(options, 'scope')) return previous;
 	const { scope } = options;
 	if (scope === undefined) return;
-	if (!scope || typeof scope !== 'object' || Array.isArray(scope) || !Array.isArray(scope.edges))
+	if (!isPlainRecord(scope) || !Array.isArray(scope.edges))
 		throw new RangeError('scope requires an array of edges and a positive width');
 	if (Reflect.ownKeys(scope).some((key) => key !== 'edges' && key !== 'width'))
 		throw new RangeError('scope accepts only edges and width');

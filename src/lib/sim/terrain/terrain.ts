@@ -2,7 +2,7 @@
 
 import { CityNode, defineKind } from '../city-node.ts';
 import { CityScene, findSceneChild } from '../city-scene.ts';
-import { hashSeed, defaults as seedDefaults } from '../seeded-random.ts';
+import { defaults as seedDefaults } from '../seeded-random.ts';
 import {
 	defaults,
 	type RiverPattern,
@@ -22,8 +22,8 @@ export class Terrain extends CityNode implements TerrainInputs {
 
 	/** Creates flat, dry ground by default. Invalid inputs throw RangeError. */
 	constructor(options: TerrainOptions = {}) {
-		super(options, terrainKind);
 		const edit = terrainEdit(options);
+		super({ name: edit.name }, terrainKind);
 		this.inputs = edit.inputs;
 		this.ownSeed = edit.seed ?? this.ownSeed;
 	}
@@ -61,11 +61,9 @@ export class Terrain extends CityNode implements TerrainInputs {
 
 	/** Applies a whole patch atomically. Equivalent edits preserve the surface identity. */
 	override setValues(patch: TerrainOptions): this {
-		const { inputs, name = this.name, seed = this.ownSeed } = terrainEdit(patch, this.inputs);
+		const { inputs, name: patchedName, seed = this.ownSeed } = terrainEdit(patch, this.inputs);
+		const name = this.checkedName(patchedName);
 		const renamed = name !== this.name;
-		if (renamed && name && this.parent?.children.some((sibling) => sibling.name === name)) {
-			throw new RangeError('name must be unique among siblings');
-		}
 		const keys = Object.keys(inputs) as (keyof TerrainInputs)[];
 		const changed = keys.some((key) => inputs[key] !== this.inputs[key]);
 		if (!changed && !renamed && seed === this.ownSeed) return this;
@@ -77,14 +75,15 @@ export class Terrain extends CityNode implements TerrainInputs {
 		return this;
 	}
 
-	/** Derives independent detached alternatives without rerolling the source. */
+	/**
+	 * Returns detached alternatives, one per following reroll, without changing the source. Each
+	 * keeps its own landscape when it replaces the source in a scene and after saving.
+	 */
 	variants(count: number): readonly Terrain[] {
-		const length = variantCount(count);
-		const { seed, name } = this;
-		return Array.from({ length }, (_, index) => {
-			const variantSeed = hashSeed(seed, 'variant', index);
-			return new Terrain({ ...this.inputs, name, seed: variantSeed });
-		});
+		const { children: _, ...source } = this.toJSON();
+		return Array.from({ length: variantCount(count) }, (_, index) =>
+			Terrain.fromJSON({ ...source, variation: this.rerollCount + index + 1 })
+		);
 	}
 
 	/** Ground elevation in meters on the rendered triangle. */

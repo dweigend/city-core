@@ -23,12 +23,20 @@ export type ValueRule =
 
 export type ValueSchema = Readonly<Record<string, ValueRule>>;
 
+/** True for object literals and parsed JSON; false for null, arrays and class instances. */
+export function isPlainRecord(value: unknown): value is Record<string, unknown> {
+	if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
+	const prototype = Object.getPrototypeOf(value);
+	return prototype === Object.prototype || prototype === null;
+}
+
 /** Checks supplied fields before a node mutates any state. Undefined entries are skipped. */
 export function validatePatch(
-	patch: Readonly<Record<string, unknown>>,
+	patch: object,
 	schema: ValueSchema,
 	kind: string
 ): Readonly<Record<string, unknown>> {
+	if (!isPlainRecord(patch)) throw new RangeError(`${kind} options must be a plain object`);
 	const validated: Record<string, unknown> = {};
 	for (const [key, value] of Object.entries(patch)) {
 		if (value === undefined) continue;
@@ -99,8 +107,7 @@ function validatePair(key: string, value: unknown, itemRule: NumberRule): number
 }
 
 function validateObject(key: string, value: unknown, shape: ValueSchema): Record<string, unknown> {
-	if (typeof value !== 'object' || value === null || Array.isArray(value))
-		throw new RangeError(`${key} must be an object`);
+	if (!isPlainRecord(value)) throw new RangeError(`${key} must be an object`);
 	const validated: Record<string, unknown> = {};
 	for (const [property, input] of Object.entries(value)) {
 		if (!Object.hasOwn(shape, property))

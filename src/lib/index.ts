@@ -93,6 +93,7 @@ export type {
 	LinkReason,
 	LinkReport,
 	LinkRequest,
+	LinkStrategy,
 	Port,
 	PortKind,
 	PortRef,

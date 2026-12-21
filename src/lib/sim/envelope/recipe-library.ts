@@ -3,6 +3,7 @@
  * Validates and deep-freezes all recipe rules, palettes, and parameters on construction.
  */
 
+import { isPlainRecord } from '../value-validation.ts';
 import { validateRules } from './grammar-validate.ts';
 import { assertAllowedKeys, assertSafeKey } from './grammar-when-validate.ts';
 import { validatePalette } from './recipe-palettes.ts';
@@ -98,7 +99,7 @@ function validateRecipe(
 	slots: ReadonlySet<RecipeSlot>,
 	existing: ReadonlyMap<string, Recipe>
 ): Recipe {
-	if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+	if (!isPlainRecord(raw)) {
 		throw new RangeError('Recipe must be a plain object');
 	}
 	assertAllowedKeys(raw, RECIPE_KEYS, `Recipe '${String(raw.name)}'`);
@@ -147,7 +148,7 @@ function validateParams(
 	name: string,
 	params: Readonly<Record<string, ParamSpec>>
 ): Readonly<Record<string, ParamSpec>> {
-	if (!params || typeof params !== 'object' || Array.isArray(params)) {
+	if (!isPlainRecord(params)) {
 		throw new RangeError(`Recipe '${name}'.params must be a plain object`);
 	}
 	const out: Record<string, ParamSpec> = {};

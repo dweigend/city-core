@@ -2,12 +2,13 @@
  * Boundary validation helpers for Skyways LinkRequest[], LinkLoad[], and SkywayTagRule inputs.
  */
 
-import type { LinkLoad, LinkRequest } from '../ports.ts';
-import { validateNumber, validateString } from '../value-validation.ts';
+import type { LinkLoad, LinkRequest, LinkStrategy } from '../ports.ts';
+import { isPlainRecord, validateNumber, validateString } from '../value-validation.ts';
 import type { SkywayTagRule } from './skyway-options.ts';
 
 const widthRule = { type: 'number', min: 1.5, max: 8 } as const;
 const nonNeg = { type: 'number', min: 0 } as const;
+const linkStrategies: readonly LinkStrategy[] = ['chord', 'adapter', 'probe'];
 const requestFields = new Set(['key', 'from', 'to', 'strategy', 'width', 'tags']);
 const loadFields = new Set(['key', 'flow', 'capacity', 'used']);
 const tagRuleFields = new Set(['from', 'to', 'skyDeck']);
@@ -18,8 +19,7 @@ export function checkRecord(
 	item: unknown,
 	fields: ReadonlySet<string>
 ): Record<string, unknown> {
-	if (!item || typeof item !== 'object' || Array.isArray(item))
-		throw new RangeError(`${label} must be an object`);
+	if (!isPlainRecord(item)) throw new RangeError(`${label} must be an object`);
 	const raw = item as Record<string, unknown>;
 	for (const field of Object.keys(raw)) {
 		if (!fields.has(field)) throw new RangeError(`Unknown property "${label}.${field}"`);
@@ -84,7 +84,7 @@ function validateRequest(item: unknown, i: number, keys: Set<string>): LinkReque
 		from: nonEmpty(`${label}.from`, raw.from),
 		to: nonEmpty(`${label}.to`, raw.to)
 	};
-	if (raw.strategy !== undefined) out.strategy = validateString(`${label}.strategy`, raw.strategy);
+	if (raw.strategy !== undefined) out.strategy = checkedStrategy(label, raw.strategy);
 	if (raw.width !== undefined) out.width = validateNumber(`${label}.width`, raw.width, widthRule);
 	if (raw.tags !== undefined) out.tags = validateTags(`${label}.tags`, raw.tags);
 	return Object.freeze(out) as unknown as LinkRequest;
@@ -117,6 +117,13 @@ function nonEmpty(key: string, value: unknown): string {
 	const text = validateString(key, value);
 	if (!text.length) throw new RangeError(`${key} must be non-empty`);
 	return text;
+}
+
+function checkedStrategy(label: string, value: unknown): LinkStrategy {
+	const strategy = linkStrategies.find((known) => known === value);
+	if (!strategy)
+		throw new RangeError(`${label}.strategy must be one of ${linkStrategies.join(', ')}`);
+	return strategy;
 }
 
 function checkedBool(key: string, value: unknown): boolean {

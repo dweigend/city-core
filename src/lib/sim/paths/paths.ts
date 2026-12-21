@@ -7,7 +7,7 @@ import { buildMesh } from '../grid/grid-mesh.ts';
 import { Terrain } from '../terrain/terrain.ts';
 import { defaults as terrainDefaults } from '../terrain/terrain-inputs.ts';
 import { surfaceCache } from '../terrain/terrain-surface.ts';
-import { validateString } from '../value-validation.ts';
+import { isPlainRecord } from '../value-validation.ts';
 import {
 	defaults,
 	type PathScope,
@@ -98,11 +98,9 @@ export class Paths extends CityNode implements PathsInputs {
 	/** Validates the whole edit before emitting one change. Explicit undefined clears scope. */
 	override setValues(patch: PathsOptions): this {
 		checkOptions(patch);
-		const name = patch.name === undefined ? this.name : validateString('name', patch.name);
+		const name = this.checkedName(patch.name);
 		const inputs = readPaths(patch, this.inputs);
 		const scope = readScope(patch, this.local);
-		if (name !== this.name && name && this.parent?.children.some((node) => node.name === name))
-			throw new RangeError('name must be unique among siblings');
 		if (name === this.name && this.inputs === inputs && this.local === scope) return this;
 		this.inputs = inputs;
 		this.local = scope;
@@ -122,6 +120,11 @@ export class Paths extends CityNode implements PathsInputs {
 			...(this.local && { scope: this.local })
 		};
 	}
+
+	/** Restores a validated Paths node. */
+	static override fromJSON(json: unknown): Paths {
+		return CityNode.restore(json, kind) as Paths;
+	}
 }
 
 const kind = 'Paths';
@@ -134,8 +137,7 @@ export function emptyPlanning(): Planning {
 }
 
 function checkOptions(options: PathsOptions): void {
-	if (!options || typeof options !== 'object' || Array.isArray(options))
-		throw new RangeError('Paths options must be an object');
+	if (!isPlainRecord(options)) throw new RangeError('Paths options must be an object');
 }
 
 defineKind(

@@ -4,6 +4,7 @@
  * and the `Ref` type guard.
  */
 
+import { isPlainRecord } from '../value-validation.ts';
 import type { EnvelopeAttributes, EnvelopeValue, ScopeContext } from './envelope-scope.ts';
 import type { SizeToken } from './split-axis.ts';
 
@@ -178,7 +179,7 @@ export interface EnvelopePreset {
 
 /** Type guard for explicit `{ param }` or `{ attr }` JSON references. */
 export function isRef(value: unknown): value is Ref {
-	if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+	if (!isPlainRecord(value)) return false;
 	const keys = Object.keys(value);
 	if (keys.length !== 1) return false;
 	const target = (value as Record<string, unknown>)[keys[0]];

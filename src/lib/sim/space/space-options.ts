@@ -1,7 +1,7 @@
 /** Validates the authored inputs and shared world-Y datum for Space. */
 
 import type { CityNodeJSON, CityNodeOptions } from '../city-node.ts';
-import { type ValueSchema, validatePatch } from '../value-validation.ts';
+import { isPlainRecord, type ValueSchema, validatePatch } from '../value-validation.ts';
 import { type CeilingOptions, ceilingToJSON, readCeiling, sameCeiling } from './ceiling.ts';
 
 export const spacePatterns = ['stack', 'voronoi3d', 'bcc', 'fcc'] as const;
@@ -75,7 +75,7 @@ export function readSpaceOptions(
 	input: unknown,
 	previous: AuthoredSpaceOptions = {}
 ): AuthoredSpaceOptions {
-	if (!isRecord(input)) throw new RangeError('Space options must be a plain object');
+	if (!isPlainRecord(input)) throw new RangeError('Space options must be a plain object');
 	const { pattern, ceiling, ...fields } = input;
 	const parsedCeiling = Object.hasOwn(input, 'ceiling') ? readCeiling(ceiling) : previous.ceiling;
 	validateFields(input);
@@ -134,17 +134,17 @@ export function resolveSpaceInputs(
 	return values;
 }
 
-/** Keeps non-default inputs and overrides that differ from the inherited extent. */
+/** Keeps non-default inputs. A child zone also keeps every extent it overrides from the root. */
 export function changedSpaceInputs(
 	{ ceiling, ...inputs }: AuthoredSpaceOptions,
-	{ height, depth, floorHeight }: SpaceDatum = defaults
+	isChild: boolean
 ): Partial<SpaceInputs> {
-	const inherited = { ...defaults, height, depth, floorHeight };
 	const fields = Object.fromEntries(
-		Object.entries(inputs).filter(([field, value]) => {
-			const key = field as keyof SpaceInputs;
-			return value !== defaults[key] || value !== inherited[key];
-		})
+		Object.entries(inputs).filter(
+			([key, value]) =>
+				value !== defaults[key as keyof SpaceInputs] ||
+				(isChild && (key === 'height' || key === 'depth'))
+		)
 	);
 	return { ...fields, ...(ceiling && { ceiling: ceilingToJSON(ceiling) }) };
 }
@@ -188,10 +188,4 @@ function readPattern(value: unknown): SpacePattern {
 	if (pattern === undefined)
 		throw new RangeError(`pattern must be one of ${spacePatterns.join(', ')}`);
 	return pattern;
-}
-
-function isRecord(input: unknown): input is Record<string, unknown> {
-	if (typeof input !== 'object' || input === null || Array.isArray(input)) return false;
-	const prototype = Object.getPrototypeOf(input);
-	return prototype === Object.prototype || prototype === null;
 }

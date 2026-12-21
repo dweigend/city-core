@@ -3,6 +3,7 @@
  * Enforces closed key vocabularies, prototype-key safety, and descriptive `RangeError` paths.
  */
 
+import { isPlainRecord } from '../value-validation.ts';
 import { validatePart, validatePick, validateUse } from './grammar-part.ts';
 import {
 	isRef,
@@ -45,7 +46,7 @@ const REPEAT_KEYS = new Set([...AXIS_RULE_KEYS, ...REPEAT_OPTIONS, 'repeat', 'mi
 
 /** Validates a declarative `RuleMap` and returns a deep-frozen copy. */
 export function validateRules(rules: RuleMap): RuleMap {
-	if (!rules || typeof rules !== 'object' || Array.isArray(rules)) {
+	if (!isPlainRecord(rules)) {
 		throw new RangeError('Envelope rules must be a plain object');
 	}
 	const out: Record<string, Rule | readonly Rule[]> = {};

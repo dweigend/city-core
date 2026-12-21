@@ -4,7 +4,6 @@ import { CityNode, defineKind } from '../city-node.ts';
 import { findSceneChild } from '../city-scene.ts';
 import { emptyPlanning, Paths, planning } from '../paths/paths.ts';
 import { Space } from '../space/space.ts';
-import { validateString } from '../value-validation.ts';
 import {
 	type BlockOverrides,
 	type CityJSON,
@@ -54,9 +53,7 @@ export class City extends CityNode {
 	override setValues(patch: CityOptions): this {
 		const blocks = readBlocks(patch, this.overrides);
 		const massing = readMassing(patch, this.massingInputs);
-		const name = patch.name === undefined ? this.name : validateString('name', patch.name);
-		if (name !== this.name && name && this.parent?.children.some((node) => node.name === name))
-			throw new RangeError('name must be unique among siblings');
+		const name = this.checkedName(patch.name);
 		if (blocks === this.overrides && massing === this.massingInputs && name === this.name)
 			return this;
 		this.overrides = blocks;
@@ -71,6 +68,11 @@ export class City extends CityNode {
 		const uses = Object.keys(this.blocks).length ? { blocks: this.blocks } : {};
 		const massing = this.massingInputs ? { massing: serializeMassing(this.massingInputs) } : {};
 		return { ...super.toJSON(), kind, ...uses, ...massing };
+	}
+
+	/** Restores a validated City node. */
+	static override fromJSON(json: unknown): City {
+		return CityNode.restore(json, kind) as City;
 	}
 }
 

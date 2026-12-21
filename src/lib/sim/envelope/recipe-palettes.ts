@@ -3,6 +3,7 @@
  * Every palette defines all 16 semantic tokens so every palette composes cleanly with every rule.
  */
 
+import { isPlainRecord } from '../value-validation.ts';
 import type { Finish, Palette, SurfacePattern } from './grammar-rules.ts';
 import { assertAllowedKeys, assertSafeKey } from './grammar-when-validate.ts';
 
@@ -43,7 +44,7 @@ const SHARED_ACCENTS: Palette = {
 
 /** Validates a GPU `Palette` map and returns a deep-frozen copy. */
 export function validatePalette(palette: Palette, path: string): Palette {
-	if (!palette || typeof palette !== 'object' || Array.isArray(palette)) {
+	if (!isPlainRecord(palette)) {
 		throw new RangeError(`${path} must be a plain object`);
 	}
 	const out: Record<string, Finish> = {};
@@ -56,7 +57,7 @@ export function validatePalette(palette: Palette, path: string): Palette {
 }
 
 function validateFinish(finish: unknown, path: string): Finish {
-	if (!finish || typeof finish !== 'object' || Array.isArray(finish)) {
+	if (!isPlainRecord(finish)) {
 		throw new RangeError(`${path} must be a plain object`);
 	}
 	assertAllowedKeys(finish, FINISH_KEYS, path);

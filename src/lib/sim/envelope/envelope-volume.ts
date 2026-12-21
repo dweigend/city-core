@@ -5,6 +5,7 @@
  */
 
 import type { Vec2 } from '../ports.ts';
+import { isPlainRecord } from '../value-validation.ts';
 import { isSelfIntersectingRing, ringSignedArea2 } from './ring-mitre.ts';
 import {
 	assertAllowedKeys,
@@ -201,7 +202,7 @@ function parseRingPoints(key: string, ring: readonly Vec2[]): readonly Vec2[] {
 }
 
 function assertVolumeObject(input: unknown, label = 'volume'): void {
-	if (input === null || typeof input !== 'object' || Array.isArray(input)) {
+	if (!isPlainRecord(input)) {
 		throw new RangeError(`Envelope ${label} must be an object`);
 	}
 }

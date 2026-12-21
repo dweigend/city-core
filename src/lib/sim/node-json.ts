@@ -1,7 +1,7 @@
 /** Validates shared node inputs and dispatches each kind to its own constructor. */
 
 import type { CityNode } from './city-node.ts';
-import { validateNumber, validateString } from './value-validation.ts';
+import { isPlainRecord, validateNumber, validateString } from './value-validation.ts';
 
 type NodeFactory = (name: string | undefined, json: Readonly<Record<string, unknown>>) => CityNode;
 
@@ -50,9 +50,3 @@ export function readNode(json: unknown, expectedKind?: string): ParsedNode {
 }
 
 const VARIATION_RULE = { type: 'number', min: 0, integer: true } as const;
-
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
-	if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
-	const prototype = Object.getPrototypeOf(value);
-	return prototype === Object.prototype || prototype === null;
-}

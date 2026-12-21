@@ -138,11 +138,10 @@ export class Skyways extends CityNode implements SkywaysInputs {
 
 	/** Applies validated edits atomically; loads-only edits keep the planned geometry (A8). */
 	override setValues(patch: SkywaysOptions): this {
-		const { name = this.name, ...authored } = readSkywaysOptions(patch, this.authored);
+		const { name: patchedName, ...authored } = readSkywaysOptions(patch, this.authored);
+		const name = this.checkedName(patchedName);
 		const { values } = this;
 		const next = resolveSkywaysInputs(authored, this.inheritedMetrics());
-		if (name && name !== this.name && this.parent?.children.some((child) => child.name === name))
-			throw new RangeError('name must be unique among siblings');
 		const unchanged =
 			name === this.name && sameGeometryInputs(values, next) && sameLoads(values.loads, next.loads);
 		if (unchanged) return this;
@@ -157,7 +156,7 @@ export class Skyways extends CityNode implements SkywaysInputs {
 		return {
 			...super.toJSON(),
 			kind,
-			...serializeSkywaysInputs(this.authored, this.inheritedMetrics())
+			...serializeSkywaysInputs(this.authored, this.parent instanceof Skyways)
 		};
 	}
 

@@ -4,7 +4,7 @@
  */
 
 import { CityNode, type CityNodeJSON, type CityNodeOptions, defineKind } from '../city-node.ts';
-import { validateString } from '../value-validation.ts';
+import { isPlainRecord } from '../value-validation.ts';
 import { Envelope } from './envelope.ts';
 import { validateParams } from './envelope-options.ts';
 import {
@@ -115,10 +115,7 @@ export class EnvelopeSet extends CityNode {
 		const placements =
 			patch.placements === undefined ? this.placementList : validatePlacements(patch.placements);
 		const params = patch.params === undefined ? this.overlay : validateParams(patch.params);
-		const name = patch.name === undefined ? this.name : validateString('name', patch.name);
-		if (name && name !== this.name && this.parent?.children.some((node) => node.name === name)) {
-			throw new RangeError('name must be unique among siblings');
-		}
+		const name = this.checkedName(patch.name);
 		if (name !== this.name) this.applyValue('name', name);
 		if (placements !== this.placementList) this.snapshot = null;
 		this.placementList = placements;
@@ -184,7 +181,7 @@ export class EnvelopeSet extends CityNode {
 }
 
 function assertOptions(options: unknown): void {
-	if (!options || typeof options !== 'object' || Array.isArray(options)) {
+	if (!isPlainRecord(options)) {
 		throw new RangeError('EnvelopeSet options must be a plain object');
 	}
 	for (const key of Object.keys(options)) {

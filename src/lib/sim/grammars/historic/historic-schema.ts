@@ -1,6 +1,7 @@
 /** Parameter descriptors (A8 cadence) and boundary validation of historic facade coordinates. */
 
 import type { EnvelopeAttributes } from '../../envelope/envelope-scope.ts';
+import { isPlainRecord } from '../../value-validation.ts';
 import type { FacadeBooleanParameter, FacadeNumberParameter } from '../facade/facade-types.ts';
 import {
 	HISTORIC_DEFAULTS,
@@ -45,7 +46,7 @@ export const HISTORIC_PARAMETERS: Readonly<Record<HistoricNumberKey, FacadeNumbe
  * @throws RangeError naming the offending key and its contract.
  */
 export function validateHistoric(patch: unknown): asserts patch is Partial<HistoricParams> {
-	if (!patch || typeof patch !== 'object' || Array.isArray(patch)) {
+	if (!isPlainRecord(patch)) {
 		throw new RangeError('Historic params must be a plain object');
 	}
 	for (const [key, value] of Object.entries(patch)) {

@@ -1,7 +1,7 @@
 /** Validates complete replacements of locally authored land uses and optional CPU massing. */
 
 import type { CityNodeJSON, CityNodeOptions } from '../city-node.ts';
-import { validateNumber } from '../value-validation.ts';
+import { isPlainRecord, validateNumber } from '../value-validation.ts';
 
 /** Non-building uses by stable Grid key. Temporarily submerged addresses stay dormant. */
 export type BlockOverrides = Readonly<Record<string, 'plaza' | 'open'>>;
@@ -80,8 +80,7 @@ export function serializeMassing(massing: CityMassingInputs): CityMassingOptions
 }
 
 function checkCityObject(options: CityOptions): void {
-	if (!options || typeof options !== 'object' || Array.isArray(options))
-		throw new RangeError('City options must be an object');
+	if (!isPlainRecord(options)) throw new RangeError('City options must be an object');
 	for (const key of Reflect.ownKeys(options)) {
 		if (key !== 'name' && key !== 'blocks' && key !== 'massing')
 			throw new RangeError(`Unknown property City.${String(key)}`);
@@ -89,8 +88,7 @@ function checkCityObject(options: CityOptions): void {
 }
 
 function validateOverrides(blocks: BlockOverrides, previous: BlockOverrides): BlockOverrides {
-	if (!blocks || typeof blocks !== 'object' || Array.isArray(blocks))
-		throw new RangeError('blocks must be a record of cell keys');
+	if (!isPlainRecord(blocks)) throw new RangeError('blocks must be a record of cell keys');
 	const prototype = Object.getPrototypeOf(blocks);
 	if (prototype !== Object.prototype && prototype !== null)
 		throw new RangeError('blocks must be a plain record');

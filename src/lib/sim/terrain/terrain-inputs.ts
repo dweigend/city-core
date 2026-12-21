@@ -1,7 +1,7 @@
 /** Defines the finite terrain window and validates structural edits before publication. */
 
 import type { CityNodeJSON, CityNodeOptions } from '../city-node.ts';
-import { validateNumber, validatePatch } from '../value-validation.ts';
+import { isPlainRecord, validateNumber, validatePatch } from '../value-validation.ts';
 
 const riverPatterns = ['auto', 'meander', 'bend', 'braided', 'straight'] as const;
 
@@ -72,6 +72,7 @@ export function terrainEdit(
 	patch: TerrainOptions,
 	previous: TerrainInputs = defaults
 ): TerrainEdit {
+	if (!isPlainRecord(patch)) throw new RangeError('Terrain options must be a plain object');
 	const { sea = previous.sea, riverPattern = previous.riverPattern, ...fields } = patch;
 	if (!riverPatterns.includes(riverPattern)) {
 		throw new RangeError(`riverPattern must be one of ${riverPatterns.join(', ')}`);

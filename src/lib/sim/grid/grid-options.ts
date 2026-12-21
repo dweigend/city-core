@@ -1,6 +1,6 @@
 /** Parses pattern-specific inputs and keeps explicit settings separate from derived defaults. */
 
-import { validateNumber, validateString } from '../value-validation.ts';
+import { isPlainRecord, validateNumber, validateString } from '../value-validation.ts';
 import type { GridAdaptOptions, GridOptions, GridValues } from './pattern-options.ts';
 import { tolerance } from './planar-geometry.ts';
 import { readPolygons } from './polygons-pattern.ts';
@@ -58,7 +58,7 @@ export const defaults = {
 
 /** Validates an entire update before publication. Switching pattern drops inactive fields. */
 export function readGridOptions(input: unknown, previous: GridOptions = {}): GridOptions {
-	if (!isRecord(input)) throw new RangeError('Grid options must be a plain object');
+	if (!isPlainRecord(input)) throw new RangeError('Grid options must be a plain object');
 	const pattern = Object.hasOwn(input, 'pattern') ? input.pattern : (previous.pattern ?? 'square');
 	if (!isPattern(pattern)) throw new RangeError('Grid pattern must name a supported layout');
 	const allowed = {
@@ -144,12 +144,6 @@ function isPattern(value: unknown): value is GridValues['pattern'] {
 	return typeof value === 'string' && PATTERNS.has(value);
 }
 
-function isRecord(input: unknown): input is Record<string, unknown> {
-	if (typeof input !== 'object' || input === null || Array.isArray(input)) return false;
-	const prototype = Object.getPrototypeOf(input);
-	return prototype === Object.prototype || prototype === null;
-}
-
 function readField(key: string, value: unknown): unknown {
 	switch (key) {
 		case 'pattern':
@@ -178,7 +172,7 @@ function readField(key: string, value: unknown): unknown {
 
 /** A patch replaces this object. Empty settings restore the original planar mesh. */
 function readAdapt(value: unknown): GridAdaptOptions | undefined {
-	if (!isRecord(value)) throw new RangeError('Grid adapt must be a plain object');
+	if (!isPlainRecord(value)) throw new RangeError('Grid adapt must be a plain object');
 	for (const key of Reflect.ownKeys(value)) {
 		if (key !== 'terrain' && key !== 'shore' && key !== 'maxGrade') {
 			throw new RangeError(`Unknown Grid adapt property "${String(key)}"`);

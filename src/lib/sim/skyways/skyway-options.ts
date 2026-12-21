@@ -171,14 +171,18 @@ export function resolveSkywaysInputs(
 	return Object.freeze(resolved);
 }
 
-/** Serializes only non-default authored options, plus non-empty requests and loads (A3). */
+/**
+ * Serializes non-default authored options, plus non-empty requests and loads (A3). A child layer
+ * keeps every metric it overrides, so it still overrides the root after the root changes.
+ */
 export function serializeSkywaysInputs(
 	authored: AuthoredSkywaysOptions,
-	inherited: SkywayMetrics = defaults
+	isChild: boolean
 ): AuthoredSkywaysOptions {
 	const out: Record<string, unknown> = {};
 	for (const key of metricKeys) {
-		if (authored[key] !== undefined && authored[key] !== inherited[key]) out[key] = authored[key];
+		if (authored[key] !== undefined && (isChild || authored[key] !== defaults[key]))
+			out[key] = authored[key];
 	}
 	for (const key of intKeys) {
 		if (authored[key] !== undefined && authored[key] !== defaultInts[key]) out[key] = authored[key];

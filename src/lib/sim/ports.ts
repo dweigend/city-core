@@ -69,12 +69,16 @@ export interface Section {
 	readonly right: number;
 }
 
+/** Smooth chord, local-frame transition adapter, or a feasibility check without geometry. */
+export type LinkStrategy = 'chord' | 'adapter' | 'probe';
+
 /** Abstract elevated link requested by a host or external simulation. */
 export interface LinkRequest {
 	readonly key: string;
 	readonly from: string;
 	readonly to: string;
-	readonly strategy?: string;
+	/** Default `'chord'`. */
+	readonly strategy?: LinkStrategy;
 	readonly width?: number;
 	readonly tags?: readonly string[];
 }

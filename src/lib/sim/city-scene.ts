@@ -2,7 +2,7 @@
 
 import { CityNode, type CityNodeJSON, type CityNodeOptions, defineKind } from './city-node.ts';
 import { hashSeed, resolveSeed, defaults as rngDefaults } from './seeded-random.ts';
-import { type ValueSchema, validateNumber } from './value-validation.ts';
+import { type ValueSchema, validateNumber, validatePatch } from './value-validation.ts';
 
 export interface CitySceneOptions extends CityNodeOptions {
 	/** Unsigned 32-bit seed. "random" draws once when applied. */
@@ -36,6 +36,7 @@ export class CityScene extends CityNode {
 
 	/** Creates a paused scene at step zero. Invalid inputs throw RangeError. */
 	constructor(options: CitySceneOptions = {}) {
+		validatePatch(options, SCENE_SCHEMA, KIND);
 		super(options, KIND);
 		this.ownSeed = resolveSeed(options.seed);
 		this.tickInterval =
@@ -171,11 +172,11 @@ function fromSceneJSON(
 	name: string | undefined,
 	json: Readonly<Record<string, unknown>>
 ): CityScene {
-	const { seed, tickMs, children } = json;
+	const { seed, tickMs, children, kind, variation, ...fields } = json;
 	if (typeof seed !== 'number') throw new RangeError('seed must be a resolved number');
 	if (typeof tickMs !== 'number') throw new RangeError('tickMs must be a number');
 	if (!Array.isArray(children)) throw new RangeError('children must be an array');
-	return new CityScene({ name, seed, tickMs });
+	return new CityScene({ ...fields, name, seed, tickMs });
 }
 
 defineKind(KIND, fromSceneJSON);

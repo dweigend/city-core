@@ -104,13 +104,12 @@ export class Space extends CityNode {
 		const root = this.root;
 		if (root !== this && patch && Object.hasOwn(patch, 'ceiling'))
 			throw new RangeError('Only a root Space may set ceiling');
-		const { name = this.name, ...inputs } = readSpaceOptions(patch, this.inputs);
+		const { name: patchedName, ...inputs } = readSpaceOptions(patch, this.inputs);
+		const name = this.checkedName(patchedName);
 		if (root !== this && inputs.floorHeight !== undefined)
 			throw new RangeError('Only a root Space may set floorHeight');
 		const values = resolveSpaceInputs(inputs, root === this ? undefined : root.values);
 		if (root === this) this.validateZones(values, this);
-		if (name && name !== this.name && this.parent?.children.some((child) => child.name === name))
-			throw new RangeError('name must be unique among siblings');
 		if (name === this.name && sameSpaceInputs(this.inputs, inputs)) return this;
 		this.inputs = inputs;
 		if (name !== this.name) return super.setValues({ name });
@@ -138,8 +137,8 @@ export class Space extends CityNode {
 
 	/** Serializes authored Space inputs and descendants. */
 	override toJSON(): SpaceJSON {
-		const datum = this.parent instanceof Space ? this.root.values : undefined;
-		return { ...super.toJSON(), kind, ...changedSpaceInputs(this.inputs, datum) };
+		const inputs = changedSpaceInputs(this.inputs, this.parent instanceof Space);
+		return { ...super.toJSON(), kind, ...inputs };
 	}
 
 	/** Restores a validated Space subtree. */

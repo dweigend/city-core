@@ -8,6 +8,7 @@
  */
 
 import { hashSeed, rng } from '../seeded-random.ts';
+import { isPlainRecord } from '../value-validation.ts';
 import type { EnvelopeAttributes, EnvelopeValue } from './envelope-scope.ts';
 import type { Finish, Palette, Rule, RuleMap } from './grammar-rules.ts';
 import { validateRules } from './grammar-validate.ts';
@@ -81,7 +82,7 @@ function assembleResolved(
 }
 
 function validateQueryObject(query: unknown): void {
-	if (!query || typeof query !== 'object' || Array.isArray(query)) {
+	if (!isPlainRecord(query)) {
 		throw new RangeError('RecipeQuery must be a plain object');
 	}
 	assertAllowedKeys(query, QUERY_KEYS, 'RecipeQuery');
@@ -93,7 +94,7 @@ function validateQuerySlots(
 ): Map<RecipeSlot, string> {
 	const out = new Map<RecipeSlot, string>();
 	if (raw === undefined) return out;
-	if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+	if (!isPlainRecord(raw)) {
 		throw new RangeError('RecipeQuery.slots must be a plain object');
 	}
 	const knownSlots = new Set<string>(library.slots);
@@ -196,7 +197,7 @@ function resolveParams(
 }
 
 function applyOverrides(out: Record<string, EnvelopeValue>, overrides: EnvelopeAttributes): void {
-	if (!overrides || typeof overrides !== 'object' || Array.isArray(overrides)) {
+	if (!isPlainRecord(overrides)) {
 		throw new RangeError('RecipeQuery.overrides must be a plain object');
 	}
 	for (const [key, value] of Object.entries(overrides)) {

@@ -3,6 +3,7 @@
 import type { Scope } from '../envelope/envelope-scope.ts';
 import type { RuleMap } from '../envelope/grammar-rules.ts';
 import { validateRules } from '../envelope/grammar-validate.ts';
+import { isPlainRecord } from '../value-validation.ts';
 import type { CellPose } from './spectrum-pose.ts';
 import { SPECTRUM_RANGES, validateSpectrumCoords } from './spectrum-ranges.ts';
 
@@ -96,8 +97,7 @@ export interface SpectrumPlan {
 
 /** Validates a coordinate patch, including unknown keys. */
 export function validateSpectrumParams(input: unknown): asserts input is Partial<SpectrumParams> {
-	if (!input || typeof input !== 'object' || Array.isArray(input))
-		throw new RangeError('Spectrum params must be an object');
+	if (!isPlainRecord(input)) throw new RangeError('Spectrum params must be an object');
 	for (const key of Object.keys(input)) {
 		if (!Object.hasOwn(SPECTRUM_RANGES, key))
 			throw new RangeError(`Unknown Spectrum coordinate '${key}'`);

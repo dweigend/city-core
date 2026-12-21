@@ -4,8 +4,6 @@
  */
 
 import { CityNode, defineKind } from '../city-node.ts';
-import { hashSeed } from '../seeded-random.ts';
-import { validateString } from '../value-validation.ts';
 import {
 	type EnvelopeJSON,
 	type EnvelopeOptions,
@@ -98,10 +96,7 @@ export class Envelope extends CityNode {
 	/** Validates and derives candidate state atomically before committing or emitting `'change'`. */
 	override setValues(patch: EnvelopeOptions): this {
 		const nextState = patchEnvelopeState(this.state, patch);
-		const name = patch.name === undefined ? this.name : validateString('name', patch.name);
-		if (name && name !== this.name && this.parent?.children.some((node) => node.name === name)) {
-			throw new RangeError('name must be unique among siblings');
-		}
+		const name = this.checkedName(patch.name);
 		const rootsChanged =
 			nextState.volume !== this.state.volume ||
 			nextState.floorHeight !== this.state.floorHeight ||
@@ -110,7 +105,7 @@ export class Envelope extends CityNode {
 		const nextRoots = rootsChanged
 			? volumeToScopes(nextState.volume, nextState.floorHeight, nextState.datum, nextState.roofs)
 			: this.cachedRoots;
-		const nextSeed = this.seedForName(name);
+		const nextSeed = this.plannedSeed(name);
 		const nextResult = deriveEnvelope({
 			roots: nextRoots,
 			rules: nextState.rules,
@@ -138,14 +133,6 @@ export class Envelope extends CityNode {
 	/** Restores a validated `Envelope` node from JSON. */
 	static override fromJSON(json: unknown): Envelope {
 		return CityNode.restore(json, kind) as Envelope;
-	}
-
-	private seedForName(name: string): number {
-		if (name === this.name || !this.parent) return this.seed;
-		const key =
-			name || this.parent.children.filter((child) => child.kind === this.kind).indexOf(this);
-		const base = hashSeed(this.parent.seed, this.kind, key);
-		return this.rerollCount === 0 ? base : hashSeed(base, 'reroll', this.rerollCount);
 	}
 
 	private ensureDerivation(): DerivationResult {

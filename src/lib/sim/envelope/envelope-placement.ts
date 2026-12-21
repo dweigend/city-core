@@ -2,6 +2,7 @@
 
 import { Matrix4 } from 'three/src/math/Matrix4.js';
 import { Vector3 } from 'three/src/math/Vector3.js';
+import { isPlainRecord } from '../value-validation.ts';
 import type { EnvelopeVolume } from './envelope-volume.ts';
 
 /** One instance of a prototype `Envelope`; the prototype is authored around the origin. */
@@ -126,7 +127,7 @@ export function writePlacementSphere(
 }
 
 function validatePlacement(entry: unknown, path: string): EnvelopePlacement {
-	if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+	if (!isPlainRecord(entry)) {
 		throw new RangeError(`${path} must be a plain object`);
 	}
 	const record = entry as Record<string, unknown>;

@@ -1,6 +1,7 @@
 /** Option contracts, defaults, and atomic input validation for `Envelope`. */
 
 import type { CityNodeJSON, CityNodeOptions } from '../city-node.ts';
+import { isPlainRecord } from '../value-validation.ts';
 import type { EnvelopeAttributes, EnvelopeValue } from './envelope-scope.ts';
 import {
 	cloneVolumeInput,
@@ -143,7 +144,7 @@ export function serializeEnvelopeState(
 }
 
 function assertPlainOptions(options: unknown, label: string): void {
-	if (!options || typeof options !== 'object' || Array.isArray(options)) {
+	if (!isPlainRecord(options)) {
 		throw new RangeError(`${label} must be a plain object`);
 	}
 	for (const key of Object.keys(options)) {
@@ -152,10 +153,10 @@ function assertPlainOptions(options: unknown, label: string): void {
 }
 
 function assertVolumeObject(value: unknown): VolumeInput {
-	if (!value || typeof value !== 'object' || Array.isArray(value)) {
+	if (!isPlainRecord(value)) {
 		throw new RangeError('Envelope volume must be a plain object');
 	}
-	return value as VolumeInput;
+	return value as unknown as VolumeInput;
 }
 
 function validatePositive(field: string, value: unknown): number {
@@ -188,7 +189,7 @@ function validateFacade(value: unknown): string | undefined {
 
 /** Validates and freezes a flat primitive parameter map (`Envelope.params`, `EnvelopeSet.params`). */
 export function validateParams(input: EnvelopeAttributes): EnvelopeAttributes {
-	if (!input || typeof input !== 'object' || Array.isArray(input)) {
+	if (!isPlainRecord(input)) {
 		throw new RangeError('Envelope.params must be a plain object');
 	}
 	const out: Record<string, EnvelopeValue> = {};

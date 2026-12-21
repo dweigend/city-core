@@ -84,15 +84,7 @@ export function cellIndex(snapshot: GridSnapshot, key: string): number {
 	return index;
 }
 
-/** Applies a proposed root name or variation to the original seed. */
-export function plannedSeed(root: Grid, ownSeed: number, name: string, variation: number): number {
-	if (!root.parent) return variation === 0 ? ownSeed : hashSeed(ownSeed, 'reroll', variation);
-	const key =
-		name || root.parent.children.filter((child) => child.kind === root.kind).indexOf(root);
-	return deriveChildSeed(root.parent.seed, key, variation);
-}
-
-/** Includes local rerolls when planning a rename or a change of parent. */
+/** Matches `CityNode.seed` for districts whose links are still pending. */
 function deriveChildSeed(parentSeed: number, key: string | number, variation: number): number {
 	const base = hashSeed(parentSeed, 'Grid', key);
 	return variation === 0 ? base : hashSeed(base, 'reroll', variation);

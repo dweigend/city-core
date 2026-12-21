@@ -2,7 +2,7 @@
 
 import { CityNode, type CityNodeJSON, defineKind } from '../city-node.ts';
 import { locateCell } from './cell-lookup.ts';
-import { cellIndex, compileDistricts, type GridSnapshot, plannedSeed } from './district-mesh.ts';
+import { cellIndex, compileDistricts, type GridSnapshot } from './district-mesh.ts';
 import * as geometry from './grid-mesh.ts';
 import * as options from './grid-options.ts';
 import type { Point, Ring } from './planar-geometry.ts';
@@ -96,12 +96,11 @@ export class Grid extends CityNode {
 
 	/** Validates the patch and resulting topology before emitting one subtree change. */
 	override setValues(patch: options.GridPatch): this {
-		const { name = this.name, ...inputs } = options.readGridOptions(patch, this.inputs);
+		const { name: patchedName, ...inputs } = options.readGridOptions(patch, this.inputs);
+		const name = this.checkedName(patchedName);
 		if (inputs.adapt && this.parent instanceof Grid)
 			throw new RangeError('Only a root Grid may set adapt');
 		if (!Object.keys(patch).length) return this;
-		if (name && name !== this.name && this.parent?.children.some((node) => node.name === name))
-			throw new RangeError('name must be unique among siblings');
 		this.prepared = Object.keys(patch).every((key) => key === 'adapt')
 			? this.rootGrid.snapshot
 			: this.compile(new Set(), name, options.resolveGridValues(inputs));
@@ -182,7 +181,7 @@ export class Grid extends CityNode {
 		variation = this.rerollCount
 	): GridSnapshot {
 		const root = this.rootGrid;
-		const rootSeed = root === this ? plannedSeed(root, this.ownSeed, name, variation) : root.seed;
+		const rootSeed = root === this ? this.plannedSeed(name, variation) : root.seed;
 		return compileDistricts(root, rootSeed, (node) => {
 			const children = node.children.filter(
 				(child): child is Grid => child instanceof Grid && !incoming.has(child)

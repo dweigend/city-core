@@ -1,5 +1,6 @@
 /** Validates and samples a root Space's world-Y ceiling. */
 
+import { isPlainRecord } from '../value-validation.ts';
 import { planeTolerance, verticalBounds } from './polyhedron.ts';
 import type { DraftCell } from './space-complex.ts';
 
@@ -24,7 +25,7 @@ const logSmallestWeight = Math.log(Number.MIN_VALUE);
 /** Validates the whole input, returning an independent, deeply frozen profile. */
 export function readCeiling(input: unknown): Required<CeilingOptions> | undefined {
 	if (input === undefined) return undefined;
-	if (!isRecord(input)) throw new RangeError('ceiling must be a plain object');
+	if (!isPlainRecord(input)) throw new RangeError('ceiling must be a plain object');
 	for (const key of Reflect.ownKeys(input)) {
 		if (key !== 'points' && key !== 'base')
 			throw new RangeError(`Unknown field ceiling.${String(key)}`);
@@ -139,10 +140,4 @@ function finite(value: unknown, path: string): number {
 	if (typeof value !== 'number' || !Number.isFinite(value))
 		throw new RangeError(`${path} must be a finite number`);
 	return value;
-}
-
-function isRecord(input: unknown): input is Record<string, unknown> {
-	if (typeof input !== 'object' || input === null || Array.isArray(input)) return false;
-	const prototype = Object.getPrototypeOf(input);
-	return prototype === Object.prototype || prototype === null;
 }

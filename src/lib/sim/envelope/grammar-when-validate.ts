@@ -3,6 +3,7 @@
  * rule `attrs` blocks, `Ref` objects, `StackRule` layers, and closed key vocabularies.
  */
 
+import { isPlainRecord } from '../value-validation.ts';
 import type { EnvelopeValue } from './envelope-scope.ts';
 import {
 	isRef,
@@ -77,7 +78,7 @@ export function freezeRef(ref: Ref, path: string): Ref {
 
 /** Validates a closed-vocabulary `when` guard and returns a deep-frozen copy. */
 export function validateWhen(when: When, path: string): When {
-	if (!when || typeof when !== 'object' || Array.isArray(when)) {
+	if (!isPlainRecord(when)) {
 		throw new RangeError(`${path} must be an object`);
 	}
 	const out: Record<string, unknown> = {};
@@ -96,7 +97,7 @@ export function validateRuleAttrs(
 	attrs: Readonly<Record<string, EnvelopeValue | Ref>>,
 	path: string
 ): Readonly<Record<string, EnvelopeValue | Ref>> {
-	if (!attrs || typeof attrs !== 'object' || Array.isArray(attrs)) {
+	if (!isPlainRecord(attrs)) {
 		throw new RangeError(`${path} must be an object`);
 	}
 	const out: Record<string, EnvelopeValue | Ref> = {};
@@ -132,7 +133,7 @@ export function validatePrimitiveValue(value: unknown, path: string): EnvelopeVa
 }
 
 function validateStackLayer(layer: StackLayer, path: string, seen: Set<string>): StackLayer {
-	if (!layer || typeof layer !== 'object' || Array.isArray(layer)) {
+	if (!isPlainRecord(layer)) {
 		throw new RangeError(`Layer '${path}' must be an object`);
 	}
 	assertAllowedKeys(layer, STACK_LAYER_KEYS, `Layer '${path}'`);
@@ -172,7 +173,7 @@ function validateLayerOffset(
 }
 
 function validateAttrPredicates(block: unknown, path: string): Readonly<Record<string, unknown>> {
-	if (!block || typeof block !== 'object' || Array.isArray(block)) {
+	if (!isPlainRecord(block)) {
 		throw new RangeError(`${path} must be an object`);
 	}
 	const out: Record<string, unknown> = {};
