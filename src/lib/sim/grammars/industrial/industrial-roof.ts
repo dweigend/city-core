@@ -45,7 +45,10 @@ export function distantRise({ volume, profile }: TierLattice, lattice: BuildingL
 	return clear ? ROOF_PARAPET + COPING : 0;
 }
 
-/** Emits a roof or terrace, clipping its deck against tiers immediately above it. */
+/**
+ * Emits a roof or terrace, clipping its deck against tiers immediately above it. A crown carries no
+ * parapet and takes the coping tone, so it stands out from the main deck in views from above.
+ */
 export function emitRoof(
 	mesh: IndustrialMeshWriter,
 	members: IndustrialMembers,
@@ -58,7 +61,8 @@ export function emitRoof(
 	const y = tier.volume.topY + rise;
 	const ring = tier.profile[tier.profile.length - 1].ring;
 	const deck = exposedDeck(ring, tiersAbove(lattice, y));
-	for (const component of deck) emitDeck(mesh, component, y, UP_AXIS, SurfaceMeta.roof);
+	const meta = parapet ? SurfaceMeta.roof : SurfaceMeta.cap;
+	for (const component of deck) emitDeck(mesh, component, y, UP_AXIS, meta);
 	if (parapet && members.lod < 2) emitParapets(members, tier, deck);
 }
 

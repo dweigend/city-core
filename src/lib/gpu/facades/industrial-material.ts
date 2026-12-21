@@ -12,7 +12,15 @@ import { hashSeed } from '../../sim/seeded-random.ts';
 import { type FacadeShading, INSTANCE_TONE } from './facade-shading.ts';
 import { claddingFactor, distantReflectance, groundShade, seam } from './facade-surface.ts';
 import { DistantWall } from './industrial-distant.ts';
-import { clearGlass, frameMask, parallaxGlass, slattedDoor } from './industrial-glass.ts';
+import {
+	clearGlass,
+	doorTone,
+	facetNormal,
+	frameMask,
+	parallaxGlass,
+	slatShade,
+	slattedDoor
+} from './industrial-glass.ts';
 import { IndustrialPalette } from './industrial-palettes.ts';
 
 type Scalar = Node<'float'>;
@@ -21,6 +29,12 @@ type PaletteLookup = IndustrialPalette['lookup'];
 
 /** Role followed by tone/finish, pane size/shape or distant bay/storey sizes and counts. */
 const meta = attribute<'vec4'>('matMeta', 'vec4');
+
+/**
+ * Metalness of painted steel. The stage lights metal without reflections, so every higher value
+ * only darkens steel and drifts away from the matte distant material.
+ */
+const SHEEN = 0.12;
 
 /** Owns the industrial materials and the live cladding, palette, distant wall and seed uniforms (A8). */
 export class IndustrialShading implements FacadeShading {
@@ -84,22 +98,24 @@ function opaqueMaterial(palette: PaletteLookup, cladding: Scalar, seed: Scalar, 
 		const detail = seed.add(tone.max(0).mul(255).floor()).toVar();
 		const brightness = tone.greaterThanEqual(0).select(mix(0.86, 1.14, tone), float(1));
 		const pixel = fwidth(uv()).toVar();
+		const facet = facetNormal().toVar();
 		const albedo = property('vec3');
 		emission.assign(vec3(0));
 		roughness.assign(0.86);
 		metalness.assign(0);
 		If(isCode(meta.x, Role.glass), () => {
 			const frame = frameMask(meta, pixel).toVar();
-			const pane = parallaxGlass(meta, detail, palette('glass'), palette('frame'), frame);
+			const pane = parallaxGlass(meta, detail, palette('glass'), palette('frame'), frame, facet);
 			albedo.assign(pane.color);
 			emission.assign(pane.emission);
 			roughness.assign(pane.roughness);
 			metalness.assign(pane.metalness);
 		})
 			.ElseIf(isCode(meta.x, Role.door), () => {
-				albedo.assign(slattedDoor(meta, palette(Tone.metal), palette('frame'), pixel));
+				const leaf = doorTone(palette(Tone.metal), palette(Tone.trim));
+				albedo.assign(slattedDoor(meta, leaf, palette('frame'), pixel));
 				roughness.assign(0.58);
-				metalness.assign(0.44);
+				metalness.assign(SHEEN);
 			})
 			.Else(() => {
 				albedo.assign(hull(pixel, cladding, detail, palette, roughness, metalness));
@@ -134,19 +150,14 @@ function hull(
 		})
 		.ElseIf(isCode(meta.z, Finish.steel), () => {
 			roughness.assign(0.45);
-			metalness.assign(0.5);
+			metalness.assign(SHEEN);
 		})
 		.ElseIf(isCode(meta.z, Finish.pipe), () => {
 			roughness.assign(0.42);
-			metalness.assign(0.35);
+			metalness.assign(SHEEN);
 		})
 		.ElseIf(isCode(meta.z, Finish.louver), () => {
-			shade.assign(
-				seam(uv().y, pixel.y, 1 / 14, 0.018)
-					.mul(-0.55)
-					.add(0.78)
-			);
-			metalness.assign(0.28);
+			shade.assign(slatShade(uv().y, pixel.y, 1 / 14, 0.7).mul(0.75));
 		});
 	return base.mul(shade);
 }
@@ -167,7 +178,9 @@ function distantMaterial(
 		If(isCode(meta.x, Role.distant), () => {
 			albedo.assign(wall.color({ meta, cells: uv(), pixel, palette, cladding, seed: detail }));
 		}).Else(() => {
-			albedo.assign(palette(meta.y.add(0.5)));
+			// Drums keep the mean tone of their unresolved cladding.
+			const clad = isCode(meta.z, Finish.cladding).select(cladding.mul(groundShade()), float(1));
+			albedo.assign(palette(meta.y.add(0.5)).mul(clad));
 		});
 		return albedo.mul(brightness);
 	})();

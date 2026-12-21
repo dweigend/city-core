@@ -15,6 +15,9 @@ export interface StructureSpec {
 	readonly tone: IndustrialTone;
 }
 
+/** Anchorage of piers, mullions and diagrid legs behind the wall face, closing the shadow gap. */
+export const RIB_BACK = -0.04;
+
 /** Sizes per structural system. */
 export const STRUCTURE_SPECS: Readonly<Record<IndustrialParams['structure'], StructureSpec>> =
 	Object.freeze({

@@ -41,7 +41,7 @@ const CROWN_DETAILS = {
 	bayWidth: 2.2
 } as const;
 
-// The complete lab cycle of four prototypes × six designs × three LODs occupies 42.7 MiB.
+// The complete lab cycle of four prototypes × six designs × three LODs occupies 42.2 MiB.
 // Only the live volume retains its meshes. The global LRU holds weak eviction handles.
 const MAX_REUSE_BYTES = 48 * 1024 * 1024;
 const MAX_VARIANTS = 128;

@@ -126,6 +126,15 @@ const STEEL_PANEL: SurfacePanelSpec = {
 	variation: 0.06
 };
 
+/** Large-format industrial brick. */
+const BRICK: SurfacePanelSpec = {
+	width: 0.5,
+	height: 0.17,
+	joint: 0.021,
+	contrast: 0.24,
+	variation: 0.2
+};
+
 /** Running-bond masonry pattern in metric surface coordinates. */
 export function brickPattern(
 	u: Scalar,
@@ -134,14 +143,20 @@ export function brickPattern(
 	rateV: Scalar,
 	salt: Scalar
 ): Scalar {
-	const row = floor(v.div(0.28));
-	const shifted = u.add(fract(row.mul(0.5)).mul(0.84));
+	const { width, height, joint, contrast, variation } = BRICK;
+	const row = floor(v.div(height));
+	const shifted = u.add(fract(row.mul(0.5)).mul(width));
 	const brick = row
 		.mul(977)
-		.add(floor(shifted.div(0.84)))
+		.add(floor(shifted.div(width)))
 		.add(salt);
-	const joint = seam(v, rateV, 0.28, 0.035).max(seam(shifted, rateU, 0.84, 0.035));
-	return mix(hash(brick).mul(0.2).add(0.86), 0.72, joint);
+	// Single bricks average out before they shrink to a pixel, or they shimmer in the distance.
+	const blur = smoothstep(0.2, 0.7, rateV.div(height).max(rateU.div(width)));
+	const face = mix(hash(brick), 0.5, blur)
+		.mul(variation)
+		.add(0.96 - variation / 2);
+	const joints = seam(v, rateV, height, joint).max(seam(shifted, rateU, width, joint));
+	return face.sub(joints.mul(contrast));
 }
 
 /** Rectangular formwork or panel grid pattern in metric surface coordinates. */

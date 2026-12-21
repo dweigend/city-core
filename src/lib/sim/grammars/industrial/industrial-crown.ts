@@ -1,12 +1,13 @@
 /** Fits a child-lattice roof monitor or lantern to the highest available tier. */
 
-import { ringCentroid, ringMeanRadius } from '../../envelope/ring-mitre.ts';
+import { offsetRing, ringCentroid, ringMeanRadius } from '../../envelope/ring-mitre.ts';
 import { sampleProfileRing } from '../../envelope/volume-profile.ts';
 import type { Vec2 } from '../../ports.ts';
 import type { FacadeLod } from '../facade/facade-types.ts';
 import { largestRectangle } from './industrial-inscribed-rectangle.ts';
 import type { IndustrialMeshWriter } from './industrial-mesh.ts';
 import type { IndustrialParams } from './industrial-params.ts';
+import { emitDeck } from './industrial-roof.ts';
 import {
 	atHeight,
 	type PartyClearance,
@@ -24,6 +25,9 @@ const LANTERN_MAX_HEIGHT = 2.45;
 const MONITOR_MAX_HEIGHT = 1.8;
 const CROWN_HEIGHT_RATIO = 0.75;
 const LANTERN_CAP_RATIO = 0.61;
+/** Reach of a lantern roof beyond its drum, past every rib face, and its edge height in meters. */
+const EAVES = 0.2;
+const FASCIA = 0.1;
 const TRUNCATE_RADIUS_RATIO = 0.33;
 const MIN_TOP_STOREY = 0.65;
 
@@ -67,7 +71,8 @@ function fitCrown(
 	const topY = bottomY + height;
 	const clearance = partyClearance(tier);
 	const apex = lantern ? topY + ringMeanRadius(ring) * LANTERN_CAP_RATIO : undefined;
-	if (!ring.every((point) => clearance(atHeight(point, bottomY)))) return { body: lattice };
+	const footprint = lantern ? offsetRing(ring, EAVES) : ring;
+	if (!footprint.every((point) => clearance(atHeight(point, bottomY)))) return { body: lattice };
 	if (apex !== undefined && !clearance(atHeight(ringCentroid(ring), apex)))
 		return { body: lattice };
 	// Single-storey drum: pass drum height as storey span so it forms one continuous clerestory band.
@@ -88,25 +93,35 @@ function fitCrown(
 	};
 }
 
-/** Builds the lantern's connected conical roof directly on its drum rim. */
+/** Roofs the lantern with eaves that cover its ribs: flat soffit, fascia and pyramidal cap. */
 export function emitCrownCap(mesh: IndustrialMeshWriter, tier: TierLattice, apex: number): void {
 	const { ring, topY } = tier.volume;
-	const peak = atHeight(ringCentroid(ring), apex);
+	const eaves = offsetRing(ring, EAVES);
+	const peak = atHeight(ringCentroid(ring), apex + FASCIA);
+	emitDeck(mesh, [eaves], topY, [0, -1, 0], SurfaceMeta.cap);
 	for (let edge = 0; edge < ring.length; edge++) {
-		const wall = section(tier, edge, topY);
+		const { outward, tangent } = section(tier, edge, topY);
+		const start = atHeight(eaves[edge], topY + FASCIA);
+		const end = atHeight(eaves[(edge + 1) % ring.length], topY + FASCIA);
+		const width = start.distanceTo(end);
 		// Metric in the roof plane: seams climb square to the eaves on every slope.
-		const climb = peak.clone().sub(wall.point(0));
-		const along = climb.dot(wall.tangent);
-		const slant = climb.addScaledVector(wall.tangent, -along).length();
-		mesh.triangle(
+		const climb = peak.clone().sub(start);
+		const along = climb.dot(tangent);
+		const slant = climb.addScaledVector(tangent, -along).length();
+		const lower = { position: xyz(start), uv: [0, 0] } as const;
+		const upper = { position: xyz(end), uv: [width, 0] } as const;
+		mesh.quad(
 			[
-				{ position: xyz(wall.point(0)), uv: [0, 0] },
-				{ position: xyz(wall.point(1)), uv: [wall.width, 0] },
-				{ position: xyz(peak), uv: [along, slant] }
+				{ position: xyz(start.clone().setY(topY)), uv: [0, -FASCIA] },
+				{ position: xyz(end.clone().setY(topY)), uv: [width, -FASCIA] },
+				upper,
+				lower
 			],
-			xyz(wall.outward),
-			SurfaceMeta.roof
+			xyz(outward),
+			SurfaceMeta.cap
 		);
+		const tip = { position: xyz(peak), uv: [along, slant] } as const;
+		mesh.triangle([lower, upper, tip], xyz(outward), SurfaceMeta.cap);
 	}
 }
 

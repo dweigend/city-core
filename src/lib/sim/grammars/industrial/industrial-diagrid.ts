@@ -2,7 +2,7 @@
 
 import type { TierComponents } from './industrial-bands.ts';
 import { section } from './industrial-sections.ts';
-import type { StructureSpec } from './industrial-structure-spec.ts';
+import { RIB_BACK, type StructureSpec } from './industrial-structure-spec.ts';
 import { edgeSection, type MemberSection } from './industrial-sweeps.ts';
 import { bayCount, edgeWidth, groupedBays, type TierLattice } from './industrial-topology.ts';
 
@@ -40,7 +40,8 @@ export function emitDiagrid(
 		const stations = levels.filter((y) => y >= bottom && y <= top);
 		for (const [low, high] of cellLegs(cells)) {
 			const [from, to] = storey % 2 ? [low, high] : [high, low];
-			members.sweep(legSections(tier, edge, { from, to, bottom, top }, stations, spec), spec.tone);
+			const sections = legSections(tier, edge, { from, to, bottom, top }, stations, spec);
+			members.anchored(sections, spec.tone);
 		}
 	}
 }
@@ -68,6 +69,6 @@ function legSections(
 		const t = (y - bottom) / (top - bottom);
 		const shift = Math.min(span * 0.45, across / 2 / width) * (1 - 2 * t);
 		const u = from + (to - from) * t + Math.sign(to - from) * shift;
-		return edgeSection(tier, edge, u, y, [across, 0, depth * LEG_DEPTH]);
+		return edgeSection(tier, edge, u, y, [across, RIB_BACK, depth * LEG_DEPTH]);
 	});
 }
