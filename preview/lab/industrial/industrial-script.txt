@@ -69,13 +69,19 @@ function frame(): void {
 	camera.far = clip;
 	camera.filmOffset = 0;
 	camera.updateProjectionMatrix();
-	style.lod.near = campus ? 45 : 90;
+	style.lod.near = campus ? 45 : 120;
 	const wide = state.shape === 'trio' || state.shape === 'street-row';
 	let pos: [number, number, number] = [20, 15, 26];
-	if (campus) pos = [-118, 48, 382];
-	else if (wide) pos = [4, 18, 58];
+	let target: [number, number, number] = [0, state.height * 0.44, 0];
+	if (campus) {
+		pos = [-118, 48, 382];
+		target = [25, 9, 130];
+	} else if (wide) {
+		pos = [10, 18, 72];
+		target = [8, state.height * 0.44, 0];
+	}
 	camera.position.fromArray(pos);
-	controls.target.fromArray(campus ? [25, 9, 130] : [0, state.height * 0.44, 0]);
+	controls.target.fromArray(target);
 	controls.update();
 }
 

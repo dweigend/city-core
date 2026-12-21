@@ -24,17 +24,24 @@ const GROWTH = 1.5;
 export class FacadeStream {
 	readonly mesh: Mesh<BufferGeometry, Material>;
 	private uploads = 0;
+	private indexCount = 0;
 	private disposed = false;
 
 	/** Creates an empty mesh that casts and receives shadows. */
 	constructor(material: Material) {
 		this.mesh = new Mesh(new BufferGeometry(), material);
 		this.mesh.castShadow = this.mesh.receiveShadow = true;
+		this.mesh.visible = false;
 	}
 
 	/** Number of buffer uploads so far; uniform-cadence changes leave it unchanged. */
 	get uploadCount(): number {
 		return this.uploads;
+	}
+
+	/** True when the last written build emitted zero triangles. */
+	get empty(): boolean {
+		return this.indexCount === 0;
 	}
 
 	/**
@@ -48,6 +55,7 @@ export class FacadeStream {
 		writeFacade(geometry, data);
 		geometry.boundingBox = bounds.clone();
 		geometry.boundingSphere = bounds.getBoundingSphere(new Sphere());
+		this.indexCount = data.indices.length;
 		this.uploads++;
 	}
 

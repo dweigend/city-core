@@ -116,7 +116,8 @@ export class FacadeDraw {
 	/** Frame cadence: draw switches and live uniforms, never vertex data. */
 	track(style: Readonly<EnvelopeStyle>): void {
 		this.group.visible = style.visible;
-		this.opaque.mesh.visible = this.glass.mesh.visible = style.parts;
+		this.opaque.mesh.visible = style.parts && !this.opaque.empty;
+		this.glass.mesh.visible = style.parts && !this.glass.empty;
 		if (this.wire) this.wire.visible = style.wireframe;
 		if (this.axes) this.axes.visible = style.axes;
 		this.shading.track(style.overrides);
