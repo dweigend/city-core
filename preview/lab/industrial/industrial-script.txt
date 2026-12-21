@@ -7,7 +7,7 @@ import { createCityTemplate } from 'city-template';
 import { INDUSTRIAL_PROTOTYPES, industrialPlacements, industrialVolumes } from 'industrial-district';
 
 const { industrial } = grammars;
-const { scene, renderer, camera, controls, gui, dispose } =
+const { scene, renderer, camera, controls, gui, dispose: release } =
 	await createCityTemplate({ seed: 7, title: 'Industrial Grammar' });
 const style = renderer.envelopeStyle;
 const shapes = ['trio', 'cube', 'pyramid', 'sphere', 'cylinder', 'pentagon', 'stepped', 'street-row', 'district-1000'];
@@ -63,21 +63,19 @@ function rebuild(): void {
 /** Frames each study; the campus camera looks down an aisle toward the far blocks. */
 function frame(): void {
 	const campus = state.shape === 'district-1000';
-	const [near, far, clip] = campus ? [260, 1450, 2000] : [210, 360, 500];
+	const [near, far, clip] = campus ? [260, 1450, 2000] : [120, 260, 500];
 	const fog = renderer.threeScene.fog;
 	if (fog && 'near' in fog) Object.assign(fog, { near, far });
 	camera.far = clip;
-	// Shift single studies away from the open GUI in the shared viewport.
-	const viewport = renderer.domElement;
-	const obscured = campus || gui._closed ? 0 : gui.domElement.offsetWidth / viewport.clientWidth;
-	const inset = Math.min(0.55, obscured);
-	const visibleAspect = Math.max(0.45, camera.aspect * (1 - inset));
-	camera.filmOffset = camera.getFilmWidth() * Math.tan(camera.fov * Math.PI / 360) * camera.aspect * inset;
+	camera.filmOffset = 0;
 	camera.updateProjectionMatrix();
+	style.lod.near = campus ? 45 : 90;
 	const wide = state.shape === 'trio' || state.shape === 'street-row';
-	const distance = Math.max(1, 1 / visibleAspect) * (wide ? 101 : 43);
-	camera.position.fromArray(campus ? [-118, 48, 382] : [wide ? 10 : 24, 21, distance]);
-	controls.target.fromArray(campus ? [25, 9, 130] : [0, state.height * 0.42, 0]);
+	let pos: [number, number, number] = [20, 15, 26];
+	if (campus) pos = [-118, 48, 382];
+	else if (wide) pos = [4, 18, 58];
+	camera.position.fromArray(pos);
+	controls.target.fromArray(campus ? [25, 9, 130] : [0, state.height * 0.44, 0]);
 	controls.update();
 }
 
@@ -148,5 +146,11 @@ lod.add(style.lod, 'budget', 0, 1000, 1);
 rebuild();
 frame();
 syncControls();
+
+/** Restores LOD near threshold and releases the template on reload or navigation. */
+function dispose(): Promise<void> {
+	style.lod.near = 45;
+	return release();
+}
 
 export { dispose };

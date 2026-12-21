@@ -85,8 +85,9 @@ function emitShaftBody(context: TierComponents, site: ShaftSite, mode: ShaftMode
 	else if (mode === 'twin-silos') emitSilos(members, site);
 	else emitTower(context, site, mode === 'stair');
 	if (members.lod === 2) return;
-	const shoulder = tier.volume.openTop ? site.wall.y : tier.volume.topY;
-	const levels = tier.storeys.slice(1, -1).filter((y) => y + 1.3 < shoulder);
+	const maxBridgeY =
+		tier.volume.openTop && site.wall.y > tier.volume.bottomY + 1 ? site.wall.y : tier.volume.topY;
+	const levels = tier.storeys.slice(1, -1).filter((y) => y + 1.3 < maxBridgeY);
 	for (const [i, y] of levels.entries()) {
 		if (mode === 'chimney' && i !== 0) continue;
 		if (mode === 'twin-silos' && i !== levels.length - 1) continue;
