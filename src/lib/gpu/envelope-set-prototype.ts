@@ -74,20 +74,21 @@ export class PrototypeDraw {
 	 * @returns Whether any visible LOD needs rebuilding, even with a still camera.
 	 */
 	sync(prototype: Envelope, params: EnvelopeAttributes, capacity: number): boolean {
-		this.shading.setValues(params, prototype.seed);
+		const effective = this.kind.instancedParams ? this.kind.instancedParams(params) : params;
+		this.shading.setValues(effective, prototype.seed);
 		const resized = prototype.roots !== this.roots;
 		const structural = needsFacadeRebuild(
 			this.kind,
 			resized,
 			prototype.seed,
 			this.seed,
-			params,
+			effective,
 			this.params
 		);
 		this.source = prototype;
 		this.roots = prototype.roots;
 		this.seed = prototype.seed;
-		this.params = params;
+		this.params = effective;
 		if (resized) this.resetBounds(prototype);
 		if (structural) {
 			for (const batch of this.batches) batch.geometryDirty = true;
@@ -151,11 +152,7 @@ export class PrototypeDraw {
 
 	private build(batch: Batch): void {
 		if (!this.source) return;
-		const params =
-			this.kind.instancedParams && this.params
-				? this.kind.instancedParams(this.params)
-				: this.params;
-		const { opaque, glass } = this.kind.build(this.source, { lod: batch.lod, params });
+		const { opaque, glass } = this.kind.build(this.source, { lod: batch.lod, params: this.params });
 		const { geometry } = batch.mesh;
 		writeFacade(geometry, opaque, glass);
 		box.setFromArray(opaque.positions).union(glazing.setFromArray(glass.positions));

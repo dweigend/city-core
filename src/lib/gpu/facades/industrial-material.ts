@@ -32,11 +32,11 @@ import {
 	claddingFactor,
 	groundShade,
 	hashSalt,
-	INDUSTRIAL_PALETTES,
 	type SurfacePalette,
 	seam
 } from './facade-surface.ts';
 import { clearGlass, frameMask, parallaxGlass, slattedDoor } from './industrial-glass.ts';
+import { INDUSTRIAL_PALETTES } from './industrial-palettes.ts';
 
 type Scalar = Node<'float'>;
 type Albedo = Node<'vec3'>;
