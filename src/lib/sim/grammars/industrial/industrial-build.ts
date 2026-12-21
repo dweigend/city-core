@@ -39,9 +39,9 @@ const CROWN_DETAILS = {
 	bayWidth: 2.2
 } as const;
 
-// A preset cycle can revisit up to six designs × three LODs for each volume.
+// The complete lab cycle of four prototypes × six designs × three LODs occupies 36.5 MiB.
 // Only the live volume retains its meshes. The global LRU holds weak eviction handles.
-const MAX_REUSE_BYTES = 24 * 1024 * 1024;
+const MAX_REUSE_BYTES = 40 * 1024 * 1024;
 const MAX_VARIANTS = 128;
 const geometryKeys = (Object.keys(INDUSTRIAL_PARAMETERS) as (keyof IndustrialParams)[]).filter(
 	(key) => INDUSTRIAL_PARAMETERS[key].cadence !== 'uniform'
