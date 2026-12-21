@@ -21,6 +21,9 @@ const UNIFORM_RANGES: Readonly<Record<keyof EnvelopeOverrides, readonly [number,
 /** Grammar parameters that exist but rebuild geometry, so they cannot be overridden live. */
 const STRUCTURAL_KEYS = new Set([
 	...Object.keys(grammars.historic.parameters),
+	...Object.entries(grammars.industrial.parameters)
+		.filter(([, parameter]) => parameter.cadence !== 'uniform')
+		.map(([key]) => key),
 	...Object.keys(SPECTRUM_RANGES)
 ]);
 

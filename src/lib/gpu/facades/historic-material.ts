@@ -16,7 +16,7 @@ import { FrontSide, MeshStandardNodeMaterial, type Node } from 'three/webgpu';
 import type { EnvelopeAttributes } from '../../sim/envelope/envelope-scope.ts';
 import { grammars, type HistoricParams, MaterialRole as Role } from '../../sim/grammars/index.ts';
 import type { EnvelopeOverrides } from './facade-overrides.ts';
-import type { FacadeShading } from './facade-shading.ts';
+import { type FacadeShading, INSTANCE_TONE } from './facade-shading.ts';
 import { distantCell } from './historic-distant.ts';
 import { glazing } from './historic-glass.ts';
 import { masonry, pixelWidths, rgb, roofing } from './historic-masonry.ts';
@@ -26,8 +26,6 @@ type Tone = Node<'vec3'>;
 
 /** `(role, drift, phase, visibility)` written by the grammar's mesh writer. */
 const meta = attribute<'vec4'>('matMeta', 'vec4');
-/** Per-instance warmth of an `EnvelopeSet` placement; negative keeps the authored warmth. */
-export const INSTANCE_WARMTH = 'instanceWarmth';
 
 /**
  * Opaque and glass materials of one historic Envelope or `EnvelopeSet` prototype. `warmth`,
@@ -51,11 +49,11 @@ export class HistoricShading implements FacadeShading {
 	/**
 	 * Creates the relief material with independent uniforms per prototype.
 	 *
-	 * @param instanced - Read `instanceWarmth` per instance and shade `Role.glass` in `opaque`,
+	 * @param instanced - Read `instanceTone` per instance and shade `Role.glass` in `opaque`,
 	 * so one instanced draw covers relief and glazing.
 	 */
 	constructor(instanced = false) {
-		const placed = attribute<'float'>(INSTANCE_WARMTH, 'float');
+		const placed = attribute<'float'>(INSTANCE_TONE, 'float');
 		const warmth = instanced
 			? select(placed.lessThan(0), this.warmth, placed.add(this.warmthShift).clamp())
 			: this.warmth;

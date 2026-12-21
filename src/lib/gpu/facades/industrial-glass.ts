@@ -1,0 +1,161 @@
+/** Industrial glazing and door patterns from normalized pane UVs and metric opening sizes. */
+
+import {
+	cameraPosition,
+	color,
+	cross,
+	Fn,
+	floor,
+	fwidth,
+	hash,
+	mix,
+	normalWorldGeometry,
+	positionLocal,
+	positionWorld,
+	smoothstep,
+	uv,
+	vec2,
+	vec3
+} from 'three/tsl';
+import { DoubleSide, MeshStandardNodeMaterial, type Node } from 'three/webgpu';
+import { INDUSTRIAL_PANE as Pane } from '../../sim/grammars/industrial/industrial-surfaces.ts';
+import { hashSalt, seam } from './facade-surface.ts';
+
+type Scalar = Node<'float'>;
+type Tone = Node<'vec3'>;
+
+/** Albedo, reflection and physical channels of one glazed opening. */
+interface GlassLook {
+	readonly color: Tone;
+	readonly emission: Tone;
+	readonly roughness: Scalar;
+	readonly metalness: Scalar;
+}
+
+const ARCH_SPRING = 0.65;
+const PANE_OPACITY = 0.28;
+const SKY_HORIZON = color(0xb0cadb).rgb;
+const SKY_ZENITH = color(0x7ca6bf).rgb;
+const COOL_ROOM = color(0x2d4252).rgb;
+const WARM_ROOM = color(0xe4b472).rgb;
+
+/** Computes pane mullions and rim before role branching, with derivatives in uniform flow. */
+export function frameMask(meta: Node<'vec4'>): Scalar {
+	const pane = uv();
+	const size = meta.yz.max(0.01);
+	const metric = pane.mul(size);
+	const pixel = fwidth(metric).toVar();
+	const grid = pane.mul(size.div(vec2(0.68, 0.62)).round().max(1));
+	const gridPixel = fwidth(grid).toVar();
+	const arch = vec2(pane.x.mul(2).sub(1), pane.y.sub(ARCH_SPRING).div(1 - ARCH_SPRING));
+	const round = pane.sub(0.5).mul(2);
+	const archBars = radialBars(arch);
+	const roundBars = radialBars(round);
+	const bars = seam(grid.x, gridPixel.x, 1, 0.065).max(seam(grid.y, gridPixel.y, 1, 0.065));
+	const rim = metric.min(size.sub(metric));
+	const rectEdge = rim.x.min(rim.y);
+	const roundEdge = round.length().oneMinus().mul(size.x.min(size.y)).mul(0.5);
+	const archEdge = arch
+		.length()
+		.oneMinus()
+		.mul(size.x.mul(0.5).min(size.y.mul(1 - ARCH_SPRING)));
+	const archTop = pane.y.greaterThan(ARCH_SPRING);
+	const springBar = seam(metric.y.sub(size.y.mul(ARCH_SPRING)), pixel.y, 10, 0.07);
+	const arched = archTop.select(archBars, bars).max(springBar);
+	const curvedEdge = archTop.select(archEdge, rectEdge);
+	const isRound = meta.w.equal(Pane.round);
+	const isArch = meta.w.equal(Pane.arch);
+	const edge = isRound.select(roundEdge, isArch.select(curvedEdge, rectEdge));
+	const muntins = isRound.select(roundBars, isArch.select(arched, bars));
+	const rimMask = smoothstep(0.06, pixel.x.max(pixel.y).add(0.075), edge).oneMinus();
+	return muntins.max(rimMask);
+}
+
+/** Opaque glass uses a recessed room and emissive sky reflection under reveal shadows. */
+export function parallaxGlass(
+	meta: Node<'vec4'>,
+	seed: Scalar,
+	tint: Tone,
+	frame: Tone,
+	mask: Scalar
+): GlassLook {
+	const { normal, view, fresnel, sky } = glassView();
+	const room = interiorRoom(meta.yz, normal, view, seed);
+	const reflection = mix(tint, sky, 0.55);
+	return {
+		color: mix(mix(room, reflection, fresnel.mul(0.75).add(0.12)), frame, mask),
+		emission: sky.mul(fresnel.mul(0.36)).add(room.mul(0.24)).mul(mask.oneMinus()),
+		roughness: mix(0.12, 0.67, mask),
+		metalness: mix(0.27, 0.5, mask)
+	};
+}
+
+/** Real clear glass for individual envelopes, with solid steel mullions and live palette colors. */
+export function clearGlass(meta: Node<'vec4'>, tint: Tone, frame: Tone): MeshStandardNodeMaterial {
+	const material = new MeshStandardNodeMaterial({
+		side: DoubleSide,
+		transparent: true,
+		depthWrite: false
+	});
+	const mask = Fn(() => frameMask(meta))().toVar();
+	const { fresnel, sky } = glassView();
+	material.colorNode = mix(mix(tint.mul(0.85), sky, fresnel.mul(0.75).add(0.15)), frame, mask);
+	material.emissiveNode = sky.mul(fresnel.mul(0.42)).mul(mask.oneMinus());
+	material.opacityNode = mix(mix(PANE_OPACITY, 0.78, fresnel), 1, mask);
+	material.roughnessNode = mix(0.08, 0.66, mask);
+	material.metalnessNode = mix(0.18, 0.5, mask);
+	return material;
+}
+
+/** Slatted metal leaves with a solid perimeter frame, using an unconditional UV derivative. */
+export function slattedDoor(meta: Node<'vec4'>, metal: Tone, frame: Tone): Tone {
+	const size = meta.yz.max(0.01);
+	const metric = uv().mul(size);
+	const pixel = fwidth(metric).toVar();
+	const rim = metric.min(size.sub(metric));
+	const edge = smoothstep(0.07, pixel.x.max(pixel.y).add(0.09), rim.x.min(rim.y)).oneMinus();
+	const slats = seam(metric.y, pixel.y, 0.14, 0.024);
+	return mix(metal.mul(mix(1.5, 0.72, slats)), frame, edge);
+}
+
+function radialBars(centered: Node<'vec2'>): Scalar {
+	const radius = centered.length();
+	const angle = centered.y
+		.atan(centered.x)
+		.div(Math.PI * 2)
+		.add(0.5);
+	const angularPixel = fwidth(angle).toVar();
+	const radialPixel = fwidth(radius).toVar();
+	return seam(angle, angularPixel, 1 / 8, 0.012).max(seam(radius, radialPixel, 0.5, 0.045));
+}
+
+function glassView() {
+	const normal = normalWorldGeometry;
+	const view = cameraPosition.sub(positionWorld).normalize();
+	const fresnel = normal.dot(view).abs().clamp().oneMinus().pow(2.4);
+	const sky = mix(SKY_HORIZON, SKY_ZENITH, uv().y.mul(0.55).add(normal.y.mul(0.35)).clamp());
+	return { normal, view, fresnel, sky };
+}
+
+function interiorRoom(size: Node<'vec2'>, normal: Tone, view: Tone, seed: Scalar): Tone {
+	const horizontal = cross(vec3(0, 1, 0), normal);
+	const tangent = normal.y
+		.abs()
+		.greaterThan(0.999)
+		.select(vec3(1, 0, 0), horizontal)
+		.normalize();
+	const up = cross(normal, tangent).normalize();
+	const facing = normal.dot(view).max(0.18);
+	const ray = vec2(view.dot(tangent), view.dot(up)).negate().div(facing);
+	const roomSize = size.max(0.8);
+	const origin = uv().mul(roomSize);
+	const far = mix(origin, roomSize.sub(origin), smoothstep(-0.001, 0.001, ray));
+	const travel = far.div(ray.abs().max(0.001));
+	const backWall = smoothstep(3.2, 3.6, travel.x.min(travel.y));
+	const sideWall = smoothstep(-0.08, 0.08, travel.y.sub(travel.x));
+	const floorLight = mix(0.85, 0.38, smoothstep(-0.01, 0.01, ray.y));
+	const cell = floor(positionLocal.mul(vec3(0.35, 0.3, 0.35)));
+	const roomKey = cell.dot(vec3(73, 193, 37)).add(hashSalt(seed));
+	const roomTone = mix(COOL_ROOM, WARM_ROOM, hash(roomKey).mul(0.62).add(0.13));
+	return roomTone.mul(mix(floorLight, 0.96, sideWall)).mul(mix(1, 0.62, backWall));
+}

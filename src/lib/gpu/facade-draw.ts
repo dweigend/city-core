@@ -22,6 +22,7 @@ import { buildAxisGeometry } from './envelope-view-parts.ts';
 import type { FacadeShading } from './facades/facade-shading.ts';
 import { FacadeStream } from './facades/facade-stream.ts';
 import { HistoricShading } from './facades/historic-material.ts';
+import { IndustrialShading } from './facades/industrial-material.ts';
 
 /** Guide line materials shared with the discrete Envelope draws. */
 export interface FacadeLineMaterials {
@@ -33,6 +34,10 @@ export interface FacadeLineMaterials {
 export interface FacadeKind {
 	readonly build: (envelope: Envelope, options?: FacadeBuildOptions) => FacadeMesh;
 	readonly parameters: Readonly<Record<string, FacadeParameterDescriptor>>;
+	/** Which buffers or uniforms depend on the seed. Defaults to geometry. */
+	readonly seedCadence?: 'geometry' | 'uniform';
+	/** Adapts authored parameters to a single opaque instanced stream. */
+	readonly instancedParams?: (params: EnvelopeAttributes) => EnvelopeAttributes;
 	/** `instanced` shading reads per-instance attributes and shades glazing in `opaque`. */
 	readonly createShading: (instanced: boolean) => FacadeShading;
 }
@@ -43,6 +48,13 @@ const FACADES: Readonly<Record<string, FacadeKind>> = Object.freeze({
 		build: grammars.historic.build,
 		parameters: grammars.historic.parameters,
 		createShading: (instanced) => new HistoricShading(instanced)
+	},
+	industrial: {
+		build: grammars.industrial.build,
+		parameters: grammars.industrial.parameters,
+		seedCadence: 'uniform',
+		instancedParams: (params) => ({ ...params, glass: 'parallax' }),
+		createShading: (instanced) => new IndustrialShading(instanced)
 	}
 });
 
@@ -79,28 +91,26 @@ export class FacadeDraw {
 		this.shading = this.kind.createShading(false);
 		this.opaque = new FacadeStream(this.shading.opaque);
 		this.glass = new FacadeStream(this.shading.glass);
+		this.glass.mesh.castShadow = !this.shading.glass.transparent;
 		this.group.add(this.opaque.mesh, this.glass.mesh);
 		stage.add(this.group);
 	}
 
-	/** Scene cadence: rebuilds geometry only when roots, seed or a structural param changed. */
+	/** Scene cadence: rebuilds geometry only when roots or a geometry-dependent input changed. */
 	sync(node: Envelope): void {
-		this.shading.setValues(node.params);
-		const rootsChanged = node.roots !== this.roots;
-		const structural =
-			rootsChanged ||
-			node.seed !== this.seed ||
-			structuralChange(this.kind, node.params, this.params);
-		this.params = node.params;
-		if (!structural) return;
-		this.roots = node.roots;
-		this.seed = node.seed;
-		if (rootsChanged) this.replaceGuides(node.roots);
+		const { roots, seed, params } = node;
+		this.shading.setValues(params, seed);
+		const rootsChanged = roots !== this.roots;
+		if (!needsFacadeRebuild(this.kind, rootsChanged, seed, this.seed, params, this.params)) return;
 		const mesh = this.kind.build(node);
 		const bounds = new Box3().setFromArray(mesh.opaque.positions);
 		bounds.union(new Box3().setFromArray(mesh.glass.positions));
 		this.opaque.write(mesh.opaque, bounds);
 		this.glass.write(mesh.glass, bounds);
+		if (rootsChanged) this.replaceGuides(roots);
+		this.roots = roots;
+		this.seed = seed;
+		this.params = params;
 	}
 
 	/** Frame cadence: draw switches and live uniforms, never vertex data. */
@@ -149,15 +159,19 @@ export function facadeKind(facade: string): FacadeKind {
 	throw new RangeError(`Unknown Envelope facade '${facade}'; expected one of: ${known}`);
 }
 
-/** True when a layout or geometry param differs; uniform params never rebuild. */
-export function structuralChange(
+/** True when roots or a geometry-dependent input changed. */
+export function needsFacadeRebuild(
 	kind: FacadeKind,
+	rootsChanged: boolean,
+	seed: number,
+	lastSeed: number | undefined,
 	params: EnvelopeAttributes,
-	last: EnvelopeAttributes | undefined
+	lastParams: EnvelopeAttributes | undefined
 ): boolean {
+	if (rootsChanged || (kind.seedCadence !== 'uniform' && seed !== lastSeed)) return true;
 	const { parameters } = kind;
 	return Object.keys(parameters).some(
-		(key) => parameters[key].cadence !== 'uniform' && params[key] !== last?.[key]
+		(key) => parameters[key].cadence !== 'uniform' && params[key] !== lastParams?.[key]
 	);
 }
 

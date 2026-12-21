@@ -13,11 +13,10 @@ import type { Envelope } from '../sim/envelope/envelope.ts';
 import { reliefBounds } from '../sim/envelope/envelope-placement.ts';
 import type { EnvelopeAttributes, Scope } from '../sim/envelope/envelope-scope.ts';
 import type { FacadeLod } from '../sim/grammars/index.ts';
-import { type FacadeKind, facadeKind, structuralChange } from './facade-draw.ts';
+import { type FacadeKind, facadeKind, needsFacadeRebuild } from './facade-draw.ts';
 import type { EnvelopeOverrides } from './facades/facade-overrides.ts';
-import type { FacadeShading } from './facades/facade-shading.ts';
+import { type FacadeShading, INSTANCE_TONE } from './facades/facade-shading.ts';
 import { upload, writeFacade } from './facades/facade-stream.ts';
-import { INSTANCE_WARMTH } from './facades/historic-material.ts';
 
 /** One retained batch. Geometry and instance data become dirty independently. */
 interface Batch {
@@ -75,10 +74,16 @@ export class PrototypeDraw {
 	 * @returns Whether any visible LOD needs rebuilding, even with a still camera.
 	 */
 	sync(prototype: Envelope, params: EnvelopeAttributes, capacity: number): boolean {
-		this.shading.setValues(params);
+		this.shading.setValues(params, prototype.seed);
 		const resized = prototype.roots !== this.roots;
-		const structural =
-			resized || prototype.seed !== this.seed || structuralChange(this.kind, params, this.params);
+		const structural = needsFacadeRebuild(
+			this.kind,
+			resized,
+			prototype.seed,
+			this.seed,
+			params,
+			this.params
+		);
 		this.source = prototype;
 		this.roots = prototype.roots;
 		this.seed = prototype.seed;
@@ -146,7 +151,11 @@ export class PrototypeDraw {
 
 	private build(batch: Batch): void {
 		if (!this.source) return;
-		const { opaque, glass } = this.kind.build(this.source, { lod: batch.lod, params: this.params });
+		const params =
+			this.kind.instancedParams && this.params
+				? this.kind.instancedParams(this.params)
+				: this.params;
+		const { opaque, glass } = this.kind.build(this.source, { lod: batch.lod, params });
 		const { geometry } = batch.mesh;
 		writeFacade(geometry, opaque, glass);
 		box.setFromArray(opaque.positions).union(glazing.setFromArray(glass.positions));
@@ -167,7 +176,7 @@ export class PrototypeDraw {
 			const placements = new Int32Array(capacity);
 			const tones = new InstancedBufferAttribute(new Float32Array(capacity), 1);
 			const mesh = new InstancedMesh(new BufferGeometry(), this.shading.opaque, capacity);
-			mesh.geometry.setAttribute(INSTANCE_WARMTH, tones);
+			mesh.geometry.setAttribute(INSTANCE_TONE, tones);
 			mesh.frustumCulled = mesh.castShadow = false;
 			mesh.receiveShadow = true;
 			mesh.count = 0;
