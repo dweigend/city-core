@@ -4,11 +4,13 @@ import type { Vector3 } from 'three/src/math/Vector3.js';
 import { claimRun, preferredLevels, type TierComponents } from './industrial-bands.ts';
 import type { IndustrialMembers } from './industrial-members.ts';
 import type { IndustrialParams } from './industrial-params.ts';
-import { runEnds, section, UP } from './industrial-sections.ts';
+import { ringTruss, TRUSS } from './industrial-ring-truss.ts';
+import { section, UP, type WallEdge } from './industrial-sections.ts';
+import { flushFrame } from './industrial-sweeps.ts';
 
 const BELT_DEPTH = 1.15;
-
-/** Emits a steel truss with near-view webbing and lower-detail primary chords. */
+const EXO_REACH = 0.93;
+/** Emits a flush steel truss: full-width chords, posts between them and mirror-symmetric webs. */
 export function warrenTruss(
 	members: IndustrialMembers,
 	start: Vector3,
@@ -16,20 +18,12 @@ export function warrenTruss(
 	depth: number,
 	accent = false
 ): void {
-	const side = UP.clone().cross(end.clone().sub(start)).normalize();
+	const panels = 2 * Math.max(1, Math.min(8, Math.round(start.distanceTo(end) / 3.2)));
 	const raised = (point: Vector3) => point.clone().addScaledVector(UP, depth);
-	const tone = accent ? 'accent' : 'metal';
-	members.box(start, end, side, [0.15, 0.15], tone);
-	members.box(raised(start), raised(end), side, [0.15, 0.15], tone);
-	members.box(start, raised(start), side, [0.1, 0.1], tone);
-	members.box(end, raised(end), side, [0.1, 0.1], tone);
-	if (members.lod !== 0) return;
-	const panels = Math.max(1, Math.min(16, Math.round(start.distanceTo(end) / 1.6)));
-	for (let i = 0; i < panels; i++) {
-		const a = start.clone().lerp(end, i / panels);
-		const b = start.clone().lerp(end, (i + 1) / panels);
-		members.box(i % 2 ? raised(a) : a, i % 2 ? b : raised(b), side, [0.09, 0.09], tone);
-	}
+	flushFrame(members, [start, end], [raised(start), raised(end)], TRUSS, [
+		panels,
+		accent ? 'accent' : 'metal'
+	]);
 }
 
 /** Places trusses into free bands, or onto the selected roof for overhead modes. */
@@ -51,7 +45,7 @@ export function emitTruss(
 }
 
 function emitBelt(context: TierComponents, catwalk: number | undefined): void {
-	const { tier, members } = context;
+	const { tier } = context;
 	const opposite =
 		catwalk !== undefined && catwalk > (tier.volume.bottomY + tier.volume.topY) / 2 ? 0 : 1;
 	const result = claimRun(context, preferredLevels(tier, opposite), (y) => ({
@@ -61,57 +55,25 @@ function emitBelt(context: TierComponents, catwalk: number | undefined): void {
 		far: BELT_DEPTH + 0.23
 	}));
 	if (!result) return;
-	for (const edge of result.edges) {
-		const wall = section(tier, edge, result.y);
-		const [start, end] = runEnds(wall, BELT_DEPTH, 0.5, (neighbor) => result.edges.has(neighbor));
-		warrenTruss(members, start, end, 1.12);
-		for (const u of [0.24, 0.76])
-			members.box(wall.point(u), start.clone().lerp(end, u), UP, [0.13, 0.13]);
-	}
+	const levels = [result.y + TRUSS.chord / 2, result.y + 1.12];
+	ringTruss(context, { edges: result.edges, levels, reach: BELT_DEPTH, panel: 1.6, tieAll: false });
 }
 
 function emitExoskeleton(context: TierComponents): void {
-	for (const [edge, role] of context.tier.edgeRoles.entries()) {
-		if (role !== 'party') emitExoCourses(context, edge);
-	}
-}
-
-function emitExoCourses({ tier, members, occupancy }: TierComponents, edge: number): void {
-	const { tierIndex } = tier.volume;
-	for (let i = 1; i < tier.storeys.length; i++) {
-		const lower = section(tier, edge, tier.storeys[i - 1]);
-		const upper = section(tier, edge, tier.storeys[i]);
-		if (Math.min(lower.width, upper.width) < 0.6 || upper.y - lower.y < 0.28) continue;
-		if (
-			!occupancy.claimBands(tierIndex, edge, [
-				{
-					bottom: lower.y,
-					top: upper.y,
-					near: 0,
-					far: 1.12
-				}
-			])
-		)
-			continue;
-		emitExoBay(members, lower, upper);
-	}
-}
-
-function emitExoBay(
-	members: IndustrialMembers,
-	lower: ReturnType<typeof section>,
-	upper: ReturnType<typeof section>
-): void {
-	const reach = 0.93;
-	const bottomLeft = lower.point(0.14, reach);
-	const bottomRight = lower.point(0.86, reach);
-	const topLeft = upper.point(0.14, reach);
-	const topRight = upper.point(0.86, reach);
-	members.box(bottomLeft, topLeft, lower.tangent, [0.15, 0.15]);
-	members.box(bottomRight, topRight, lower.tangent, [0.15, 0.15]);
-	members.box(topLeft, topRight, UP, [0.15, 0.15]);
-	members.box(bottomLeft, lower.point(0.14), UP, [0.12, 0.12]);
-	if (members.lod === 0) members.box(bottomLeft, topRight, upper.outward, [0.1, 0.1]);
+	const { tier, occupancy } = context;
+	const { tierIndex, bottomY, topY } = tier.volume;
+	const levels = tier.storeys.filter((y) =>
+		tier.edgeRoles.every((role, edge) => role === 'party' || section(tier, edge, y).width >= 0.6)
+	);
+	if (levels.length < 2) return;
+	const band = { bottom: levels[0], top: levels[levels.length - 1], near: 0, far: 1.12 };
+	const edges = tier.edgeRoles.flatMap((role, edge) =>
+		role !== 'party' && occupancy.claimBands(tierIndex, edge, [band]) ? [edge] : []
+	);
+	const half = TRUSS.chord / 2;
+	const chords = levels.map((y) => Math.min(topY - half, Math.max(bottomY + half, y)));
+	const run = { edges: new Set(edges), levels: chords, reach: EXO_REACH, panel: 3.2 };
+	ringTruss(context, { ...run, tieAll: true });
 }
 
 function emitRoofFrame({ tier, members, occupancy }: TierComponents, gantry: boolean): void {
@@ -133,16 +95,17 @@ function emitRoofFrame({ tier, members, occupancy }: TierComponents, gantry: boo
 			])
 		)
 			continue;
-		const reach = gantry ? 1.35 : -0.34;
-		const a = wall.point(0.17, reach).addScaledVector(UP, 1.55);
-		const b = wall.point(0.83, reach).addScaledVector(UP, 1.55);
-		warrenTruss(members, a, b, gantry ? 0.88 : 1.24, gantry);
-		for (const u of [0.17, 0.83])
-			members.box(
-				wall.point(u, -0.36),
-				wall.point(u, reach).addScaledVector(UP, 1.55),
-				wall.tangent,
-				[0.2, 0.2]
-			);
+		roofFrameBay(members, wall, gantry);
+	}
+}
+
+/** One symmetric roof truss on two legs that stop under its bottom chord. */
+function roofFrameBay(members: IndustrialMembers, wall: WallEdge, gantry: boolean): void {
+	const reach = gantry ? 1.35 : -0.34;
+	const heads = [0.17, 0.83].map((u) => wall.point(u, reach).addScaledVector(UP, 1.55));
+	warrenTruss(members, heads[0], heads[1], gantry ? 0.88 : 1.24, gantry);
+	for (const [i, u] of [0.17, 0.83].entries()) {
+		const top = heads[i].clone().addScaledVector(UP, -TRUSS.chord / 2);
+		members.box(wall.point(u, -0.36), top, wall.tangent, [0.2, 0.2]);
 	}
 }

@@ -49,24 +49,28 @@ export class IndustrialMembers {
 		this.prism(translate(offsets, start), translate(offsets, end), tone, kind);
 	}
 
+	/** Extrudes matching quadrilateral sections through stations, capping only the two open ends. */
+	sweep(rings: readonly Ring[], tone: IndustrialTone, kind: 'steel' | 'slab' = 'slab'): void {
+		if (rings.length < 2 || !rings.every((ring) => this.fits(ring))) return;
+		const finish = kind === 'slab' ? INDUSTRIAL_FINISH.matte : INDUSTRIAL_FINISH.steel;
+		const meta = surfaceMeta(tone, finish);
+		const centers = rings.map(center);
+		const last = rings.length - 1;
+		this.mesh.quad(quad(rings[0]), xyz(centers[0].clone().sub(centers[1])), meta);
+		this.mesh.quad(quad(rings[last]), xyz(centers[last].clone().sub(centers[last - 1])), meta);
+		for (let s = 1; s <= last; s++) {
+			const middle = centers[s - 1].clone().lerp(centers[s], 0.5);
+			for (let i = 0; i < 4; i++) {
+				const next = (i + 1) % 4;
+				const points = [rings[s - 1][i], rings[s - 1][next], rings[s][next], rings[s][i]];
+				this.mesh.quad(quad(points), xyz(center(points).sub(middle)), meta);
+			}
+		}
+	}
+
 	/** Extrudes a quadrilateral between two matching sections with flat face normals. */
 	prism(lower: Ring, upper: Ring, tone: IndustrialTone, kind: 'steel' | 'slab' = 'slab'): void {
-		if (!this.fits(lower) || !this.fits(upper)) return;
-		const meta = surfaceMeta(
-			tone,
-			kind === 'slab' ? INDUSTRIAL_FINISH.matte : INDUSTRIAL_FINISH.steel
-		);
-		const start = center(lower);
-		const end = center(upper);
-		const axis = end.clone().sub(start);
-		this.mesh.quad(quad(lower), xyz(axis.clone().negate()), meta);
-		this.mesh.quad(quad(upper), xyz(axis), meta);
-		const middle = start.lerp(end, 0.5);
-		for (let i = 0; i < 4; i++) {
-			const next = (i + 1) % 4;
-			const points = [lower[i], lower[next], upper[next], upper[i]];
-			this.mesh.quad(quad(points), xyz(center(points).sub(middle)), meta);
-		}
+		this.sweep([lower, upper], tone, kind);
 	}
 
 	/** Emits a smooth cylinder or cone with independently flat end caps. */
