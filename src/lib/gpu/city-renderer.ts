@@ -105,7 +105,7 @@ export class CityRenderer {
 		this.dirty = true;
 	}
 
-	/** Defaults to true. Disable for static facade studies to reuse shadows across camera moves. */
+	/** Defaults to true. Disable for static facade studies (tracks envelope/facade casters only). */
 	get autoUpdateShadows(): boolean {
 		return this.sun.shadow.autoUpdate;
 	}

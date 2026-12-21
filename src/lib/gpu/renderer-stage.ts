@@ -6,7 +6,11 @@ import type { PavingMaterial } from './paving-material.ts';
 import { attachSmoothShadow } from './shadow-filter.ts';
 
 /** Stage-owned resources released by CityRenderer. */
-export type Disposable = THREE.BufferGeometry | THREE.Material | THREE.DirectionalLight;
+export type Disposable =
+	| THREE.BufferGeometry
+	| THREE.Material
+	| THREE.DirectionalLight
+	| { dispose(): void };
 
 interface CanvasSize {
 	/** Fallback drawing surface in CSS pixels for a container without layout. */
@@ -135,8 +139,9 @@ function buildLights(): StageGroup & { readonly sun: THREE.DirectionalLight } {
 	sun.shadow.bias = light.shadowBias;
 	sun.shadow.normalBias = light.shadowNormalBias;
 	attachSmoothShadow(sun);
+	const sunShadow = shadow(sun);
 	// A PCF comparison uses implicit derivatives, including at the shadow frustum edge.
-	Object.assign(sun.shadow, { shadowNode: uniformFlow(shadow(sun)) });
+	Object.assign(sun.shadow, { shadowNode: uniformFlow(sunShadow) });
 	const shadowCamera = sun.shadow.camera;
 	shadowCamera.near = light.shadowNear;
 	shadowCamera.far = light.shadowFar;
@@ -147,7 +152,11 @@ function buildLights(): StageGroup & { readonly sun: THREE.DirectionalLight } {
 
 	const rim = new THREE.DirectionalLight(light.rimColor, light.rimIntensity);
 	rim.position.set(...light.rimPosition);
-	return { group: new THREE.Group().add(hemisphere, sun, rim), sun, disposables: [sun, rim] };
+	return {
+		group: new THREE.Group().add(hemisphere, sun, rim),
+		sun,
+		disposables: [sunShadow, sun, rim]
+	};
 }
 
 interface FlatGround extends StageGroup {

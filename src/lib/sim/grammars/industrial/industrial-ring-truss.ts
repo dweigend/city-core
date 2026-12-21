@@ -103,8 +103,8 @@ function ringNodes(
 	const last = ends[1] ? 1 : 1 - inset;
 	return Array.from({ length: panels + 1 }, (_, i) => {
 		const u = first + ((last - first) * i) / panels;
-		if (u === 0 || u === 1) {
-			const vertex = u === 0 ? edge : wall.next;
+		if ((i === 0 && ends[0]) || (i === panels && ends[1])) {
+			const vertex = i === 0 ? edge : wall.next;
 			return atHeight(mitreOffset(wall.ring, vertex, run.reach, tier.reference), y);
 		}
 		return wall.point(u, run.reach);

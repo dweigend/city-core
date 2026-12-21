@@ -157,12 +157,14 @@ function diagridSections(
 ): MemberSection[] {
 	const run = Math.abs(to - from) * edgeWidth(tier.reference, edge);
 	const across = width * Math.hypot(1, run / (top - bottom));
-	const shift = (y: number) => (Math.sign(to - from) * across) / 2 / section(tier, edge, y).width;
-	const start = from + shift(bottom);
-	const end = to - shift(top);
-	return stations.map((y) => {
+	const span = Math.abs(to - from);
+	return stations.flatMap((y) => {
+		const wall = section(tier, edge, y);
+		if (wall.width < 0.16) return [];
 		const t = (y - bottom) / (top - bottom);
-		return edgeSection(tier, edge, start + (end - start) * t, y, [across, back, front]);
+		const shift = Math.min(span * 0.45, (across * 0.5) / wall.width);
+		const offset = Math.sign(to - from) * shift * (1 - 2 * t);
+		return [edgeSection(tier, edge, from + (to - from) * t + offset, y, [across, back, front])];
 	});
 }
 
