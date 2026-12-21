@@ -9,6 +9,7 @@ import { MeshStandardNodeMaterial, ShapeUtils, Vector2 } from 'three/webgpu';
 import type { BuildingTier, CityUnit } from '../sim/city/massing.ts';
 import { edges, type Point, type Ring } from '../sim/grid/planar-geometry.ts';
 import type { Port, PortKind } from '../sim/ports.ts';
+import type { FlowView } from './flow-view.ts';
 import { pigment, type Triangles } from './triangle-batch.ts';
 
 const unitPalette = {
@@ -29,24 +30,44 @@ const portPalette: Record<PortKind, number> = {
 	core: pigment(0x8852a8)
 };
 
-/** Emits all stepped tiers of one CPU CityUnit at its exact world elevations. */
-export function unitSolid(unit: CityUnit): Triangles {
-	const record: Triangles = { positions: [], paint: [] };
-	for (const tier of unit.tiers) {
-		emitTier(record, unit, tier);
+/** Building and port records, addressed by block index. */
+export interface BuildingSolids {
+	readonly units: Map<number, Triangles>;
+	/** Street ports follow under the first index after the last block. */
+	readonly ports: Map<number, Triangles>;
+}
+
+/** Packs one record per requested block, so a local edit rewrites only its own blocks. */
+export function buildingSolids(
+	{ city, plan, blocks }: FlowView,
+	cells: Iterable<number>
+): BuildingSolids {
+	const units = new Map<number, Triangles>();
+	const ports = new Map<number, Triangles>();
+	for (const cell of cells) {
+		units.set(cell, emptyRecord());
+		ports.set(cell, emptyRecord());
 	}
-	return record;
+	const portsByUnit = new Map<string, Triangles | undefined>();
+	for (const unit of city?.units ?? []) {
+		const record = units.get(unit.cell);
+		if (record) emitUnit(record, unit);
+		portsByUnit.set(unit.key, ports.get(unit.cell));
+	}
+	for (const port of city?.ports ?? []) {
+		const record = portsByUnit.get(port.unit);
+		if (record) emitPort(record, port);
+	}
+	const street = emptyRecord();
+	for (const port of plan.ports) emitPort(street, port);
+	ports.set(blocks.length, street);
+	return { units, ports };
 }
 
 /** Emits one directional docking plate for a single Port (or vertical core marker). */
 export function portSolid(port: Port): Triangles {
-	const record: Triangles = { positions: [], paint: [] };
-	const color = portPalette[port.kind];
-	if (port.kind === 'core') {
-		emitCoreMarker(record, port, color);
-		return record;
-	}
-	emitDirectionalPlate(record, port, color);
+	const record = emptyRecord();
+	emitPort(record, port);
 	return record;
 }
 
@@ -55,6 +76,21 @@ export function unitMaterial(): MeshStandardNodeMaterial {
 	const material = new MeshStandardNodeMaterial({ flatShading: true, roughness: 1, fog: false });
 	material.colorNode = attribute('paint', 'vec4').rgb;
 	return material;
+}
+
+function emptyRecord(): Triangles {
+	return { positions: [], paint: [] };
+}
+
+function emitPort(record: Triangles, port: Port): void {
+	const color = portPalette[port.kind];
+	if (port.kind === 'core') emitCoreMarker(record, port, color);
+	else emitDirectionalPlate(record, port, color);
+}
+
+/** Emits all stepped tiers at their exact world elevations. */
+function emitUnit(record: Triangles, unit: CityUnit): void {
+	for (const tier of unit.tiers) emitTier(record, unit, tier);
 }
 
 function emitTier(record: Triangles, unit: CityUnit, tier: BuildingTier): void {

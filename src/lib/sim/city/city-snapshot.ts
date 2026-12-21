@@ -7,10 +7,10 @@ import type { Port } from '../ports.ts';
 import type { Space } from '../space/space.ts';
 import type { SpaceComplex } from '../space/space-complex.ts';
 import { freezeSet } from '../value-validation.ts';
+import { buildMassing, type Massing } from './block-massing.ts';
 import { blockAt, type CityBlock, civicSquares, vacant } from './blocks.ts';
 import type { BlockOverrides, CityMassingInputs } from './city-options.ts';
-import { buildCityUnits, type CityUnit } from './massing.ts';
-import { buildUnitPorts } from './unit-ports.ts';
+import type { CityUnit } from './massing.ts';
 
 /** Changes relative to the preceding snapshot of this City. */
 export interface CityChanges {
@@ -60,6 +60,7 @@ export class CityCache {
 	private last?: CitySnapshot;
 	private overrides?: BlockOverrides;
 	private massing?: CityMassingInputs;
+	private buildings?: Massing;
 
 	/** Keeps resident journeys and all unaffected blocks stable as a scope moves or clears. */
 	read(
@@ -80,13 +81,14 @@ export class CityCache {
 		const original = full || !this.original ? survey(base, complex, space) : this.original;
 		const changes = changedCells(base, plan, overrides, previous, this.overrides);
 		const blocks = fitEdits(original, plan, overrides, changes, previous, space);
-		const floorHeight = space?.floorHeight ?? massing?.floorHeight ?? 4;
-		const units = massing
-			? buildCityUnits(blocks, plan.lands, massing, seed, floorHeight)
-			: emptyUnits;
-		const ports = massing
-			? buildUnitPorts(units, base.routes.source.surface, floorHeight)
-			: emptyPorts;
+		const rules = massing && {
+			...massing,
+			seed,
+			floorHeight: space?.floorHeight ?? massing.floorHeight
+		};
+		const { surface } = base.routes.source;
+		const reusable = previous && this.buildings;
+		this.buildings = buildMassing(blocks, plan.lands, rules, surface, reusable);
 		this.original = original;
 		this.overrides = overrides;
 		this.massing = massing;
@@ -98,8 +100,8 @@ export class CityCache {
 			changes,
 			revision: (this.last?.revision ?? 0) + 1,
 			blocks,
-			units,
-			ports,
+			units: this.buildings.units,
+			ports: this.buildings.ports,
 			squares: original.squares,
 			remnants: original.remnants
 		});
@@ -174,6 +176,3 @@ function changedCells(
 function ownRole(overrides: BlockOverrides | undefined, key: string) {
 	return overrides && Object.hasOwn(overrides, key) ? overrides[key] : undefined;
 }
-
-const emptyUnits: readonly CityUnit[] = Object.freeze([]);
-const emptyPorts: readonly Port[] = Object.freeze([]);

@@ -13,7 +13,6 @@ import {
 	type Point,
 	type Ring
 } from '../grid/planar-geometry.ts';
-import type { Landmass } from '../paths/landmasses.ts';
 import { hashSeed, rng } from '../seeded-random.ts';
 import { halfPlane } from './block-inset.ts';
 import type { CityBlock } from './blocks.ts';
@@ -56,40 +55,23 @@ export interface CityUnit {
 }
 
 const minArea = 28;
+const noUnits: readonly CityUnit[] = Object.freeze([]);
 
-/** Derives all CPU building units from built CityBlocks using stable piece keys (A6). */
-export function buildCityUnits(
-	blocks: readonly CityBlock[],
-	lands: readonly Landmass[],
-	massing: CityMassingInputs,
-	seed: number,
-	floorHeight: number
-): readonly CityUnit[] {
-	const cellLand = new Map<number, number>();
-	lands.forEach((land, index) => {
-		for (const cell of land.cells) cellLand.set(cell, index);
-	});
-	const units: CityUnit[] = [];
-	for (const block of blocks) {
-		if (block.role !== 'built') continue;
-		const landmass = cellLand.get(block.cell) ?? 0;
-		appendPieces(units, block, landmass, massing, seed, floorHeight);
-	}
-	return Object.freeze(units);
+/** Inputs shared by all units of one City. */
+export interface MassingRules extends CityMassingInputs {
+	readonly seed: number;
+	/** Resolved spacing of the shared floor planes in meters. */
+	readonly floorHeight: number;
 }
 
-function appendPieces(
-	units: CityUnit[],
+/** Derives the units of one built block, keyed by its stable piece order (A6). */
+export function buildBlockUnits(
 	block: CityBlock,
 	landmass: number,
-	massing: CityMassingInputs,
-	seed: number,
-	floorHeight: number
-): void {
-	for (let i = 0; i < block.pieces.length; i++) {
-		const unit = buildUnit(block, block.pieces[i], i, landmass, massing, seed, floorHeight);
-		if (unit) units.push(unit);
-	}
+	rules: MassingRules
+): readonly CityUnit[] {
+	if (block.role !== 'built') return noUnits;
+	return block.pieces.flatMap((piece, i) => buildUnit(block, piece, i, landmass, rules) ?? []);
 }
 
 function buildUnit(
@@ -97,23 +79,20 @@ function buildUnit(
 	piece: Ring,
 	pieceIndex: number,
 	landmass: number,
-	massing: CityMassingInputs,
-	seed: number,
-	floorHeight: number
+	{ seed, floorHeight, minFloors, maxFloors, setbacks }: MassingRules
 ): CityUnit | undefined {
 	if (Math.abs(area(piece)) < minArea) return undefined;
 	const key = `${block.key}#${pieceIndex}`;
 	const rand = rng(hashSeed(seed, 'CityUnit', key));
 	const groundFloor = Math.ceil(block.high / floorHeight);
-	const raw =
-		massing.minFloors + Math.floor(rand() * rand() * (massing.maxFloors - massing.minFloors + 1));
+	const raw = minFloors + Math.floor(rand() * rand() * (maxFloors - minFloors + 1));
 	const capped =
 		block.roofLimit === undefined
 			? raw
 			: Math.max(0, Math.min(raw, Math.floor(block.roofLimit / floorHeight) - groundFloor));
 	if (capped < 1) return undefined;
 	const topFloor = groundFloor + capped;
-	const tiers = buildTiers(piece, block.low, groundFloor, topFloor, floorHeight, massing.setbacks);
+	const tiers = buildTiers(piece, block.low, groundFloor, topFloor, floorHeight, setbacks);
 	const topTier = tiers[tiers.length - 1];
 	const span = Math.sqrt(Math.abs(area(topTier.ring)));
 	const tag = capped >= 8 ? 'tower' : unitBand(capped);
