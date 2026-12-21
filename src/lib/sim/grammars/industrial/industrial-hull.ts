@@ -21,9 +21,13 @@ interface CoursePlan {
 
 /** Semantic count of dressed wall faces, bays, courses and cutouts. */
 export interface HullCounts {
+	/** Exposed tier edges, excluding party walls. */
 	walls: number;
+	/** Sum of bay counts across exposed edges. */
 	bays: number;
+	/** Sum of storey counts across exposed edges. */
 	floors: number;
+	/** Cutouts with actual geometry, excluding procedural LOD 2 panes. */
 	openings: number;
 }
 
@@ -94,9 +98,7 @@ function planBays(
 	for (let bay = 0; bay < bays; bay++) {
 		const { tierIndex } = tier.volume;
 		const landing = occupancy.isLanding(tierIndex, edge, storey, bay);
-		const opening = planOpening(course, bay, params, landing);
-		const free = opening && occupancy.claimOpening(tierIndex, edge, storey, bay);
-		openings.push(free ? opening : null);
+		openings.push(planOpening(course, bay, params, landing));
 	}
 	return openings;
 }
@@ -111,6 +113,7 @@ function emitCourse(
 	const meta =
 		isGround(course) && params.zoning === 'plinth-gate' ? SurfaceMeta.plinth : SurfaceMeta.wall;
 	const clear = clearCourse(course, params);
+	const joined = streams.lod === 1 && course.tier.profile.length === 1 && uniformRow(openings);
 	let count = 0;
 	let start = 0;
 	for (let bay = 0; bay < openings.length; bay++) {
@@ -121,12 +124,26 @@ function emitCourse(
 		start = (bay + 1) / course.bays;
 		const louver = course.top === louverTop && opening.fill === 'glass';
 		const plan = louver ? { ...opening, fill: 'louver' as const } : opening;
-		emitOpening(streams, course, [left, start], plan, meta, clear && plan.fill === 'glass');
+		emitOpening(streams, course, { left, right: start, joined }, plan, meta, clear);
 		detail(course, plan);
 		count++;
 	}
 	if (start < 1) solidStrip(streams, course, [start, 1, 0, 1], meta);
 	return count;
+}
+
+/** Matching windows on an extrusion share uninterrupted wall strips between their outlines. */
+function uniformRow(openings: CoursePlan['openings']): boolean {
+	const first = openings[0];
+	if (!first || openings.length < 2) return false;
+	return openings.every(
+		(plan) =>
+			plan?.shape === first.shape &&
+			plan.fill === first.fill &&
+			plan.bottom === first.bottom &&
+			plan.top === first.top &&
+			plan.width === first.width
+	);
 }
 
 function clearCourse(course: WallCourse, params: IndustrialParams): boolean {

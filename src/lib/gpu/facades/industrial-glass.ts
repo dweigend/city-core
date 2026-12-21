@@ -46,38 +46,6 @@ const WARM_ROOM = color(0xe4b472).rgb;
 const BAR = 0.022;
 
 /**
- * Pane mullions and rim from metric pane coordinates. `pixel` is the screen derivative of the
- * pane UV; callers may hoist it so this function itself never takes a derivative.
- */
-export function frameMask(meta: Node<'vec4'>, pixel: Node<'vec2'> = fwidth(uv())): Scalar {
-	const size = meta.yz.max(0.01);
-	const metric = uv().mul(size);
-	const blur = pixel.mul(size).toVar();
-	const smear = blur.x.max(blur.y);
-	const radius = size.x.mul(0.5);
-	const cells = size.div(vec2(0.68, 0.62)).round().max(1);
-	const grid = uv().mul(cells);
-	const gridPixel = pixel.mul(cells);
-	const bars = seam(grid.x, gridPixel.x, 1, 0.065).max(seam(grid.y, gridPixel.y, 1, 0.065));
-	const rim = metric.min(size.sub(metric));
-	const rectEdge = rim.x.min(rim.y);
-	const round = metric.sub(size.mul(0.5));
-	const roundBars = spokes(round, smear, 1).max(ring(round, radius.mul(0.5), smear));
-	const arch = metric.sub(vec2(radius, size.y.sub(radius)));
-	const archTop = arch.y.greaterThan(0);
-	const fan = spokes(arch, smear, 0).max(ring(arch, radius.mul(0.5), smear));
-	const arched = archTop.select(fan, bars).max(bar(arch.y.abs(), smear));
-	const curvedEdge = archTop.select(radius.sub(arch.length()), rectEdge);
-	const { shape } = paneCode(meta);
-	const isRound = shape.equal(Pane.round);
-	const isArch = shape.equal(Pane.arch);
-	const edge = isRound.select(radius.sub(round.length()), isArch.select(curvedEdge, rectEdge));
-	const muntins = isRound.select(roundBars, isArch.select(arched, bars));
-	const rimMask = smoothstep(0.06, smear.add(0.075), edge).oneMinus();
-	return muntins.max(rimMask);
-}
-
-/**
  * Opaque glass with a recessed room and an emissive sky reflection under reveal shadows. The
  * reflection follows the smooth normal. The room needs `facet`, the flat normal of the pane from
  * `facetNormal()`, or its walls would bend.
@@ -87,11 +55,13 @@ export function parallaxGlass(
 	seed: Scalar,
 	tint: Tone,
 	frame: Tone,
-	mask: Scalar,
+	pixel: Node<'vec2'>,
 	facet: Tone
 ): GlassLook {
 	const { view, fresnel, sky } = glassView();
-	const room = interiorRoom(meta, facet, view, seed);
+	const code = paneCode(meta);
+	const mask = frameMask(meta, pixel, code.shape).toVar();
+	const room = interiorRoom(meta, facet, view, code.room.add(hashSalt(seed)));
 	const reflection = mix(tint, sky, 0.55);
 	return {
 		color: mix(mix(room, reflection, fresnel.mul(0.75).add(0.12)), frame, mask),
@@ -118,7 +88,7 @@ export function clearGlass(meta: Node<'vec4'>, tint: Tone, frame: Tone): MeshSta
 		transparent: true,
 		depthWrite: false
 	});
-	const mask = Fn(() => frameMask(meta))().toVar();
+	const mask = Fn(() => frameMask(meta, fwidth(uv()), paneCode(meta).shape))().toVar();
 	const { fresnel, sky } = glassView();
 	material.colorNode = mix(mix(tint.mul(0.85), sky, fresnel.mul(0.75).add(0.15)), frame, mask);
 	material.emissiveNode = sky.mul(fresnel.mul(0.42)).mul(mask.oneMinus());
@@ -147,7 +117,7 @@ export function slattedDoor(
 	meta: Node<'vec4'>,
 	leaf: Tone,
 	frame: Tone,
-	uvPixel: Node<'vec2'> = fwidth(uv())
+	uvPixel: Node<'vec2'>
 ): Tone {
 	const size = meta.yz.max(0.01);
 	const metric = uv().mul(size);
@@ -158,10 +128,41 @@ export function slattedDoor(
 	return mix(leaf.mul(slatShade(metric.y, pixel.y, 0.14, 0.5)).mul(gaps), frame, edge);
 }
 
+/**
+ * Pane mullions and rim from metric pane coordinates. `pixel` is the screen derivative of the
+ * pane UV; callers may hoist it so this function itself never takes a derivative.
+ */
+function frameMask(meta: Node<'vec4'>, pixel: Node<'vec2'>, shape: Scalar): Scalar {
+	const size = meta.yz.max(0.01);
+	const metric = uv().mul(size);
+	const blur = pixel.mul(size).toVar();
+	const smear = blur.x.max(blur.y);
+	const radius = size.x.mul(0.5);
+	const cells = size.div(vec2(0.68, 0.62)).round().max(1);
+	const grid = uv().mul(cells);
+	const gridPixel = pixel.mul(cells);
+	const bars = seam(grid.x, gridPixel.x, 1, 0.065).max(seam(grid.y, gridPixel.y, 1, 0.065));
+	const rim = metric.min(size.sub(metric));
+	const rectEdge = rim.x.min(rim.y);
+	const round = metric.sub(size.mul(0.5));
+	const roundBars = spokes(round, smear, 1).max(ring(round, radius.mul(0.5), smear));
+	const arch = metric.sub(vec2(radius, size.y.sub(radius)));
+	const archTop = arch.y.greaterThan(0);
+	const fan = spokes(arch, smear, 0).max(ring(arch, radius.mul(0.5), smear));
+	const arched = archTop.select(fan, bars).max(bar(arch.y.abs(), smear));
+	const curvedEdge = archTop.select(radius.sub(arch.length()), rectEdge);
+	const isRound = shape.equal(Pane.round);
+	const isArch = shape.equal(Pane.arch);
+	const edge = isRound.select(radius.sub(round.length()), isArch.select(curvedEdge, rectEdge));
+	const muntins = isRound.select(roundBars, isArch.select(arched, bars));
+	const rimMask = smoothstep(0.06, smear.add(0.075), edge).oneMinus();
+	return muntins.max(rimMask);
+}
+
 /** Rounds the interpolated pane channel, then splits its outline code from the baked room key. */
 function paneCode(meta: Node<'vec4'>): { readonly shape: Scalar; readonly room: Scalar } {
 	const packed = meta.w.round().toVar();
-	const room = packed.div(PANE_CODES).floor();
+	const room = packed.div(PANE_CODES).floor().toVar();
 	return { shape: packed.sub(room.mul(PANE_CODES)), room };
 }
 
@@ -191,7 +192,7 @@ function glassView() {
 	return { view, fresnel, sky };
 }
 
-function interiorRoom(meta: Node<'vec4'>, normal: Tone, view: Tone, seed: Scalar): Tone {
+function interiorRoom(meta: Node<'vec4'>, normal: Tone, view: Tone, roomKey: Scalar): Tone {
 	const horizontal = cross(vec3(0, 1, 0), normal);
 	const tangent = normal.y
 		.abs()
@@ -208,7 +209,6 @@ function interiorRoom(meta: Node<'vec4'>, normal: Tone, view: Tone, seed: Scalar
 	const backWall = smoothstep(3.2, 3.6, travel.x.min(travel.y));
 	const sideWall = smoothstep(-0.08, 0.08, travel.y.sub(travel.x));
 	const floorLight = mix(0.85, 0.38, smoothstep(-0.01, 0.01, ray.y));
-	const roomKey = paneCode(meta).room.add(hashSalt(seed));
 	const roomTone = roomColor(hash(roomKey));
 	return roomTone.mul(mix(floorLight, 0.96, sideWall)).mul(mix(1, 0.62, backWall));
 }
