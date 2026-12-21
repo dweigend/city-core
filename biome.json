@@ -190,13 +190,29 @@
 								"paths": {
 									"three": "Rule B2: import only from the three/src/math or curve allow-list in sim/.",
 									"three/webgpu": "Rule B2: no WebGPU renderer imports in sim/.",
-									"three/tsl": "Rule B2: no TSL imports in sim/."
+									"three/tsl": "Rule B2: no TSL imports in sim/.",
+									"three/src/math/MathUtils.js": {
+										"importNames": [
+											"MathUtils",
+											"generateUUID",
+											"seededRandom",
+											"randInt",
+											"randFloat",
+											"randFloatSpread"
+										],
+										"message": "Rule B4: use rng(seed, key) instead of three.js randomness."
+									}
 								},
 								"patterns": [
 									{
 										"group": [
 											"three/addons/**",
-											"three/src/core/**",
+											"three/src/**",
+											"!three/src/math/**",
+											"!three/src/extras/core/**",
+											"!three/src/extras/curves/**",
+											"!three/src/extras/Earcut.js",
+											"!three/src/extras/ShapeUtils.js",
 											"../gpu/**",
 											"**/gpu/**",
 											"**/preview",
@@ -212,7 +228,7 @@
 											"codemirror",
 											"@codemirror/**"
 										],
-										"message": "Rule A5/B2: sim/ must not import GPU/renderer, three/addons, three/src/core, UI frameworks, preview/, or experiments/."
+										"message": "Rule A5/B2: sim/ must not import GPU/renderer, three.js outside math, curves, ShapeUtils and Earcut, UI frameworks, preview/, or experiments/."
 									}
 								]
 							}

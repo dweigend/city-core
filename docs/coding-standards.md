@@ -101,6 +101,7 @@ explicit `any`, and non-null assertions (`!`) are errors. Biome warns at the
 200-line file and 35-line function limits (skipping blank lines) and when
 blocks nest deeper than 2 levels.
 
-Run `bun run lint && bun run check` before handing off a change. Verify headless
-B7 behavior via `bun -e` when no test script exists, and follow `test-audit` for
-any test additions.
+Run `bun run lint && bun run check && bun run test` before handing off a change.
+The tests in `tests/` hold the scene contracts: JSON restores the same city (A3),
+an edited scene equals a fresh one (A4) and unrelated siblings change nothing (A6).
+Follow `test-audit` for any test additions.

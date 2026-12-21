@@ -146,6 +146,7 @@ Requires [Bun](https://bun.sh) and a browser with WebGPU for the preview.
 bun install
 bun run dev                     # start the preview playground
 bun run lint && bun run check   # Biome + svelte-check
+bun run test                    # scene contracts
 bun run build                   # production build of the preview app
 ```
 
@@ -167,6 +168,7 @@ Every page mounts the same split view: an editable TypeScript scene script on th
 | `/lab/envelope`          | Declarative `Envelope` grammar, 5-slot recipes and live material styles               |
 | `/lab/style-spectrum`    | Continuous parametric cell facade grammar (Style Spectrum) with live morphing         |
 | `/lab/historic-spectrum` | Continuous historic facade grammar (14 presets, morphing, 1,000-house LOD city)       |
+| `/lab/industrial`        | Industrial facade grammar on single volumes, a street row and a 1,000-house campus    |
 
 ## Project layout
 

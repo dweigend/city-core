@@ -139,9 +139,9 @@ Use `renderer.envelopeStyle.overrides.chroma` (finite number in [0, 1] or `null`
 ### Historic grammar
 
 ```ts
-import { Envelope, grammars } from 'city-core';
+import { Envelope, grammars, type VolumeInput } from 'city-core';
 
-const volume = { width: 10, height: 17.2, depth: 12, edgeRoles: ['street', 'party', 'court', 'party'] };
+const volume: VolumeInput = { width: 10, height: 17.2, depth: 12, edgeRoles: ['street', 'party', 'court', 'party'] };
 const house = new Envelope({ name: 'house', volume, ...grammars.historic.resolve('berliner-gruenderzeit') });
 scene.add(house);
 

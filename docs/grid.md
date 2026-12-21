@@ -86,8 +86,8 @@ cityGrid.point(cellKey, u, v); // local (u, v) frame to world { x, y, z }
 locateCell(cityGrid.mesh, x, z); // cell index, or -1 outside the grid
 meshEdgeClasses(cityGrid.mesh);  // one EDGE_CLASS_* value per half-edge
 
-// Adaptive volumes unfold directly from any n-gon cell ring (A1, A4, A9):
-scene.add(new House({ name: 'block-a', cell: cellKey, height: 14 }));
+// Volumes above the cells: Space adds floors to every n-gon ring, City fills them (A1, A4, A9):
+scene.add(new Space({ floorHeight: 4, height: 64 }), new Paths(), new City());
 ```
 
 ### Edge classes
@@ -105,8 +105,8 @@ The renderer retains the original role alongside the display class. An adapted s
 
 ## 4. Ownership & Adaptive Volumes
 
-- **Grid** owns only planar addresses, n-gon rings, seams, and derived CPU elevation/boundary data (A2). It never knows about `Space`, `House`, or `Paths` (A1).
-- **Volumes (`House` / later `Space`)** read any `cellRing` (`n >= 3`) + vertical window (`bottom` from vertex `y`, level `top = max(bottom) + height`) and build floor, `n` side walls, and cap (concave triangulation via allow-listed `ShapeUtils` / `Earcut`, T1). Optional `inset` offsets the footprint inward.
+- **Grid** owns only planar addresses, n-gon rings, seams, and derived CPU elevation/boundary data (A2). It never knows about `Space`, `Paths`, or `City` (A1).
+- **Volumes (`Space`, `City`)** read any `cellRing` (`n >= 3`) + vertical window (`bottom` from vertex `y`, level `top = max(bottom) + height`) and build floor, `n` side walls, and cap (concave triangulation via allow-listed `ShapeUtils` / `Earcut`, T1). Optional `inset` offsets the footprint inward.
 - **Terrain & river updates** move shared canonical vertices once (height `y` or damped `shore-morph` XZ shift), keeping cell keys, seams, neighbors, and volumes watertight and stable (A4).
 
 ## 5. Staged Implementation Plan
@@ -115,7 +115,7 @@ Build strictly step by step (`experiments/<name>/` -> radical refactor -> `src/l
 
 1. **Stage 1 — Coarse Topology Core:** shared vertex table, CCW n-gon cell rings, derived half-edge incidence (`neighbors`, `boundary`, validation), plus `'square'` (10 m default) and `'polygons'` (3/4/5/6-gon & concave proof).
 2. **Stage 2 — Seam System:** fit boundary vertices and stitch differently subdivided districts without T-junctions.
-3. **Stage 3 — Adaptive n-Gon Volumes:** `House` unfolding directly from any `cellRing` (triangle, quad, pentagon, hexagon, seam-subdivided cell) with live re-derivation on `grid.setValues()`.
+3. **Stage 3 — Adaptive n-Gon Volumes:** `Space` unfolds directly from any `cellRing` (triangle, quad, pentagon, hexagon, seam-subdivided cell) with live re-derivation on `grid.setValues()`.
 4. **Stage 4 — Additional Patterns (complete):** all ten planar patterns are implemented and verified in `/lab/grid`: `'square'`, `'polygons'`, `'quad'` (flexible, `organic`, `relaxSteps`), `'triangle'`, `'hex'`, `'voronoi'`, `'cartesian'` (`cellDepth`), `'bands'`, `'contour'` (planar sinusoidal chart), and `'polar'` (`sectors`, `origin`).
 5. **Stage 5 — Terrain & River Adaptation (complete for the current demos):** implemented and shown in `/lab/terrain`: per-vertex elevation sampling (`adapt.terrain: 'height'`), damped shore morphing (`adapt.shore: 'morph'`), dropping flooded cells into a compact mesh (`adapt.shore: 'clip'`) and slope snapping (`adapt.maxGrade`). Deferred per T0 until a demo needs them: terrain-tangent orientation (`adapt.terrain: 'contour'`, distinct from planar `pattern: 'contour'`) and `adapt.jitter`. Both are rejected with a `RangeError` today.
 6. **Stage 6 — Fine Subgrid:** `level: 'fine'` / `scope: parentCell` subdividing coarse cells (corner quads / strips) using the same complex and seam primitives.

@@ -35,6 +35,7 @@ city-core/
 │   ├── app.html      HTML shell for the preview app
 │   └── app.d.ts      SvelteKit app types
 ├── static/           Static files served only by the preview app (e.g. favicon.svg)
+├── tests/            Scene contracts, run with `bun run test`
 ├── experiments/      Local, git-ignored scratch space for new modules
 └── docs/             Architecture, public syntax, structure and reference lists
 ```

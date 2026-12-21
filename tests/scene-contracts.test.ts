@@ -1,0 +1,69 @@
+/** Scene contracts that every cache and local update must keep: A3 inputs, A4 edits, A6 seeds. */
+
+import { expect, test } from 'bun:test';
+import {
+	City,
+	CityScene,
+	Envelope,
+	EnvelopeSet,
+	Grid,
+	grammars,
+	Paths,
+	Skyways,
+	Terrain
+} from '../src/lib/index.ts';
+
+const volume = { width: 12, height: 14, depth: 12 };
+
+function buildScene(relief = 28): CityScene {
+	const scene = new CityScene({ seed: 42 });
+	const skyways = new Skyways();
+	skyways.add(new Skyways({ name: 'gallery', pattern: 'gallery' }));
+	scene.add(
+		new Terrain({ size: 256, relief, sea: 3.5, runoff: 0.65 }),
+		new Grid({ cellSize: 24, adapt: { terrain: 'height', shore: 'clip' } }),
+		new Paths(),
+		new City({ massing: { minFloors: 2, maxFloors: 12, setbacks: true } }),
+		skyways,
+		new Envelope({ name: 'house', volume, ...grammars.historic.resolve('haussmann-boulevard') })
+	);
+	return scene;
+}
+
+function requireNode<Node>(scene: CityScene, type: new (...options: never[]) => Node): Node {
+	const node = scene.children.find((child) => child instanceof type);
+	if (!node) throw new Error(`Missing ${type.name}`);
+	return node as Node;
+}
+
+/** Everything a renderer reads, without the counters that only mark a change. */
+function derivedState(scene: CityScene) {
+	const { layers, reports, ports } = requireNode(scene, Skyways).plan;
+	return structuredClone({
+		mesh: requireNode(scene, Grid).mesh,
+		units: requireNode(scene, City).snapshot.units,
+		widths: requireNode(scene, Paths).plan.widths,
+		skyways: { layers, reports, ports },
+		facade: grammars.historic.build(requireNode(scene, Envelope), { lod: 1 })
+	});
+}
+
+test('a scene restored from JSON derives the same city', () => {
+	const scene = buildScene();
+	const restored = CityScene.fromJSON(JSON.parse(JSON.stringify(scene)));
+	expect(restored.toJSON()).toEqual(scene.toJSON());
+	expect(derivedState(restored)).toEqual(derivedState(scene));
+});
+
+test('an earlier sibling of another kind leaves the city unchanged', () => {
+	const crowded = new CityScene({ seed: 42 });
+	crowded.add(new EnvelopeSet(), ...buildScene().children);
+	expect(derivedState(crowded)).toEqual(derivedState(buildScene()));
+});
+
+test('an edited scene derives the same city as a fresh one', () => {
+	const scene = buildScene();
+	derivedState(scene);
+	requireNode(scene, Terrain).setValues({ relief: 40 });
+	expect(derivedState(scene)).toEqual(derivedState(buildScene(40)));
+});
