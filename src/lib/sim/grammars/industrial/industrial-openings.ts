@@ -1,12 +1,11 @@
 /** Cuts local opening outlines into wall courses and splits opaque and clear infill. */
 
-import { Vector3 } from 'three/src/math/Vector3.js';
 import type { Vec3 } from '../../ports.ts';
 import { MaterialRole as Role } from '../facade/facade-types.ts';
-import { courseRing, sectionHeights, type WallCourse, wallVertex } from './industrial-courses.ts';
-import { insetCorner } from './industrial-inset.ts';
+import { type WallCourse, wallVertex } from './industrial-courses.ts';
 import type { IndustrialMeta } from './industrial-mesh.ts';
-import { type OpeningPlan, paneHalfWidth, slantAt, slantToV } from './industrial-opening-plan.ts';
+import { isGround, type OpeningPlan } from './industrial-opening-plan.ts';
+import { bandVertices, cutFraction, type PaneCut, paneCuts } from './industrial-pane-geometry.ts';
 import {
 	type HullStreams,
 	INDUSTRIAL_PANE,
@@ -18,9 +17,6 @@ import {
 } from './industrial-surfaces.ts';
 
 type BaySpan = readonly [left: number, right: number];
-/** One horizontal cut of a pane: course fraction, metric slant and metric half-width. */
-type PaneCut = readonly [v: number, t: number, half: number];
-
 const CURVE_STEPS = [16, 10, 6] as const;
 
 /** Emits a cutout, its reveal and either opaque infill or a pane in the glass stream. */
@@ -40,32 +36,14 @@ export function emitOpening(
 	for (let i = 1; i < cuts.length; i++) {
 		emitOpeningBand(streams, course, bay, [cuts[i - 1], cuts[i]], plan, meta, clear);
 	}
-	// A gate stands on the ground plane, which already closes its reveal.
-	if (plan.fill !== 'door') emitSill(streams, course, plan, cuts[0], [0, 1, 0]);
+	// A ground gate stands on the ground plane, which already closes its reveal.
+	if (plan.fill !== 'door' || !isGround(course))
+		emitSill(streams, course, plan, cuts[0], [0, 1, 0]);
 	emitSill(streams, course, plan, cuts[cuts.length - 1], [0, -1, 0]);
 }
 
 function wallInfill(meta: IndustrialMeta, bottom: number): IndustrialMeta {
 	return meta === SurfaceMeta.wall && bottom < 0.2 ? SurfaceMeta.spandrel : meta;
-}
-
-/** Cuts at every fold plus angle-uniform cuts around round and arched heads. */
-function paneCuts(course: WallCourse, plan: OpeningPlan, steps: number): PaneCut[] {
-	const slants = new Set(
-		sectionHeights(course, plan.bottom, plan.top).map((v) => slantAt(plan.slant, v))
-	);
-	const radius = plan.width / 2;
-	if (plan.shape === 'round') {
-		for (let i = 1; i < steps; i++) slants.add(radius * (1 - Math.cos((i * Math.PI) / steps)));
-	} else if (plan.shape === 'arch') {
-		const spring = plan.height - radius;
-		const quarter = Math.ceil(steps / 2);
-		for (let i = 0; i < quarter; i++)
-			slants.add(spring + radius * Math.sin((i * Math.PI) / 2 / quarter));
-	}
-	return [...slants]
-		.sort((a, b) => a - b)
-		.map((t) => [slantToV(plan.slant, t), t, paneHalfWidth(plan, t)] as const);
 }
 
 function emitOpeningBand(
@@ -112,70 +90,6 @@ function emitOpeningBand(
 	);
 }
 
-/** Face and recessed vertices of one band; panes carry metric (s, t) normalized by their size. */
-function bandVertices(
-	course: WallCourse,
-	plan: OpeningPlan,
-	[lower, upper]: readonly [PaneCut, PaneCut]
-) {
-	const up = slope(course, plan, lower, upper);
-	const face = (cut: PaneCut, side: -1 | 1) => cutU(course, plan, cut, side, 0);
-	const glass = (cut: PaneCut, side: -1 | 1) =>
-		wallVertex(course, cutU(course, plan, cut, side, plan.depth), cut[0], plan.depth, [
-			0.5 + (side * cut[2]) / plan.width,
-			cut[1] / plan.height
-		]);
-	const solid = (cut: PaneCut, side: -1 | 1) => ({
-		...wallVertex(course, face(cut, side), cut[0]),
-		normal: revealNormal(course, plan, cut, side, up)
-	});
-	const pane = (cut: PaneCut, side: -1 | 1) => ({
-		...glass(cut, side),
-		normal: revealNormal(course, plan, cut, side, up)
-	});
-	return { face, solid, pane, glass };
-}
-
-/** Edge fraction of a cut side, so its metric half-width holds on the face or recessed ring. */
-function cutU(
-	course: WallCourse,
-	plan: OpeningPlan,
-	[v, , half]: PaneCut,
-	side: -1 | 1,
-	depth: number
-): number {
-	const ring = courseRing(course, v);
-	const next = (course.edge + 1) % ring.length;
-	const start = depth ? insetCorner(ring, course.edge, depth) : ring[course.edge];
-	const end = depth ? insetCorner(ring, next, depth) : ring[next];
-	const width = Math.hypot(end[0] - start[0], end[1] - start[1]);
-	return plan.center + (side * half) / Math.max(width, 1e-6);
-}
-
-/** In-plane direction of increasing slant across one band of the pane. */
-function slope(course: WallCourse, plan: OpeningPlan, lower: PaneCut, upper: PaneCut): Vector3 {
-	const at = (v: number) => new Vector3(...wallVertex(course, plan.center, v).position);
-	return at(upper[0]).sub(at(lower[0])).normalize();
-}
-
-/** Smooth reveal normal pointing from the cut edge toward the pane's circle or jamb center. */
-function revealNormal(
-	course: WallCourse,
-	plan: OpeningPlan,
-	[, t, half]: PaneCut,
-	side: -1 | 1,
-	up: Vector3
-): Vec3 {
-	const radius = plan.width / 2;
-	const center = plan.shape === 'round' ? radius : plan.height - radius;
-	const curved = plan.shape === 'round' || (plan.shape === 'arch' && t > center);
-	const across = curved ? -side * half : -side * radius;
-	const rise = curved ? center - t : 0;
-	const [x, , z] = course.outward;
-	const normal = new Vector3(z, 0, -x).multiplyScalar(across).addScaledVector(up, rise).normalize();
-	return [normal.x, normal.y, normal.z];
-}
-
 function paneMeta(plan: OpeningPlan): IndustrialMeta {
 	if (plan.fill === 'door') return [Role.door, plan.width, plan.height, INDUSTRIAL_PANE.door];
 	if (plan.fill === 'louver') return SurfaceMeta.louver;
@@ -194,10 +108,13 @@ function emitSill(
 ): void {
 	if (cut[2] <= 1e-6) return;
 	const v = cut[0];
-	const [left, right] = [cutU(course, plan, cut, -1, 0), cutU(course, plan, cut, 1, 0)];
+	const [left, right] = [
+		cutFraction(course, plan, cut, -1, 0),
+		cutFraction(course, plan, cut, 1, 0)
+	];
 	const [innerLeft, innerRight] = [
-		cutU(course, plan, cut, -1, plan.depth),
-		cutU(course, plan, cut, 1, plan.depth)
+		cutFraction(course, plan, cut, -1, plan.depth),
+		cutFraction(course, plan, cut, 1, plan.depth)
 	];
 	streams.opaque.quad(
 		[

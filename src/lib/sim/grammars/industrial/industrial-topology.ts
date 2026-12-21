@@ -31,12 +31,20 @@ export interface BuildingLattice {
 
 // Bound tessellation for submillimeter story pitches while keeping normal pitches exact.
 const MAX_STOREYS = 512;
+/**
+ * Shorter remainders below the first or above the last datum floor join the adjacent storey. The
+ * lowest storey needs room for a gate; at the top only slivers without room for a window merge.
+ */
+const MIN_BASE_STOREY = 2;
+const MIN_TOP_STOREY = 1;
 const widthsByRing = new WeakMap<readonly Vec2[], Float64Array>();
 const sampledSections = new WeakMap<TierLattice, Map<number, readonly Vec2[]>>();
+const slantsByProfile = new WeakMap<readonly ProfileStation[], Map<number, readonly number[]>>();
 
 /** Derives the lattice from the original Envelope without materializing another volume. */
 export function buildLattice(envelope: Envelope, lod: FacadeLod): BuildingLattice {
-	return { tiers: envelope.volume.tiers.map((tier) => buildTier(tier, envelope.floorHeight, lod)) };
+	const { floorHeight, datum, volume } = envelope;
+	return { tiers: volume.tiers.map((tier) => buildTier(tier, [datum, floorHeight], lod)) };
 }
 
 /**
@@ -78,13 +86,41 @@ export function bayCount(width: number, bayWidth: number): number {
 	return Math.max(1, Math.round(width / bayWidth));
 }
 
+/** Merges bays evenly until each group is at least `minBay` meters wide on a tapered wall. */
+export function groupedBays(bays: number, width: number, minBay: number): number {
+	for (let groups = bays; groups > 1; groups--) {
+		if (bays % groups === 0 && width / groups >= minBay) return groups;
+	}
+	return 1;
+}
+
+/** Distance in meters from the tier base to `y`, measured up the slope of one wall. */
+export function slantTravel(tier: TierLattice, edge: number, y: number): number {
+	const { profile, volume } = tier;
+	if (profile.length === 1) return y - volume.bottomY;
+	const travel = slantStations(tier, edge);
+	const last = profile.length - 1;
+	if (y >= profile[last].y) return travel[last] + y - profile[last].y;
+	const upper = Math.max(
+		1,
+		profile.findIndex((station) => station.y > y)
+	);
+	const [from, to] = [profile[upper - 1].y, profile[upper].y];
+	const share = to > from ? (y - from) / (to - from) : 0;
+	return travel[upper - 1] + (travel[upper] - travel[upper - 1]) * share;
+}
+
 /** Signed turn through three XZ points. Positive turns are reflex in normalized rings. */
 export function turn(a: Vec2, b: Vec2, c: Vec2): number {
 	return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
 }
 
-/** Derives one tier directly, including tiers constructed for a crown. */
-export function buildTier(volume: TierVolume, floorHeight: number, lod: FacadeLod): TierLattice {
+/** Derives one tier with storeys on the `[datum, pitch]` floor grid, including crown tiers. */
+export function buildTier(
+	volume: TierVolume,
+	floors: readonly [datum: number, pitch: number],
+	lod: FacadeLod
+): TierLattice {
 	// An extrusion has one constant section. Re-interpolating identical endpoints
 	// at every corner would allocate an entire ring for a single wall vertex.
 	const original = volume.profile
@@ -102,21 +138,49 @@ export function buildTier(volume: TierVolume, floorHeight: number, lod: FacadeLo
 		profile,
 		reference,
 		edgeRoles,
-		storeys: storeyElevations(volume.bottomY, volume.topY, floorHeight)
+		storeys: storeyElevations(volume.bottomY, volume.topY, floors)
 	};
 }
 
-function storeyElevations(bottom: number, top: number, floorHeight: number): readonly number[] {
-	const height = top - bottom;
-	const step = Math.max(floorHeight, height / MAX_STOREYS);
-	const count = Math.ceil(height / step);
+/** Datum floors inside the tier, without slivers at its ends. Floors start at the datum. */
+function storeyElevations(
+	bottom: number,
+	top: number,
+	[datum, pitch]: readonly [number, number]
+): readonly number[] {
+	const step = Math.max(pitch, (top - bottom) / MAX_STOREYS);
+	const lowest = bottom + Math.min(MIN_BASE_STOREY, step / 2);
+	const highest = top - Math.min(MIN_TOP_STOREY, step / 2);
+	const first = Math.max(0, Math.ceil((lowest - datum) / step - 1e-9));
 	const elevations = [bottom];
-	for (let i = 1; i < count; i++) {
-		const y = bottom + i * step;
-		if (y > elevations[elevations.length - 1] && y < top) elevations.push(y);
+	for (let i = first; datum + i * step <= highest + 1e-9; i++) {
+		elevations.push(datum + i * step);
 	}
 	elevations.push(top);
 	return elevations;
+}
+
+/** Slope length from the base to every profile station, measured square to the wall's edge. */
+function slantStations({ profile, reference }: TierLattice, edge: number): readonly number[] {
+	let edges = slantsByProfile.get(profile);
+	if (!edges) {
+		edges = new Map();
+		slantsByProfile.set(profile, edges);
+	}
+	const known = edges.get(edge);
+	if (known) return known;
+	const [x, z] = edgeNormal(reference, edge);
+	const next = (edge + 1) % reference.length;
+	const reach = ({ ring }: ProfileStation) =>
+		((ring[edge][0] + ring[next][0]) * x + (ring[edge][1] + ring[next][1]) * z) / 2;
+	let travel = 0;
+	const stations = profile.map((station, i) => {
+		const below = profile[i - 1] ?? station;
+		travel += Math.hypot(station.y - below.y, reach(station) - reach(below));
+		return travel;
+	});
+	edges.set(edge, stations);
+	return stations;
 }
 
 function distantProfile(profile: readonly ProfileStation[]): readonly ProfileStation[] {

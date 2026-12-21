@@ -1,10 +1,10 @@
 /** Fits a child-lattice roof monitor or lantern to the highest available tier. */
 
-import { Earcut } from 'three/src/extras/Earcut.js';
 import { ringCentroid, ringMeanRadius } from '../../envelope/ring-mitre.ts';
 import { sampleProfileRing } from '../../envelope/volume-profile.ts';
 import type { Vec2 } from '../../ports.ts';
 import type { FacadeLod } from '../facade/facade-types.ts';
+import { largestRectangle } from './industrial-inscribed-rectangle.ts';
 import type { IndustrialMeshWriter } from './industrial-mesh.ts';
 import type { IndustrialParams } from './industrial-params.ts';
 import {
@@ -60,6 +60,7 @@ function fitCrown(
 	const radius = ringMeanRadius(sectionRing);
 	if (radius < MIN_CROWN_RADIUS) return { body: lattice };
 	const ring = fitCrownRing(sectionRing, lantern ? LANTERN_SCALE : MONITOR_SCALE);
+	if (!ring) return { body: lattice };
 	const bottomY = top.volume.topY;
 	const maxHeight = lantern ? LANTERN_MAX_HEIGHT : MONITOR_MAX_HEIGHT;
 	const height = Math.min(maxHeight, radius * CROWN_HEIGHT_RATIO);
@@ -81,7 +82,7 @@ function fitCrown(
 	};
 	return {
 		body: { tiers: lattice.tiers.map((item) => (item === tier ? top : item)) },
-		drum: buildTier(volume, height, lod),
+		drum: buildTier(volume, [bottomY, height], lod),
 		apex,
 		clearance
 	};
@@ -131,8 +132,10 @@ function truncate(tier: TierLattice): TierLattice {
 	};
 }
 
-function fitCrownRing(ring: readonly Vec2[], scale: number): readonly Vec2[] {
-	const outline = isConvex(ring) ? ring : largestTriangle(ring);
+/** Scales a convex deck, or the largest rectangle inside one wing of a concave deck. */
+function fitCrownRing(ring: readonly Vec2[], scale: number): readonly Vec2[] | undefined {
+	const outline = isConvex(ring) ? ring : largestRectangle(ring);
+	if (!outline) return;
 	const [cx, cz] = ringCentroid(outline);
 	return outline.map(([x, z]) => [cx + (x - cx) * scale, cz + (z - cz) * scale]);
 }
@@ -141,18 +144,4 @@ function isConvex(ring: readonly Vec2[]): boolean {
 	return ring.every(
 		(_, i) => turn(ring[i], ring[(i + 1) % ring.length], ring[(i + 2) % ring.length]) <= 0
 	);
-}
-
-function largestTriangle(ring: readonly Vec2[]): readonly Vec2[] {
-	const indices = Earcut.triangulate(ring.flat());
-	let best = ring.slice(0, 3);
-	let area = 0;
-	for (let i = 0; i < indices.length; i += 3) {
-		const [a, b, c] = [ring[indices[i]], ring[indices[i + 1]], ring[indices[i + 2]]];
-		const next = turn(a, b, c);
-		if (Math.abs(next) <= area) continue;
-		best = next < 0 ? [a, b, c] : [a, c, b];
-		area = Math.abs(next);
-	}
-	return best;
 }

@@ -7,8 +7,10 @@ import type {
 	FacadeMeshBuffers,
 	FacadeStats
 } from '../facade/facade-types.ts';
-import { emitCatwalk, emitOpeningDetail } from './industrial-appendages.ts';
+import { emitOpeningDetail } from './industrial-appendages.ts';
+import { emitCatwalk } from './industrial-catwalk.ts';
 import { emitCrownCap, planCrown } from './industrial-crown.ts';
+import { emitHortonLegs } from './industrial-horton-legs.ts';
 import { emitHull } from './industrial-hull.ts';
 import { emitInteriorFloors } from './industrial-interior.ts';
 import { IndustrialMembers } from './industrial-members.ts';
@@ -20,7 +22,7 @@ import { emitRoof } from './industrial-roof.ts';
 import { INDUSTRIAL_PARAMETERS } from './industrial-schema.ts';
 import { type PartyClearance, partyClearance } from './industrial-sections.ts';
 import { emitShaft } from './industrial-shafts.ts';
-import { emitHortonLegs, emitStructure } from './industrial-structure.ts';
+import { emitStructure } from './industrial-structure.ts';
 import type { HullStreams } from './industrial-surfaces.ts';
 import { type BuildingLattice, buildLattice } from './industrial-topology.ts';
 import { emitTruss } from './industrial-truss.ts';
@@ -39,9 +41,9 @@ const CROWN_DETAILS = {
 	bayWidth: 2.2
 } as const;
 
-// The complete lab cycle of four prototypes × six designs × three LODs occupies 36.5 MiB.
+// The complete lab cycle of four prototypes × six designs × three LODs occupies 42.7 MiB.
 // Only the live volume retains its meshes. The global LRU holds weak eviction handles.
-const MAX_REUSE_BYTES = 40 * 1024 * 1024;
+const MAX_REUSE_BYTES = 48 * 1024 * 1024;
 const MAX_VARIANTS = 128;
 const geometryKeys = (Object.keys(INDUSTRIAL_PARAMETERS) as (keyof IndustrialParams)[]).filter(
 	(key) => INDUSTRIAL_PARAMETERS[key].cadence !== 'uniform'
@@ -64,13 +66,13 @@ export function buildIndustrial(
 	params: IndustrialParams,
 	lod: FacadeLod
 ): FacadeMesh {
-	const { volume, floorHeight } = envelope;
+	const { volume, floorHeight, datum } = envelope;
 	let variants = variantsByVolume.get(volume);
 	if (!variants) {
 		variants = new Map();
 		variantsByVolume.set(volume, variants);
 	}
-	let key = `${lod}/${floorHeight}`;
+	let key = `${lod}/${floorHeight}/${datum}`;
 	for (const name of geometryKeys) key += `/${params[name]}`;
 	const previous = variants.get(key);
 	if (previous) {
@@ -132,14 +134,13 @@ function emitBuilding(
 			partyClearance(tier, parentClearance)
 		)
 	}));
+	const ascending = contexts.toSorted((a, b) => a.tier.volume.topY - b.tier.volume.topY);
 	const base = contexts.reduce((lowest, part) =>
 		part.tier.volume.bottomY < lowest.tier.volume.bottomY ? part : lowest
 	);
-	const roof = contexts.reduce((highest, part) =>
-		part.tier.volume.topY > highest.tier.volume.topY ? part : highest
-	);
-	emitShaft(base, params, roof.tier.volume.topY);
-	const counts = emitHull(streams, lattice, params, occupancy, (course, opening) => {
+	emitShaft(base, params, ascending[ascending.length - 1].tier.volume.topY);
+	const hull = parentClearance ? streams : { ...streams, cover };
+	const counts = emitHull(hull, lattice, params, occupancy, (course, opening) => {
 		emitOpeningDetail(contexts[course.tier.volume.tierIndex] ?? base, course, opening, params);
 	});
 	for (const context of contexts) {
@@ -148,8 +149,7 @@ function emitBuilding(
 		emitRoof(streams.opaque, context.members, context.tier, cover, !parentClearance);
 	}
 	const catwalk = emitCatwalk(base, params);
-	const overhead = params.truss === 'roof-truss' || params.truss === 'gantry';
-	emitTruss(overhead ? roof : base, params.truss, catwalk);
+	emitTruss(ascending, params, catwalk);
 	emitPipes(base, params);
 	if (streams.interior) emitInteriorFloors(streams.opaque, lattice);
 	occupancy.verifyInvariant();

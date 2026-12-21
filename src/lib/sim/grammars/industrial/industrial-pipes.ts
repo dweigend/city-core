@@ -1,10 +1,10 @@
 /** Routes risers up a pier axis, detours them around galleries and wraps manifold headers. */
 
-import type { Vector3 } from 'three/src/math/Vector3.js';
 import { claimRun, preferredLevels, type TierComponents } from './industrial-bands.ts';
 import { type EdgeSpan, type SurfaceBand, spansOverlap } from './industrial-occupancy.ts';
-import { entranceSpan } from './industrial-opening-plan.ts';
+import { entranceSpan } from './industrial-opening-rules.ts';
 import type { IndustrialParams } from './industrial-params.ts';
+import { emitClips, emitFlanges } from './industrial-pipe-fittings.ts';
 import { type RiserStop, riserStops, STANDOFF } from './industrial-riser-route.ts';
 import { runEnds, section, UP } from './industrial-sections.ts';
 import { bayCount, edgeWidth } from './industrial-topology.ts';
@@ -17,13 +17,14 @@ const MAX_PITCH_SHARE = 0.16;
 /** Pipe radii per pitch, leaving room for flanges. */
 const PITCH_RADII = 2.6;
 /** Distance of the outermost riser from a wall corner, and its largest share of a narrow wall. */
-const CORNER_INSET = 0.42;
-const MAX_INSET_SHARE = 0.1;
+const CORNER_INSET = 0.48;
+const MAX_INSET_SHARE = 0.25;
 /** Half-width of a riser with its flange and clearance in meters. */
 const RISER_CLEARANCE = 0.3;
 const HEADER_RADIUS = 0.16;
-/** Shortest straight that carries a flange, in meters. */
-const MIN_FLANGED = 0.95;
+/** Preference of street fronts and of walls that already carry a shaft. */
+const STREET_SHARE = 0.35;
+const SHAFT_SHARE = 0.5;
 
 /** Lateral placement of one riser group on an edge, in edge fractions. */
 interface RiserLane {
@@ -40,11 +41,18 @@ export function emitPipes(context: TierComponents, params: IndustrialParams): vo
 	if (mode === 'off' || members.lod === 2) return;
 	const ranked = tier.edgeRoles
 		.map((role, edge) => {
-			const width = edgeWidth(tier.reference, edge);
-			return { edge, score: width * (role === 'street' ? 0.35 : 1) };
+			const shaft = occupancy
+				.bandsOn(tier.volume.tierIndex, edge)
+				.some(({ far }) => far === Infinity);
+			const share = (role === 'street' ? STREET_SHARE : 1) * (shaft ? SHAFT_SHARE : 1);
+			return { edge, score: edgeWidth(tier.reference, edge) * share };
 		})
 		.sort((a, b) => b.score - a.score);
-	const lanes = ranked.flatMap(({ edge }) => riserLanes(context, edge, RUNS[mode], params));
+	// A narrow lot between a gate and a stack still fits a reduced group.
+	const counts = Array.from({ length: RUNS[mode] }, (_, i) => RUNS[mode] - i);
+	const lanes = counts.flatMap((count) =>
+		ranked.flatMap(({ edge }) => riserLanes(context, edge, count, params))
+	);
 	for (const lane of lanes) {
 		const stops = riserStops(tier, lane.edge, blockedBands(context, lane));
 		if (!stops || !fitsLane(context, lane, stops)) continue;
@@ -121,21 +129,7 @@ function emitRisers(
 		members.pipe(tip, tip.clone().addScaledVector(UP, 0.28), radius * 1.18, 'metal', 'cone');
 		if (members.lod === 0) emitFlanges(members, points, radius);
 	}
-}
-
-/** Collars halfway along the longer straights of one riser. */
-function emitFlanges(
-	members: TierComponents['members'],
-	points: readonly Vector3[],
-	radius: number
-): void {
-	for (let i = 1; i < points.length; i++) {
-		const delta = points[i].clone().sub(points[i - 1]);
-		if (delta.length() <= MIN_FLANGED) continue;
-		const middle = points[i - 1].clone().lerp(points[i], 0.5);
-		const half = delta.normalize().multiplyScalar(0.07);
-		members.pipe(middle.clone().sub(half), middle.clone().add(half), radius * 1.24, 'metal');
-	}
+	if (members.lod === 0) emitClips({ tier, members }, edge, axes, stops, radius);
 }
 
 function emitManifold(context: TierComponents): void {
@@ -156,7 +150,9 @@ function emitManifold(context: TierComponents): void {
 	const closed = run.edges.size === tier.edgeRoles.length;
 	for (const chain of headerChains(run.edges, tier.edgeRoles.length)) {
 		const walls = chain.map((edge) => section(tier, edge, run.y));
-		const ends = walls.map((wall) => runEnds(wall, STANDOFF, 0.43, connects));
+		const ends = walls.map((wall) =>
+			runEnds(wall, STANDOFF, (edge) => (connects(edge) ? 'mitre' : 0.43))
+		);
 		// A closed header starts and ends flush on one straight, so every corner gets an elbow.
 		const seam = walls[0].point(0.5, STANDOFF);
 		const corners = ends.map(([, end]) => end);

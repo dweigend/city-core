@@ -9,7 +9,8 @@ import type { FacadeMeshBuffers, MaterialRole } from '../facade/facade-types.ts'
  * - Hull & members: `[role, toneIndex (INDUSTRIAL_TONE), finish (INDUSTRIAL_FINISH), 0]`
  * - Glazing (`Role.glass | Role.door`): `[role, widthMeters, heightMeters, pane]` with
  *   `pane = INDUSTRIAL_PANE + room * INDUSTRIAL_PANE_CODES` and one room key per glazed opening
- * - Distant LOD 2 (`Role.distant`): `[Role.distant, bayCount, storeyCount, 0]`
+ * - Distant LOD 2 (`Role.distant`): `[role, bayMeters, storeyMeters, wall]` with
+ *   `wall = INDUSTRIAL_WALL + (storeys + bays * INDUSTRIAL_WALL_STOREYS) * INDUSTRIAL_WALL_CODES`
  */
 export type IndustrialMeta = readonly [MaterialRole, number, number, number];
 

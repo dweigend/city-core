@@ -9,6 +9,7 @@ import {
 	wallVertex
 } from './industrial-courses.ts';
 import type { IndustrialMeshWriter, IndustrialMeta } from './industrial-mesh.ts';
+import type { BuildingLattice } from './industrial-topology.ts';
 
 /** Palette tone indices written to `matMeta.y` on hull and member vertices. */
 export const INDUSTRIAL_TONE = Object.freeze({
@@ -40,6 +41,11 @@ export const INDUSTRIAL_PANE = Object.freeze({
 	arch: 2,
 	round: 3
 });
+/** Distant wall codes: `matMeta.w` modulo `INDUSTRIAL_WALL_CODES` on flat LOD 2 panels. */
+export const INDUSTRIAL_WALL = Object.freeze({ body: 0, plinth: 1, gate: 2, crown: 3 });
+/** Strides of the storey and bay counts packed above the distant wall code. */
+export const INDUSTRIAL_WALL_CODES = 4;
+export const INDUSTRIAL_WALL_STOREYS = 1024;
 /** Stride of the room key packed above the pane code in `matMeta.w`. */
 export const INDUSTRIAL_PANE_CODES = 4;
 /** Distinct room keys, few enough that interpolated 32-bit floats round back to the packed value. */
@@ -78,9 +84,11 @@ export const SurfaceMeta = Object.freeze({
 	louver: surfaceMeta('infill', INDUSTRIAL_FINISH.louver)
 });
 
-/** Writers and interior visibility for one facade build. */
+/** Writers, interior visibility and roof cover for one facade build. */
 export interface HullStreams {
 	readonly lod: FacadeLod;
+	/** Tiers that can cover a roof. Omitted for a crown, whose flat top carries no parapet. */
+	readonly cover?: BuildingLattice;
 	readonly opaque: IndustrialMeshWriter;
 	readonly glass: IndustrialMeshWriter;
 	readonly interior: boolean;
@@ -110,13 +118,11 @@ export function wallPanel(
 	meta: IndustrialMeta
 ): void {
 	const { outward } = course;
-	const at = (u: number, v: number) =>
-		wallVertex(course, u, v, 0, meta[0] === Role.distant ? [u, v] : undefined);
 	const vertices = [
-		at(lower[0], lower[2]),
-		at(lower[1], lower[2]),
-		at(upper[1], upper[2]),
-		at(upper[0], upper[2])
+		wallVertex(course, lower[0], lower[2]),
+		wallVertex(course, lower[1], lower[2]),
+		wallVertex(course, upper[1], upper[2]),
+		wallVertex(course, upper[0], upper[2])
 	] as const;
 	streams.opaque.quad(vertices, outward, meta);
 	if (streams.interior) streams.opaque.quad(vertices, opposite(outward), SurfaceMeta.interior);

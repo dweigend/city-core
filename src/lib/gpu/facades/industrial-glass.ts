@@ -93,6 +93,11 @@ export function parallaxGlass(
 	};
 }
 
+/** Lamp or daylight tone of one room from its hash in [0, 1). */
+export function roomColor(room: Scalar): Tone {
+	return mix(COOL_ROOM, WARM_ROOM, room.mul(0.62).add(0.13));
+}
+
 /** Real clear glass for individual envelopes, with solid steel mullions and live palette colors. */
 export function clearGlass(meta: Node<'vec4'>, tint: Tone, frame: Tone): MeshStandardNodeMaterial {
 	const material = new MeshStandardNodeMaterial({
@@ -177,6 +182,6 @@ function interiorRoom(meta: Node<'vec4'>, normal: Tone, view: Tone, seed: Scalar
 	const sideWall = smoothstep(-0.08, 0.08, travel.y.sub(travel.x));
 	const floorLight = mix(0.85, 0.38, smoothstep(-0.01, 0.01, ray.y));
 	const roomKey = paneCode(meta).room.add(hashSalt(seed));
-	const roomTone = mix(COOL_ROOM, WARM_ROOM, hash(roomKey).mul(0.62).add(0.13));
+	const roomTone = roomColor(hash(roomKey));
 	return roomTone.mul(mix(floorLight, 0.96, sideWall)).mul(mix(1, 0.62, backWall));
 }

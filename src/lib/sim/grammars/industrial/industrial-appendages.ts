@@ -1,27 +1,12 @@
-/** Opening-mounted solar blades and canopies, and railed maintenance catwalks. */
+/** Opening-mounted loading canopies and solar blades. */
 
 import { Vector3 } from 'three/src/math/Vector3.js';
-import {
-	bandCorners,
-	bandSlab,
-	claimRun,
-	preferredLevels,
-	type TierComponents
-} from './industrial-bands.ts';
+import type { TierComponents } from './industrial-bands.ts';
 import { type WallCourse, wallVertex } from './industrial-courses.ts';
-import type { IndustrialMembers } from './industrial-members.ts';
-import { type OpeningPlan, paneHalfWidth, slantToV } from './industrial-opening-plan.ts';
+import { isGround, type OpeningPlan, paneHalfWidth, slantToV } from './industrial-opening-plan.ts';
 import type { IndustrialParams } from './industrial-params.ts';
-import { runEnds, section, UP_VECTOR, type WallEdge } from './industrial-sections.ts';
-import { bayCount, edgeWidth } from './industrial-topology.ts';
+import { section, UP_VECTOR } from './industrial-sections.ts';
 
-const LEVEL = { lower: 0, mid: 0.5, upper: 1 } as const;
-const WALK_REACH = 1.24;
-/** Deck stand-off that clears the deepest corner rib face, so no pier pierces the walkway. */
-const WALK_BACK = 0.34;
-/** Target spacing of railing posts and their smallest distance to a corner or end post. */
-const POST_PITCH = 1.5;
-const MIN_POST_GAP = 0.4;
 const CANOPY_DEPTH = 0.18;
 /** Distance of the tie-rod feet behind the canopy's front edge. */
 const TIE_SETBACK = 0.2;
@@ -33,80 +18,8 @@ export function emitOpeningDetail(
 	plan: OpeningPlan,
 	params: IndustrialParams
 ): void {
-	if (plan.fill === 'door' && params.canopy) emitCanopy(context, course, plan);
+	if (plan.fill === 'door' && isGround(course) && params.canopy) emitCanopy(context, course, plan);
 	if (plan.fill === 'louver' && context.members.lod === 0) emitLouvers(context, course, plan);
-}
-
-/** Adds gallery decks on a free storey band with brackets and near-view rails. */
-export function emitCatwalk(
-	context: TierComponents,
-	{ catwalk, bayWidth }: Pick<IndustrialParams, 'catwalk' | 'bayWidth'>
-): number | undefined {
-	const { tier, members } = context;
-	if (catwalk === 'off' || members.lod === 2) return;
-	const band = claimRun(context, preferredLevels(tier, LEVEL[catwalk]), (y) => ({
-		bottom: y - 1.15,
-		top: y + 1.16,
-		near: 0,
-		far: WALK_REACH + 0.07
-	}));
-	if (!band) return;
-	for (const edge of band.edges) {
-		const wall = section(tier, edge, band.y);
-		const connects = (neighbor: number) => band.edges.has(neighbor);
-		bandSlab(members, wall, [WALK_BACK, WALK_REACH], [0.1, 0.46], connects, 'metal');
-		const lowerY = Math.max(tier.volume.bottomY, band.y - 1.05);
-		const lower = section(tier, edge, lowerY);
-		for (const u of [0.26, 0.74]) {
-			members.box(lower.point(u), wall.point(u, WALK_REACH - 0.1), wall.tangent, [0.085, 0.085]);
-		}
-		if (members.lod !== 0) continue;
-		const bays = bayCount(edgeWidth(tier.reference, edge), bayWidth);
-		emitRails(members, wall, connects);
-		const perBay = Math.max(1, Math.round(wall.width / bays / POST_PITCH));
-		emitRailPosts(members, wall, connects, bays * perBay);
-	}
-	return band.y;
-}
-
-/** Mitred handrail and knee rail around the run. */
-function emitRails(
-	members: IndustrialMembers,
-	wall: WallEdge,
-	connects: (edge: number) => boolean
-): void {
-	const rail = [WALK_REACH - 0.0925, WALK_REACH - 0.0275] as const;
-	for (const rise of [0.62, 1.12]) {
-		const y = wall.y + 0.1 + rise - 0.0325;
-		const lower = bandCorners(wall, rail, 0.46, connects).map((point) => point.setY(y));
-		const upper = lower.map((point) => point.clone().setY(y + 0.065));
-		members.prism(lower, upper, rise > 1 ? 'accent' : 'metal');
-	}
-}
-
-/** Posts at both ends of the edge run and on its bay axes; a shared mitre corner gets one post. */
-function emitRailPosts(
-	members: IndustrialMembers,
-	wall: WallEdge,
-	connects: (edge: number) => boolean,
-	fields: number
-): void {
-	const [start, end] = runEnds(wall, WALK_REACH - 0.06, 0.46 + 0.0275, connects);
-	const post = (point: Vector3, side: Vector3) => {
-		const foot = point.clone().addScaledVector(UP_VECTOR, 0.1);
-		members.box(foot, foot.clone().setY(wall.y + 1.1875), side, [0.055, 0.055]);
-	};
-	const previous = connects((wall.edge + wall.ring.length - 1) % wall.ring.length);
-	post(start, previous ? start.clone().sub(wall.point(0)) : wall.tangent);
-	if (!connects(wall.next)) post(end, wall.tangent);
-	for (let i = 1; i < fields; i++) {
-		const point = wall.point(i / fields, WALK_REACH - 0.06);
-		const along = Math.min(
-			point.clone().sub(start).dot(wall.tangent),
-			end.clone().sub(point).dot(wall.tangent)
-		);
-		if (along > MIN_POST_GAP) post(point, wall.tangent);
-	}
 }
 
 function emitCanopy(

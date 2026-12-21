@@ -1,171 +1,122 @@
-/** Primary wall piers, secondary grids, floor belts and braced overhang supports. */
+/** Primary wall piers, bay mullions and the floor belts that cap them. */
 
-import { edgeNormal, ringMeanRadius } from '../../envelope/ring-mitre.ts';
+import { edgeNormal } from '../../envelope/ring-mitre.ts';
 import type { Vec2 } from '../../ports.ts';
-import { bandSlab, type TierComponents } from './industrial-bands.ts';
+import { bandCorners, runJoint, type TierComponents } from './industrial-bands.ts';
+import { emitDiagrid } from './industrial-diagrid.ts';
 import type { IndustrialParams } from './industrial-params.ts';
 import { section } from './industrial-sections.ts';
-import type { IndustrialTone } from './industrial-surfaces.ts';
-import {
-	edgeSection,
-	type FrameSpec,
-	flushFrame,
-	type MemberSection,
-	vertexSection
-} from './industrial-sweeps.ts';
+import { STRUCTURE_SPECS, type StructureSpec } from './industrial-structure-spec.ts';
+import { edgeSection, type MemberSection, vertexSection } from './industrial-sweeps.ts';
 import { bayCount, edgeWidth, type TierLattice } from './industrial-topology.ts';
 
-interface StructureSpec {
-	readonly pier: number;
-	readonly mullion: number;
-	readonly depth: number;
-	readonly belt: number;
-	readonly tone: IndustrialTone;
-}
-
-const LEG: FrameSpec = { chord: 0.32, post: 0.39, depth: 0.39 };
-
-const SPECS: Record<IndustrialParams['structure'], StructureSpec> = {
-	flush: { pier: 0.18, mullion: 0, depth: 0.09, belt: 0.12, tone: 'trim' },
-	pilasters: { pier: 0.55, mullion: 0.24, depth: 0.31, belt: 0.23, tone: 'trim' },
-	'steel-grid': { pier: 0.37, mullion: 0.11, depth: 0.22, belt: 0.19, tone: 'metal' },
-	'deep-concrete': { pier: 0.69, mullion: 0.31, depth: 0.4, belt: 0.31, tone: 'trim' },
-	diagrid: { pier: 0.36, mullion: 0.13, depth: 0.2, belt: 0.2, tone: 'metal' }
-};
+/** Shares of the relief depth. Belts pass in front of every pier face, even on faceted walls. */
+const PIER_DEPTH = 0.8;
+const MULLION_DEPTH = 0.6;
+const BELT_DEPTH = 1.15;
+/** Anchorage of a belt behind the wall face, and its rise above the deck at the eaves. */
+const BELT_BACK = -0.08;
+const EAVES_LIP = 0.02;
+/** Setback of a belt before an oblique party corner. */
+const BELT_MARGIN = 0.32;
+const MIN_BELT_WALL = 0.18;
+const MIN_MULLION_BAY = 0.7;
 
 /** Bakes relief structure into the base fabric, below the exterior attachment lanes. */
 export function emitStructure(context: TierComponents, params: IndustrialParams): void {
 	const { tier, members } = context;
 	if (members.lod === 2) return;
-	const spec = SPECS[params.structure];
-	const joins = (edge: number) => tier.edgeRoles[edge] !== 'party';
+	const spec = STRUCTURE_SPECS[params.structure];
 	const levels = ribElevations(
 		tier.profile.map(({ y }) => y),
 		tier.storeys
 	);
 	for (const [edge, role] of tier.edgeRoles.entries()) {
-		if (role === 'party') continue;
 		emitCornerRib(context, edge, levels, spec);
-		if (!joins(edge + 1 === tier.edgeRoles.length ? 0 : edge + 1)) {
-			emitCornerRib(context, (edge + 1) % tier.edgeRoles.length, levels, spec);
-		}
-		if (spec.mullion > 0 && members.lod === 0) emitSecondary(context, edge, levels, spec, params);
-		emitBelts(context, edge, spec, joins);
+		if (role === 'party') continue;
+		const emitSecondary = params.structure === 'diagrid' ? emitDiagrid : emitMullions;
+		if (members.lod === 0) emitSecondary(context, edge, levels, spec, params.bayWidth);
+		emitBelts(context, edge, spec);
 	}
 }
 
-/** Carries the widest overhanging shoulder on braced portal frames where the wall is exposed. */
-export function emitHortonLegs(context: TierComponents): void {
-	const { tier, members, occupancy } = context;
-	const { tierIndex, bottomY } = tier.volume;
-	if (members.lod === 2) return;
-	const shoulder = tier.profile.find(({ ring }) => ring === tier.reference);
-	if (!shoulder || shoulder.y <= bottomY + 1) return;
-	const reach = ringMeanRadius(shoulder.ring) - ringMeanRadius(tier.profile[0].ring);
-	if (reach < 0.08) return;
-	const count = shoulder.ring.length;
-	let stride = Math.max(1, Math.round(count / 8));
-	while (count % stride) stride--;
-	for (let edge = 0; edge < count; edge += stride) {
-		const band = { bottom: bottomY, top: shoulder.y + 0.26, near: 0.45, far: reach + 0.5 };
-		if (!occupancy.claimBands(tierIndex, edge, [band])) continue;
-		const wall = section(tier, edge, shoulder.y);
-		const heads = [wall.point(0.24, 0.18), wall.point(0.76, 0.18)] as const;
-		const feet = heads.map((head) => head.clone().setY(bottomY + LEG.chord / 2));
-		flushFrame(members, [feet[0], feet[1]], heads, LEG, [1, 'metal']);
+/** Belts on every storey line and under the deck, swept through folds parallel to the wall. */
+function emitBelts(context: TierComponents, edge: number, spec: StructureSpec): void {
+	const { tier, members } = context;
+	const { topY, openTop } = tier.volume;
+	const front = spec.depth * BELT_DEPTH;
+	const connects = (neighbor: number) => tier.edgeRoles[neighbor] !== 'party';
+	for (const line of tier.storeys.slice(1, openTop ? -1 : undefined)) {
+		if (section(tier, edge, line).width < MIN_BELT_WALL) continue;
+		const top = line === topY ? line + EAVES_LIP : line + spec.belt / 2;
+		const bottom = line === topY ? line - spec.belt : line - spec.belt / 2;
+		const folds = tier.profile.map(({ y }) => y).filter((y) => y > bottom && y < top);
+		const rings = [bottom, ...folds, top].map((y) => {
+			const wall = section(tier, edge, y);
+			const joint = runJoint(context, wall, connects, [BELT_MARGIN, front]);
+			return bandCorners(wall, [BELT_BACK, front], joint);
+		});
+		members.sweep(rings, spec.tone);
 	}
 }
 
-function emitBelts(
-	{ tier, members }: TierComponents,
-	edge: number,
-	spec: StructureSpec,
-	joins: (edge: number) => boolean
-): void {
-	for (const y of tier.storeys.slice(1, -1)) {
-		const wall = section(tier, edge, y - spec.belt / 2);
-		if (wall.width < 0.18) continue;
-		bandSlab(members, wall, [-0.08, spec.depth * 0.95], [spec.belt, 0.32], joins, spec.tone);
-	}
-}
-
-/** One continuous pier swept up the shared corner mitre, split only where an edge vanishes. */
+/** One continuous pier swept up a shared corner mitre, split only where an edge vanishes. */
 function emitCornerRib(
 	{ tier, members }: TierComponents,
 	vertex: number,
 	levels: readonly number[],
 	spec: StructureSpec
 ): void {
-	const count = tier.reference.length;
-	const hard = cornerTurnDeg(tier.reference, vertex) >= 32;
+	const { reference, edgeRoles } = tier;
+	const previous = (vertex + reference.length - 1) % reference.length;
+	const party = [edgeRoles[previous] === 'party', edgeRoles[vertex] === 'party'];
+	if (party[0] && party[1]) return;
+	const share = cornerTurnDeg(reference, vertex) >= 32 ? 1 : 0.63;
+	const front = spec.depth * PIER_DEPTH;
 	const sections = levels.flatMap((y) => {
 		const { ring } = section(tier, vertex, y);
-		const width = Math.min(edgeWidth(ring, vertex), edgeWidth(ring, (vertex + count - 1) % count));
-		const pier = Math.min(spec.pier * (hard ? 1 : 0.63), width * 0.34);
-		return pier < 0.05 ? [] : [vertexSection(tier, vertex, y, [pier, 0, spec.depth * 0.8])];
+		const width = Math.min(edgeWidth(ring, vertex), edgeWidth(ring, previous));
+		const pier = Math.min(spec.pier * share, width * 0.34);
+		if (pier < 0.05) return [];
+		if (party[0]) return [halfPier(tier, vertex, 0, y, [pier, front])];
+		if (party[1]) return [halfPier(tier, previous, 1, y, [pier, front])];
+		return [vertexSection(tier, vertex, y, [pier, 0, front])];
 	});
 	members.sweep(sections, spec.tone);
 }
 
-/** Full-height bay mullions, or diagrid members swept per storey through every profile fold. */
-function emitSecondary(
+/** Half of a pier flush with a party line. The neighboring lot supplies its other half. */
+function halfPier(
+	tier: TierLattice,
+	edge: number,
+	end: 0 | 1,
+	y: number,
+	[pier, front]: readonly [number, number]
+): MemberSection {
+	const wall = section(tier, edge, y);
+	const inner = Math.abs(end - pier / 2 / wall.width);
+	const [from, to] = end ? [inner, 1] : [0, inner];
+	return [wall.point(from), wall.point(to), wall.point(to, front), wall.point(from, front)];
+}
+
+/** Mullions on the bay axes, up to the storey line where a tapered wall crowds them. */
+function emitMullions(
 	{ tier, members }: TierComponents,
 	edge: number,
 	levels: readonly number[],
 	spec: StructureSpec,
-	params: IndustrialParams
+	bayWidth: number
 ): void {
-	const bays = bayCount(edgeWidth(tier.reference, edge), params.bayWidth);
-	const size = [spec.mullion, 0, spec.depth * 0.6] as const;
-	if (params.structure !== 'diagrid') {
-		for (let i = 1; i < bays; i++) {
-			members.sweep(
-				levels.map((y) => edgeSection(tier, edge, i / bays, y, size)),
-				spec.tone
-			);
-		}
-		return;
+	if (!spec.mullion) return;
+	const bays = bayCount(edgeWidth(tier.reference, edge), bayWidth);
+	const size = [spec.mullion, 0, spec.depth * MULLION_DEPTH] as const;
+	const open = levels.filter((y) => section(tier, edge, y).width / bays >= MIN_MULLION_BAY);
+	for (let i = 1; i < bays; i++) {
+		members.sweep(
+			open.map((y) => edgeSection(tier, edge, i / bays, y, size)),
+			spec.tone
+		);
 	}
-	for (let storey = 1; storey < tier.storeys.length; storey++) {
-		const span = [tier.storeys[storey - 1], tier.storeys[storey]] as const;
-		const stations = levels.filter((y) => y >= span[0] && y <= span[1]);
-		for (const line of diagridLines(bays, storey % 2 === 0)) {
-			members.sweep(diagridSections(tier, edge, line, span, stations, size), spec.tone);
-		}
-	}
-}
-
-/** Mirror-symmetric Λ bays, inverted to V on alternate storeys so members share nodes. */
-function diagridLines(bays: number, inverted: boolean): [number, number][] {
-	return Array.from({ length: bays }, (_, i): [number, number][] => {
-		const legs: [number, number][] = [
-			[i / bays, (i + 0.5) / bays],
-			[(i + 1) / bays, (i + 0.5) / bays]
-		];
-		return inverted ? legs.map(([a, b]) => [b, a]) : legs;
-	}).flat();
-}
-
-/** Sections of one diagrid leg; each end shifts toward the other so legs meet side by side. */
-function diagridSections(
-	tier: TierLattice,
-	edge: number,
-	[from, to]: readonly [number, number],
-	[bottom, top]: readonly [number, number],
-	stations: readonly number[],
-	[width, back, front]: readonly [number, number, number]
-): MemberSection[] {
-	const run = Math.abs(to - from) * edgeWidth(tier.reference, edge);
-	const across = width * Math.hypot(1, run / (top - bottom));
-	const span = Math.abs(to - from);
-	return stations.flatMap((y) => {
-		const wall = section(tier, edge, y);
-		if (wall.width < 0.16) return [];
-		const t = (y - bottom) / (top - bottom);
-		const shift = Math.min(span * 0.45, (across * 0.5) / wall.width);
-		const offset = Math.sign(to - from) * shift * (1 - 2 * t);
-		return [edgeSection(tier, edge, from + (to - from) * t + offset, y, [across, back, front])];
-	});
 }
 
 function cornerTurnDeg(ring: readonly Vec2[], vertex: number): number {

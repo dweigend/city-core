@@ -20,6 +20,7 @@ export class SurfaceOccupancy {
 	private readonly party = new Set<string>();
 	private readonly bands = new Map<string, SurfaceBand[]>();
 	private readonly openings = new Set<string>();
+	private readonly landings = new Set<string>();
 
 	/** Reserves every party edge sector through the full height of its tier. */
 	constructor(lattice: BuildingLattice) {
@@ -41,6 +42,16 @@ export class SurfaceOccupancy {
 		if (this.isParty(tier, edge) || this.openings.has(key)) return false;
 		this.openings.add(key);
 		return true;
+	}
+
+	/** Marks the cell where a shaft bridge lands, which becomes a door. */
+	markLanding(tier: number, edge: number, storey: number, bay: number): void {
+		this.landings.add(`${tier}/${edge}/${storey}/${bay}`);
+	}
+
+	/** Whether a shaft bridge lands on the cell. */
+	isLanding(tier: number, edge: number, storey: number, bay: number): boolean {
+		return this.landings.has(`${tier}/${edge}/${storey}/${bay}`);
 	}
 
 	/** Returns exterior reservations in order of allocation. */
