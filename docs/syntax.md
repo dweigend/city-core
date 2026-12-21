@@ -94,9 +94,8 @@ Steep vertical rises beyond `maxOutdoorRise` and `maxGrade` reject with `'needs-
 ```ts
 import {
 	CityScene,
-	defaultRecipes,
 	Envelope,
-	resolveRecipe
+	grammars
 } from 'city-core';
 
 const scene = new CityScene({ seed: 42 });
@@ -104,7 +103,7 @@ const volume = { width: 15, height: 13.6, depth: 14 }; // or prism, cylinder, py
 const envelope = new Envelope({ name: 'building', volume, datum: 0.8, floorHeight: 3.2 });
 scene.add(envelope);
 
-const plan = resolveRecipe(defaultRecipes, {
+const plan = grammars.recipes.resolve({
 	slots: {
 		typology: 'residential',
 		construction: 'masonry',
@@ -114,27 +113,28 @@ const plan = resolveRecipe(defaultRecipes, {
 	},
 	seed: envelope.seed
 });
-envelope.setValues({ params: plan.envelope.params, rules: plan.envelope.rules });
+envelope.setValues(plan.envelope);
 renderer.envelopeStyle.palette = plan.palette; // Live A8 uniformArray update.
 ```
 
-`Envelope` is a headless `CityNode` storing only authored inputs (`volume`, `floorHeight`, `datum`, `roofs`, `params`, `rules`, optional `facade` grammar name; A3) and validating/deriving scopes eagerly on construction and `setValues()`. Its `roots`, `scopes`, `levels`, and `maxDepth` getters expose frozen local `(u, v, w)` trapezoid scopes keyed by the node's deterministic `seed` (A6, A9). `defaultRecipes` provides an immutable 5-slot `RecipeLibrary` (`typology × construction × detail × layer × palette`, extendable via `extend()`) with zero forbidden combinations.
+`Envelope` is a headless `CityNode` storing only authored inputs (`volume`, `floorHeight`, `datum`, `roofs`, `params`, `rules`, optional `facade` grammar name; A3) and validating/deriving scopes eagerly on construction and `setValues()`. Its `roots`, `scopes`, `levels`, and `maxDepth` getters expose frozen local `(u, v, w)` trapezoid scopes keyed by the node's deterministic `seed` (A6, A9). `grammars.recipes.library` is an immutable 5-slot catalog (`typology × construction × detail × layer × palette`) with zero forbidden combinations. `library.extend([...])` returns a new catalog that `grammars.recipes.resolve(query, library)` accepts.
 
 ### Style Spectrum
 
 ```ts
-import { Envelope, resolveSpectrum, SPECTRUM_PRESETS } from 'city-core';
+import { Envelope, grammars } from 'city-core';
 
-const shell = new Envelope({ roofs: true, ...resolveSpectrum('porthole-shell') });
+const { spectrum } = grammars;
+const shell = new Envelope({ roofs: true, ...spectrum.resolve('porthole-shell') });
 scene.add(shell);
-shell.setValues(resolveSpectrum({ ...SPECTRUM_PRESETS['bent-pods'], bend: 0.5 }));
+shell.setValues(spectrum.resolve({ ...spectrum.presets['bent-pods'], bend: 0.5 }));
 renderer.envelopeStyle.overrides.chroma = 0.8;
 renderer.envelopeStyle.overrides.chroma = null; // Restore each Envelope's chroma.
 ```
 
-`resolveSpectrum()` accepts a preset name or a coordinate patch over `SPECTRUM_DEFAULTS` and returns `floorHeight`, `params` and `rules`. See `SPECTRUM_RANGES` for the eleven controls. `roofs: true` adds Roof roots on closed quadrilateral caps. Custom rules can combine `{ part: 'spectrum' }` with discrete parts on the same Envelope.
+`spectrum.resolve()` accepts a preset name or a coordinate patch over `spectrum.defaults` and returns `floorHeight`, `params` and `rules`. `spectrum.parameters` describes the eleven controls. Applying a recipe or Spectrum plan with `setValues()` also clears a `facade` set earlier. `roofs: true` adds Roof roots on closed quadrilateral caps. Custom rules can combine `{ part: 'spectrum' }` with discrete parts on the same Envelope.
 
-Use `renderer.envelopeStyle.overrides.chroma` (finite number in [0, 1] or `null`, default `null`; `spectrumChroma` remains an alias) for live changes across all Spectrum draws. This skips CPU derivation and geometry uploads. Use `setValues()` to persist coordinates in scene JSON. The [Style Spectrum lab](../preview/lab/style-spectrum/style-spectrum-script.txt) demonstrates all nine presets on five shapes.
+Use `renderer.envelopeStyle.overrides.chroma` (finite number in [0, 1] or `null`, default `null`) for live changes across all Spectrum draws. This skips CPU derivation and geometry uploads. Use `setValues()` to persist coordinates in scene JSON. The [Style Spectrum lab](../preview/lab/style-spectrum/style-spectrum-script.txt) demonstrates all nine presets on five shapes.
 
 ### Historic grammar
 

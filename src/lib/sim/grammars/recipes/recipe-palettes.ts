@@ -3,9 +3,9 @@
  * Every palette defines all 16 semantic tokens so every palette composes cleanly with every rule.
  */
 
-import { isPlainRecord } from '../value-validation.ts';
-import type { Finish, Palette, SurfacePattern } from './grammar-rules.ts';
-import { assertAllowedKeys, assertSafeKey } from './grammar-when-validate.ts';
+import type { Finish, Palette, SurfacePattern } from '../../envelope/grammar-rules.ts';
+import { assertAllowedKeys, assertSafeKey } from '../../envelope/grammar-when-validate.ts';
+import { isPlainRecord } from '../../value-validation.ts';
 
 const FINISH_KEYS = new Set<string>([
 	'color',

@@ -7,16 +7,16 @@
  *         Information Processing Letters 97(5), 181-185.
  */
 
-import { hashSeed, rng } from '../seeded-random.ts';
-import { isPlainRecord } from '../value-validation.ts';
-import type { EnvelopeAttributes, EnvelopeValue } from './envelope-scope.ts';
-import type { Finish, Palette, Rule, RuleMap } from './grammar-rules.ts';
-import { validateRules } from './grammar-validate.ts';
+import type { EnvelopeAttributes, EnvelopeValue } from '../../envelope/envelope-scope.ts';
+import type { Finish, Palette, Rule, RuleMap } from '../../envelope/grammar-rules.ts';
+import { validateRules } from '../../envelope/grammar-validate.ts';
 import {
 	assertAllowedKeys,
 	assertSafeKey,
 	validatePrimitiveValue
-} from './grammar-when-validate.ts';
+} from '../../envelope/grammar-when-validate.ts';
+import { hashSeed, rng } from '../../seeded-random.ts';
+import { isPlainRecord } from '../../value-validation.ts';
 import type { RecipeLibrary } from './recipe-library.ts';
 import { validatePalette } from './recipe-palettes.ts';
 import type { ParamSpec, Recipe, RecipeQuery, RecipeSlot, ResolvedRecipe } from './recipe-types.ts';
@@ -76,7 +76,7 @@ function assembleResolved(
 		seed,
 		picked: Object.freeze(picked),
 		tags: Object.freeze([...tagSet]),
-		envelope: Object.freeze({ params, rules }),
+		envelope: Object.freeze({ facade: undefined, params, rules }),
 		palette
 	});
 }

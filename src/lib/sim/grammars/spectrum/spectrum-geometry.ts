@@ -1,37 +1,14 @@
-/** Public headless facade grammar and indexed geometry API. */
+/** Writes the indexed cell sweeps of one Spectrum facade into reusable buffers. */
 
 import { emitVertices } from './spectrum-emit.ts';
+import type { SpectrumParams } from './spectrum-params.ts';
 import { activeStations, createCellPose, solveCellPose } from './spectrum-pose.ts';
 import { buildCellSweep } from './spectrum-sweep.ts';
 import {
 	type CellContext,
 	CURVED_STATIONS,
 	SLOTS,
-	type SpectrumBuffers,
-	type SpectrumParams
-} from './spectrum-types.ts';
-
-export { clearanceForScope, prepareCellContexts, profilePlanes } from './spectrum-clearance.ts';
-export {
-	type CellContext,
-	type Clearance,
-	type ClearancePlane,
-	CURVED_STATIONS,
-	extractSpectrumParams,
-	LIP_DEPTH_SHARE,
-	MAX_INWARD_DEPTH,
-	resolveSpectrum,
-	SLOTS,
-	SPECTRUM_DEFAULTS,
-	SPECTRUM_PRESETS,
-	SPECTRUM_RANGES,
-	SPECTRUM_RULES,
-	type SpectrumBuffers,
-	type SpectrumParams,
-	type SpectrumPlan,
-	type SpectrumPresetName,
-	sphereRings,
-	validateSpectrumParams
+	type SpectrumBuffers
 } from './spectrum-types.ts';
 
 const MAX_VERTICES = (2 * CURVED_STATIONS + 11) * SLOTS + 1;

@@ -12,9 +12,8 @@
  */
 
 import {
-	defaultRecipes,
 	Envelope,
-	resolveRecipe,
+	grammars,
 	type VolumeInput
 } from 'city-core';
 import { createCityTemplate } from 'city-template';
@@ -93,7 +92,7 @@ const envelope = new Envelope({
 scene.add(envelope);
 
 function resolveCurrent() {
-	return resolveRecipe(defaultRecipes, {
+	return grammars.recipes.resolve({
 		slots: {
 			typology: state.typology,
 			construction: state.construction,
@@ -117,10 +116,7 @@ function formatPicked(picked: Record<string, string>): string {
 
 const initialPlan = resolveCurrent();
 state.picked = formatPicked(initialPlan.picked);
-envelope.setValues({
-	params: initialPlan.envelope.params,
-	rules: initialPlan.envelope.rules
-});
+envelope.setValues(initialPlan.envelope);
 renderer.envelopeStyle.palette = initialPlan.palette;
 
 // ------------------------------------------------------------
@@ -181,8 +177,7 @@ function sync(): void {
 		volume: currentVolume(),
 		datum: state.datum,
 		floorHeight: state.floorHeight,
-		params: plan.envelope.params,
-		rules: plan.envelope.rules
+		...plan.envelope
 	});
 	renderer.envelopeStyle.palette = plan.palette;
 	state.picked = formatPicked(plan.picked);

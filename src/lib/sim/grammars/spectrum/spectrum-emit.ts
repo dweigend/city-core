@@ -1,7 +1,7 @@
 /** Writes contour vertices and the independent color attributes. */
 
 import { smoothstep } from 'three/src/math/MathUtils.js';
-import type { Scope } from '../envelope/envelope-scope.ts';
+import type { Scope } from '../../envelope/envelope-scope.ts';
 import {
 	type CellContext,
 	DRIFT_PACK_SCALE,

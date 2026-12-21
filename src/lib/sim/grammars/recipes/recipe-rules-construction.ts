@@ -3,7 +3,7 @@
  * Includes `span` and `tilt` guards so steep pyramid tips and sphere polar caps emit solid panels.
  */
 
-import type { RuleMap } from './grammar-rules.ts';
+import type { RuleMap } from '../../envelope/grammar-rules.ts';
 
 /** Minimum horizontal span and slope guard shared across opening-bearing rules. */
 export const WINDOW_GUARD = { span: { min: 0.9 }, tilt: { min: -55, max: 55 } } as const;

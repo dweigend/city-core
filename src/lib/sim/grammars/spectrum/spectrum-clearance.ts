@@ -2,8 +2,8 @@
 
 import { Plane } from 'three/src/math/Plane.js';
 import { Vector3 } from 'three/src/math/Vector3.js';
-import type { Scope } from '../envelope/envelope-scope.ts';
-import { hashSeed, rng } from '../seeded-random.ts';
+import type { Scope } from '../../envelope/envelope-scope.ts';
+import { hashSeed, rng } from '../../seeded-random.ts';
 import type { CellPose } from './spectrum-pose.ts';
 import {
 	type CellContext,

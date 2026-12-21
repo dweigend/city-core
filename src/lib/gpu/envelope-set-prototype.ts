@@ -82,7 +82,7 @@ export class PrototypeDraw {
 		this.shading.setValues(effective, prototype.seed);
 		const resized = prototype.roots !== this.roots;
 		const structural = needsFacadeRebuild(
-			this.kind,
+			this.kind.grammar,
 			resized,
 			prototype.seed,
 			this.seed,
@@ -159,7 +159,10 @@ export class PrototypeDraw {
 
 	private build(batch: Batch): void {
 		if (!this.source) return;
-		const { opaque, glass } = this.kind.build(this.source, { lod: batch.lod, params: this.params });
+		const { opaque, glass } = this.kind.grammar.build(this.source, {
+			lod: batch.lod,
+			params: this.params
+		});
 		const { geometry } = batch.mesh;
 		writeFacade(geometry, opaque, glass);
 		box.setFromArray(opaque.positions).union(glazing.setFromArray(glass.positions));

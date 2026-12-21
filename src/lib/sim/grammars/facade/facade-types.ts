@@ -1,5 +1,6 @@
 /** Shared contracts for facade grammars: material roles, LODs, plans, parameters and mesh output. */
 
+import type { Envelope } from '../../envelope/envelope.ts';
 import type { EnvelopeAttributes } from '../../envelope/envelope-scope.ts';
 
 /** Neutral material slots written to `matMeta.x`; renderers map each slot to a shader branch. */
@@ -118,4 +119,24 @@ export interface FacadeBuildOptions {
 	readonly lod?: FacadeLod;
 	/** Overrides the Envelope params, e.g. a live interpolated coordinate set. */
 	readonly params?: EnvelopeAttributes;
+}
+
+/** Contract of a grammar that meshes a whole Envelope. The renderer depends on nothing else. */
+export interface FacadeGrammar {
+	/** Name stored in `Envelope.facade`. */
+	readonly name: string;
+	/** Complete coordinates used for every unset value. */
+	readonly defaults: object;
+	/** Label, bounds and cadence per coordinate (A8). */
+	readonly parameters: Readonly<Record<string, FacadeParameterDescriptor>>;
+	/** Complete named coordinate sets. */
+	readonly presets: Readonly<Record<string, object>>;
+	/** Which buffers or uniforms depend on the seed. Defaults to geometry. */
+	readonly seedCadence?: 'geometry' | 'uniform';
+	/** Throws `RangeError` for unknown keys or invalid values. */
+	readonly validate: (patch: unknown) => void;
+	/** Reads complete coordinates from Envelope params, ignoring unrelated keys. */
+	readonly extract: (attrs: EnvelopeAttributes) => object;
+	/** Builds the indexed streams of one Envelope. */
+	readonly build: (envelope: Envelope, options?: FacadeBuildOptions) => FacadeMesh;
 }

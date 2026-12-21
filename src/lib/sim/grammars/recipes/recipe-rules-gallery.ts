@@ -3,7 +3,7 @@
  * yellow roof canopy, and sloped orange chute interleaved with active `Bay` windows.
  */
 
-import type { RuleMap } from './grammar-rules.ts';
+import type { RuleMap } from '../../envelope/grammar-rules.ts';
 import { residentialRules, SAFE_SLOPE } from './recipe-rules-typology.ts';
 
 /** Gallery typology rules extending `residentialRules` with sculptural protruding elements. */

@@ -24,20 +24,22 @@ import {
 } from 'three/webgpu';
 import type { Envelope } from '../sim/envelope/envelope.ts';
 import type { Scope } from '../sim/envelope/envelope-scope.ts';
+import { prepareCellContexts } from '../sim/grammars/spectrum/spectrum-clearance.ts';
+import {
+	createSpectrumBuffers,
+	writeSpectrumGeometry
+} from '../sim/grammars/spectrum/spectrum-geometry.ts';
+import {
+	extractSpectrum,
+	SPECTRUM_PARAMETERS,
+	type SpectrumParams
+} from '../sim/grammars/spectrum/spectrum-params.ts';
 import {
 	type CellContext,
-	createSpectrumBuffers,
-	extractSpectrumParams,
-	prepareCellContexts,
-	SPECTRUM_RANGES,
-	type SpectrumParams,
-	writeSpectrumGeometry
-} from '../sim/spectrum/index.ts';
-import {
 	DRIFT_PACK_SCALE,
 	LINING_PACK_SCALE,
 	MINERAL_COUNT
-} from '../sim/spectrum/spectrum-types.ts';
+} from '../sim/grammars/spectrum/spectrum-types.ts';
 import { volumeBounds } from './envelope-mass-geometry.ts';
 
 const CONCRETE = linear(0xbebbb3);
@@ -46,8 +48,8 @@ const SLATE = linear(0x3d5472);
 const CHARCOAL = linear(0x1c2129);
 const TERRACOTTA = linear(0xc84939);
 const MINERALS = [0xc26e53, 0xd4ae58, 0x7d95a8, 0x8da184, 0xcfa397].map(linear);
-const STRUCTURE = (Object.keys(SPECTRUM_RANGES) as (keyof SpectrumParams)[]).filter(
-	(key) => key !== 'chroma'
+const STRUCTURE = (Object.keys(SPECTRUM_PARAMETERS) as (keyof SpectrumParams)[]).filter(
+	(key) => SPECTRUM_PARAMETERS[key].cadence !== 'uniform'
 );
 
 /** Retains cell contexts across pose edits and GPU storage across layout edits. */
@@ -78,7 +80,7 @@ export class EnvelopeSpectrumDraw {
 
 	/** Writes only active prefixes on structural changes. Returns whether the layout changed. */
 	update(node: Envelope, scopes: readonly Scope[]): boolean {
-		const next = extractSpectrumParams(node.params);
+		const next = extractSpectrum(node.params);
 		const layout =
 			scopes.length !== this.contexts.length ||
 			scopes.some((scope, i) => !sameCell(scope, this.contexts[i].scope));

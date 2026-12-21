@@ -3,9 +3,9 @@
  * Validates and deep-freezes all recipe rules, palettes, and parameters on construction.
  */
 
-import { isPlainRecord } from '../value-validation.ts';
-import { validateRules } from './grammar-validate.ts';
-import { assertAllowedKeys, assertSafeKey } from './grammar-when-validate.ts';
+import { validateRules } from '../../envelope/grammar-validate.ts';
+import { assertAllowedKeys, assertSafeKey } from '../../envelope/grammar-when-validate.ts';
+import { isPlainRecord } from '../../value-validation.ts';
 import { validatePalette } from './recipe-palettes.ts';
 import {
 	DEFAULT_RECIPE_SLOTS,

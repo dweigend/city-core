@@ -6,6 +6,7 @@ export {
 	type FacadeBooleanParameter,
 	type FacadeBuildOptions,
 	type FacadeChoiceParameter,
+	type FacadeGrammar,
 	type FacadeLod,
 	type FacadeMesh,
 	type FacadeMeshBuffers,

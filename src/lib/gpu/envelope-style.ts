@@ -27,7 +27,7 @@ export class EnvelopeUniforms implements EnvelopeStyle {
 	private currentPalette: Palette = Object.freeze({});
 	/** Live camera LOD thresholds of instanced `EnvelopeSet` draws. */
 	readonly lod = new EnvelopeLodSettings();
-	private readonly live: Omit<EnvelopeStyle, 'palette' | 'overrides' | 'spectrumChroma' | 'lod'> = {
+	private readonly live: Omit<EnvelopeStyle, 'palette' | 'overrides' | 'lod'> = {
 		...defaults
 	};
 	private readonly liveOverrides = createOverrides();
@@ -56,12 +56,6 @@ export class EnvelopeUniforms implements EnvelopeStyle {
 	}
 	set overrides(patch: Partial<EnvelopeOverrides>) {
 		assignOverrides(this.liveOverrides, patch);
-	}
-	get spectrumChroma(): number | null {
-		return this.liveOverrides.chroma;
-	}
-	set spectrumChroma(value: number | null) {
-		this.liveOverrides.chroma = value;
 	}
 
 	/** Revision for depth, palette membership and transparency changes. */

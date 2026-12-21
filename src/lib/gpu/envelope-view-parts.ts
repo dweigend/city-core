@@ -12,7 +12,7 @@ import {
 import type { Envelope } from '../sim/envelope/envelope.ts';
 import { reliefExtent } from '../sim/envelope/envelope-relief-math.ts';
 import { type Scope, scopePoint } from '../sim/envelope/envelope-scope.ts';
-import { MAX_INWARD_DEPTH } from '../sim/spectrum/index.ts';
+import { MAX_INWARD_DEPTH } from '../sim/grammars/spectrum/spectrum-types.ts';
 import { buildOpeningMesh, OPENING_DEFAULTS } from './envelope-opening.ts';
 import { buildReliefMesh } from './envelope-relief.ts';
 import type { EnvelopeUniforms } from './envelope-style.ts';

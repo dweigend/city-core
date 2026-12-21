@@ -34,6 +34,7 @@ export {
 	type FacadeBooleanParameter,
 	type FacadeBuildOptions,
 	type FacadeChoiceParameter,
+	type FacadeGrammar,
 	type FacadeLod,
 	type FacadeMesh,
 	type FacadeMeshBuffers,
@@ -47,7 +48,17 @@ export {
 	type HistoricPresetName,
 	type IndustrialParams,
 	type IndustrialPresetName,
-	MaterialRole
+	MaterialRole,
+	type ParamRange,
+	type ParamSpec,
+	type Recipe,
+	type RecipeLibrary,
+	type RecipeQuery,
+	type RecipeSlot,
+	type ResolvedRecipe,
+	type SpectrumParams,
+	type SpectrumPlan,
+	type SpectrumPresetName
 } from './sim/grammars/index.ts';
 export {
 	type BandsOptions,
@@ -157,26 +168,6 @@ export type {
 	SpacePoint,
 	SpaceZoneName
 } from './sim/space/space-queries.ts';
-export {
-	type CellContext,
-	type Clearance,
-	type ClearancePlane,
-	createSpectrumBuffers,
-	extractSpectrumParams,
-	prepareCellContexts,
-	resolveSpectrum,
-	SPECTRUM_DEFAULTS,
-	SPECTRUM_PRESETS,
-	SPECTRUM_RANGES,
-	SPECTRUM_RULES,
-	type SpectrumBuffers,
-	type SpectrumParams,
-	type SpectrumPlan,
-	type SpectrumPresetName,
-	sphereRings,
-	validateSpectrumParams,
-	writeSpectrumGeometry
-} from './sim/spectrum/index.ts';
 export { Terrain } from './sim/terrain/terrain.ts';
 export type {
 	RiverPattern,

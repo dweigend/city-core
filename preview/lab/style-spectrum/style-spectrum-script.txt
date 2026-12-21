@@ -6,16 +6,14 @@
  */
 import {
 	Envelope,
-	resolveSpectrum,
-	SPECTRUM_PRESETS,
-	SPECTRUM_RANGES,
+	grammars,
 	type SpectrumParams,
 	type SpectrumPresetName,
-	sphereRings,
 	type VolumeInput
 } from 'city-core';
 import { createCityTemplate } from 'city-template';
 
+const { spectrum } = grammars;
 const seed = 42;
 const { scene, renderer, camera, controls, gui, dispose: release } =
 	await createCityTemplate({ seed, title: 'Style Spectrum' });
@@ -29,7 +27,7 @@ const state = {
 	seed,
 	depth: 'leaves'
 };
-const params: SpectrumParams = { ...SPECTRUM_PRESETS[state.preset] };
+const params: SpectrumParams = { ...spectrum.presets[state.preset] };
 const style = renderer.envelopeStyle;
 
 /** Matches sphere latitude spacing to the active cell pitch. */
@@ -47,7 +45,7 @@ function volume(): VolumeInput {
 		case 'sphere':
 			return {
 				shape: 'sphere', radius, segments,
-				rings: sphereRings(radius, params.cellScale)
+				rings: spectrum.sphereRings(radius, params.cellScale)
 			};
 		default:
 			return { width: 14, depth: 14, height };
@@ -58,31 +56,30 @@ const envelope = new Envelope({
 	name: 'specimen',
 	volume: volume(),
 	roofs: true,
-	...resolveSpectrum(params)
+	...spectrum.resolve(params)
 });
 scene.add(envelope);
 
 /** Keep the same volume and root scopes during pose edits. */
 function update(resize = false): void {
-	style.spectrumChroma = null;
-	const plan = resolveSpectrum(params);
+	style.overrides.chroma = null;
+	const plan = spectrum.resolve(params);
 	envelope.setValues(resize ? { ...plan, volume: volume() } : plan);
 }
 
 const shapes = ['cube', 'pentagon', 'cylinder', 'pyramid', 'sphere'];
 gui.add(state, 'shape', shapes).onChange(() => update(true));
-gui.add(state, 'preset', Object.keys(SPECTRUM_PRESETS))
+gui.add(state, 'preset', Object.keys(spectrum.presets))
 	.onChange((preset: SpectrumPresetName) => {
-		Object.assign(params, SPECTRUM_PRESETS[preset]);
+		Object.assign(params, spectrum.presets[preset]);
 		for (const controller of gui.controllers) controller.updateDisplay();
 		update(true);
 	});
 
-for (const key of Object.keys(SPECTRUM_RANGES) as (keyof SpectrumParams)[]) {
-	const [min, max] = SPECTRUM_RANGES[key];
-	const step = key === 'gap' ? 0.005 : 0.01;
-	gui.add(params, key, min, max, step).onChange(() => {
-		if (key === 'chroma') style.spectrumChroma = params.chroma;
+for (const key of Object.keys(params) as (keyof SpectrumParams)[]) {
+	const { label, range: [min, max], step } = spectrum.parameters[key];
+	gui.add(params, key, min, max, step).name(label).onChange(() => {
+		if (key === 'chroma') style.overrides.chroma = params.chroma;
 		else update(key === 'cellScale' && state.shape === 'sphere');
 	});
 }

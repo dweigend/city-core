@@ -1,7 +1,6 @@
 /** Live renderer overrides of uniform-cadence grammar parameters (A8): validated, never structural. */
 
 import { grammars } from '../../sim/grammars/index.ts';
-import { SPECTRUM_RANGES } from '../../sim/spectrum/index.ts';
 
 /** Per-parameter shading overrides; `null` restores each node's authored value. */
 export interface EnvelopeOverrides {
@@ -15,17 +14,17 @@ export interface EnvelopeOverrides {
 const UNIFORM_RANGES: Readonly<Record<keyof EnvelopeOverrides, readonly [number, number]>> =
 	Object.freeze({
 		warmth: grammars.historic.parameters.warmth.range,
-		chroma: SPECTRUM_RANGES.chroma
+		chroma: grammars.spectrum.parameters.chroma.range
 	});
 
 /** Grammar parameters that exist but rebuild geometry, so they cannot be overridden live. */
-const STRUCTURAL_KEYS = new Set([
-	...Object.keys(grammars.historic.parameters),
-	...Object.entries(grammars.industrial.parameters)
-		.filter(([, parameter]) => parameter.cadence !== 'uniform')
-		.map(([key]) => key),
-	...Object.keys(SPECTRUM_RANGES)
-]);
+const STRUCTURAL_KEYS = new Set(
+	[grammars.historic, grammars.industrial, grammars.spectrum].flatMap(({ parameters }) =>
+		Object.entries(parameters)
+			.filter(([, { cadence }]) => cadence !== 'uniform')
+			.map(([key]) => key)
+	)
+);
 
 /**
  * Creates a live override table that validates every assignment.

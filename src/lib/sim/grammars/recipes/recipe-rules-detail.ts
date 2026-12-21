@@ -3,7 +3,7 @@
  * and `adaptive-reuse`. Each composes cleanly on top of any typology and construction skin.
  */
 
-import type { RuleMap } from './grammar-rules.ts';
+import type { RuleMap } from '../../envelope/grammar-rules.ts';
 import { WINDOW_GUARD } from './recipe-rules-construction.ts';
 
 /** Clean unsplit glazing detail (keeps the active construction's base `Window`). */

@@ -4,8 +4,8 @@
  * so every combination of `typology`, `construction`, `detail`, `layer`, and `palette` resolves.
  */
 
-import type { EnvelopeAttributes, EnvelopeValue } from './envelope-scope.ts';
-import type { Palette, RuleMap } from './grammar-rules.ts';
+import type { EnvelopeAttributes, EnvelopeValue } from '../../envelope/envelope-scope.ts';
+import type { Palette, RuleMap } from '../../envelope/grammar-rules.ts';
 
 /** Five orthogonal architectural composition slots merged in fixed order. */
 export type RecipeSlot = 'typology' | 'construction' | 'detail' | 'layer' | 'palette';
@@ -38,7 +38,7 @@ export interface Recipe {
 	readonly palette?: Palette;
 }
 
-/** High-level authoring query resolved deterministically by `resolveRecipe` (A3 inputs). */
+/** High-level authoring query resolved deterministically by `grammars.recipes.resolve` (A3 inputs). */
 export interface RecipeQuery {
 	/** Explicit slot selections (`'auto'` or omitted lets the seed roll deterministically). */
 	readonly slots?: Readonly<Partial<Record<RecipeSlot, string>>>;
@@ -53,12 +53,14 @@ export interface RecipeQuery {
 	readonly palette?: Palette;
 }
 
-/** Deterministic output of `resolveRecipe`, ready to feed `Envelope` and `renderer.envelopeStyle`. */
+/** Deterministic output of `grammars.recipes.resolve`, ready to feed `Envelope` and `renderer.envelopeStyle`. */
 export interface ResolvedRecipe {
 	readonly seed: number;
 	readonly picked: Readonly<Record<RecipeSlot, string>>;
 	readonly tags: readonly string[];
 	readonly envelope: {
+		/** Clears the mesh grammar of an Envelope that switches to these rules. */
+		readonly facade: undefined;
 		readonly params: EnvelopeAttributes;
 		readonly rules: RuleMap;
 	};

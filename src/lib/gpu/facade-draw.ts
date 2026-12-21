@@ -10,12 +10,7 @@ import {
 } from 'three/webgpu';
 import type { Envelope } from '../sim/envelope/envelope.ts';
 import type { EnvelopeAttributes, Scope } from '../sim/envelope/envelope-scope.ts';
-import {
-	type FacadeBuildOptions,
-	type FacadeMesh,
-	type FacadeParameterDescriptor,
-	grammars
-} from '../sim/grammars/index.ts';
+import { type FacadeGrammar, grammars } from '../sim/grammars/index.ts';
 import type { EnvelopeStyle } from './envelope-style.ts';
 import { buildWireGeometry } from './envelope-view-geometry.ts';
 import { buildAxisGeometry } from './envelope-view-parts.ts';
@@ -32,10 +27,7 @@ export interface FacadeLineMaterials {
 
 /** A facade grammar paired with the shading that reads its mesh streams. */
 export interface FacadeKind {
-	readonly build: (envelope: Envelope, options?: FacadeBuildOptions) => FacadeMesh;
-	readonly parameters: Readonly<Record<string, FacadeParameterDescriptor>>;
-	/** Which buffers or uniforms depend on the seed. Defaults to geometry. */
-	readonly seedCadence?: 'geometry' | 'uniform';
+	readonly grammar: FacadeGrammar;
 	/** Validates and adapts authored parameters to a single opaque instanced stream. */
 	readonly instancedParams?: (params: EnvelopeAttributes) => EnvelopeAttributes;
 	/** `instanced` shading reads per-instance attributes and shades glazing in `opaque`. */
@@ -45,14 +37,11 @@ export interface FacadeKind {
 /** Static dispatch keyed by `Envelope.facade`; a new grammar adds one entry here. */
 const FACADES: Readonly<Record<string, FacadeKind>> = Object.freeze({
 	historic: {
-		build: grammars.historic.build,
-		parameters: grammars.historic.parameters,
+		grammar: grammars.historic,
 		createShading: (instanced) => new HistoricShading(instanced)
 	},
 	industrial: {
-		build: grammars.industrial.build,
-		parameters: grammars.industrial.parameters,
-		seedCadence: grammars.industrial.seedCadence,
+		grammar: grammars.industrial,
 		instancedParams: (params) => ({ ...grammars.industrial.extract(params), glass: 'parallax' }),
 		createShading: (instanced) => new IndustrialShading(instanced)
 	}
@@ -102,12 +91,14 @@ export class FacadeDraw {
 		const rootsChanged = roots !== this.roots;
 		if (!rootsChanged && params === this.params && seed === this.seed) return false;
 		this.shading.setValues(params, seed);
-		if (!needsFacadeRebuild(this.kind, rootsChanged, seed, this.seed, params, this.params)) {
+		if (
+			!needsFacadeRebuild(this.kind.grammar, rootsChanged, seed, this.seed, params, this.params)
+		) {
 			this.params = params;
 			this.seed = seed;
 			return false;
 		}
-		const mesh = this.kind.build(node);
+		const mesh = this.kind.grammar.build(node);
 		const bounds = new Box3().setFromArray(mesh.opaque.positions);
 		bounds.union(new Box3().setFromArray(mesh.glass.positions));
 		this.opaque.write(mesh.opaque, bounds);
@@ -173,15 +164,14 @@ export function facadeKind(facade: string): FacadeKind {
 
 /** True when roots or a geometry-dependent input changed. */
 export function needsFacadeRebuild(
-	kind: FacadeKind,
+	{ parameters, seedCadence }: FacadeGrammar,
 	rootsChanged: boolean,
 	seed: number,
 	lastSeed: number | undefined,
 	params: EnvelopeAttributes,
 	lastParams: EnvelopeAttributes | undefined
 ): boolean {
-	if (rootsChanged || (kind.seedCadence !== 'uniform' && seed !== lastSeed)) return true;
-	const { parameters } = kind;
+	if (rootsChanged || (seedCadence !== 'uniform' && seed !== lastSeed)) return true;
 	return Object.keys(parameters).some(
 		(key) => parameters[key].cadence !== 'uniform' && params[key] !== lastParams?.[key]
 	);

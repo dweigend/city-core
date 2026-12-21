@@ -12,8 +12,6 @@ export interface EnvelopeStyle {
 	get overrides(): EnvelopeOverrides;
 	/** Replaces every override from a partial patch; omitted keys return to `null`. */
 	set overrides(patch: Partial<EnvelopeOverrides>);
-	/** Alias of `overrides.chroma`, kept for Spectrum callers. */
-	spectrumChroma: number | null;
 	/** Active GPU material palette mapping logical token names to finishes. */
 	palette: Palette;
 	/** Derivation cut to display: `'leaves'` (3D parts) or non-negative integer depth. */

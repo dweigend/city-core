@@ -21,8 +21,8 @@ import {
 	type ProfileStation,
 	tierProfile
 } from '../sim/envelope/volume-profile.ts';
+import { profilePlanes } from '../sim/grammars/spectrum/spectrum-clearance.ts';
 import type { Vec2 } from '../sim/ports.ts';
-import { profilePlanes } from '../sim/spectrum/index.ts';
 
 /** Mass mesh: full smooth volume for depth cuts, or floor-sampled inset core for leaves. */
 export function buildMassMesh(

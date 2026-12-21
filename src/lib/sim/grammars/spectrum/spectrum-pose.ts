@@ -1,12 +1,12 @@
 /** Fits a tilted lip to the cell's projected and depth extents. */
 
 import { clamp, lerp, smoothstep } from 'three/src/math/MathUtils.js';
+import type { SpectrumParams } from './spectrum-params.ts';
 import {
 	type CellContext,
 	CURVED_STATIONS,
 	LIP_DEPTH_SHARE,
-	MAX_INWARD_DEPTH,
-	type SpectrumParams
+	MAX_INWARD_DEPTH
 } from './spectrum-types.ts';
 
 /** Metric sweep and cavity controls with reusable scalar fields. */

@@ -4,17 +4,19 @@ Target architecture, public API direction, and staged roadmap for facade grammar
 
 ## Current State
 
-Three facade grammar sets exist today:
+Four facade grammars live in [`src/lib/sim/grammars/`](../src/lib/sim/grammars/README.md) and share the `grammars` namespace:
 
-- **Discrete 5-slot recipes** (`defaultRecipes`, `resolveRecipe`) — currently colocated in [`src/lib/sim/envelope/`](../src/lib/sim/envelope/README.md). Composes `typology × construction × detail × layer × palette` on `panel`, `box`, `opening`, and `band` parts.
-- **Style Spectrum** (`resolveSpectrum`, `SPECTRUM_PRESETS`) — currently in [`src/lib/sim/spectrum/`](../src/lib/sim/spectrum/README.md). Continuous 11-coordinate parametric cell sweep rendered via `EnvelopeOverlay` with TSL-uniform `chroma` and mineral shading.
-- **Historic grammar** (`grammars.historic`) — in [`src/lib/sim/grammars/historic/`](../src/lib/sim/grammars/README.md). Continuous historicist coordinates with 14 presets and party walls; it builds its own indexed meshes at LOD 0/1/2, drawn by `FacadeDraw` (one Envelope) or `EnvelopeSetDraw` (an `EnvelopeSet` instanced per prototype and LOD with camera tiers from `renderer.envelopeStyle.lod`). Live `warmth` and `chroma` go through `renderer.envelopeStyle.overrides`.
+- **`grammars.recipes`** composes `typology × construction × detail × layer × palette` on `panel`, `box`, `opening` and `band` parts.
+- **`grammars.spectrum`** is a continuous cell field with eleven coordinates, drawn from `spectrum` parts with live `chroma`.
+- **`grammars.historic`** meshes historicist facades with 14 presets and party walls at LOD 0/1/2.
+- **`grammars.industrial`** meshes industrial facades from the volume tiers at LOD 0/1/2.
 
-Known architectural debt to resolve in the planned consolidation:
+The mesh grammars satisfy one `FacadeGrammar` contract. `FacadeDraw` draws one Envelope and `EnvelopeSetDraw` instances an `EnvelopeSet` per prototype and LOD.
 
-- **A1 leakage:** `envelope/grammar-part.ts` validates `spectrum` params, `PartKind` names the set (`'spectrum'`) instead of a neutral geometric primitive, and `gpu/envelope-mass-geometry.ts` / `envelope-view-parts.ts` import helpers from `sim/spectrum/`.
+Known architectural debt:
+
+- **Part name:** `PartKind` still names a style (`'spectrum'`) instead of a neutral geometric primitive, and the part reads global `Envelope.params`.
 - **Global palette:** `renderer.envelopeStyle.palette` is renderer-wide (32 material slots, 31 assignable palette tokens), preventing distinct palettes per building in multi-building `City` scenes.
-- **Asymmetric layout & exports:** Grammar sets live in two different places (`sim/envelope/recipe-*` vs. `sim/spectrum/`) and return slightly different plan shapes.
 
 ## Target Architecture
 
@@ -27,8 +29,8 @@ src/lib/
 │   │   └── parts/              # Closed geometric part vocabulary & CPU geometry (panel|box|opening|band|sweep|void)
 │   └── grammars/               # Architecture styles / grammar sets (A1: depend only downward on envelope/)
 │       ├── index.ts            # Shared FacadePlan / GrammarSet contracts and curated namespace exports
-│       ├── recipes/            # Discrete 5-slot catalog (moved out of envelope/)
-│       ├── style-spectrum/     # Continuous parametric cell set (exported as `grammars.spectrum`)
+│       ├── recipes/            # Discrete 5-slot catalog
+│       ├── spectrum/           # Continuous parametric cell set
 │       └── <future-style>/     # e.g. gruenderzeit/, postmodern/, timber/ — uniform file layout
 └── gpu/
     └── envelope/               # Overlay lifecycle, per-building palette/style, mass core
@@ -53,11 +55,11 @@ Optimize names for an external reader scanning the repository and autocomplete:
 ```ts
 import { Envelope, grammars } from 'city-core';
 
-const plan = grammars.spectrum.resolve('bent-pods', { bend: 0.5 });
+const plan = grammars.spectrum.resolve('bent-pods');
 const house = new Envelope({ name: 'west', volume, ...plan });
 scene.add(house);
 
-house.setValues(grammars.recipes.resolve({ slots: { typology: 'residential', palette: 'red-brick' } }));
+house.setValues(grammars.recipes.resolve({ slots: { typology: 'residential' } }).envelope);
 renderer.envelopeStyle.overrides.chroma = 0.8; // Live uniform; null restores per-Envelope value.
 ```
 
@@ -65,13 +67,12 @@ renderer.envelopeStyle.overrides.chroma = 0.8; // Live uniform; null restores pe
 
 ## Planned Next Steps (Rule of Three)
 
-Do **not** run the big consolidation refactor yet — validate the core against contrasting historical and postmodern styles first (`Experiments first` in [AGENTS.md](../AGENTS.md)):
+The move into one namespace is done. Do **not** generalize the parts yet — validate the core against contrasting historical and postmodern styles first (`Experiments first` in [AGENTS.md](../AGENTS.md)):
 
 1. **Experiment 1 — Gründerzeit (`experiments/gruenderzeit/`):** Test cornice/lintel profiles (`molding`), pediment/arch window heads, piano nobile (`Beletage`) floor hierarchy, corner quoining (`bayFromEnd`), and symmetrical risalit projections.
 2. **Experiment 2 — Postmodern (`experiments/postmodern/`):** Test multi-floor oversized motifs (arches/oculi spanning several stories), broken symmetry, angled cutouts, and bold color-blocking across the grid.
-3. **Lock Core Primitives & Grammar Extensions:** Extract only the operators and parts genuinely shared across all four sets (`recipes`, `style-spectrum`, `gruenderzeit`, `postmodern`).
+3. **Lock Core Primitives & Grammar Extensions:** Extract only the operators and parts genuinely shared across all four sets (`recipes`, `spectrum`, `gruenderzeit`, `postmodern`).
 4. **Consolidation Refactor in `src/lib/`:**
    - Move `part: 'spectrum'` → neutral geometric `part: 'sweep'` with per-leaf part fields (eliminating A1 back-references).
    - Add per-`Envelope` `palette` (A3 input with A8 uniform-only fast path) for multi-building `City` scenes.
-   - Move `recipe-*` and `spectrum/` into `src/lib/sim/grammars/` and split `src/lib/gpu/envelope/parts/`.
-   - Switch `src/lib/index.ts`, both lab pages, and `docs/syntax.md` to the unified `grammars.*` namespace.
+   - Split `src/lib/gpu/envelope/parts/`.

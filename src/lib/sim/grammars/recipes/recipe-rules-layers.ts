@@ -4,7 +4,7 @@
  * typology, construction, detail, and palette without clobbering inner rules.
  */
 
-import type { RuleMap } from './grammar-rules.ts';
+import type { RuleMap } from '../../envelope/grammar-rules.ts';
 
 /** Single-skin facade: forwards `Wall` directly to `InnerWall`. */
 export const singleSkinLayerRules: RuleMap = {

@@ -3,7 +3,7 @@
  * `industrialRules`). Defines `InnerWall` and `BaseRow` so outer skins compose cleanly.
  */
 
-import type { Rule, RuleMap } from './grammar-rules.ts';
+import type { Rule, RuleMap } from '../../envelope/grammar-rules.ts';
 
 /** Slope guard preventing pinched openings on near-horizontal roof or pole faces. */
 export const SAFE_SLOPE = { tilt: { min: -55, max: 55 } } as const;
