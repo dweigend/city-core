@@ -2,7 +2,7 @@
 
 import { type FacadeLod, MaterialRole as Role } from '../facade/facade-types.ts';
 import { type WallCourse, wallCourse } from './industrial-courses.ts';
-import { SurfaceOccupancy } from './industrial-occupancy.ts';
+import type { SurfaceOccupancy } from './industrial-occupancy.ts';
 import { isAttic, isGround, type OpeningPlan, planOpening } from './industrial-opening-plan.ts';
 import { emitOpening } from './industrial-openings.ts';
 import type { IndustrialParams } from './industrial-params.ts';
@@ -15,26 +15,31 @@ interface CoursePlan {
 	readonly openings: readonly (OpeningPlan | null)[];
 }
 
-interface HullCounts {
+/** Semantic count of dressed wall faces, bays, courses and cutouts. */
+export interface HullCounts {
 	walls: number;
 	bays: number;
 	floors: number;
 	openings: number;
 }
 
+/** Called after a non-party opening is emitted. */
+export type OpeningDetail = (course: WallCourse, plan: OpeningPlan) => void;
+
 /** Builds wall panels and counts semantic walls, bays, floors and emitted openings. */
 export function emitHull(
 	streams: HullStreams,
 	lattice: BuildingLattice,
 	params: IndustrialParams,
-	lod: FacadeLod
+	occupancy: SurfaceOccupancy,
+	detail: OpeningDetail
 ): HullCounts {
-	const occupancy = new SurfaceOccupancy(lattice);
+	const { lod } = streams;
 	const counts = { walls: 0, bays: 0, floors: 0, openings: 0 };
 	const courses = lattice.tiers.flatMap((tier) => planTier(tier, occupancy, params, lod, counts));
 	const louverTop = params.louvers && lod === 0 ? highestGlazing(courses) : -Infinity;
 	for (const plan of courses) {
-		counts.openings += emitCourse(streams, plan, params, lod, louverTop);
+		counts.openings += emitCourse(streams, plan, params, louverTop, detail);
 	}
 	return counts;
 }
@@ -58,9 +63,15 @@ function planTier(
 			counts.bays += bays;
 			counts.floors += floors;
 		}
+		if (lod === 2) {
+			const course = wallCourse(tier, edge, 0, bays);
+			const height = tier.volume.topY - tier.volume.bottomY;
+			const folds = tier.profile.slice(1, -1).map(({ y }) => (y - course.bottom) / height);
+			return [{ course: { ...course, top: tier.volume.topY, height, folds }, party, openings: [] }];
+		}
 		return Array.from({ length: floors }, (_, storey) => {
 			const course = wallCourse(tier, edge, storey, bays);
-			const openings = party || lod === 2 ? [] : planBays(course, occupancy, params);
+			const openings = party ? [] : planBays(course, occupancy, params);
 			return { course, party, openings };
 		});
 	});
@@ -91,14 +102,14 @@ function emitCourse(
 	streams: HullStreams,
 	{ course, party, openings }: CoursePlan,
 	params: IndustrialParams,
-	lod: FacadeLod,
-	louverTop: number
+	louverTop: number,
+	detail: OpeningDetail
 ): number {
 	if (party) {
 		solidStrip(streams, course, [0, 1, 0, 1], SurfaceMeta.wall);
 		return 0;
 	}
-	if (lod === 2) {
+	if (streams.lod === 2) {
 		solidStrip(
 			streams,
 			course,
@@ -119,6 +130,7 @@ function emitCourse(
 		const fill = course.top === louverTop && opening.fill === 'glass' ? 'louver' : opening.fill;
 		const clear = fill === 'glass' && clearCourse(course, params);
 		emitOpening(streams, course, span, { ...opening, fill }, meta, clear);
+		detail(course, { ...opening, fill });
 		count++;
 	}
 	return count;

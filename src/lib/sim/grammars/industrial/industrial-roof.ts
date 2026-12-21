@@ -7,26 +7,90 @@ import { type Edge, edges, type Ring, type Shape } from '../../grid/planar-geome
 import { PointPool } from '../../grid/point-pool.ts';
 import { groupComponents, membership, partition, trace } from '../../grid/region-boundary.ts';
 import type { Vec3 } from '../../ports.ts';
+import { bandCorners, bandSlab } from './industrial-bands.ts';
+import type { IndustrialMembers } from './industrial-members.ts';
 import type { IndustrialMeshWriter, IndustrialMeta, IndustrialVertex } from './industrial-mesh.ts';
+import { section, type WallEdge } from './industrial-sections.ts';
 import { SurfaceMeta } from './industrial-surfaces.ts';
-import type { BuildingLattice } from './industrial-topology.ts';
+import type { BuildingLattice, TierLattice } from './industrial-topology.ts';
 
 /** Upward face direction for horizontal decks. */
 export const UP: Vec3 = [0, 1, 0];
 
-/** Emits each flat top after subtracting the footprints of tiers immediately above it. */
-export function emitRoofs(mesh: IndustrialMeshWriter, lattice: BuildingLattice): void {
-	for (const tier of lattice.tiers) {
-		if (tier.volume.openTop) continue;
-		const y = tier.volume.topY;
-		const ring = tier.profile[tier.profile.length - 1].ring;
-		const cover = lattice.tiers
-			.filter(({ volume }) => volume.bottomY <= y && volume.topY > y)
-			.map(({ profile }) => sampleProfileRing(profile, y));
-		for (const component of exposedDeck(ring, cover)) {
-			emitDeck(mesh, component, y, UP, SurfaceMeta.roof);
-		}
+/** Emits a roof or terrace, clipping its deck against tiers immediately above it. */
+export function emitRoof(
+	mesh: IndustrialMeshWriter,
+	members: IndustrialMembers,
+	tier: TierLattice,
+	lattice: BuildingLattice,
+	parapet: boolean
+): void {
+	if (tier.volume.openTop) return;
+	const y = tier.volume.topY;
+	const ring = tier.profile[tier.profile.length - 1].ring;
+	const cover = lattice.tiers
+		.filter(({ volume }) => volume.bottomY <= y && volume.topY > y)
+		.map(({ profile }) => sampleProfileRing(profile, y));
+	const deck = exposedDeck(ring, cover);
+	for (const component of deck) emitDeck(mesh, component, y, UP, SurfaceMeta.roof);
+	if (parapet && members.lod < 2) emitParapets(members, tier, deck);
+}
+
+function emitParapets(members: IndustrialMembers, tier: TierLattice, deck: readonly Shape[]): void {
+	const edgeSections = deck.flatMap((shape) => edges(shape[0]));
+	const y = tier.volume.topY;
+	const walls = tier.edgeRoles.map((_, edge) => section(tier, edge, y));
+	const exposed = walls.map((wall) => spansOnEdge(wall, edgeSections));
+	const full = (edge: number) =>
+		exposed[edge].some(([start, end]) => start < 1e-6 && end > 1 - 1e-6);
+	for (const wall of walls) {
+		for (const span of exposed[wall.edge]) emitParapet(members, tier, wall, span, full);
 	}
+}
+
+function spansOnEdge(wall: WallEdge, boundary: readonly Edge[]): [number, number][] {
+	const origin = wall.point(0);
+	if (wall.width < 0.18) return [];
+	return boundary.flatMap(([a, b]) => {
+		const along = (point: readonly [number, number]) => {
+			const x = point[0] - origin.x;
+			const z = point[1] - origin.z;
+			if (Math.abs(wall.outward.x * x + wall.outward.z * z) > 1e-6) return NaN;
+			return (wall.tangent.x * x + wall.tangent.z * z) / wall.width;
+		};
+		const [start, end] = [along(a), along(b)].sort((a, b) => a - b);
+		const lo = Math.max(0, start);
+		const hi = Math.min(1, end);
+		return (hi - lo) * wall.width > 0.18 ? [[lo, hi]] : [];
+	});
+}
+
+function emitParapet(
+	members: IndustrialMembers,
+	tier: TierLattice,
+	wall: WallEdge,
+	[lo, hi]: readonly [number, number],
+	full: (edge: number) => boolean
+): void {
+	const span: WallEdge = {
+		...wall,
+		width: wall.width * (hi - lo),
+		point: (u, w) => wall.point(lo + (hi - lo) * u, w)
+	};
+	const joins = (edge: number) => lo < 1e-6 && hi > 1 - 1e-6 && full(edge);
+	const height = tier.volume.isTerrace ? 0.55 : 0.65;
+	const thickness = Math.min(0.31, span.width * 0.32);
+	bandSlab(members, span, [-thickness, 0], [height, 0], joins, 'wall');
+	const crown: WallEdge = {
+		...span,
+		y: span.y + height,
+		point: (u, w) => span.point(u, w).setY(span.y + height)
+	};
+	const lip = Math.min(0.07, thickness * 0.3);
+	const exposed: readonly [number, number] = [-thickness - lip, lip];
+	const permitsLip =
+		tier.edgeRoles[wall.edge] !== 'party' && members.fits(bandCorners(crown, exposed, 0, joins));
+	bandSlab(members, crown, permitsLip ? exposed : [-thickness - lip, 0], [0.09, 0], joins, 'trim');
 }
 
 /** Triangulates a horizontal deck with optional holes and an explicit up or down orientation. */

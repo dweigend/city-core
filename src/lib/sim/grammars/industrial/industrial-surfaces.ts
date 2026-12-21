@@ -10,15 +10,33 @@ import {
 } from './industrial-courses.ts';
 import type { IndustrialMeshWriter, IndustrialMeta } from './industrial-mesh.ts';
 
+const TONES = {
+	wall: [Role.wall, 0],
+	plinth: [Role.plinth, 1],
+	trim: [Role.trim, 2],
+	roof: [Role.roof, 3],
+	metal: [Role.metal, 4],
+	accent: [Role.accent, 5],
+	pipe: [Role.metal, 6]
+} as const;
+
+/** Named industrial tones shared by the hull and baked members. */
+export type IndustrialTone = keyof typeof TONES;
+
+/** Encodes a neutral role, tone index and geometry finish. */
+export function surfaceMeta(tone: IndustrialTone, finish: number): IndustrialMeta {
+	return [...TONES[tone], finish, 0];
+}
+
 /** Fixed role, tone and finish encodings for the industrial hull. */
 export const SurfaceMeta = Object.freeze({
-	wall: [Role.wall, 0, 0, 0],
-	plinth: [Role.plinth, 1, 0, 0],
-	reveal: [Role.trim, 2, 1, 0],
-	roof: [Role.roof, 3, 2, 0],
-	spandrel: [Role.spandrel, 6, 1, 0],
-	interior: [Role.spandrel, 6, 3, 0]
-} as const satisfies Record<string, IndustrialMeta>);
+	wall: surfaceMeta('wall', 0),
+	plinth: surfaceMeta('plinth', 0),
+	reveal: surfaceMeta('trim', 1),
+	roof: surfaceMeta('roof', 2),
+	spandrel: [Role.spandrel, TONES.pipe[1], 1, 0] as const,
+	interior: [Role.spandrel, TONES.pipe[1], 3, 0] as const
+});
 
 /** Writers and interior visibility for one facade build. */
 export interface HullStreams {
@@ -51,9 +69,9 @@ export function wallPanel(
 	upper: WallSection,
 	meta: IndustrialMeta
 ): void {
-	const { outward, bays, storey } = course;
+	const { outward } = course;
 	const at = (u: number, v: number) =>
-		wallVertex(course, u, v, 0, meta[0] === Role.distant ? [u * bays, storey + v] : undefined);
+		wallVertex(course, u, v, 0, meta[0] === Role.distant ? [u, v] : undefined);
 	const vertices = [
 		at(lower[0], lower[2]),
 		at(lower[1], lower[2]),

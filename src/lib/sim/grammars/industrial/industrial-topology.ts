@@ -11,6 +11,7 @@ import {
 	widestProfileRing
 } from '../../envelope/volume-profile.ts';
 import type { Vec2 } from '../../ports.ts';
+import type { FacadeLod } from '../facade/facade-types.ts';
 
 /** Derived geometry and wall roles for one normalized Envelope tier. */
 export interface TierLattice {
@@ -31,8 +32,8 @@ export interface BuildingLattice {
 const MAX_STOREYS = 512;
 
 /** Derives the lattice from the original Envelope without materializing another volume. */
-export function buildLattice(envelope: Envelope): BuildingLattice {
-	return { tiers: envelope.volume.tiers.map((tier) => buildTier(tier, envelope.floorHeight)) };
+export function buildLattice(envelope: Envelope, lod: FacadeLod): BuildingLattice {
+	return { tiers: envelope.volume.tiers.map((tier) => buildTier(tier, envelope.floorHeight, lod)) };
 }
 
 /** Length in meters of the indexed edge of an XZ ring. */
@@ -42,8 +43,10 @@ export function edgeWidth(ring: readonly Vec2[], edge: number): number {
 	return Math.hypot(end[0] - start[0], end[1] - start[1]);
 }
 
-function buildTier(volume: TierVolume, floorHeight: number): TierLattice {
-	const profile = tierProfile(volume);
+/** Derives one tier directly, including tiers constructed for a crown. */
+export function buildTier(volume: TierVolume, floorHeight: number, lod: FacadeLod): TierLattice {
+	const original = tierProfile(volume);
+	const profile = lod === 2 && original.length > 2 ? distantProfile(original) : original;
 	const reference = widestProfileRing(profile);
 	const edgeRoles = reference.map((_, edge) => {
 		const [x, z] = edgeNormal(reference, edge);
@@ -70,4 +73,19 @@ function storeyElevations(bottom: number, top: number, floorHeight: number): rea
 	}
 	elevations.push(top);
 	return elevations;
+}
+
+function distantProfile(profile: readonly ProfileStation[]): readonly ProfileStation[] {
+	const sections = Math.min(20, profile.length - 1);
+	const sides = Math.min(24, profile[0].ring.length);
+	return Array.from({ length: sections + 1 }, (_, step) => {
+		const { y, ring } = profile[Math.round((step * (profile.length - 1)) / sections)];
+		return {
+			y,
+			ring: Array.from(
+				{ length: sides },
+				(_, side) => ring[Math.floor((side * ring.length) / sides)]
+			)
+		};
+	});
 }

@@ -114,7 +114,7 @@ function emitOpeningBand(
 
 function paneMeta(plan: OpeningPlan): IndustrialMeta {
 	if (plan.fill === 'door') return [Role.door, plan.width, plan.height, 1];
-	if (plan.fill === 'louver') return [Role.spandrel, plan.width, plan.height, 2];
+	if (plan.fill === 'louver') return SurfaceMeta.spandrel;
 	return [Role.glass, plan.width, plan.height, plan.shape === 'round' ? 3 : 0];
 }
 

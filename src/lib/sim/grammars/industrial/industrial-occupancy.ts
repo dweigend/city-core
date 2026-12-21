@@ -2,9 +2,18 @@
 
 import type { BuildingLattice } from './industrial-topology.ts';
 
+/** Exterior reservation in elevation and outward reach, in meters. */
+export interface SurfaceBand {
+	readonly bottom: number;
+	readonly top: number;
+	readonly near: number;
+	readonly far: number;
+}
+
 /** Tracks blocked edge sectors and opening claims across a multi-tier building. */
 export class SurfaceOccupancy {
 	private readonly party = new Set<string>();
+	private readonly bands = new Map<string, SurfaceBand[]>();
 	private readonly openings = new Set<string>();
 
 	/** Reserves every party edge sector through the full height of its tier. */
@@ -28,4 +37,45 @@ export class SurfaceOccupancy {
 		this.openings.add(key);
 		return true;
 	}
+
+	/** Returns exterior reservations in order of allocation. */
+	bandsOn(tier: number, edge: number): readonly SurfaceBand[] {
+		return this.bands.get(`${tier}/${edge}`) ?? [];
+	}
+
+	/** Whether a candidate is free of party walls and overlapping exterior reservations. */
+	isFree(tier: number, edge: number, band: SurfaceBand): boolean {
+		return (
+			!this.isParty(tier, edge) && this.bandsOn(tier, edge).every((other) => !overlaps(other, band))
+		);
+	}
+
+	/** Atomically reserves all depth and elevation ranges for one component on an edge. */
+	claimBands(tier: number, edge: number, bands: readonly SurfaceBand[]): boolean {
+		if (!bands.every((band) => this.isFree(tier, edge, band))) return false;
+		const key = `${tier}/${edge}`;
+		this.bands.set(key, [...this.bandsOn(tier, edge), ...bands]);
+		return true;
+	}
+
+	/** Asserts that no sectors or reserved regions overlap. */
+	verifyInvariant(): void {
+		for (const [key, bands] of this.bands) {
+			if (
+				this.party.has(key) ||
+				bands.some((band, i) => bands.slice(0, i).some((other) => overlaps(band, other)))
+			) {
+				throw new Error(`Overlapping industrial occupancy on ${key}`);
+			}
+		}
+	}
+}
+
+function overlaps(first: SurfaceBand, second: SurfaceBand): boolean {
+	return (
+		first.bottom < second.top &&
+		second.bottom < first.top &&
+		first.near < second.far &&
+		second.near < first.far
+	);
 }
