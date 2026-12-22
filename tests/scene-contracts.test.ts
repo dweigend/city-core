@@ -2,6 +2,7 @@
 
 import { expect, test } from 'bun:test';
 import {
+	type BlockOverrides,
 	City,
 	CityScene,
 	Envelope,
@@ -10,20 +11,28 @@ import {
 	grammars,
 	Paths,
 	Skyways,
+	Space,
 	Terrain
 } from '../src/lib/index.ts';
 
 const volume = { width: 12, height: 14, depth: 12 };
 
-function buildScene(relief = 28): CityScene {
+interface SceneInputs {
+	readonly relief?: number;
+	readonly height?: number;
+	readonly blocks?: BlockOverrides;
+}
+
+function buildScene({ relief = 28, height = 30, blocks = {} }: SceneInputs = {}): CityScene {
 	const scene = new CityScene({ seed: 42 });
 	const skyways = new Skyways();
 	skyways.add(new Skyways({ name: 'gallery', pattern: 'gallery' }));
 	scene.add(
 		new Terrain({ size: 256, relief, sea: 3.5, runoff: 0.65 }),
 		new Grid({ cellSize: 24, adapt: { terrain: 'height', shore: 'clip' } }),
+		new Space({ height }),
 		new Paths(),
-		new City({ massing: { minFloors: 2, maxFloors: 12, setbacks: true } }),
+		new City({ blocks, massing: { minFloors: 2, maxFloors: 12, setbacks: true } }),
 		skyways,
 		new Envelope({ name: 'house', volume, ...grammars.historic.resolve('haussmann-boulevard') })
 	);
@@ -41,6 +50,7 @@ function derivedState(scene: CityScene) {
 	const { layers, reports, ports } = requireNode(scene, Skyways).plan;
 	return structuredClone({
 		mesh: requireNode(scene, Grid).mesh,
+		space: requireNode(scene, Space).complex,
 		units: requireNode(scene, City).snapshot.units,
 		widths: requireNode(scene, Paths).plan.widths,
 		skyways: { layers, reports, ports },
@@ -65,5 +75,13 @@ test('an edited scene derives the same city as a fresh one', () => {
 	const scene = buildScene();
 	derivedState(scene);
 	requireNode(scene, Terrain).setValues({ relief: 40 });
-	expect(derivedState(scene)).toEqual(derivedState(buildScene(40)));
+	expect(derivedState(scene)).toEqual(derivedState(buildScene({ relief: 40 })));
+
+	const [{ key }] = requireNode(scene, City).snapshot.blocks.filter(({ role }) => role === 'built');
+	const blocks = { [key]: 'plaza' } as const;
+	requireNode(scene, City).setValues({ blocks });
+	expect(derivedState(scene)).toEqual(derivedState(buildScene({ relief: 40, blocks })));
+
+	requireNode(scene, Space).setValues({ height: 20 });
+	expect(derivedState(scene)).toEqual(derivedState(buildScene({ relief: 40, blocks, height: 20 })));
 });

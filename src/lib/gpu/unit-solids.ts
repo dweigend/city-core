@@ -33,15 +33,11 @@ const portPalette: Record<PortKind, number> = {
 /** Building and port records, addressed by block index. */
 export interface BuildingSolids {
 	readonly units: Map<number, Triangles>;
-	/** Street ports follow under the first index after the last block. */
 	readonly ports: Map<number, Triangles>;
 }
 
 /** Packs one record per requested block, so a local edit rewrites only its own blocks. */
-export function buildingSolids(
-	{ city, plan, blocks }: FlowView,
-	cells: Iterable<number>
-): BuildingSolids {
+export function buildingSolids(city: FlowView['city'], cells: Iterable<number>): BuildingSolids {
 	const units = new Map<number, Triangles>();
 	const ports = new Map<number, Triangles>();
 	for (const cell of cells) {
@@ -58,16 +54,18 @@ export function buildingSolids(
 		const record = portsByUnit.get(port.unit);
 		if (record) emitPort(record, port);
 	}
-	const street = emptyRecord();
-	for (const port of plan.ports) emitPort(street, port);
-	ports.set(blocks.length, street);
 	return { units, ports };
 }
 
 /** Emits one directional docking plate for a single Port (or vertical core marker). */
 export function portSolid(port: Port): Triangles {
+	return portsSolid([port]);
+}
+
+/** Packs the plates and markers of several ports into one record. */
+export function portsSolid(ports: readonly Port[]): Triangles {
 	const record = emptyRecord();
-	emitPort(record, port);
+	for (const port of ports) emitPort(record, port);
 	return record;
 }
 

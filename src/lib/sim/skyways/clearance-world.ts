@@ -8,7 +8,10 @@ import type { TerrainSurface } from '../terrain/terrain-surface.ts';
 import { buildStreetStrip, type StreetStrip } from './clearance-geometry.ts';
 import { FootprintIndex } from './footprint-index.ts';
 
-/** Immutable spatial environment shared across all clearance checks in one Skyways sync. */
+/**
+ * Immutable spatial environment shared across all clearance checks in one Skyways sync.
+ * Outside the library this is an opaque handle: its fields may change without notice.
+ */
 export interface ClearanceWorld {
 	readonly surface: TerrainSurface;
 	readonly halfWorld: number;
