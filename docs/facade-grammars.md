@@ -6,12 +6,12 @@ Target architecture, public API direction, and staged roadmap for facade grammar
 
 Four facade grammars live in [`src/lib/sim/grammars/`](../src/lib/sim/grammars/README.md) and share the `grammars` namespace:
 
-- **`grammars.recipes`** composes `typology × construction × detail × layer × palette` on `panel`, `box`, `opening` and `band` parts.
-- **`grammars.spectrum`** is a continuous cell field with eleven coordinates, drawn from `spectrum` parts with live `chroma`.
-- **`grammars.historic`** meshes historicist facades with 14 presets and party walls at LOD 0/1/2.
-- **`grammars.industrial`** meshes industrial facades from the volume tiers at LOD 0/1/2.
+- **[`grammars.recipes`](../src/lib/sim/grammars/recipes/README.md)** composes `typology × construction × detail × layer × palette` on `panel`, `box`, `opening` and `band` parts. Lab: `/lab/recipes`.
+- **[`grammars.spectrum`](../src/lib/sim/grammars/spectrum/README.md)** is a continuous cell field with eleven coordinates, drawn from `spectrum` parts with live `chroma`. Lab: `/lab/spectrum`.
+- **[`grammars.historic`](../src/lib/sim/grammars/historic/README.md)** meshes historicist facades with 14 presets and party walls at LOD 0/1/2. Lab: `/lab/historic`.
+- **[`grammars.industrial`](../src/lib/sim/grammars/industrial/README.md)** meshes industrial facades from the volume tiers at LOD 0/1/2. Lab: `/lab/industrial`.
 
-The mesh grammars satisfy one `FacadeGrammar` contract. `FacadeDraw` draws one Envelope and `EnvelopeSetDraw` instances an `EnvelopeSet` per prototype and LOD.
+All four satisfy `GrammarDefinition`, and the mesh grammars add the `FacadeGrammar` contract. `FacadeDraw` draws one Envelope and `EnvelopeSetDraw` instances an `EnvelopeSet` per prototype and LOD.
 
 Known architectural debt:
 
@@ -28,10 +28,13 @@ src/lib/
 │   ├── envelope/               # Core engine only: volumes, scopes, grammar evaluator, profilePlanes
 │   │   └── parts/              # Closed geometric part vocabulary & CPU geometry (panel|box|opening|band|sweep|void)
 │   └── grammars/               # Architecture styles / grammar sets (A1: depend only downward on envelope/)
-│       ├── index.ts            # Shared FacadePlan / GrammarSet contracts and curated namespace exports
+│       ├── index.ts            # Curated `grammars` namespace and public types
+│       ├── facade/             # Shared contract, schema validation and mesh tools
+│       ├── historic/           # Historicist mesh grammar
+│       ├── industrial/         # Industrial mesh grammar
 │       ├── recipes/            # Discrete 5-slot catalog
 │       ├── spectrum/           # Continuous parametric cell set
-│       └── <future-style>/     # e.g. gruenderzeit/, postmodern/, timber/ — uniform file layout
+│       └── <future-style>/     # e.g. postmodern/, timber/ — uniform file layout
 └── gpu/
     └── envelope/               # Overlay lifecycle, per-building palette/style, mass core
         └── parts/              # One draw module per geometric part (static dispatch, zero set awareness)
@@ -48,9 +51,9 @@ src/lib/
 Optimize names for an external reader scanning the repository and autocomplete:
 
 - **Parts** use geometric nouns (`panel`, `box`, `band`, `opening`, `sweep`, `molding`), never style names.
-- **Grammar sets** live under `grammars/` with a predictable per-style file layout (`index.ts`, `presets.ts`, `rules.ts`, `palette.ts`).
+- **Grammar sets** live under `grammars/` with a predictable per-style file layout (`index.ts`, `<name>-grammar.ts`, `<name>-params.ts`, `<name>-schema.ts`, `<name>-presets.ts`, `README.md`).
 - **Root entry (`src/lib/index.ts`):** Export `Envelope` plus a curated `grammars` namespace (no flat `SPECTRUM_*` / `RECIPE_*` root pollution; keep buffer and clearance internals private).
-- **Uniform set contract:** Every set exposes `defaults`, `presets`, `parameters` (label, unit, range/options, A8 cadence `layout | geometry | uniform`), and `resolve(...) -> FacadePlan`:
+- **Uniform set contract:** Every set exposes `defaults`, `presets`, `parameters` (label, range or options, step, A8 cadence `layout | geometry | uniform`), `validate(patch)` and `resolve(presetOrPatch) -> GrammarPlan`:
 
 ```ts
 import { Envelope, grammars } from 'city-core';
@@ -59,7 +62,7 @@ const plan = grammars.spectrum.resolve('bent-pods');
 const house = new Envelope({ name: 'west', volume, ...plan });
 scene.add(house);
 
-house.setValues(grammars.recipes.resolve({ slots: { typology: 'residential' } }).envelope);
+house.setValues(grammars.recipes.resolve({ typology: 'residential' }, { seed: house.seed }));
 renderer.envelopeStyle.overrides.chroma = 0.8; // Live uniform; null restores per-Envelope value.
 ```
 

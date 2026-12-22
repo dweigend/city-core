@@ -1,10 +1,10 @@
 /**
- * Historic Spectrum · Pick a shape and a preset, then scrub `morph` toward
- * `morphTo` or edit any coordinate. Layout and geometry sliders rebuild the
- * facade; Live warmth only writes a shader uniform. The street row spreads the
+ * Historic · Pick a shape and a preset, then scrub `morph` toward `morphTo` or
+ * edit any coordinate in Design. Layout and geometry sliders rebuild the
+ * facade, Live warmth only writes a shader uniform. The street row spreads the
  * morph across five party-wall houses. `city-1000` instances ten prototypes
- * 1,000 times through one EnvelopeSet: Global Controls rebuild only the
- * prototypes (`Global arch` pins every arch), View › LOD tunes the camera tiers.
+ * 1,000 times through one EnvelopeSet: Controls rebuild only the prototypes
+ * (`Global arch` pins every arch), View › LOD tunes the camera tiers.
  */
 import {
 	type EdgeRole,
@@ -17,11 +17,12 @@ import {
 	type VolumeInput
 } from 'city-core';
 import { createCityTemplate } from 'city-template';
+import { addGrammarControls, addMeshView } from 'grammar-panel';
 import { DISTRICT_PROTOTYPES, districtPlacements } from 'historic-district';
 
 const { historic } = grammars;
-const { scene, renderer, camera, controls, gui, dispose: release } =
-	await createCityTemplate({ seed: 7, title: 'Historic Spectrum' });
+const { scene, renderer, camera, controls, gui, dispose } =
+	await createCityTemplate({ seed: 7, title: 'Historic' });
 const style = renderer.envelopeStyle;
 
 /** One building: its volume, story height and fixed morph spot (null follows `morph`). */
@@ -74,11 +75,13 @@ const state = {
 	shape: 'townhouse',
 	preset: 'berliner-gruenderzeit' as HistoricPresetName,
 	morphTo: 'cape-dutch-baroque' as HistoricPresetName,
-	morph: 0
+	morph: 0,
+	seed: scene.seed
 };
 const params: HistoricParams = { ...historic.presets[state.preset] };
 /** Coordinates applied over every blend; `arch` joins them only while its override is on. */
-const global = { balconiesEnabled: true, balconyDistribution: 0.33, detailLevel: 1 };
+const { detailLevel, balconies, balconySpread } = historic.defaults;
+const global = { detailLevel, balconies, balconySpread };
 const archOverride = { enabled: false, arch: params.arch };
 const live = { enabled: false, warmth: 0.6 };
 let houses: { envelope: Envelope; spread: number | null }[] = [];
@@ -90,7 +93,7 @@ function blend(spread: number | null): HistoricParams {
 	return historic.lerp(params, historic.presets[state.morphTo], t);
 }
 
-/** Global controls, plus `arch` only while `Global arch` is on, so morphs interpolate it. */
+/** Values of the Controls folder, plus `arch` only while `Global arch` is on, so morphs interpolate it. */
 const globals = (): Partial<HistoricParams> => ({ ...global, ...(archOverride.enabled && { arch: archOverride.arch }) });
 
 /** Structure cadence: rewrites every house's params; unchanged layouts reuse their buffers. */
@@ -103,7 +106,7 @@ function update(): void {
 	district.setValues({ placements: districtPlacements((house) => blend(house.spread).warmth) });
 }
 
-/** Global Controls on the district: one params overlay rebuilds ten prototypes, not 1,000 houses. */
+/** Controls on the district: one params overlay rebuilds ten prototypes, not 1,000 houses. */
 function updateGlobal(): void {
 	if (district) district.setValues({ params: globals() });
 	else update();
@@ -149,51 +152,29 @@ function applyWarmth(): void {
 	style.overrides.warmth = live.enabled ? live.warmth : null;
 }
 
-const presets = Object.keys(historic.presets);
-gui.add(state, 'shape', Object.keys(SHAPES)).onChange(build);
-gui.add(state, 'preset', presets).onChange((preset: HistoricPresetName) => {
+const presets = Object.keys(historic.presets) as HistoricPresetName[];
+const sceneFolder = gui.addFolder('Scene');
+sceneFolder.add(state, 'shape', Object.keys(SHAPES)).onChange(build);
+sceneFolder.add(state, 'preset', presets).onChange((preset: HistoricPresetName) => {
 	Object.assign(params, historic.presets[preset]);
-	for (const controller of gui.controllersRecursive()) controller.updateDisplay();
+	for (const controller of Object.values(design)) controller.updateDisplay();
 	update();
 });
-gui.add(state, 'morphTo', presets).onChange(update);
-gui.add(state, 'morph', 0, 1, 0.01).onChange(update);
+sceneFolder.add(state, 'morphTo', presets).onChange(update);
+sceneFolder.add(state, 'morph', 0, 1, 0.01).onChange(update);
+sceneFolder.add(state, 'seed', 0, 999, 1).onChange((seed: number) => scene.setValues({ seed }));
 
-const coordinatesFolder = gui.addFolder('Coordinates').close();
-for (const [key, descriptor] of Object.entries(historic.parameters)) {
-	if (key in global || descriptor.type !== 'number') continue;
-	const [min, max] = descriptor.range;
-	coordinatesFolder
-		.add(params, key as keyof HistoricParams, min, max, descriptor.step)
-		.name(descriptor.label)
-		.onChange(update);
-}
+const coordinates = Object.keys(historic.parameters).filter((key) => !(key in global));
+const design = addGrammarControls(gui.addFolder('Design').close(), historic.parameters, params, update, coordinates);
 
-const globalFolder = gui.addFolder('Global Controls');
-globalFolder.add(archOverride, 'enabled').name('Global arch').onChange(updateGlobal);
-globalFolder.add(archOverride, 'arch', 0, 1, 0.01).name('Arch').onChange(updateGlobal);
-globalFolder.add(global, 'balconiesEnabled').name('Balconies').onChange(updateGlobal);
-globalFolder.add(global, 'balconyDistribution', 0, 1, 0.01).name('Balcony spread').onChange(updateGlobal);
-globalFolder.add(global, 'detailLevel', 0, 1, 0.01).name('Detail level').onChange(updateGlobal);
-globalFolder.add(live, 'enabled').name('Live warmth').onChange(applyWarmth);
-globalFolder.add(live, 'warmth', 0, 1, 0.01).name('Warmth override').onChange(applyWarmth);
-
-const view = gui.addFolder('View').close();
-view.add(style, 'parts');
-view.add(style, 'wireframe');
-view.add(style, 'axes');
-const lod = view.addFolder('LOD');
-lod.add(style.lod, 'enabled');
-lod.add(style.lod, 'near', 0, 90, 1);
-lod.add(style.lod, 'mid', 90, 400, 1);
-lod.add(style.lod, 'budget', 0, 1000, 1);
+const controlFolder = gui.addFolder('Controls');
+addGrammarControls(controlFolder, historic.parameters, global, updateGlobal, Object.keys(global));
+controlFolder.add(archOverride, 'enabled').name('Global arch').onChange(updateGlobal);
+controlFolder.add(archOverride, 'arch', 0, 1, 0.01).name('Arch').onChange(updateGlobal);
+controlFolder.add(live, 'enabled').name('Live warmth').onChange(applyWarmth);
+controlFolder.add(live, 'warmth', 0, 1, 0.01).name('Warmth override').onChange(applyWarmth);
+addMeshView(gui, style);
 
 build();
-
-/** Restore the renderer override and release the template on reload or navigation. */
-function dispose(): Promise<void> {
-	style.overrides.warmth = null;
-	return release();
-}
 
 export { dispose };

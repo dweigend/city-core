@@ -7,6 +7,7 @@ import * as Stats from 'three/addons/libs/stats.module.js';
 import * as TSL from 'three/tsl';
 import * as ThreeWebGPU from 'three/webgpu';
 import * as CityCore from '#lib';
+import * as GrammarPanel from './grammar-panel.ts';
 import { importScript, type PlaygroundModules, transpileTypeScript } from './script-imports.ts';
 import { type CityTemplateOptions, createCityTemplate, defaults } from './viewport-template.ts';
 
@@ -21,6 +22,7 @@ export interface PlaygroundRunner {
 
 const MODULES: PlaygroundModules = {
 	'city-core': CityCore,
+	'grammar-panel': GrammarPanel,
 	three: THREE,
 	'three/webgpu': ThreeWebGPU,
 	'three/tsl': TSL,

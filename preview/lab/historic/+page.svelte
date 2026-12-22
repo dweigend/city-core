@@ -1,17 +1,17 @@
-<!-- Hosts the editable Historic Spectrum scene and releases it on navigation. -->
+<!-- Hosts the editable historic grammar scene and releases it on navigation. -->
 <script lang="ts">
 	import { mountPlaygroundShell } from '../../playground-shell.ts';
 	import { DISTRICT_PROTOTYPES, districtPlacements } from './historic-district.ts';
-	import script from './historic-spectrum-script.txt?raw';
+	import script from './historic-script.txt?raw';
 
-	const title = 'Historic Spectrum · City Core';
+	const title = 'Historic · City Core';
 
 	/** Mounts the shared editor and live viewport and binds the `city-1000` district layout. */
 	function mount(host: HTMLElement): () => void {
 		return mountPlaygroundShell(host, {
 			title,
 			script,
-			filename: 'historic-spectrum.ts',
+			filename: 'historic.ts',
 			extraModules: { 'historic-district': { DISTRICT_PROTOTYPES, districtPlacements } }
 		});
 	}

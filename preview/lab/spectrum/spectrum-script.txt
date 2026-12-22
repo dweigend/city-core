@@ -1,0 +1,119 @@
+/**
+ * Spectrum · Choose a shape and preset, then scrub `morph`
+ * toward `morphTo` or adjust the coordinates in Design.
+ * Chroma updates the shader live. View exposes the parts,
+ * wireframe, axes, mass and grammar depth.
+ */
+import {
+	Envelope,
+	grammars,
+	type SpectrumParams,
+	type SpectrumPresetName,
+	type VolumeInput
+} from 'city-core';
+import { createCityTemplate } from 'city-template';
+import { addGrammarControls, addRuleView } from 'grammar-panel';
+
+const { spectrum } = grammars;
+const { scene, renderer, camera, controls, gui, dispose: release } =
+	await createCityTemplate({ seed: 42, title: 'Spectrum' });
+camera.position.set(22, 16, 26);
+controls.target.set(0, 6.5, 0);
+controls.update();
+
+const state = {
+	shape: 'cube',
+	preset: 'monolith-pods' as SpectrumPresetName,
+	morphTo: 'spike-skin' as SpectrumPresetName,
+	morph: 0,
+	seed: scene.seed
+};
+const params: SpectrumParams = { ...spectrum.presets[state.preset] };
+const style = renderer.envelopeStyle;
+
+/** Authored coordinates blended toward the morph target. */
+function blend(): SpectrumParams {
+	return spectrum.lerp(params, spectrum.presets[state.morphTo], state.morph);
+}
+
+/** Matches sphere latitude spacing to the active bay width. */
+function volume(bayWidth: number): VolumeInput {
+	const radius = 7;
+	const height = 14;
+	const segments = 24;
+	switch (state.shape) {
+		case 'pentagon':
+			return { shape: 'prism', sides: 5, radius, height };
+		case 'cylinder':
+			return { shape: 'cylinder', radius, height, segments };
+		case 'pyramid':
+			return { shape: 'pyramid', width: 14, depth: 14, height, topScale: 0.00001 };
+		case 'sphere':
+			return {
+				shape: 'sphere', radius, segments,
+				rings: spectrum.sphereRings(radius, bayWidth)
+			};
+		default:
+			return { width: 14, depth: 14, height };
+	}
+}
+
+const plan = spectrum.resolve(blend());
+const envelope = new Envelope({
+	name: 'specimen',
+	volume: volume(plan.params.bayWidth),
+	roofs: true,
+	...plan
+});
+scene.add(envelope);
+
+/** Pose edits keep the volume; only shapes and sphere rings replace it. */
+function update(resize = state.shape === 'sphere'): void {
+	style.overrides.chroma = null;
+	const next = spectrum.resolve(blend());
+	envelope.setValues(
+		resize ? { ...next, volume: volume(next.params.bayWidth) } : next
+	);
+}
+
+const presets = Object.keys(spectrum.presets) as SpectrumPresetName[];
+const shapes = ['cube', 'pentagon', 'cylinder', 'pyramid', 'sphere'];
+const sceneFolder = gui.addFolder('Scene');
+sceneFolder.add(state, 'shape', shapes).onChange(() => update(true));
+sceneFolder.add(state, 'preset', presets).onChange((preset: SpectrumPresetName) => {
+	Object.assign(params, spectrum.presets[preset]);
+	for (const controller of Object.values(design)) controller.updateDisplay();
+	update();
+});
+sceneFolder.add(state, 'morphTo', presets).onChange(() => update());
+sceneFolder.add(state, 'morph', 0, 1, 0.01).onChange(() => update());
+sceneFolder.add(state, 'seed', 0, 999, 1)
+	.onChange((seed: number) => scene.setValues({ seed }));
+
+const design = addGrammarControls(
+	gui.addFolder('Design'), spectrum.parameters, params, (key) => {
+		if (key === 'chroma') style.overrides.chroma = blend().chroma;
+		else update();
+	}
+);
+addRuleView(gui, style)(envelope.maxDepth);
+
+// Keep the orbit center in the unobstructed part of the viewport.
+const framing = new ResizeObserver(() => {
+	const { clientWidth: width, clientHeight: height } = renderer.domElement;
+	if (!width || !height) return;
+	const panel = gui.domElement;
+	const margin = panel.clientHeight > 50 ? Math.min(width / 2, panel.clientWidth) : 0;
+	camera.zoom = Math.min(1, (width - margin) / height);
+	camera.setViewOffset(width, height, margin / 2, 0, width, height);
+});
+framing.observe(renderer.domElement);
+framing.observe(gui.domElement);
+
+/** Release the camera observer and template on reload or navigation. */
+function dispose(): Promise<void> {
+	framing.disconnect();
+	return release();
+}
+
+export { dispose };

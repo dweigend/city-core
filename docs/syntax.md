@@ -103,23 +103,23 @@ const volume = { width: 15, height: 13.6, depth: 14 }; // or prism, cylinder, py
 const envelope = new Envelope({ name: 'building', volume, datum: 0.8, floorHeight: 3.2 });
 scene.add(envelope);
 
-const plan = grammars.recipes.resolve({
-	slots: {
-		typology: 'residential',
-		construction: 'masonry',
-		detail: 'classic',
-		layer: 'screen',
-		palette: 'limestone'
-	},
-	seed: envelope.seed
-});
-envelope.setValues(plan.envelope);
-renderer.envelopeStyle.palette = plan.palette; // Live A8 uniformArray update.
+const slots = {
+	typology: 'residential',
+	construction: 'masonry',
+	detail: 'classic',
+	layer: 'screen',
+	palette: 'limestone'
+};
+const options = { seed: envelope.seed };
+envelope.setValues(grammars.recipes.resolve(slots, options));
+renderer.envelopeStyle.palette = grammars.recipes.pick(slots, options).palette; // Live A8 update.
 ```
 
-`Envelope` is a headless `CityNode` storing only authored inputs (`volume`, `floorHeight`, `datum`, `roofs`, `params`, `rules`, optional `facade` grammar name; A3) and validating/deriving scopes eagerly on construction and `setValues()`. Its `roots`, `scopes`, `levels`, and `maxDepth` getters expose frozen local `(u, v, w)` trapezoid scopes keyed by the node's deterministic `seed` (A6, A9). `grammars.recipes.library` is an immutable 5-slot catalog (`typology × construction × detail × layer × palette`) with zero forbidden combinations. `library.extend([...])` returns a new catalog that `grammars.recipes.resolve(query, library)` accepts.
+`Envelope` is a headless `CityNode` storing only authored inputs (`volume`, `floorHeight`, `datum`, `roofs`, `params`, `rules`, optional `facade` grammar name; A3) and validating/deriving scopes eagerly on construction and `setValues()`. Its `roots`, `scopes`, `levels`, and `maxDepth` getters expose frozen local `(u, v, w)` trapezoid scopes keyed by the node's deterministic `seed` (A6, A9). `grammars.recipes.library` is an immutable 5-slot catalog (`typology × construction × detail × layer × palette`) with zero forbidden combinations. `resolve()` and `pick()` accept a preset name such as `'limestone-classic'` or a patch of slots. A slot takes a recipe name, a tag or `'auto'`, which follows `options.seed`. `pick()` reports the picked names, tags and the merged palette. `library.extend([...])` returns a new catalog for `options.library`. The [Recipes lab](../preview/lab/recipes/recipes-script.txt) combines all slots on five volumes.
 
-### Style Spectrum
+All four grammars share `name`, `defaults`, `parameters`, `presets`, `validate()` and `resolve()`. Their READMEs list every parameter and preset: [historic](../src/lib/sim/grammars/historic/README.md), [industrial](../src/lib/sim/grammars/industrial/README.md), [spectrum](../src/lib/sim/grammars/spectrum/README.md) and [recipes](../src/lib/sim/grammars/recipes/README.md).
+
+### Spectrum grammar
 
 ```ts
 import { Envelope, grammars } from 'city-core';
@@ -128,13 +128,16 @@ const { spectrum } = grammars;
 const shell = new Envelope({ roofs: true, ...spectrum.resolve('porthole-shell') });
 scene.add(shell);
 shell.setValues(spectrum.resolve({ ...spectrum.presets['bent-pods'], bend: 0.5 }));
+shell.setValues(spectrum.resolve(
+	spectrum.lerp(spectrum.presets['bent-pods'], spectrum.presets['spike-skin'], 0.5)
+));
 renderer.envelopeStyle.overrides.chroma = 0.8;
 renderer.envelopeStyle.overrides.chroma = null; // Restore each Envelope's chroma.
 ```
 
-`spectrum.resolve()` accepts a preset name or a coordinate patch over `spectrum.defaults` and returns `floorHeight`, `params` and `rules`. `spectrum.parameters` describes the eleven controls. Applying a recipe or Spectrum plan with `setValues()` also clears a `facade` set earlier. `roofs: true` adds Roof roots on closed quadrilateral caps. Custom rules can combine `{ part: 'spectrum' }` with discrete parts on the same Envelope.
+`spectrum.resolve()` accepts a preset name or a coordinate patch over `spectrum.defaults` and returns `floorHeight`, `params` and `rules`. `spectrum.parameters` describes the eleven controls. Edit coordinates through `resolve()`, because `floorHeight` follows `bayWidth` and the rules read a row offset derived from `stagger`. The `floorHeight` stays set when the Envelope switches to another grammar. Applying a recipe or Spectrum plan with `setValues()` also clears a `facade` set earlier. `roofs: true` adds Roof roots on closed quadrilateral caps. Custom rules can combine `{ part: 'spectrum' }` with discrete parts on the same Envelope.
 
-Use `renderer.envelopeStyle.overrides.chroma` (finite number in [0, 1] or `null`, default `null`) for live changes across all Spectrum draws. This skips CPU derivation and geometry uploads. Use `setValues()` to persist coordinates in scene JSON. The [Style Spectrum lab](../preview/lab/style-spectrum/style-spectrum-script.txt) demonstrates all nine presets on five shapes.
+Use `renderer.envelopeStyle.overrides.chroma` (finite number in [0, 1] or `null`, default `null`) for live changes across all Spectrum draws. This skips CPU derivation and geometry uploads. Use `setValues()` to persist coordinates in scene JSON. The [Spectrum lab](../preview/lab/spectrum/spectrum-script.txt) demonstrates all nine presets and their morphs on five shapes.
 
 ### Historic grammar
 
@@ -150,18 +153,18 @@ const blend = grammars.historic.lerp(
 	grammars.historic.presets['haussmann-boulevard'],
 	0.5
 );
-house.setValues(grammars.historic.resolve({ ...blend, balconiesEnabled: false }));
+house.setValues(grammars.historic.resolve({ ...blend, balconies: false }));
 const mesh = grammars.historic.build(house, { lod: 1 }); // { opaque, glass, stats }
 
 renderer.envelopeStyle.overrides.warmth = 0.9; // Live shader uniform, no rebuild.
 renderer.envelopeStyle.overrides = { warmth: null }; // Restore authored values.
 ```
 
-`grammars.historic` is a continuous historicist facade grammar: 14 coordinates (`bayScale`, `hierarchy`, `arch`, `orderSpan`, `surround`, `projection`, `balcony`, `cornice`, `gable`, `lattice`, `craft`, `banding`, `warmth`, `variation`) plus the global controls `detailLevel`, `balconiesEnabled` and `balconyDistribution`, with 14 presets. `resolve()` returns `{ facade: 'historic', params }`. `build()` returns indexed opaque and glass streams in world meters with `MaterialRole` slots in `matMeta.x`, at LOD `0` (full relief), `1` (reduced) or `2` (flat cells). Walls with `edgeRole: 'party'` stay blank, and no relief of a neighboring wall (cornices, friezes, verges, railings) crosses a party plane. Per-bay variation derives from the Envelope `seed`, never from params (A6). `parameters` lists label, range, step and A8 cadence (`layout`, `geometry`, `uniform`) for every coordinate.
+`grammars.historic` is a continuous historicist facade grammar: 14 coordinates (`bayWidth`, `hierarchy`, `arch`, `orderSpan`, `surround`, `projection`, `balconyDepth`, `cornice`, `gable`, `lattice`, `craft`, `banding`, `warmth`, `variation`) plus the global controls `detailLevel`, `balconies` and `balconySpread`, with 14 presets. `resolve()` returns `{ facade: 'historic', params, rules: {} }`. `build()` returns indexed opaque and glass streams in world meters with `MaterialRole` slots in `matMeta.x`, at LOD `0` (full relief), `1` (reduced) or `2` (flat cells). Walls with `edgeRole: 'party'` stay blank, and no relief of a neighboring wall (cornices, friezes, verges, railings) crosses a party plane. Per-bay variation derives from the Envelope `seed`, never from params (A6). `parameters` lists label, range, step and A8 cadence (`layout`, `geometry`, `uniform`) for every coordinate.
 
 `CityRenderer` draws every Envelope with a `facade` through that grammar instead of its discrete parts and mass: an opaque stream and a glazing stream per Envelope. Walls render front faces only. Historic glazing and industrial parallax panes shade opaque procedural interiors. Industrial facades can also draw selected panes in a transparent pass. An unknown `facade` name throws `RangeError` on the next render and keeps the previous draw, so restoring a valid name recovers; `setValues({ facade: undefined })` clears the grammar. `envelopeStyle.overrides = { warmth: null }` replaces all overrides from a partial patch; omitted keys return to `null`. `envelopeStyle.visible`, `parts`, `wireframe` and `axes` apply; `mass` and `depth` do not. Layout and geometry params rebuild and upload the used buffer prefix. `uniform` params such as historic `warmth` only write shader uniforms.
 
-`renderer.envelopeStyle.overrides` holds live renderer-only values for uniform-cadence params: `warmth` and `chroma`, each a finite number in [0, 1] or `null` (default) to use each Envelope's authored value. Assign one key or replace the table with a plain object; omitted keys return to `null`. Unknown keys, structural params such as `bayScale`, and out-of-range values throw `RangeError`. Overrides never change `geometryVersion` and are not part of scene JSON. The [Historic Spectrum lab](../preview/lab/historic-spectrum/historic-spectrum-script.txt) demonstrates all 14 presets, morphing and live warmth on five shapes, including a street row with party walls.
+`renderer.envelopeStyle.overrides` holds live renderer-only values for uniform-cadence params: `warmth` and `chroma`, each a finite number in [0, 1] or `null` (default) to use each Envelope's authored value. Assign one key or replace the table with a plain object; omitted keys return to `null`. Unknown keys, structural params such as `bayWidth`, and out-of-range values throw `RangeError`. Overrides never change `geometryVersion` and are not part of scene JSON. The [Historic lab](../preview/lab/historic/historic-script.txt) demonstrates all 14 presets, morphing and live warmth on five shapes, including a street row with party walls.
 
 ### Industrial grammar
 
@@ -193,11 +196,11 @@ district.setValues({ params: { cladding: 'corrugated', palette: 'oxide' } });
 scene.setValues({ seed: 8 });
 ```
 
-`resolve()` accepts one of six presets or a partial industrial design and returns `{ facade: 'industrial', params }`. `sample(roll)` deterministically returns a complete design. `Envelope.floorHeight` owns the storey spacing in meters. The grammar's `parameters` describe each layout, geometry and uniform control.
+`resolve()` accepts one of six presets or a partial industrial design and returns `{ facade: 'industrial', params, rules: {} }`. `sample(roll)` deterministically returns a complete design. `Envelope.floorHeight` owns the storey spacing in meters. The grammar's `parameters` describe each layout, geometry and uniform control. `detailLevel` in [0, 1] thins out near ornament below 0.85, 0.6 and 0.35. Pipes and trusses keep their wall anchors, and values within one step reuse the built meshes.
 
 Change `cladding` and `palette` in the authored params or the set overlay to update shader uniforms without rebuilding facade geometry. Changing the scene's `seed` likewise updates industrial shader detail without rebuilding. Per-instance `placement.tone` in [0, 1] biases brightness and offsets the detail seed for varied weathering.
 
-Standalone Envelopes support `glass: 'mixed' | 'transparent'` for clear panes where the design has openings, with opaque parallax shading available as `'parallax'`. Industrial instances use opaque parallax glazing in their merged draw. The [Industrial Grammar lab](../preview/lab/industrial/industrial-script.txt) includes single forms, a party-wall street row and a campus of 1,000 placements.
+Standalone Envelopes support `glass: 'mixed' | 'transparent'` for clear panes where the design has openings, with opaque parallax shading available as `'parallax'`. Industrial instances use opaque parallax glazing in their merged draw. The [Industrial lab](../preview/lab/industrial/industrial-script.txt) includes single forms, a party-wall street row and a campus of 1,000 placements.
 
 For static facade studies, set `renderer.autoUpdateShadows = false` to reuse the sun shadow map during camera motion and uniform edits. Changes to facade geometry, placement proxies or part visibility refresh the map on the next render. Leave the default `true` for moving casters, other overlays or a changing sun.
 
@@ -224,11 +227,11 @@ district.spheres; // Float32Array of (cx, cy, cz, radius) per placement, derived
 renderer.envelopeStyle.lod.near = 30; // Live camera tiers, no rebuild.
 ```
 
-`EnvelopeSet` instances its `Envelope` children (the prototypes, authored around the origin with `edgeRole: 'party'` on shared walls) at `placements`. A placement names a prototype, a world `position` in meters, an optional `rotationY` in radians, a positive `scale` per axis and an optional per-house `tone` in [0, 1], a neutral material tone that each facade material maps to its own look (historic: warmth). `params` is merged over each prototype's own `params` when building (`resolvedParams(prototype)`). Invalid placements, array holes, `null`, non-finite values, non-positive scales and unknown keys throw `RangeError` and leave the set unchanged. `toJSON()` holds the prototypes, placements and params only; `transforms` (16 floats per placement) and `spheres` (the circumsphere of the scaled prototype volume bounds widened by a 2.5 m relief margin and raised by 0.6 × the wider plan side for roofs) are derived from the placements and prototype volumes. Edits to the set’s parameter overlay reuse both arrays. A placement whose prototype is missing gets radius `0` and is not drawn.
+`EnvelopeSet` instances its `Envelope` children (the prototypes, authored around the origin with `edgeRole: 'party'` on shared walls) at `placements`. A placement names a prototype, a world `position` in meters, an optional `rotationY` in radians, a positive `scale` per axis and an optional per-house `tone` in [0, 1], a neutral material tone that each facade material maps to its own look (historic: warmth). `params` is merged over each prototype's own `params` when building (`resolvedParams(prototype)`). A `bayWidth` shared by historic and industrial prototypes has to stay within [2.2, 4.5]. Invalid placements, array holes, `null`, non-finite values, non-positive scales and unknown keys throw `RangeError` and leave the set unchanged. `toJSON()` holds the prototypes, placements and params only; `transforms` (16 floats per placement) and `spheres` (the circumsphere of the scaled prototype volume bounds widened by a 2.5 m relief margin and raised by 0.6 × the wider plan side for roofs) are derived from the placements and prototype volumes. Edits to the set’s parameter overlay reuse both arrays. A placement whose prototype is missing gets radius `0` and is not drawn.
 
-The renderer builds each prototype once per LOD and draws it with one `InstancedMesh` per (prototype × LOD), with opaque and glazing geometry merged for those draws. The renderer caches each prototype sphere in world space at layout time and refreshes it if a built LOD grows the bounds. When the camera moves, it culls against these spheres and sorts only visible houses inside `mid` when they exceed the budget. The nearest `budget` houses get LOD 0 below `near` and LOD 1 below `mid`. All others use LOD 2 (flat procedural cells). A LOD is built only when a house first needs it. A placed prototype without `facade` or with an unknown one throws `RangeError` before any draw changes. Shadows come from one batch of shadow-only boxes. A static camera and scene changes outside the set upload nothing; `envelopeStyle.overrides.warmth` keeps each house's tone offset from its prototype's warmth and only writes uniforms.
+The renderer builds each prototype once per LOD and geometry key and draws it with one `InstancedMesh` per (prototype × LOD), with opaque and glazing geometry merged for those draws. The renderer caches each prototype sphere in world space at layout time and refreshes it if a built LOD grows the bounds. When the camera moves, it culls against these spheres and sorts only visible houses inside `mid` when they exceed the budget. The nearest `budget` houses get LOD 0 below `near` and LOD 1 below `mid`. All others use LOD 2 (flat procedural cells). A LOD is built only when a house first needs it. A placed prototype without `facade` or with an unknown one throws `RangeError` before any draw changes. Shadows come from one batch of shadow-only boxes. A static camera and scene changes outside the set upload nothing; `envelopeStyle.overrides.warmth` keeps each house's tone offset from its prototype's warmth and only writes uniforms.
 
-`renderer.envelopeStyle.lod` holds `enabled` (true; `false` draws every visible house at LOD 0), `near` (45 m), `mid` (135 m) and `budget` (140 houses). Distances are finite and non-negative, `near` never exceeds `mid` and `budget` is a non-negative integer; anything else throws `RangeError`. The `city-1000` shape of the [Historic Spectrum lab](../preview/lab/historic-spectrum/historic-spectrum-script.txt) places ten prototypes 1,000 times around 25 courtyards.
+`renderer.envelopeStyle.lod` holds `enabled` (true; `false` draws every visible house at LOD 0), `near` (45 m), `mid` (135 m) and `budget` (140 houses). Distances are finite and non-negative, `near` never exceeds `mid` and `budget` is a non-negative integer; anything else throws `RangeError`. The `city-1000` shape of the [Historic lab](../preview/lab/historic/historic-script.txt) places ten prototypes 1,000 times around 25 courtyards.
 
 ## Open
 

@@ -1,13 +1,13 @@
-<!-- Hosts the editable Style Spectrum scene and releases it on navigation. -->
+<!-- Hosts the editable spectrum grammar scene and releases it on navigation. -->
 <script lang="ts">
 	import { mountPlaygroundShell } from '../../playground-shell.ts';
-	import script from './style-spectrum-script.txt?raw';
+	import script from './spectrum-script.txt?raw';
 
-	const title = 'Style Spectrum · City Core';
+	const title = 'Spectrum · City Core';
 
 	/** Mounts the shared editor and live viewport with their navigation cleanup. */
 	function mount(host: HTMLElement): () => void {
-		return mountPlaygroundShell(host, { title, script, filename: 'style-spectrum.ts' });
+		return mountPlaygroundShell(host, { title, script, filename: 'spectrum.ts' });
 	}
 </script>
 

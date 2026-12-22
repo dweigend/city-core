@@ -1,21 +1,23 @@
 /**
- * Industrial Grammar · Compare one design on the trio, inspect a party-wall row,
- * or restyle a 1,000-building campus. The View folder exposes the district's LOD tiers.
+ * Industrial · Compare one design on the trio, inspect a party-wall row,
+ * or restyle a 1,000-building campus. `Detail level` thins out near ornament in steps,
+ * and View › LOD exposes the district's camera tiers.
  * The offset trio sphere uses single-placement parallax. The standalone sphere supports clear glass.
  */
 import { Envelope, EnvelopeSet, grammars, type IndustrialParams, type IndustrialPresetName } from 'city-core';
 import { Mesh, MeshStandardNodeMaterial, PlaneGeometry } from 'three/webgpu';
 import { createCityTemplate } from 'city-template';
+import { addGrammarControls, addMeshView } from 'grammar-panel';
 import { INDUSTRIAL_PROTOTYPES, industrialPlacements, industrialVolumes } from 'industrial-district';
 
 const { industrial } = grammars;
 const { scene, renderer, camera, controls, gui, dispose: release } =
-	await createCityTemplate({ seed: 7, title: 'Industrial Grammar', renderOnDemand: true });
+	await createCityTemplate({ seed: 7, title: 'Industrial', renderOnDemand: true });
 // Only structural edits move shadow casters in this study.
 renderer.autoUpdateShadows = false;
 const style = renderer.envelopeStyle;
 const initialNear = style.lod.near;
-const lodDistances = { near: initialNear, mid: style.lod.mid };
+const presets = Object.keys(industrial.presets) as IndustrialPresetName[];
 const shapes = ['trio', 'cube', 'pyramid', 'sphere', 'cylinder', 'pentagon', 'stepped', 'street-row', 'district-1000'];
 const state = {
 	shape: 'trio',
@@ -121,13 +123,6 @@ function frame(): void {
 	controls.update();
 }
 
-/** Applies a valid near distance before either LOD threshold changes. */
-function setNear(targetNear: number, mid = style.lod.mid): void {
-	style.lod.near = Math.min(targetNear, mid);
-	lodDistances.near = style.lod.near;
-	nearControl.updateDisplay();
-}
-
 /** Synchronizes controls after a preset, randomization or shape switch. */
 function syncControls(): void {
 	const shape = state.shape;
@@ -145,13 +140,19 @@ function selectDesign(design: IndustrialParams): void {
 	applyDesign();
 }
 
+/** The shaft side only matters while a shaft is on. */
+function editComponent(): void {
+	shaftSideControl.show(params.shaft !== 'off');
+	applyDesign();
+}
+
 const sceneFolder = gui.addFolder('Scene');
 sceneFolder.add(state, 'shape', shapes).onChange(() => {
 	rebuild();
 	frame();
 	syncControls();
 });
-sceneFolder.add(state, 'preset', Object.keys(industrial.presets))
+sceneFolder.add(state, 'preset', presets)
 	.onChange((preset: IndustrialPresetName) => selectDesign(industrial.presets[preset]));
 const widthControl = sceneFolder.add(state, 'width', 7, 16, 0.1).onFinishChange(rebuild);
 const heightControl = sceneFolder.add(state, 'height', 7, 18, 0.1).onFinishChange(rebuild);
@@ -159,50 +160,21 @@ const depthControl = sceneFolder.add(state, 'depth', 7, 20, 0.1).onFinishChange(
 sceneFolder.add(state, 'floorHeight', 2.8, 6, 0.1).onFinishChange(rebuild);
 // The industrial seed feeds shader detail, leaving facade geometry intact.
 sceneFolder.add(state, 'seed', 0, 999, 1).onChange((seed: number) => scene.setValues({ seed }));
+sceneFolder.add({ randomize: () => selectDesign(industrial.sample(roll++)) }, 'randomize').name('Randomize');
 
-const design = gui.addFolder('Design');
-design.add({ randomize: () => selectDesign(industrial.sample(roll++)) }, 'randomize').name('Randomize Design');
-for (const key of ['cladding', 'palette', 'structure', 'openings', 'zoning', 'glass'] as const) {
-	design.add(params, key, [...industrial.options[key]]).onChange(applyDesign);
-}
-const bayWidth = industrial.parameters.bayWidth;
-design.add(params, 'bayWidth', ...bayWidth.range, bayWidth.step).onFinishChange(applyDesign);
-
-const components = gui.addFolder('Components');
-components.add(params, 'truss', [...industrial.options.truss]).onChange(applyDesign);
-components.add(params, 'pipes', [...industrial.options.pipes]).onChange(applyDesign);
-components.add(params, 'shaft', [...industrial.options.shaft]).onChange(() => {
-	shaftSideControl.show(params.shaft !== 'off');
-	applyDesign();
-});
-const shaftSideControl = components.add(params, 'shaftSide', [...industrial.options.shaftSide])
-	.onChange(applyDesign);
-components.add(params, 'catwalk', [...industrial.options.catwalk]).onChange(applyDesign);
-components.add(params, 'canopy').onChange(applyDesign);
-components.add(params, 'louvers').onChange(applyDesign);
-components.add(params, 'crown', [...industrial.options.crown]).onChange(applyDesign);
-
-const view = gui.addFolder('View').close();
-view.add(style, 'parts');
-view.add(style, 'wireframe');
-view.add(style, 'axes');
-const lod = view.addFolder('LOD');
-lod.add(style.lod, 'enabled');
-const nearControl = lod.add(lodDistances, 'near', 0, 120, 1).onChange((near: number) => setNear(near));
-lod.add(lodDistances, 'mid', 90, 400, 1).onChange((mid: number) => {
-	setNear(style.lod.near, mid);
-	style.lod.mid = mid;
-});
-lod.add(style.lod, 'budget', 0, 1000, 1);
+const components = ['truss', 'pipes', 'shaft', 'shaftSide', 'catwalk', 'canopy', 'louvers', 'crown'];
+const coordinates = Object.keys(industrial.parameters).filter((key) => !components.includes(key));
+addGrammarControls(gui.addFolder('Design'), industrial.parameters, params, applyDesign, coordinates);
+const { shaftSide: shaftSideControl } =
+	addGrammarControls(gui.addFolder('Components'), industrial.parameters, params, editComponent, components);
+const setNear = addMeshView(gui, style);
 
 rebuild();
 frame();
 syncControls();
 
-/** Restores the LOD thresholds and releases the campus ground and template on reload or navigation. */
+/** Releases the campus ground and the template on reload or navigation. */
 function dispose(): Promise<void> {
-	style.lod.mid = Math.max(style.lod.mid, initialNear);
-	style.lod.near = initialNear;
 	campusGround.removeFromParent();
 	campusGround.geometry.dispose();
 	campusGround.material.dispose();

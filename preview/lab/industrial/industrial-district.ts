@@ -1,4 +1,4 @@
-/** Authored volumes and deterministic campus placements for the Industrial Grammar lab. */
+/** Authored volumes and deterministic campus placements for the industrial grammar lab. */
 
 import { type EdgeRole, type EnvelopePlacement, hashSeed, type Vec2, type VolumeInput } from '#lib';
 
