@@ -61,8 +61,8 @@ export function sameRequest(a: LinkRequest, b: LinkRequest): boolean {
 	return ta.length === tb.length && ta.every((tag, i) => tag === tb[i]);
 }
 
-/** Compares two load maps by their values. */
-export function sameLoads(
+/** True when two load maps hold equal values under the same keys. */
+export function sameLoadMap(
 	first: ReadonlyMap<string, LinkLoad>,
 	second: ReadonlyMap<string, LinkLoad>
 ): boolean {

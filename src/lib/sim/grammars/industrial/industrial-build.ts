@@ -1,43 +1,29 @@
 /** Assembles the headless industrial hull, glazing, interior and baked components. */
 
 import type { Envelope } from '../../envelope/envelope.ts';
-import type {
-	FacadeLod,
-	FacadeMesh,
-	FacadeMeshBuffers,
-	FacadeStats
-} from '../facade/facade-types.ts';
-import { emitOpeningDetail } from './industrial-appendages.ts';
-import { emitCatwalk } from './industrial-catwalk.ts';
+import type { FacadeLod, FacadeMesh, FacadeMeshBuffers } from '../facade/facade-types.ts';
+import { emitCatwalk, emitHortonLegs } from './industrial-appendages.ts';
 import { emitCrownCap, planCrown } from './industrial-crown.ts';
-import { emitHortonLegs } from './industrial-horton-legs.ts';
 import { emitHull } from './industrial-hull.ts';
-import { emitInteriorFloors } from './industrial-interior.ts';
-import { IndustrialMembers } from './industrial-members.ts';
+import { detailTier } from './industrial-members.ts';
 import { IndustrialMeshWriter } from './industrial-mesh.ts';
-import { SurfaceOccupancy } from './industrial-occupancy.ts';
-import type { IndustrialParams } from './industrial-params.ts';
+import { COMPONENTS_OFF, type IndustrialParams } from './industrial-params.ts';
 import { emitPipes } from './industrial-pipes.ts';
-import { emitRoof } from './industrial-roof.ts';
-import { INDUSTRIAL_PARAMETERS } from './industrial-schema.ts';
-import { type PartyClearance, partyClearance } from './industrial-sections.ts';
+import { emitInteriorFloors, emitRoof } from './industrial-roof.ts';
+import { INDUSTRIAL_SCHEMA } from './industrial-schema.ts';
+import type { PartyClearance } from './industrial-sections.ts';
 import { emitShaft } from './industrial-shafts.ts';
 import { emitStructure } from './industrial-structure.ts';
-import type { HullStreams } from './industrial-surfaces.ts';
-import { type BuildingLattice, buildLattice } from './industrial-topology.ts';
+import { type BuildContext, TierSite } from './industrial-tier-site.ts';
+import { remember, type TierLattice } from './industrial-topology.ts';
 import { emitTruss } from './industrial-truss.ts';
 
-const CROWN_DETAILS = {
+/** Design of a crown, apart from its appearance. */
+const CROWN_DESIGN = {
+	...COMPONENTS_OFF,
 	structure: 'steel-grid',
 	openings: 'curtain-ribbon',
 	zoning: 'uniform',
-	truss: 'off',
-	pipes: 'off',
-	shaft: 'off',
-	catwalk: 'off',
-	canopy: false,
-	louvers: false,
-	crown: 'off',
 	bayWidth: 2.2
 } as const;
 
@@ -45,8 +31,11 @@ const CROWN_DETAILS = {
 // Only the live volume retains its meshes. The global LRU holds weak eviction handles.
 const MAX_REUSE_BYTES = 48 * 1024 * 1024;
 const MAX_VARIANTS = 128;
-const geometryKeys = (Object.keys(INDUSTRIAL_PARAMETERS) as (keyof IndustrialParams)[]).filter(
-	(key) => INDUSTRIAL_PARAMETERS[key].cadence !== 'uniform'
+/** Opaque vertices reserved per LOD. */
+const OPAQUE_VERTICES = [2048, 2048, 128] as const;
+const { parameters } = INDUSTRIAL_SCHEMA;
+const geometryKeys = (Object.keys(parameters) as (keyof IndustrialParams)[]).filter(
+	(key) => key !== 'detailLevel' && parameters[key].cadence !== 'uniform'
 );
 
 interface Eviction {
@@ -60,6 +49,11 @@ const variantsByVolume = new WeakMap<Envelope['volume'], Variants>();
 const recent = new Set<Eviction>();
 let retainedBytes = 0;
 
+/** Names an LOD by its detail tier, not `detailLevel`, so a dragged slider reuses its mesh. */
+export function industrialGeometryKey(params: IndustrialParams, lod: FacadeLod): string {
+	return [detailTier(params.detailLevel, lod), ...geometryKeys.map((key) => params[key])].join('/');
+}
+
 /** Builds the Envelope facade in world meters using the supplied authored coordinates. */
 export function buildIndustrial(
 	envelope: Envelope,
@@ -67,13 +61,8 @@ export function buildIndustrial(
 	lod: FacadeLod
 ): FacadeMesh {
 	const { volume, floorHeight, datum } = envelope;
-	let variants = variantsByVolume.get(volume);
-	if (!variants) {
-		variants = new Map();
-		variantsByVolume.set(volume, variants);
-	}
-	let key = `${lod}/${floorHeight}/${datum}`;
-	for (const name of geometryKeys) key += `/${params[name]}`;
+	const variants = remember(variantsByVolume, volume, (): Variants => new Map());
+	const key = `${lod}/${floorHeight}/${datum}/${industrialGeometryKey(params, lod)}`;
 	const previous = variants.get(key);
 	if (previous) {
 		recent.delete(previous.handle);
@@ -81,77 +70,51 @@ export function buildIndustrial(
 		return copyFacade(previous.mesh);
 	}
 	const mesh = assemble(envelope, params, lod);
-	remember(variants, key, mesh);
+	retain(variants, key, mesh);
 	return mesh;
 }
 
 function assemble(envelope: Envelope, params: IndustrialParams, lod: FacadeLod): FacadeMesh {
-	const streams = {
-		lod,
-		opaque: new IndustrialMeshWriter(lod === 2 ? 128 : 2048),
-		glass: new IndustrialMeshWriter(),
-		interior: lod === 0 && params.glass !== 'parallax'
-	};
-	const plan = planCrown(buildLattice(envelope, lod), params.crown, lod);
-	const cover = plan.drum ? { tiers: [...plan.body.tiers, plan.drum] } : plan.body;
-	const counts = emitBuilding(streams, plan.body, cover, params);
-	if (plan.drum) {
-		const child = { tiers: [plan.drum] };
-		const crown = emitBuilding(
-			streams,
-			child,
-			child,
-			{ ...params, ...CROWN_DETAILS },
-			plan.clearance
-		);
+	const opaque = new IndustrialMeshWriter(OPAQUE_VERTICES[lod]);
+	const glass = new IndustrialMeshWriter();
+	const interior = lod === 0 && params.glass !== 'parallax';
+	const context = { lod, detail: detailTier(params.detailLevel, lod), opaque, glass, interior };
+	const { tiers, drum, apex, clearance } = planCrown(envelope, params, lod);
+	const cover = drum ? [...tiers, drum] : tiers;
+	const counts = emitBuilding({ ...context, params, cover }, tiers);
+	if (drum) {
+		const design = { ...params, ...CROWN_DESIGN };
+		const crown = emitBuilding({ ...context, params: design }, [drum], clearance);
 		for (const key of ['walls', 'bays', 'floors', 'openings'] as const) counts[key] += crown[key];
-		if (plan.apex !== undefined) emitCrownCap(streams.opaque, plan.drum, plan.apex);
+		if (apex !== undefined) emitCrownCap(opaque, drum, apex);
 	}
-	const opaque = streams.opaque.finish();
-	const glass = streams.glass.finish();
-	const stats: FacadeStats = {
-		...counts,
-		vertices: opaque.vertexCount + glass.vertexCount,
-		triangles: opaque.triangleCount + glass.triangleCount
-	};
-	return { opaque, glass, stats };
+	const mesh = { opaque: opaque.finish(), glass: glass.finish() };
+	const vertices = mesh.opaque.vertexCount + mesh.glass.vertexCount;
+	const triangles = mesh.opaque.triangleCount + mesh.glass.triangleCount;
+	return { ...mesh, stats: { ...counts, vertices, triangles } };
 }
 
-function emitBuilding(
-	streams: HullStreams,
-	lattice: BuildingLattice,
-	cover: BuildingLattice,
-	params: IndustrialParams,
-	parentClearance?: PartyClearance
-): ReturnType<typeof emitHull> {
-	const occupancy = new SurfaceOccupancy(lattice);
-	const contexts = lattice.tiers.map((tier) => {
-		const allowed = partyClearance(tier, parentClearance);
-		const members = new IndustrialMembers(streams.opaque, streams.lod, allowed);
-		return { tier, occupancy, members };
-	});
-	const ascending = [...contexts].sort((a, b) => a.tier.volume.topY - b.tier.volume.topY);
-	const base = contexts.reduce((lowest, part) =>
-		part.tier.volume.bottomY < lowest.tier.volume.bottomY ? part : lowest
-	);
-	emitShaft(base, params, ascending[ascending.length - 1].tier.volume.topY);
-	const hull = parentClearance ? streams : { ...streams, cover };
-	const counts = emitHull(hull, lattice, params, occupancy, (course, opening) => {
-		emitOpeningDetail(contexts[course.tier.volume.tierIndex] ?? base, course, opening, params);
-	});
-	for (const context of contexts) {
-		emitStructure(context, params);
-		emitHortonLegs(context);
-		emitRoof(streams.opaque, context.members, context.tier, cover, !parentClearance);
+/** Emits shafts first, because their bridges decide where the hull opens into doors. */
+function emitBuilding(build: BuildContext, tiers: readonly TierLattice[], parent?: PartyClearance) {
+	const sites = tiers.map((tier) => new TierSite(tier, build, parent));
+	const ascending = [...sites].sort((a, b) => a.tier.volume.topY - b.tier.volume.topY);
+	const [base] = [...sites].sort((a, b) => a.tier.volume.bottomY - b.tier.volume.bottomY);
+	emitShaft(base, ascending[ascending.length - 1].tier.volume.topY);
+	const counts = emitHull(sites);
+	for (const site of sites) {
+		emitStructure(site);
+		emitHortonLegs(site);
+		emitRoof(site);
 	}
-	const catwalk = emitCatwalk(base, params);
-	emitTruss(ascending, params, catwalk);
-	emitPipes(base, params);
-	if (streams.interior) emitInteriorFloors(streams.opaque, lattice);
+	const catwalk = emitCatwalk(base);
+	emitTruss(ascending, catwalk);
+	emitPipes(base);
+	if (build.interior) for (const site of sites) emitInteriorFloors(site);
 	return counts;
 }
 
-function remember(owner: Variants, key: string, mesh: FacadeMesh): void {
+/** Keeps a private copy of a mesh and evicts the least recently used ones beyond the limits. */
+function retain(owner: Variants, key: string, mesh: FacadeMesh): void {
 	const components = mesh.stats.vertices * 12 + mesh.stats.triangles * 3;
 	const bytes = components * Float32Array.BYTES_PER_ELEMENT;
 	if (bytes > MAX_REUSE_BYTES || !bytes) return;
@@ -167,19 +130,18 @@ function remember(owner: Variants, key: string, mesh: FacadeMesh): void {
 	}
 }
 
-// FacadeMesh exposes mutable typed arrays. Keep tight private snapshots isolated from callers.
+/** Tight copy of a mesh, because callers may write to its typed arrays. */
 function copyFacade({ opaque, glass, stats }: FacadeMesh): FacadeMesh {
 	return { opaque: copyStream(opaque), glass: copyStream(glass), stats: { ...stats } };
 }
 
 function copyStream(stream: FacadeMeshBuffers): FacadeMeshBuffers {
 	return {
+		...stream,
 		positions: stream.positions.slice(),
 		normals: stream.normals.slice(),
 		uvs: stream.uvs.slice(),
 		matMeta: stream.matMeta.slice(),
-		indices: stream.indices.slice(),
-		vertexCount: stream.vertexCount,
-		triangleCount: stream.triangleCount
+		indices: stream.indices.slice()
 	};
 }

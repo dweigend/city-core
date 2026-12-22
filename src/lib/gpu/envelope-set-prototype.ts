@@ -13,7 +13,7 @@ import type { Envelope } from '../sim/envelope/envelope.ts';
 import { reliefBounds } from '../sim/envelope/envelope-placement.ts';
 import type { EnvelopeAttributes, Scope } from '../sim/envelope/envelope-scope.ts';
 import type { FacadeLod } from '../sim/grammars/index.ts';
-import { type FacadeKind, facadeKind, needsFacadeRebuild } from './facade-draw.ts';
+import { type FacadeKind, facadeGeometryKey, facadeKind } from './facade-draw.ts';
 import type { EnvelopeOverrides } from './facades/facade-overrides.ts';
 import { type FacadeShading, INSTANCE_TONE } from './facades/facade-shading.ts';
 import { upload, writeFacade } from './facades/facade-stream.ts';
@@ -25,7 +25,8 @@ interface Batch {
 	readonly tones: InstancedBufferAttribute;
 	/** Source placement per slot, or -1 until written for the current layout. */
 	readonly placements: Int32Array;
-	geometryDirty: boolean;
+	/** Key of the built geometry, or undefined before the first build and after a volume change. */
+	builtKey?: string;
 	/** Half-open interval of instance slots changed since the last submission. */
 	first: number;
 	end: number;
@@ -40,7 +41,7 @@ const glazing = new Box3();
 const bounds = new Sphere();
 
 /**
- * Instanced draws of one prototype, one per LOD. Structure changes only mark geometry stale;
+ * Instanced draws of one prototype, one per LOD. Structure changes only outdate geometry keys;
  * a LOD is rebuilt when instances first need it, so far tiers never pay for near relief.
  */
 export class PrototypeDraw {
@@ -52,8 +53,9 @@ export class PrototypeDraw {
 	private transforms: Float32Array = EMPTY_TRANSFORMS;
 	private source?: Envelope;
 	private roots?: readonly Scope[];
-	private seed?: number;
 	private params?: EnvelopeAttributes;
+	/** Wanted geometry key per LOD. */
+	private keys: readonly string[] = [];
 	private builds = 0;
 
 	/** Creates the shading, or throws `RangeError` for an unknown `facade`; no draws yet. */
@@ -71,7 +73,7 @@ export class PrototypeDraw {
 	}
 
 	/**
-	 * Scene cadence: keeps resolved params and marks every LOD stale on a structural change.
+	 * Scene cadence: keeps resolved params and the geometry each LOD needs to show them.
 	 *
 	 * @param params - Prototype params with the set's overlay merged on top.
 	 * @param capacity - Placements of this prototype; grows the instance buffers when exceeded.
@@ -81,21 +83,17 @@ export class PrototypeDraw {
 		const effective = this.kind.instancedParams?.(params) ?? params;
 		this.shading.setValues(effective, prototype.seed);
 		const resized = prototype.roots !== this.roots;
-		const structural = needsFacadeRebuild(
-			this.kind.grammar,
-			resized,
-			prototype.seed,
-			this.seed,
-			effective,
-			this.params
+		const keys = LODS.map((lod) =>
+			facadeGeometryKey(this.kind.grammar, prototype.seed, effective, lod)
 		);
+		const structural = resized || keys.some((key, lod) => key !== this.keys[lod]);
 		this.source = prototype;
 		this.roots = prototype.roots;
-		this.seed = prototype.seed;
+		this.keys = keys;
 		this.params = effective;
-		if (resized) this.resetBounds(prototype);
-		if (structural) {
-			for (const batch of this.batches) batch.geometryDirty = true;
+		if (resized) {
+			this.resetBounds(prototype);
+			for (const batch of this.batches) batch.builtKey = undefined;
 		}
 		const available = this.batches[0]?.tones.count ?? 0;
 		const grow = capacity > available;
@@ -141,7 +139,7 @@ export class PrototypeDraw {
 			const { mesh, tones } = batch;
 			mesh.visible = mesh.count > 0;
 			if (!mesh.visible) continue;
-			if (batch.geometryDirty) this.build(batch);
+			if (batch.builtKey !== this.keys[batch.lod]) this.build(batch);
 			if (batch.first >= batch.end) continue;
 			uploadInstances(mesh.instanceMatrix, batch.first, batch.end);
 			uploadInstances(tones, batch.first, batch.end);
@@ -167,7 +165,7 @@ export class PrototypeDraw {
 		writeFacade(geometry, opaque, glass);
 		box.setFromArray(opaque.positions).union(glazing.setFromArray(glass.positions));
 		this.sphere.union(box.getBoundingSphere(bounds));
-		batch.geometryDirty = false;
+		batch.builtKey = this.keys[batch.lod];
 		this.builds++;
 	}
 
@@ -191,7 +189,7 @@ export class PrototypeDraw {
 			mesh.count = 0;
 			mesh.visible = false;
 			this.group.add(mesh);
-			return { lod, mesh, placements, tones, geometryDirty: true, first: Infinity, end: 0 };
+			return { lod, mesh, placements, tones, first: Infinity, end: 0 };
 		});
 	}
 

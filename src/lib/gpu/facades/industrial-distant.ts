@@ -1,52 +1,28 @@
 /** Procedural LOD 2 walls that repeat the authored openings, zoning, belts, piers and parapet. */
 
-import { float, hash, mix, uniform, vec2, vec4 } from 'three/tsl';
+import { float, hash, mix, uniform, uv, vec2, vec4 } from 'three/tsl';
 import { type Node, Vector4 } from 'three/webgpu';
-import {
-	GATE_RULE,
-	OPENING_RULES,
-	type OpeningRule,
-	PLINTH_SILL,
-	ZONE_FAMILY
-} from '../../sim/grammars/industrial/industrial-opening-rules.ts';
-import {
-	INDUSTRIAL_OPTIONS,
-	type IndustrialParams
-} from '../../sim/grammars/industrial/industrial-params.ts';
+import * as codes from '../../sim/grammars/industrial/industrial-mesh.ts';
+import * as openings from '../../sim/grammars/industrial/industrial-opening-plan.ts';
+import * as params from '../../sim/grammars/industrial/industrial-params.ts';
 import { ROOF_PARAPET } from '../../sim/grammars/industrial/industrial-roof.ts';
-import { STRUCTURE_SPECS } from '../../sim/grammars/industrial/industrial-structure-spec.ts';
-import {
-	INDUSTRIAL_TONE as Tone,
-	INDUSTRIAL_WALL_CODES as WALL_CODES,
-	INDUSTRIAL_WALL_STOREYS as WALL_STOREYS,
-	INDUSTRIAL_WALL as Wall
-} from '../../sim/grammars/industrial/industrial-surfaces.ts';
+import { STRUCTURE_SPECS } from '../../sim/grammars/industrial/industrial-structure.ts';
+import { meta } from './facade-shading.ts';
 import { groundShade, hashSalt } from './facade-surface.ts';
 import { doorTone, roomColor } from './industrial-glass.ts';
-import type { IndustrialPalette } from './industrial-palettes.ts';
+import type { PaletteLookup } from './industrial-palettes.ts';
 
 type Scalar = Node<'float'>;
-type Flag = Node<'bool'>;
+type Vec2 = Node<'vec2'>;
 
-/** Interpolated inputs of one distant fragment. */
-interface DistantInput {
-	/** `Role.distant`, bay and storey size in meters, packed wall code. */
-	readonly meta: Node<'vec4'>;
-	/** Bays from the wall's centerline and storeys from its base, with their screen derivative. */
-	readonly cells: Node<'vec2'>;
-	readonly pixel: Node<'vec2'>;
-	readonly palette: IndustrialPalette['lookup'];
-	readonly cladding: Scalar;
-	readonly seed: Scalar;
-}
-
-const SHAPES = ['rect', 'round', 'arch'] as const satisfies readonly OpeningRule['shape'][];
-/** Mean share of tinted reflection over the lit room, matching the parallax panes. */
-const REFLECTION_SHARE = 0.25;
+const { Tone, Wall, WALL_CODES, WALL_STOREYS } = codes;
+const { OPENING_RULES, PLINTH_SILL } = openings;
+const ZONES = params.INDUSTRIAL_OPTIONS.zoning;
+const SHAPES = ['rect', 'round', 'arch'] as const;
+/** Mean shares of tinted reflection and of glazing bars narrower than a pixel in one pane. */
+const PANE = { reflection: 0.25, bars: 0.24 } as const;
 /** Highest sill, as a storey fraction, that is filled down to the floor by a dark spandrel. */
 const MAX_SPANDREL = 0.2;
-/** Share of a pane covered by glazing bars and its rim, which are narrower than a pixel here. */
-const BAR_SHARE = 0.24;
 
 /** Owns the opening and structure uniforms of the distant walls (A8). */
 export class DistantWall {
@@ -59,74 +35,64 @@ export class DistantWall {
 	private readonly relief = uniform(new Vector4());
 
 	/** Scene cadence: copies the authored proportions without touching geometry. */
-	set({ openings, zoning, structure }: IndustrialParams): void {
-		const [regular, exception] = [openings, ZONE_FAMILY[zoning] ?? openings].map(
-			(family) => OPENING_RULES[family]
-		);
+	set({ openings: family, zoning, structure }: params.IndustrialParams): void {
+		const regular = OPENING_RULES[family];
+		const exception = OPENING_RULES[openings.ZONE_FAMILY[zoning] ?? family];
 		this.regular.value.set(...ruleVector(regular));
 		this.exception.value.set(...ruleVector(exception));
-		const zone = INDUSTRIAL_OPTIONS.zoning.indexOf(zoning);
-		this.layout.value.set(SHAPES.indexOf(regular.shape), SHAPES.indexOf(exception.shape), zone, 0);
+		const outlines = [regular, exception].map(({ shape }) => SHAPES.indexOf(shape));
+		this.layout.value.set(outlines[0], outlines[1], ZONES.indexOf(zoning), 0);
 		const { belt, pier, tone } = STRUCTURE_SPECS[structure];
 		this.relief.value.set(belt, pier, Tone[tone], 0);
 	}
 
-	/** Albedo of one fragment. Takes no derivatives, so it may run inside a branch. */
-	color({ meta, cells, pixel, palette, cladding, seed }: DistantInput): Node<'vec3'> {
-		const wall = wallCell(meta, cells);
+	/** Albedo of one fragment. Takes the UV derivative `pixel`, so it may run inside a branch. */
+	color(pixel: Vec2, palette: PaletteLookup, cladding: Scalar, seed: Scalar): Node<'vec3'> {
+		const wall = wallCell();
 		const { rule, shape, gate } = this.opening(wall);
-		const plinth = wall.row
-			.equal(0)
-			.and(wall.code.equal(Wall.plinth).or(wall.code.equal(Wall.gate)));
+		const based = wall.code.equal(Wall.plinth).or(wall.code.equal(Wall.gate));
+		const plinth = wall.row.equal(0).and(based);
 		const sill = plinth.and(gate.not()).select(rule.z.max(PLINTH_SILL), rule.z).toVar();
-		const window = paneCover(meta, wall, pixel, vec4(rule.xy, sill, rule.w).toVar(), shape);
+		const window = paneCover(wall, pixel, vec4(rule.xy, sill, rule.w).toVar(), shape);
 		const room = hash(wall.column.mul(47).add(wall.row.mul(131)).add(hashSalt(seed)));
-		const glass = mix(roomColor(room), palette('glass'), REFLECTION_SHARE);
-		const leaf = gate.select(doorTone(palette(Tone.metal), palette(Tone.trim)), glass);
+		const glass = mix(roomColor(room), palette('glass'), PANE.reflection);
+		const leaf = gate.select(doorTone(palette), glass);
 		const base = palette(plinth.select(float(Tone.plinth), float(Tone.wall)).add(0.5));
 		const clad = base.mul(cladding).mul(groundShade());
 		const filled = rule.x.greaterThan(0).and(sill.lessThan(MAX_SPANDREL)).and(plinth.not());
-		const spandrel = filled
-			.and(shape.notEqual(SHAPES.indexOf('round')))
-			.and(wall.row.lessThan(wall.storeys))
-			.select(periodicCover(wall.y, pixel.y, float(0), sill), float(0));
+		const angular = filled.and(shape.notEqual(SHAPES.indexOf('round')));
+		const low = periodicCover(wall.y, pixel.y, float(0), sill);
+		const spandrel = angular.and(wall.row.lessThan(wall.storeys)).select(low, float(0));
 		const shell = mix(clad, palette(Tone.infill), spandrel);
 		const relief = palette(this.relief.z.add(0.5));
-		const coping = edgeCover(
-			cells.y.sub(wall.storeys).mul(meta.z).sub(ROOF_PARAPET),
-			pixel.y.mul(meta.z)
-		);
-		const dressed = mix(
-			mix(shell, relief, this.reliefCover(meta, wall, pixel)),
-			palette(Tone.trim),
-			coping
-		);
-		return mix(dressed, mix(leaf, palette('frame'), BAR_SHARE), window);
+		const rise = wall.y.sub(wall.storeys).mul(meta.z).sub(ROOF_PARAPET);
+		const coping = edgeCover(rise, pixel.y.mul(meta.z));
+		const belted = mix(shell, relief, this.reliefCover(wall, pixel));
+		const dressed = mix(belted, palette(Tone.trim), coping);
+		return mix(dressed, mix(leaf, palette('frame'), PANE.bars), window);
 	}
 
 	/** Proportions, outline and gate flag of one cell after zoning. */
 	private opening(wall: WallCell) {
-		const zone = (name: IndustrialParams['zoning']) =>
-			this.layout.z.equal(INDUSTRIAL_OPTIONS.zoning.indexOf(name));
+		const zone = (name: (typeof ZONES)[number]) => this.layout.z.equal(ZONES.indexOf(name));
 		const mirrored = wall.column.min(wall.bays.sub(1).sub(wall.column));
+		const third = mirrored.mod(3).equal(2);
 		const central = wall.column.mul(2).add(1).sub(wall.bays).abs().lessThanEqual(1);
-		const blind = wall.bays.greaterThan(2).and(mirrored.mod(3).equal(2));
-		const attic = wall.row.equal(wall.storeys.sub(1));
+		const grouped = zone('grouped-bays').and(wall.bays.greaterThan(2).and(third));
+		const attic = zone('attic-crown').and(wall.row.equal(wall.storeys.sub(1)));
 		const crown = wall.code.equal(Wall.crown);
-		const exceptional = zone('stair-core')
-			.and(central)
-			.or(zone('grouped-bays').and(blind))
-			.or(zone('attic-crown').and(attic));
+		const exceptional = zone('stair-core').and(central).or(grouped).or(attic);
 		const gate = wall.code.equal(Wall.gate).and(central).and(wall.row.equal(0));
 		const authored = exceptional.select(this.exception, this.regular);
-		const ribbon = constantRule(OPENING_RULES['curtain-ribbon']);
-		const rule = gate.select(constantRule(GATE_RULE), crown.select(ribbon, authored));
+		const ribbon = vec4(...ruleVector(OPENING_RULES['curtain-ribbon']));
+		const door = vec4(...ruleVector(OPENING_RULES.gate));
+		const rule = gate.select(door, crown.select(ribbon, authored));
 		const outline = exceptional.select(this.layout.y, this.layout.x);
 		return { rule: rule.toVar(), shape: gate.or(crown).select(float(0), outline).toVar(), gate };
 	}
 
 	/** Coverage of floor belts, the eaves belt and the half piers at both ends of the wall. */
-	private reliefCover(meta: Node<'vec4'>, wall: WallCell, pixel: Node<'vec2'>): Scalar {
+	private reliefCover(wall: WallCell, pixel: Vec2): Scalar {
 		const belt = this.relief.x.div(meta.z);
 		const belts = periodicCover(wall.y.add(belt.mul(0.5)), pixel.y, float(0), belt);
 		const inside = wall.y.greaterThan(0.5).and(wall.y.lessThan(wall.storeys.add(belt)));
@@ -139,29 +105,24 @@ export class DistantWall {
 }
 
 /** Cell indices decoded from the packed wall code. */
-function wallCell(meta: Node<'vec4'>, cells: Node<'vec2'>) {
+function wallCell() {
+	const { x, y } = uv();
 	const packed = meta.w.round().toVar();
 	const counts = packed.div(WALL_CODES).floor().toVar();
 	const code = packed.sub(counts.mul(WALL_CODES)).toVar();
 	const bays = counts.div(WALL_STOREYS).floor().toVar();
 	const storeys = counts.sub(bays.mul(WALL_STOREYS)).toVar();
-	const lane = cells.x.add(bays.mul(0.5)).toVar();
+	const lane = x.add(bays.mul(0.5)).toVar();
 	const column = lane.floor().clamp(0, bays.sub(1)).toVar();
-	const row = cells.y.floor().toVar();
-	return { code, bays, storeys, lane, column, row, x: cells.x, y: cells.y };
+	const row = y.floor().toVar();
+	return { code, bays, storeys, lane, column, row, x, y };
 }
 type WallCell = ReturnType<typeof wallCell>;
 
 /** Area coverage of the cell's pane, cut to a circle or a round head up close. */
-function paneCover(
-	meta: Node<'vec4'>,
-	wall: WallCell,
-	pixel: Node<'vec2'>,
-	rule: Node<'vec4'>,
-	shape: Scalar
-): Scalar {
-	const round: Flag = shape.equal(SHAPES.indexOf('round'));
-	const arch: Flag = shape.equal(SHAPES.indexOf('arch'));
+function paneCover(wall: WallCell, pixel: Vec2, rule: Node<'vec4'>, shape: Scalar): Scalar {
+	const round = shape.equal(SHAPES.indexOf('round'));
+	const arch = shape.equal(SHAPES.indexOf('arch'));
 	const height = rule.w.sub(rule.z).mul(meta.z);
 	const full = rule.x.mul(meta.y).min(rule.y);
 	const width = round.select(full.min(height), full).toVar();
@@ -173,10 +134,8 @@ function paneCover(
 	const up = periodicCover(wall.y, pixel.y, sill, rise);
 	const radius = width.mul(0.5);
 	const spring = round.select(middle.mul(meta.z), rule.w.mul(meta.z).sub(radius));
-	const local = vec2(
-		wall.lane.sub(wall.column).sub(0.5).mul(meta.y),
-		wall.y.fract().mul(meta.z).sub(spring)
-	);
+	const beside = wall.lane.sub(wall.column).sub(0.5).mul(meta.y);
+	const local = vec2(beside, wall.y.fract().mul(meta.z).sub(spring));
 	const smear = pixel.x.mul(meta.y).max(pixel.y.mul(meta.z));
 	const curved = round.or(arch.and(local.y.greaterThan(0)));
 	const outline = curved.select(edgeCover(radius.sub(local.length()), smear), float(1));
@@ -186,12 +145,10 @@ function paneCover(
 /** Exact pixel coverage of the interval `[start, start + width]` repeated at every whole number. */
 function periodicCover(position: Scalar, rate: Scalar, start: Scalar, width: Scalar): Scalar {
 	const pixel = rate.max(1e-3).toVar();
-	const covered = (at: Scalar) => at.floor().mul(width).add(at.fract().sub(start).clamp(0, width));
 	const half = pixel.mul(0.5);
-	return covered(position.add(half))
-		.sub(covered(position.sub(half)))
-		.div(pixel)
-		.clamp();
+	const covered = (at: Scalar) => at.floor().mul(width).add(at.fract().sub(start).clamp(0, width));
+	const area = covered(position.add(half)).sub(covered(position.sub(half)));
+	return area.div(pixel).clamp();
 }
 
 /** Pixel coverage of the side of an edge where `distance` is positive. */
@@ -199,10 +156,6 @@ function edgeCover(distance: Scalar, rate: Scalar): Scalar {
 	return distance.div(rate.max(1e-4)).add(0.5).clamp();
 }
 
-function ruleVector({ ratio, maxWidth, sill, head }: OpeningRule) {
+function ruleVector({ ratio, maxWidth, sill, head }: openings.OpeningRule) {
 	return [ratio, maxWidth, sill, head] as const;
-}
-
-function constantRule(rule: OpeningRule): Node<'vec4'> {
-	return vec4(...ruleVector(rule));
 }

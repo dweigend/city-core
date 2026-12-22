@@ -1,4 +1,4 @@
-/** Entry point for the industrial facade grammar and its public input types. */
+/** Entry point of the industrial facade grammar and its public input types. */
 
 export { industrial } from './industrial-grammar.ts';
 export type { IndustrialParams } from './industrial-params.ts';

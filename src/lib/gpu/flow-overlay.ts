@@ -11,7 +11,7 @@ import { PavingMask } from './paving-mask.ts';
 import { type PavingMaterial, pavingMaterial } from './paving-material.ts';
 import { SolidDraw } from './solid-draw.ts';
 import type { Triangles } from './triangle-batch.ts';
-import { buildingSolids, unitMaterial } from './unit-solids.ts';
+import { buildingSolids, portsSolid, unitMaterial } from './unit-solids.ts';
 
 const localLimit = 64;
 
@@ -43,7 +43,7 @@ export class FlowOverlay {
 		const changes = this.view && localChanges(this.view, view);
 		if (changes && this.mask) {
 			this.mask.update(renderer, view, changes);
-			this.updateSolids(view, changes);
+			this.updateSolids(view, changes, this.view?.plan.ports !== view.plan.ports);
 		} else {
 			this.rebuild(renderer, stage, view);
 		}
@@ -116,15 +116,22 @@ export class FlowOverlay {
 		}
 		if (!city?.units.length && !plan.ports.length) return;
 		this.unitMat ??= unitMaterial();
-		const { units, ports } = buildingSolids(view, blocks.keys());
+		const { units, ports } = buildingSolids(city, blocks.keys());
 		if (city?.units.length) this.units = new SolidDraw(stage, [...units.values()], this.unitMat);
-		this.ports = new SolidDraw(stage, [...ports.values()], this.unitMat);
+		// Street ports follow under the first index after the last block.
+		const records = [...ports.values(), portsSolid(plan.ports)];
+		this.ports = new SolidDraw(stage, records, this.unitMat);
 	}
 
-	private updateSolids(view: FlowView, { cells, edges }: CityChanges): void {
+	private updateSolids(
+		view: FlowView,
+		{ cells, edges }: CityChanges,
+		streetPortsChanged: boolean
+	): void {
 		this.blocks?.replace(new Map([...cells].map((cell) => [cell, blockSolid(view.blocks[cell])])));
 		if (this.units || this.ports) {
-			const { units, ports } = buildingSolids(view, cells);
+			const { units, ports } = buildingSolids(view.city, cells);
+			if (streetPortsChanged) ports.set(view.blocks.length, portsSolid(view.plan.ports));
 			this.units?.replace(units);
 			this.ports?.replace(ports);
 		}

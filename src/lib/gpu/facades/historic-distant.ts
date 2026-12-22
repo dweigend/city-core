@@ -2,9 +2,10 @@
 
 import { float, floor, fract, mix, select, smoothstep, uv, vec3 } from 'three/tsl';
 import type { Node } from 'three/webgpu';
+import { meta } from './facade-shading.ts';
+import type { MasonryTones } from './historic-masonry.ts';
 
 type Scalar = Node<'float'>;
-type Tone = Node<'vec3'>;
 
 /** Dim pane, mullion and railing tones in linear color. */
 const PANE = vec3(0.062, 0.091, 0.13);
@@ -15,22 +16,14 @@ const LIGHT_HALF_WIDTH = 0.28;
 
 /**
  * Shades one distant cell; `uv = (baySpan, floorIndex)` and `meta.yzw = (arch, balcony depth,
- * balcony distribution)` as written by the historic LOD 2 builder.
+ * balcony spread)` as written by the historic LOD 2 builder.
  *
- * @param meta - Per-vertex `matMeta`.
- * @param wall - Masonry tone behind the openings.
- * @param trim - Frame and belt course tone.
+ * @param tones - Masonry tone behind the openings and trim of frames and belt courses.
  * @param detail - Live ornament density in [0, 1].
  * @param width - Cell pixel width computed before role branching.
  * @returns Linear albedo.
  */
-export function distantCell(
-	meta: Node<'vec4'>,
-	wall: Tone,
-	trim: Tone,
-	detail: Scalar,
-	width: Scalar
-): Tone {
+export function distantCell(tones: MasonryTones, detail: Scalar, width: Scalar): Node<'vec3'> {
 	const x = fract(uv().x).sub(0.5).abs();
 	const y = fract(uv().y);
 	const radius = x.div(LIGHT_HALF_WIDTH).min(1);
@@ -42,17 +35,14 @@ export function distantCell(
 	const frame = smoothstep(width.negate(), width, edge.sub(detail.mul(0.055))).oneMinus();
 	const mullion = smoothstep(0, width.add(0.018), x).oneMinus().mul(detail);
 	const belt = smoothstep(0, 0.085, y).oneMinus();
-	const facade = mix(
-		mix(wall, trim, frame.max(belt.mul(0.64))),
-		mix(PANE, MULLION, mullion),
-		light
-	);
-	const railed = mix(facade, IRON, railing(meta, x, y, width));
+	const wall = mix(tones.tone, tones.trim, frame.max(belt.mul(0.64)));
+	const facade = mix(wall, mix(PANE, MULLION, mullion), light);
+	const railed = mix(facade, IRON, railing(x, y, width));
 	return railed.mul(smoothstep(0.93, 1, y).mul(-0.2).add(1));
 }
 
 /** Balcony rails spread from the accent bay to every bay by `meta.w`, scaled by depth `meta.z`. */
-function railing(meta: Node<'vec4'>, x: Scalar, y: Scalar, width: Scalar): Scalar {
+function railing(x: Scalar, y: Scalar, width: Scalar): Scalar {
 	const level = floor(uv().y);
 	const bay = floor(uv().x);
 	const accent = level.equal(1).and(bay.equal(0));

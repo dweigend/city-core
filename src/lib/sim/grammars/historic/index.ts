@@ -1,9 +1,5 @@
-/** Public barrel of the continuous historicist facade grammar. */
+/** Entry point of the historic facade grammar and its public input types. */
 
-export {
-	HISTORIC_FACADE,
-	HISTORIC_PRESETS,
-	type HistoricPresetName,
-	historic
-} from './historic-grammar.ts';
-export type { HistoricNumberKey, HistoricParams } from './historic-params.ts';
+export { historic } from './historic-grammar.ts';
+export type { HistoricParams } from './historic-params.ts';
+export type { HistoricPresetName } from './historic-presets.ts';

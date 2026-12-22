@@ -116,7 +116,7 @@ export class CityNode {
 		return this;
 	}
 
-	/** Validates the whole patch before applying it. Undefined entries are ignored. */
+	/** Validates the whole patch before applying it. Known undefined entries are ignored. */
 	setValues(patch: Readonly<Record<string, unknown>>): this {
 		const values = validatePatch(patch, this.valueSchema(), this.kind);
 		this.checkedName(values.name);

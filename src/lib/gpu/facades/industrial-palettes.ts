@@ -1,115 +1,79 @@
-/** Calibrated industrial surface palettes mapped over the shared `SurfacePalette` roles. */
+/** Calibrated industrial surface palettes and the uniform table that holds the live one. */
 
 import { uniformArray, uniformGroup } from 'three/tsl';
 import { Color, type Node } from 'three/webgpu';
+import { Tone } from '../../sim/grammars/industrial/industrial-mesh.ts';
 import type { IndustrialParams } from '../../sim/grammars/industrial/industrial-params.ts';
-import { INDUSTRIAL_TONE as Tone } from '../../sim/grammars/industrial/industrial-surfaces.ts';
-import type { SurfacePalette } from './facade-surface.ts';
 
-/** Six calibrated industrial palettes with dark infill keyed to each frame color. */
-export const INDUSTRIAL_PALETTES = {
-	ruhr: {
-		wall: 0x9e5138,
-		plinth: 0x5c3c30,
-		trim: 0xcab699,
-		roof: 0x857d72,
-		metal: 0x454e55,
-		accent: 0xc27a30,
-		pipe: 0x8a928a,
-		infill: 0x2a2421,
-		glass: 0x4f6773,
-		frame: 0x343b41
-	},
-	concrete: {
-		wall: 0xb7b1a4,
-		plinth: 0x847e72,
-		trim: 0xd9d3c6,
-		roof: 0x9a9488,
-		metal: 0x4b535b,
-		accent: 0xd6a53d,
-		pipe: 0xc97b2e,
-		infill: 0x353330,
-		glass: 0x4b6370,
-		frame: 0x384046
-	},
-	bauhaus: {
-		wall: 0xe6dfd0,
-		plinth: 0x4d4b47,
-		trim: 0xf2ede2,
-		roof: 0xa6a096,
-		metal: 0x3c444b,
-		accent: 0x35648c,
-		pipe: 0xb8402e,
-		infill: 0x252728,
-		glass: 0x5c7988,
-		frame: 0x2f363c
-	},
-	oxide: {
-		wall: 0xbaaa8c,
-		plinth: 0x6c6254,
-		trim: 0xdfd5be,
-		roof: 0x8c8578,
-		metal: 0x8a4230,
-		accent: 0xc49539,
-		pipe: 0x4b6d60,
-		infill: 0x362a23,
-		glass: 0x526b70,
-		frame: 0x643225
-	},
-	graphite: {
-		wall: 0x4b5359,
-		plinth: 0x31363a,
-		trim: 0x8d9599,
-		roof: 0x62686b,
-		metal: 0x66737c,
-		accent: 0xde9a3c,
-		pipe: 0xd48334,
-		infill: 0x24292c,
-		glass: 0x567482,
-		frame: 0x343c42
-	},
-	maquette: {
-		wall: 0xcfb092,
-		plinth: 0x755f50,
-		trim: 0xe7dac5,
-		roof: 0x9d9487,
-		metal: 0x566570,
-		accent: 0xbf543e,
-		pipe: 0x56777d,
-		infill: 0x37302a,
-		glass: 0x678a91,
-		frame: 0x3e494f
-	}
-} as const satisfies Readonly<Record<string, SurfacePalette>>;
+type PaletteRole = keyof typeof Tone | 'glass' | 'frame';
+type ColorsOf<Roles extends readonly unknown[]> = { readonly [Slot in keyof Roles]: number };
 
-const tones = Object.entries(Tone) as [keyof typeof Tone, number][];
+/** Order of the colors in `PALETTES`. */
+const ROLES = [
+	'wall',
+	'plinth',
+	'trim',
+	'roof',
+	'metal',
+	'accent',
+	'pipe',
+	'infill',
+	'glass',
+	'frame'
+] as const satisfies readonly PaletteRole[];
+/** One sRGB color per role. Collapses to `never` when a tone is missing from `ROLES`. */
+type PaletteColors = PaletteRole extends (typeof ROLES)[number] ? ColorsOf<typeof ROLES> : never;
 
-const GLASS = tones.length;
-const FRAME = GLASS + 1;
+/** Six calibrated palettes with dark infill keyed to each frame color. */
+const PALETTES: Readonly<Record<IndustrialParams['palette'], PaletteColors>> = {
+	ruhr: [
+		0x9e5138, 0x5c3c30, 0xcab699, 0x857d72, 0x454e55, 0xc27a30, 0x8a928a, 0x2a2421, 0x4f6773,
+		0x343b41
+	],
+	concrete: [
+		0xb7b1a4, 0x847e72, 0xd9d3c6, 0x9a9488, 0x4b535b, 0xd6a53d, 0xc97b2e, 0x353330, 0x4b6370,
+		0x384046
+	],
+	bauhaus: [
+		0xe6dfd0, 0x4d4b47, 0xf2ede2, 0xa6a096, 0x3c444b, 0x35648c, 0xb8402e, 0x252728, 0x5c7988,
+		0x2f363c
+	],
+	oxide: [
+		0xbaaa8c, 0x6c6254, 0xdfd5be, 0x8c8578, 0x8a4230, 0xc49539, 0x4b6d60, 0x362a23, 0x526b70,
+		0x643225
+	],
+	graphite: [
+		0x4b5359, 0x31363a, 0x8d9599, 0x62686b, 0x66737c, 0xde9a3c, 0xd48334, 0x24292c, 0x567482,
+		0x343c42
+	],
+	maquette: [
+		0xcfb092, 0x755f50, 0xe7dac5, 0x9d9487, 0x566570, 0xbf543e, 0x56777d, 0x37302a, 0x678a91,
+		0x3e494f
+	]
+};
+/** Table index of every role: the hull tones by code, then glass and frame. */
+const TONES = Object.keys(Tone).length;
+const SLOTS: Readonly<Record<PaletteRole, number>> = { ...Tone, glass: TONES, frame: TONES + 1 };
+
+export type PaletteLookup = IndustrialPalette['lookup'];
 
 /** A single palette shared by all material passes of one facade or prototype. */
 export class IndustrialPalette {
-	private readonly colors = Array.from({ length: FRAME + 1 }, () => new Color());
+	private readonly colors = Array.from({ length: ROLES.length }, () => new Color());
 	private readonly table = uniformArray<'color'>(this.colors, 'color').setGroup(
 		uniformGroup('industrialPalette')
 	);
 	private current?: IndustrialParams['palette'];
 
 	/** Reads a hull tone or one of the two glazing slots in linear working space. */
-	readonly lookup = (index: number | Node<'float'> | 'glass' | 'frame'): Node<'vec3'> => {
-		if (index === 'glass') return this.table.element(GLASS).rgb;
-		if (index === 'frame') return this.table.element(FRAME).rgb;
-		return this.table.element(index).rgb;
-	};
+	readonly lookup = (index: number | Node<'float'> | 'glass' | 'frame'): Node<'vec3'> =>
+		this.table.element(typeof index === 'string' ? SLOTS[index] : index).rgb;
 
 	/** Update the padded table once per palette change, including after shader setup. */
 	set(name: IndustrialParams['palette']): void {
 		if (name === this.current) return;
 		this.current = name;
-		const palette = INDUSTRIAL_PALETTES[name];
-		for (const [key, index] of tones) this.colors[index].setHex(palette[key]);
-		this.colors[GLASS].setHex(palette.glass);
-		this.colors[FRAME].setHex(palette.frame);
+		for (const [i, role] of ROLES.entries()) this.colors[SLOTS[role]].setHex(PALETTES[name][i]);
 		this.table.updateType = 'none';
 		if (this.table.value) this.table.updateBuffer();
 		this.table.groupNode.needsUpdate = true;

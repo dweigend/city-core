@@ -2,23 +2,20 @@
 
 import type { RuleMap } from '../../envelope/grammar-rules.ts';
 import { validateRules } from '../../envelope/grammar-validate.ts';
-import {
-	extractSpectrum,
-	SPECTRUM_DEFAULTS,
-	SPECTRUM_PARAMETERS,
-	SPECTRUM_PRESETS,
-	type SpectrumParams,
-	type SpectrumPresetName,
-	validateSpectrum
-} from './spectrum-params.ts';
+import { resolvePresetOrPatch } from '../facade/facade-schema.ts';
+import type { CoordinateGrammar, GrammarPlan } from '../facade/facade-types.ts';
+import type { SpectrumParams } from './spectrum-params.ts';
+import { SPECTRUM_PRESETS as PRESETS, type SpectrumPresetName } from './spectrum-presets.ts';
+import { SPECTRUM_SCHEMA as SCHEMA, spectrumCoordinates } from './spectrum-schema.ts';
 
 /** Envelope inputs of one Spectrum facade; spread into `new Envelope({...})`. */
-export interface SpectrumPlan {
+export interface SpectrumPlan extends GrammarPlan {
 	/** Clears the mesh grammar of an Envelope that switches to these rules. */
 	readonly facade: undefined;
+	/** Equals `params.bayWidth`, so cells stay square. */
 	readonly floorHeight: number;
-	readonly params: Readonly<SpectrumParams & { bayWidth: number; staggerShift: number }>;
-	readonly rules: RuleMap;
+	/** Coordinates plus the odd-row offset in meters that the rules read. */
+	readonly params: Readonly<SpectrumParams & { staggerShift: number }>;
 }
 
 /** Tiles walls and roofs of any volume with `spectrum` parts. */
@@ -45,43 +42,28 @@ const SPHERE_RINGS = [10, 48] as const;
 
 /** Continuous grammar of tilted, hollow and rounded cells. Its parts live in the Envelope rules. */
 export const spectrum = Object.freeze({
-	name: 'spectrum',
-	/** Coordinates used for every unset value. */
-	defaults: SPECTRUM_DEFAULTS,
-	/** Label, range, step and A8 cadence per coordinate. */
-	parameters: SPECTRUM_PARAMETERS,
+	...SCHEMA,
 	/** Nine reference facades; any pair interpolates. */
-	presets: SPECTRUM_PRESETS,
-	/** Throws `RangeError` for unknown keys or out-of-range values. */
-	validate: validateSpectrum,
-	/** Reads complete coordinates from Envelope params. */
-	extract: extractSpectrum,
+	presets: PRESETS,
+	...spectrumCoordinates,
 	resolve,
 	sphereRings
-});
+}) satisfies CoordinateGrammar<SpectrumParams, SpectrumPresetName, SpectrumPlan>;
 
-/** Resolves a preset name or coordinate patch into Envelope inputs. */
+/** Resolves a preset name, or a patch merged over `defaults`, into Envelope inputs. */
 function resolve(input: SpectrumPresetName | Partial<SpectrumParams> = {}): SpectrumPlan {
-	if (typeof input === 'string' && !Object.hasOwn(SPECTRUM_PRESETS, input))
-		throw new RangeError(`Unknown Spectrum preset '${input}'`);
-	const patch = typeof input === 'string' ? SPECTRUM_PRESETS[input] : input;
-	validateSpectrum(patch);
-	const params = { ...SPECTRUM_DEFAULTS, ...patch };
-	const { cellScale, stagger } = params;
+	const params = resolvePresetOrPatch<SpectrumParams, SpectrumPresetName>(SCHEMA, PRESETS, input);
+	const { bayWidth, stagger } = params;
 	return Object.freeze({
 		facade: undefined,
-		floorHeight: cellScale,
-		params: Object.freeze({
-			...params,
-			bayWidth: cellScale,
-			staggerShift: 0.5 * stagger * cellScale
-		}),
+		floorHeight: bayWidth,
+		params: Object.freeze({ ...params, staggerShift: 0.5 * stagger * bayWidth }),
 		rules: RULES
 	});
 }
 
-/** Number of sphere rings whose meridian pitch matches the cell scale. */
-function sphereRings(radius: number, cellScale: number): number {
+/** Number of sphere rings whose meridian pitch matches the bay width, both in meters. */
+function sphereRings(radius: number, bayWidth: number): number {
 	const [fewest, most] = SPHERE_RINGS;
-	return Math.min(most, Math.max(fewest, Math.round((Math.PI * radius) / cellScale)));
+	return Math.min(most, Math.max(fewest, Math.round((Math.PI * radius) / bayWidth)));
 }

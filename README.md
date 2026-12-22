@@ -154,21 +154,21 @@ bun run build                   # production build of the preview app
 
 Every page mounts the same split view: an editable TypeScript scene script on the left, the live WebGPU viewport with a `lil-gui` panel on the right.
 
-| Route                    | Shows                                                                                 |
-| ------------------------ | ------------------------------------------------------------------------------------- |
-| `/`                      | Starter playground: a valley city with Terrain, Grid, Paths, City massing and Skyways |
-| `/lab/terrain`           | Terrain relief, rivers and grid readouts                                              |
-| `/lab/grid`              | Grid patterns, district seams and terrain adaptation                                  |
-| `/lab/space`             | 3D Space zones, portals and ceiling profiles                                          |
-| `/lab/space/simple`      | A minimal Space introduction                                                          |
-| `/lab/city-flow`         | Automatic streets, bridges, blocks and local edits                                    |
-| `/lab/city-ports`        | Stepped building massing and derived docking ports                                    |
-| `/lab/skyways`           | Composable Skyways patterns, clearance checks and live loads                          |
-| `/lab/skyways-live`      | A closed-loop host demo driving live Skyways loads                                    |
-| `/lab/envelope`          | Declarative `Envelope` grammar, 5-slot recipes and live material styles               |
-| `/lab/style-spectrum`    | Continuous parametric cell facade grammar (Style Spectrum) with live morphing         |
-| `/lab/historic-spectrum` | Continuous historic facade grammar (14 presets, morphing, 1,000-house LOD city)       |
-| `/lab/industrial`        | Industrial facade grammar on single volumes, a street row and a 1,000-house campus    |
+| Route               | Shows                                                                                 |
+| ------------------- | ------------------------------------------------------------------------------------- |
+| `/`                 | Starter playground: a valley city with Terrain, Grid, Paths, City massing and Skyways |
+| `/lab/terrain`      | Terrain relief, rivers and grid readouts                                              |
+| `/lab/grid`         | Grid patterns, district seams and terrain adaptation                                  |
+| `/lab/space`        | 3D Space zones, portals and ceiling profiles                                          |
+| `/lab/space/simple` | A minimal Space introduction                                                          |
+| `/lab/city-flow`    | Automatic streets, bridges, blocks and local edits                                    |
+| `/lab/city-ports`   | Stepped building massing and derived docking ports                                    |
+| `/lab/skyways`      | Composable Skyways patterns, clearance checks and live loads                          |
+| `/lab/skyways-live` | A closed-loop host demo driving live Skyways loads                                    |
+| `/lab/historic`     | Historicist facades: 14 presets, morphing, live warmth and a 1,000-house LOD city     |
+| `/lab/industrial`   | Industrial facades: presets, components, party walls and a 1,000-building LOD campus  |
+| `/lab/spectrum`     | Continuous parametric cell facades: nine presets, morphing and live chroma            |
+| `/lab/recipes`      | Discrete facades from five slots on five volumes with live palettes                   |
 
 ## Project layout
 

@@ -6,12 +6,13 @@ import { type CellPose, stationWeights } from './spectrum-pose.ts';
 import {
 	type CellContext,
 	type ClearancePlane,
+	CONTOUR,
 	SLOTS,
 	type SpectrumBuffers
 } from './spectrum-types.ts';
 
 const WALL_THICKNESS = 0.055;
-const DIRECTIONS = new Float64Array(SLOTS * 3);
+const DIRECTIONS = new Float64Array(CONTOUR);
 for (let slot = 0; slot < SLOTS; slot++) {
 	const angle = (-3 * Math.PI) / 4 + (2 * Math.PI * slot) / SLOTS;
 	const x = Math.cos(angle);
@@ -31,7 +32,6 @@ export function buildCellSweep(
 	const { pose, contours, tones } = buffers;
 	const lip = stations + 1;
 	const aperture = lip + 1;
-	const back = lip + 2;
 	writeContours(context, pose, contours, lip);
 	fitSweepDepth(contours, lip, pose, context.clearance);
 	const limits = pose.depth < 0 ? context.clearance.inward : context.clearance.outward;
@@ -50,21 +50,21 @@ export function buildCellSweep(
 	tones[0] = 1 - pose.joint;
 	tones[1] = lerp(1, 0.96, pose.cavity);
 	tones[2] = lerp(1, lerp(0.96, 0.34, smoothstep(lining, 0.02, 0.5)), pose.cavity);
-	contours[(back + 1) * SLOTS * 3] = pose.centerX;
-	contours[(back + 1) * SLOTS * 3 + 1] = pose.centerY;
-	contours[(back + 1) * SLOTS * 3 + 2] = pose.lipDepth - lining;
+	const center = (aperture + 2) * CONTOUR;
+	contours[center] = pose.centerX;
+	contours[center + 1] = pose.centerY;
+	contours[center + 2] = pose.lipDepth - lining;
 }
 
 // The tangent-plane room is affine on every foot-to-lip ray. Reserve its
 // foot intercept for the part of depth progress that runs ahead of radial travel.
 function coveLead(points: Float64Array, lip: number, planes: readonly ClearancePlane[]): number {
-	const stride = 3 * SLOTS;
 	let lead = 1;
-	for (let slot = 0; slot < stride; slot += 3) {
-		const tip = lip * stride + slot;
+	for (let slot = 0; slot < CONTOUR; slot += 3) {
+		const tip = lip * CONTOUR + slot;
 		const depth = Math.abs(points[tip + 2]);
 		if (depth === 0) continue;
-		const foot = stride + slot;
+		const foot = CONTOUR + slot;
 		const x = points[tip];
 		const y = points[tip + 1];
 		for (const [u, v, offset] of planes) {
@@ -93,7 +93,7 @@ function writeContours(
 	const circle = pose.hollow ** 0.88;
 	const width = openingAxis(pose, slit, 2 * span, 1.45, circle) * (1 - wall);
 	const height = openingAxis(pose, slit, 2 * pose.centerY, 0.72, circle) * (1 - wall);
-	for (let i = 0; i < SLOTS * 3; i += 3) {
+	for (let i = 0; i < CONTOUR; i += 3) {
 		const u = DIRECTIONS[i];
 		const v = DIRECTIONS[i + 1];
 		const x = (span + flare * v) * u + shear * v;
@@ -109,9 +109,9 @@ function writeContours(
 		const foot = pose.foot * lerp(1, shape, 0.25 * pose.round);
 		const rim = pose.tip * shape;
 		writePoint(points, i, pose, x, y, 0);
-		writePoint(points, i + SLOTS * 3, pose, x * foot, y * foot, 0);
-		writeLip(points, i + lip * SLOTS * 3, pose, x * rim, y * rim);
-		writeLip(points, i + (lip + 1) * SLOTS * 3, pose, x * rim * hole, y * rim * hole);
+		writePoint(points, i + CONTOUR, pose, x * foot, y * foot, 0);
+		writeLip(points, i + lip * CONTOUR, pose, x * rim, y * rim);
+		writeLip(points, i + (lip + 1) * CONTOUR, pose, x * rim * hole, y * rim * hole);
 	}
 }
 
@@ -153,21 +153,19 @@ function writeStation(
 	radial: number,
 	depth: number
 ): void {
-	const stride = 3 * SLOTS;
-	for (let i = 0; i < stride; i += 3) {
-		const target = ring * stride + i;
-		const tip = lip * stride + i;
-		points[target] = lerp(points[stride + i], points[tip], radial);
-		points[target + 1] = lerp(points[stride + i + 1], points[tip + 1], radial);
+	for (let i = 0; i < CONTOUR; i += 3) {
+		const target = ring * CONTOUR + i;
+		const tip = lip * CONTOUR + i;
+		points[target] = lerp(points[CONTOUR + i], points[tip], radial);
+		points[target + 1] = lerp(points[CONTOUR + i + 1], points[tip + 1], radial);
 		points[target + 2] = points[tip + 2] * depth;
 	}
 }
 
 function copyBacking(points: Float64Array, aperture: number, depth: number): void {
-	const stride = 3 * SLOTS;
-	for (let i = aperture * stride; i < (aperture + 1) * stride; i += 3) {
-		points[i + stride] = points[i];
-		points[i + stride + 1] = points[i + 1];
-		points[i + stride + 2] = points[i + 2] - depth;
+	for (let i = aperture * CONTOUR; i < (aperture + 1) * CONTOUR; i += 3) {
+		points[i + CONTOUR] = points[i];
+		points[i + CONTOUR + 1] = points[i + 1];
+		points[i + CONTOUR + 2] = points[i + 2] - depth;
 	}
 }

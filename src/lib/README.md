@@ -30,7 +30,7 @@ Headless, deterministic CPU simulations. Data in, plain objects and typed arrays
 
 ### [gpu/](gpu/) — the appearance
 
-The three.js WebGPU + TSL renderer. `CityRenderer` ([city-renderer.ts](gpu/city-renderer.ts)) owns the scene and mounts one overlay per layer (`terrain-*`, `grid-*`, `space-*`, `flow-*`/`paving-*` for paths and city, `skyway-*`, `envelope-*`), using instanced meshes, replaceable triangle batches and TSL materials. Each `*-style.ts` holds the live uniforms for its layer. The renderer reads CPU truth from `sim/` and never feeds back: no readback, no simulation state.
+The three.js WebGPU + TSL renderer. `CityRenderer` ([city-renderer.ts](gpu/city-renderer.ts)) owns the scene and mounts one overlay per layer (`terrain-*`, `grid-*`, `space-*`, `flow-*`/`paving-*` for paths and city, `skyway-*`, `envelope-*`), using instanced meshes, replaceable triangle batches and TSL materials. Each `*-style.ts` holds the live uniforms for its layer. The renderer reads truth from `sim/` and holds no simulation state. Asynchronous readback serves picking and diagnostics only (A7).
 
 ## Layer Dependency Flow
 

@@ -1,155 +1,133 @@
-/** Plans occupied courses, emits their openings and counts the dressed facade. */
+/** Dresses all walls: cut courses up close, blank party walls and coded panels at LOD 2. */
 
-import { type WallCourse, wallCourse } from './industrial-courses.ts';
-import { emitFlatWall } from './industrial-flat-wall.ts';
-import type { SurfaceOccupancy } from './industrial-occupancy.ts';
-import { isAttic, isGround, type OpeningPlan, planOpening } from './industrial-opening-plan.ts';
+import type { ProfileStation } from '../../envelope/volume-profile.ts';
+import type { Vec3 } from '../../ports.ts';
+import { MaterialRole as Role } from '../facade/facade-types.ts';
+import { emitCanopy, emitLouvers } from './industrial-appendages.ts';
+import { shellQuad, WallCourse, wallUv } from './industrial-courses.ts';
+import * as codes from './industrial-mesh.ts';
+import { type OpeningPlan, planOpening } from './industrial-opening-plan.ts';
 import { emitOpening } from './industrial-openings.ts';
-import type { IndustrialParams } from './industrial-params.ts';
-import { type HullStreams, SurfaceMeta, solidStrip } from './industrial-surfaces.ts';
-import {
-	type BuildingLattice,
-	bayCount,
-	edgeWidth,
-	type TierLattice
-} from './industrial-topology.ts';
+import { distantRise } from './industrial-roof.ts';
+import type { TierSite } from './industrial-tier-site.ts';
+import { edgeWidth, locate, range } from './industrial-topology.ts';
+
+/** Largest bay count whose packed wall code survives 32-bit interpolation. */
+const MAX_CODED_BAYS = 254;
 
 interface CoursePlan {
 	readonly course: WallCourse;
-	readonly openings: readonly (OpeningPlan | null)[];
+	readonly openings: readonly OpeningPlan[];
 }
 
-/** Semantic count of dressed wall faces, bays, courses and cutouts. */
-export interface HullCounts {
-	/** Exposed tier edges, excluding party walls. */
-	walls: number;
-	/** Sum of bay counts across exposed edges. */
-	bays: number;
-	/** Sum of storey counts across exposed edges. */
-	floors: number;
-	/** Cutouts with actual geometry, excluding procedural LOD 2 panes. */
-	openings: number;
-}
-
-/** Called after a non-party opening is emitted. */
-export type OpeningDetail = (course: WallCourse, plan: OpeningPlan) => void;
-
-/** Builds wall panels and counts semantic walls, bays, floors and emitted openings. */
-export function emitHull(
-	streams: HullStreams,
-	lattice: BuildingLattice,
-	params: IndustrialParams,
-	occupancy: SurfaceOccupancy,
-	detail: OpeningDetail
-): HullCounts {
-	const counts = { walls: 0, bays: 0, floors: 0, openings: 0 };
-	const deferred: CoursePlan[] = [];
-	const louvers = streams.lod === 0 && params.louvers;
-	let highestGlass = -Infinity;
-	function emit(course: WallCourse): void {
-		const openings = planBays(course, occupancy, params);
-		if (!louvers) {
-			counts.openings += emitCourse(streams, { course, openings }, params, -Infinity, detail);
-			return;
-		}
-		if (course.top > highestGlass && openings.some((opening) => opening?.fill === 'glass')) {
-			highestGlass = course.top;
-		}
-		deferred.push({ course, openings });
+/** Builds all walls and counts the dressed ones with their bays, floors and cut openings. */
+export function emitHull(sites: readonly TierSite[]) {
+	const walls = sites.flatMap((site) =>
+		[...site.tier.edgeRoles.keys()].map((edge) => ({ site, edge, courses: planWall(site, edge) }))
+	);
+	const [{ members, params }] = sites;
+	const courses = walls.flatMap((wall) => wall.courses);
+	let louverTop: number | undefined;
+	if (params.louvers && members.shows('fixtures')) {
+		const glazed = courses.filter(({ openings }) => openings.some(({ fill }) => fill === 'glass'));
+		louverTop = Math.max(...glazed.map(({ course }) => course.top));
+		walls.sort((a, b) => Math.sign(a.courses.length) - Math.sign(b.courses.length));
 	}
-	for (const tier of lattice.tiers) emitTier(streams, tier, params, counts, emit);
-	for (const plan of deferred) {
-		counts.openings += emitCourse(streams, plan, params, highestGlass, detail);
+	for (const wall of walls) {
+		if (!wall.courses.length) emitFlatWall(wall.site, wall.edge);
+		for (const plan of wall.courses) emitCourse(plan, louverTop);
 	}
-	return counts;
+	const dressed = walls.filter(({ site, edge }) => site.open.has(edge));
+	return {
+		walls: dressed.length,
+		bays: dressed.reduce((sum, { site, edge }) => sum + site.bays(edge), 0),
+		floors: dressed.reduce((sum, { site }) => sum + site.tier.storeys.length - 1, 0),
+		openings: courses.reduce((sum, { openings }) => sum + openings.length, 0)
+	};
 }
 
-function emitTier(
-	streams: HullStreams,
-	tier: TierLattice,
-	params: IndustrialParams,
-	counts: HullCounts,
-	emit: (course: WallCourse) => void
-): void {
-	const floors = tier.storeys.length - 1;
-	for (let edge = 0; edge < tier.edgeRoles.length; edge++) {
-		const party = tier.edgeRoles[edge] === 'party';
-		const bays = party ? 1 : bayCount(edgeWidth(tier.reference, edge), params.bayWidth);
-		if (!party) {
-			counts.walls++;
-			counts.bays += bays;
-			counts.floors += floors;
-		}
-		if (streams.lod === 2 || party) {
-			emitFlatWall(streams, tier, edge, bays, params);
-			continue;
-		}
-		for (let i = 0; i < floors; i++) emit(wallCourse(tier, edge, i, bays));
-	}
+/** Courses of a wall that is cut storey by storey. Party walls and distant walls stay whole. */
+function planWall(site: TierSite, edge: number): CoursePlan[] {
+	if (site.members.lod === 2 || !site.open.has(edge)) return [];
+	return range(site.tier.storeys.length - 1).map((storey) => {
+		const course = new WallCourse(site, edge, storey);
+		const openings = range(course.bays).flatMap((bay) => planOpening(course, bay) ?? []);
+		return { course, openings };
+	});
 }
 
-function planBays(
-	course: WallCourse,
-	occupancy: SurfaceOccupancy,
-	params: IndustrialParams
-): (OpeningPlan | null)[] {
-	const { tier, edge, storey, bays } = course;
-	const openings: (OpeningPlan | null)[] = [];
-	for (let bay = 0; bay < bays; bay++) {
-		const { tierIndex } = tier.volume;
-		const landing = occupancy.isLanding(tierIndex, edge, storey, bay);
-		openings.push(planOpening(course, bay, params, landing));
-	}
-	return openings;
-}
-
-function emitCourse(
-	streams: HullStreams,
-	{ course, openings }: CoursePlan,
-	params: IndustrialParams,
-	louverTop: number,
-	detail: OpeningDetail
-): number {
-	const meta =
-		isGround(course) && params.zoning === 'plinth-gate' ? SurfaceMeta.plinth : SurfaceMeta.wall;
-	const clear = clearCourse(course, params);
-	const joined = streams.lod === 1 && course.tier.profile.length === 1 && uniformRow(openings);
-	let count = 0;
+/** Emits one storey of one wall. The glass of the course below `louverTop` becomes louvers. */
+function emitCourse({ course, openings }: CoursePlan, louverTop?: number): void {
+	const { site, bays, cladding, ground, top } = course;
+	const matching = openings.length === bays && isUniform(openings);
+	const joined = site.members.lod === 1 && site.tier.profile.length === 1 && matching;
+	const smooth = openings.length ? course.glassNormals() : undefined;
 	let start = 0;
-	for (let bay = 0; bay < openings.length; bay++) {
-		const opening = openings[bay];
-		if (!opening) continue;
-		const left = bay / course.bays;
-		if (left > start) solidStrip(streams, course, [start, left, 0, 1], meta);
-		start = (bay + 1) / course.bays;
-		const louver = course.top === louverTop && opening.fill === 'glass';
+	for (const opening of openings) {
+		course.strip([start, opening.bay / bays], [0, 1], cladding);
+		start = (opening.bay + 1) / bays;
+		const louver = top === louverTop && opening.fill === 'glass';
 		const plan = louver ? { ...opening, fill: 'louver' as const } : opening;
-		emitOpening(streams, course, { left, right: start, joined }, plan, meta, clear);
-		detail(course, plan);
-		count++;
+		emitOpening(plan, joined, smooth);
+		if (louver) emitLouvers(plan);
+		if (plan.fill === 'door' && ground && site.params.canopy) emitCanopy(plan);
 	}
-	if (start < 1) solidStrip(streams, course, [start, 1, 0, 1], meta);
-	return count;
+	course.strip([start, 1], [0, 1], cladding);
 }
 
 /** Matching windows on an extrusion share uninterrupted wall strips between their outlines. */
-function uniformRow(openings: CoursePlan['openings']): boolean {
-	const first = openings[0];
-	if (!first || openings.length < 2) return false;
-	return openings.every(
-		(plan) =>
-			plan?.shape === first.shape &&
-			plan.fill === first.fill &&
-			plan.bottom === first.bottom &&
-			plan.top === first.top &&
-			plan.width === first.width
-	);
+function isUniform([first, ...others]: readonly OpeningPlan[]): boolean {
+	const keys = ['shape', 'fill', 'bottom', 'top', 'width'] as const;
+	const matches = (plan: OpeningPlan) => keys.every((key) => plan[key] === first[key]);
+	return others.length > 0 && others.every(matches);
 }
 
-function clearCourse(course: WallCourse, params: IndustrialParams): boolean {
-	if (params.glass === 'transparent') return true;
-	return (
-		params.glass === 'mixed' &&
-		(isGround(course) || (params.zoning === 'attic-crown' && isAttic(course)))
-	);
+/** Emits one undivided wall. Distant panels count bays and storeys in their UVs. */
+function emitFlatWall(site: TierSite, edge: number): void {
+	const { tier, open } = site;
+	const { storeys, volume } = tier;
+	const [x, z] = tier.normal(edge);
+	const outward: Vec3 = [x, 0, z];
+	const party = !open.has(edge);
+	const vertex = ({ y, ring }: ProfileStation, u: 0 | 1): codes.Vertex => {
+		const [px, pz] = ring[(edge + u) % ring.length];
+		const position = [px, y, pz] as const;
+		if (party) return { position, uv: wallUv(tier, edge, u, y) };
+		const [upper, share] = locate(storeys, y);
+		const above = Math.max(0, y - volume.topY) / storeyPitch(storeys);
+		return { position, uv: [(u - 0.5) * site.bays(edge), upper - 1 + share + above] };
+	};
+	const paint = party ? codes.PAINTS.wall : distantPaint(site, edge);
+	const stations = wallStations(site);
+	for (const [i, upper] of stations.slice(1).entries()) {
+		const [a, b] = [vertex(stations[i], 0), vertex(stations[i], 1)];
+		shellQuad(site.build, [a, b, vertex(upper, 1), vertex(upper, 0)], outward, paint);
+	}
+}
+
+/** Profile stations, extended at LOD 2 by the parapet that nearer levels model as members. */
+function wallStations({ tier, build }: TierSite): readonly ProfileStation[] {
+	const { profile, volume } = tier;
+	const rise = build.lod === 2 && build.cover ? distantRise(tier, build.cover) : 0;
+	const lid = { y: volume.topY + rise, ring: tier.deck };
+	return profile.length === 1 || rise ? [...profile, lid] : profile;
+}
+
+function storeyPitch(storeys: readonly number[]): number {
+	return (storeys[storeys.length - 1] - storeys[0]) / (storeys.length - 1);
+}
+
+/** Bay and storey size of a distant wall with its packed cell counts and wall code. */
+function distantPaint(site: TierSite, edge: number): codes.Paint {
+	const { storeys, volume, reference } = site.tier;
+	const bays = site.bays(edge);
+	const plinth = site.params.zoning === 'plinth-gate' && volume.tierIndex === 0;
+	let code: number = plinth ? codes.Wall.plinth : codes.Wall.body;
+	if (site.entrance === edge) code = codes.Wall.gate;
+	if (!site.build.cover) code = codes.Wall.crown;
+	// Clamping keeps the parity of the count, which places the central bays.
+	const coded = bays > MAX_CODED_BAYS ? MAX_CODED_BAYS - (bays % 2) : bays;
+	const cells = storeys.length - 1 + coded * codes.WALL_STOREYS;
+	const bay = edgeWidth(reference, edge) / bays;
+	return [Role.distant, bay, storeyPitch(storeys), code + cells * codes.WALL_CODES];
 }

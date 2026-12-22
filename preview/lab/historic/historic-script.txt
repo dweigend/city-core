@@ -1,0 +1,157 @@
+/**
+ * Historic · Pick a shape and a preset, then scrub `morph` toward `morphTo` or
+ * edit any coordinate in Design. Layout and geometry sliders rebuild the
+ * facade, Live warmth only writes a shader uniform. The street row spreads the
+ * morph across five party-wall houses. `city-1000` instances ten prototypes
+ * 1,000 times through one EnvelopeSet: Controls rebuild only the prototypes
+ * (`Global arch` pins every arch), View › LOD tunes the camera tiers.
+ */
+import {
+	type EdgeRole, Envelope, EnvelopeSet, grammars, type HistoricParams, type HistoricPresetName, type Vec2,
+	type VolumeInput
+} from 'city-core';
+import { createCityTemplate } from 'city-template';
+import { addGrammarControls, addMeshView, addPresetMenu } from 'grammar-panel';
+import { DISTRICT_PROTOTYPES, districtPlacements } from 'historic-district';
+
+const { historic } = grammars;
+const { scene, renderer, camera, controls, gui, dispose } =
+	await createCityTemplate({ seed: 7, title: 'Historic' });
+const style = renderer.envelopeStyle;
+
+/** One building: its volume, story height and fixed morph spot (`morph` decides without one). */
+type Lot = { readonly volume: VolumeInput; readonly floorHeight: number; readonly spread?: number };
+
+const FRONT: EdgeRole[] = ['street', 'side', 'side', 'side'];
+
+/** Rectangular ring with its street face toward +Z. */
+function lot(x: number, width: number, depth: number, height: number, roles = FRONT): VolumeInput {
+	const ring: Vec2[] = [[x, depth / 2], [x + width, depth / 2], [x + width, -depth / 2], [x, -depth / 2]];
+	return { ring, bottomY: 0, topY: height, edgeRoles: roles };
+}
+
+/** Five houses of varied width and height; touching walls are blind party walls. */
+function streetRow(): Lot[] {
+	const widths = [9, 7.6, 10.2, 7.6, 9];
+	const heights = [17, 15.4, 18.2, 14.8, 16.6];
+	let x = -widths.reduce((sum, width) => sum + width, 0) / 2;
+	return widths.map((width, i) => {
+		const roles: EdgeRole[] = ['street', i < 4 ? 'party' : 'side', 'side', i > 0 ? 'party' : 'side'];
+		const volume = lot(x, width, 11, heights[i], roles);
+		x += width;
+		return { volume, floorHeight: 3.4, spread: i / 4 };
+	});
+}
+
+/** L-shaped corner block: three street faces around one reflex corner. */
+const cornerBlock: VolumeInput = {
+	ring: [[-11, 8], [2, 8], [2, 0], [11, 0], [11, -10], [-11, -10]],
+	bottomY: 0,
+	topY: 17,
+	edgeRoles: ['street', 'street', 'street', 'side', 'side', 'side']
+};
+
+/** Camera position and houses per shape; one EnvelopeSet draws the empty `city-1000`. */
+const SHAPES: Record<string, { view: [number, number, number]; lots: Lot[] }> = {
+	townhouse: { view: [14, 12, 26], lots: [{ volume: lot(-5, 10, 12, 17.2), floorHeight: 3.4 }] },
+	palais: { view: [22, 14, 36], lots: [{ volume: lot(-12, 24, 15, 18.6), floorHeight: 3.7 }] },
+	'corner-block': { view: [26, 16, 28], lots: [{ volume: cornerBlock, floorHeight: 3.4 }] },
+	villa: { view: [16, 10, 24], lots: [{ volume: lot(-6.5, 13, 12, 12.4), floorHeight: 3.5 }] },
+	'street-row': { view: [12, 16, 54], lots: streetRow() },
+	// Looks down the street between two block rows.
+	'city-1000': { view: [-70, 24, 69], lots: [] }
+};
+
+const state = { shape: 'townhouse', morphTo: 'cape-dutch-baroque' as HistoricPresetName, morph: 0, seed: scene.seed };
+const params: HistoricParams = { ...historic.presets['berliner-gruenderzeit'] };
+/** Coordinates applied over every blend; `arch` joins them only while its override is on. */
+const { detailLevel, balconies, balconySpread } = historic.defaults;
+const global = { detailLevel, balconies, balconySpread };
+const archOverride = { enabled: false, arch: params.arch };
+const live = { enabled: false, warmth: 0.6 };
+let houses: { envelope: Envelope; spread?: number }[] = [];
+let district: EnvelopeSet | null = null;
+
+/** Authored params blended toward the target; a fixed spread centers the scrub on it. */
+function blend(spread?: number): HistoricParams {
+	const t = spread === undefined ? state.morph : spread + (state.morph - 0.5) * 2;
+	return historic.lerp(params, historic.presets[state.morphTo], t);
+}
+
+/** Values of the Controls folder, plus `arch` only while `Global arch` is on, so morphs interpolate it. */
+const globals = (): Partial<HistoricParams> => ({ ...global, ...(archOverride.enabled && { arch: archOverride.arch }) });
+const housePlan = (spread?: number) => historic.resolve({ ...blend(spread), ...globals() });
+const placements = () => districtPlacements((house) => blend(house.spread).warmth);
+
+/** Structure cadence: rewrites every house's params; unchanged layouts reuse their buffers. */
+function update(): void {
+	for (const { envelope, spread } of houses) envelope.setValues(housePlan(spread));
+	if (!district) return;
+	for (const { name, spread } of DISTRICT_PROTOTYPES) {
+		district.prototype(name)?.setValues(historic.resolve(blend(spread)));
+	}
+	district.setValues({ placements: placements() });
+}
+
+/** Controls on the district: one params overlay rebuilds ten prototypes, not 1,000 houses. */
+function updateGlobal(): void {
+	if (district) district.setValues({ params: globals() });
+	else update();
+}
+
+/** One EnvelopeSet: ten party-wall prototypes and 1,000 placements around 25 courtyards. */
+function buildDistrict(): EnvelopeSet {
+	const set = new EnvelopeSet({ name: 'district', params: globals() });
+	for (const { name, volume, spread } of DISTRICT_PROTOTYPES) {
+		set.add(new Envelope({ name, volume, floorHeight: 3.4, ...historic.resolve(blend(spread)) }));
+	}
+	return set.setValues({ placements: placements() });
+}
+
+/** Replaces the houses of the scene and frames the new shape. */
+function build(): void {
+	const { view, lots } = SHAPES[state.shape];
+	scene.remove(...houses.map((house) => house.envelope));
+	if (district) scene.remove(district);
+	district = state.shape === 'city-1000' ? buildDistrict() : null;
+	if (district) scene.add(district);
+	houses = lots.map(({ spread, ...shape }, i) => {
+		return { spread, envelope: new Envelope({ name: `house-${i}`, ...shape, ...housePlan(spread) }) };
+	});
+	scene.add(...houses.map((house) => house.envelope));
+	// Fog and far plane in meters: the district needs a deeper view than one house.
+	const [near, far, clip] = district ? [220, 820, 1400] : [70, 180, 400];
+	Object.assign(renderer.threeScene.fog ?? {}, { near, far });
+	camera.far = clip;
+	camera.updateProjectionMatrix();
+	camera.position.set(...view);
+	controls.target.fromArray(district ? [40, 8, 69] : [0, 7, 0]);
+	controls.update();
+}
+
+/** Uniform cadence: overrides the shader warmth of every facade without a rebuild. */
+function applyWarmth(): void {
+	style.overrides.warmth = live.enabled ? live.warmth : null;
+}
+
+const sceneFolder = gui.addFolder('Scene');
+sceneFolder.add(state, 'shape', Object.keys(SHAPES)).onChange(build);
+addPresetMenu(sceneFolder, historic.presets, params, update);
+sceneFolder.add(state, 'morphTo', Object.keys(historic.presets) as HistoricPresetName[]).onChange(update);
+sceneFolder.add(state, 'morph', 0, 1, 0.01).onChange(update);
+sceneFolder.add(state, 'seed', 0, 999, 1).onChange((seed: number) => scene.setValues({ seed }));
+
+const keys = Object.keys(historic.parameters).filter((key) => !(key in global));
+addGrammarControls(gui.addFolder('Design').close(), historic.parameters, params, update, { keys });
+
+const controlFolder = gui.addFolder('Controls');
+addGrammarControls(controlFolder, historic.parameters, global, updateGlobal, { keys: Object.keys(global) });
+controlFolder.add(archOverride, 'enabled').name('Global arch').onChange(updateGlobal);
+controlFolder.add(archOverride, 'arch', 0, 1, 0.01).name('Arch').onChange(updateGlobal);
+controlFolder.add(live, 'enabled').name('Live warmth').onChange(applyWarmth);
+controlFolder.add(live, 'warmth', 0, 1, 0.01).name('Warmth override').onChange(applyWarmth);
+addMeshView(gui, style);
+
+build();
+
+export { dispose };

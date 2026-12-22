@@ -1,27 +1,14 @@
-/** Grammar-neutral facade palette contract and derivative-filtered cladding patterns. */
+/** Grammar-neutral, derivative-filtered cladding patterns in metric surface coordinates. */
 
 import { float, floor, fract, hash, If, mix, positionGeometry, smoothstep, vec2 } from 'three/tsl';
 import type { Node } from 'three/webgpu';
 import { CLADDING_KINDS, type CladdingKind } from '../../sim/grammars/facade/facade-appearance.ts';
 
 type Scalar = Node<'float'>;
+type Vec2 = Node<'vec2'>;
 
-/** Named surface colors as sRGB hex integers. */
-export interface SurfacePalette {
-	readonly wall: number;
-	readonly plinth: number;
-	readonly trim: number;
-	readonly roof: number;
-	readonly metal: number;
-	readonly accent: number;
-	readonly pipe: number;
-	readonly infill: number;
-	readonly glass: number;
-	readonly frame: number;
-}
-
-/** Panel joint dimensions and tone contrast for rectangular cladding patterns. */
-export interface SurfacePanelSpec {
+/** Unit size and joint width in meters, joint darkness and tone variation between units. */
+interface UnitSpec {
 	readonly width: number;
 	readonly height: number;
 	readonly joint: number;
@@ -29,27 +16,24 @@ export interface SurfacePanelSpec {
 	readonly variation: number;
 }
 
-/** Positive integer offset for the detail seed, including placement tone offsets. */
-export function hashSalt(seed: Scalar): Scalar {
-	return seed.mul(1013).add(100_000);
-}
-
-/** Antialiased mask of a joint of the given width at each multiple of pitch. */
-export function seam(coord: Scalar, rate: Scalar, pitch: number, width: number): Scalar {
-	const distance = fract(coord.div(pitch).add(0.5)).sub(0.5).abs().mul(pitch);
-	const halfWidth = float(width * 0.5);
-	const line = smoothstep(
-		halfWidth.sub(rate),
-		halfWidth.add(rate).max(0.0001),
-		distance
-	).oneMinus();
-	return mix(line, width / pitch, smoothstep(pitch * 0.2, pitch * 0.45, rate));
-}
-
-/** Ground darkening over the lowest 1.5 m of the local mesh. */
-export function groundShade(): Scalar {
-	return mix(0.85, 1, smoothstep(0, 1.5, positionGeometry.y));
-}
+/** Large-format industrial brick. */
+const BRICK: UnitSpec = { width: 0.5, height: 0.17, joint: 0.021, contrast: 0.24, variation: 0.2 };
+const CONCRETE: UnitSpec = {
+	width: 2.4,
+	height: 1.2,
+	joint: 0.028,
+	contrast: 0.16,
+	variation: 0.08
+};
+const STEEL_PANEL: UnitSpec = {
+	width: 3.6,
+	height: 1.1,
+	joint: 0.04,
+	contrast: 0.2,
+	variation: 0.06
+};
+/** Width in meters of the horizontal joints between stacked panels. */
+const PANEL_BED_JOINT = 0.028;
 
 /** Mean reflectance of unresolved cladding, including the area covered by joints. */
 export const distantReflectance = {
@@ -60,34 +44,42 @@ export const distantReflectance = {
 	'steel-panel': 0.963
 } as const satisfies Record<CladdingKind, number>;
 
+/** Positive integer offset for the detail seed, including placement tone offsets. */
+export function hashSalt(seed: Scalar): Scalar {
+	return seed.mul(1013).add(100_000);
+}
+
+/** Antialiased mask of a joint of the given width at each multiple of pitch. */
+export function seam(coord: Scalar, rate: Scalar, pitch: number, width: number): Scalar {
+	const distance = fract(coord.div(pitch).add(0.5)).sub(0.5).abs().mul(pitch);
+	const half = float(width * 0.5);
+	const line = smoothstep(half.sub(rate), half.add(rate).max(0.0001), distance).oneMinus();
+	return mix(line, width / pitch, smoothstep(pitch * 0.2, pitch * 0.45, rate));
+}
+
+/** Ground darkening over the lowest 1.5 m of the local mesh. */
+export function groundShade(): Scalar {
+	return mix(0.85, 1, smoothstep(0, 1.5, positionGeometry.y));
+}
+
 /** Evaluates just the selected pattern. The caller supplies UV widths from uniform control flow. */
-export function claddingFactor(
-	metric: Node<'vec2'>,
-	pixel: Node<'vec2'>,
-	claddingIndex: Scalar,
-	seed: Scalar
-): Scalar {
-	const { x: u, y: v } = metric;
-	const { x: rateU, y: rateV } = pixel;
+export function claddingFactor(metric: Vec2, pixel: Vec2, cladding: Scalar, seed: Scalar): Scalar {
 	const salt = hashSalt(seed);
-	const matches = (kind: CladdingKind) => claddingIndex.equal(CLADDING_KINDS.indexOf(kind));
+	const matches = (kind: CladdingKind) => cladding.equal(CLADDING_KINDS.indexOf(kind));
 	const shade = float(1).toVar();
-	If(matches('brick'), () => {
-		shade.assign(brickPattern(u, v, rateU, rateV, salt));
-	})
-		.ElseIf(matches('corrugated'), () => {
-			shade.assign(corrugatedPattern(u, v, rateU, rateV));
-		})
-		.ElseIf(matches('steel-panel'), () => {
-			shade.assign(panelPattern(u, v, rateU, rateV, salt, STEEL_PANEL));
-		})
-		.Else(() => {
-			const stain = stainVariation(salt).toVar();
-			shade.assign(stain.mul(0.7).add(0.98));
-			If(matches('concrete'), () => {
-				shade.assign(panelPattern(u, v, rateU, rateV, salt, CONCRETE).add(stain));
-			});
-		});
+	const brick = () => void shade.assign(brickPattern(metric, pixel, salt));
+	const corrugated = () => void shade.assign(corrugatedPattern(metric, pixel));
+	const steel = () => void shade.assign(panelPattern(metric, pixel, salt, STEEL_PANEL));
+	const mineral = () => {
+		const stain = stainVariation(salt).toVar();
+		const concrete = () => panelPattern(metric, pixel, salt, CONCRETE).add(stain);
+		shade.assign(stain.mul(0.7).add(0.98));
+		If(matches('concrete'), () => void shade.assign(concrete()));
+	};
+	If(matches('brick'), brick)
+		.ElseIf(matches('corrugated'), corrugated)
+		.ElseIf(matches('steel-panel'), steel)
+		.Else(mineral);
 	return shade;
 }
 
@@ -101,81 +93,35 @@ function stainVariation(salt: Scalar): Scalar {
 	return mix(lower, upper, blend.y).sub(0.5).mul(0.075);
 }
 
-function corrugatedPattern(u: Scalar, v: Scalar, rateU: Scalar, rateV: Scalar): Scalar {
-	const flutes = u.mul((Math.PI * 2) / 0.34).cos();
-	const fluteFade = smoothstep(0.06, 0.16, rateU).oneMinus();
-	return flutes
-		.mul(fluteFade)
-		.mul(0.13)
-		.add(0.98)
-		.mul(seam(v, rateV, 5.5, 0.05).mul(-0.22).add(1));
+function corrugatedPattern(metric: Vec2, pixel: Vec2): Scalar {
+	const flutes = metric.x.mul((Math.PI * 2) / 0.34).cos();
+	const resolved = smoothstep(0.06, 0.16, pixel.x).oneMinus();
+	const laps = seam(metric.y, pixel.y, 5.5, 0.05).mul(-0.22).add(1);
+	return flutes.mul(resolved).mul(0.13).add(0.98).mul(laps);
 }
 
-const CONCRETE: SurfacePanelSpec = {
-	width: 2.4,
-	height: 1.2,
-	joint: 0.028,
-	contrast: 0.16,
-	variation: 0.08
-};
-const STEEL_PANEL: SurfacePanelSpec = {
-	width: 3.6,
-	height: 1.1,
-	joint: 0.04,
-	contrast: 0.2,
-	variation: 0.06
-};
-
-/** Large-format industrial brick. */
-const BRICK: SurfacePanelSpec = {
-	width: 0.5,
-	height: 0.17,
-	joint: 0.021,
-	contrast: 0.24,
-	variation: 0.2
-};
-
-/** Running-bond masonry pattern in metric surface coordinates. */
-export function brickPattern(
-	u: Scalar,
-	v: Scalar,
-	rateU: Scalar,
-	rateV: Scalar,
-	salt: Scalar
-): Scalar {
+/** Running-bond masonry. */
+function brickPattern(metric: Vec2, pixel: Vec2, salt: Scalar): Scalar {
 	const { width, height, joint, contrast, variation } = BRICK;
-	const row = floor(v.div(height));
-	const shifted = u.add(fract(row.mul(0.5)).mul(width));
-	const brick = row
-		.mul(977)
-		.add(floor(shifted.div(width)))
-		.add(salt);
+	const row = floor(metric.y.div(height));
+	const shifted = metric.x.add(fract(row.mul(0.5)).mul(width));
+	const column = floor(shifted.div(width));
+	const tone = hash(row.mul(977).add(column).add(salt));
 	// Single bricks average out before they shrink to a pixel, or they shimmer in the distance.
-	const blur = smoothstep(0.2, 0.7, rateV.div(height).max(rateU.div(width)));
-	const face = mix(hash(brick), 0.5, blur)
-		.mul(variation)
-		.add(0.96 - variation / 2);
-	const joints = seam(v, rateV, height, joint).max(seam(shifted, rateU, width, joint));
-	return face.sub(joints.mul(contrast));
+	const blur = smoothstep(0.2, 0.7, pixel.y.div(height).max(pixel.x.div(width)));
+	const face = mix(tone, 0.5, blur).mul(variation);
+	const joints = seam(metric.y, pixel.y, height, joint).max(seam(shifted, pixel.x, width, joint));
+	return face.add(0.96 - variation / 2).sub(joints.mul(contrast));
 }
 
-/** Rectangular formwork or panel grid pattern in metric surface coordinates. */
-export function panelPattern(
-	u: Scalar,
-	v: Scalar,
-	rateU: Scalar,
-	rateV: Scalar,
-	salt: Scalar,
-	pattern: SurfacePanelSpec
-): Scalar {
-	const { width, height, joint, contrast, variation } = pattern;
-	const panel = floor(u.div(width))
-		.mul(53)
-		.add(floor(v.div(height)))
-		.add(salt);
-	const joints = seam(u, rateU, width, joint).max(seam(v, rateV, height, 0.028));
-	return hash(panel)
-		.mul(variation)
-		.add(1 - variation)
-		.sub(joints.mul(contrast));
+/** Rectangular formwork or panel grid. */
+function panelPattern(metric: Vec2, pixel: Vec2, salt: Scalar, panel: UnitSpec): Scalar {
+	const { width, height, joint, contrast, variation } = panel;
+	const column = floor(metric.x.div(width));
+	const row = floor(metric.y.div(height));
+	const tone = hash(column.mul(53).add(row).add(salt));
+	const upright = seam(metric.x, pixel.x, width, joint);
+	const joints = upright.max(seam(metric.y, pixel.y, height, PANEL_BED_JOINT));
+	const face = tone.mul(variation).add(1 - variation);
+	return face.sub(joints.mul(contrast));
 }

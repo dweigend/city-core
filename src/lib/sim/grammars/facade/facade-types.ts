@@ -2,31 +2,21 @@
 
 import type { Envelope } from '../../envelope/envelope.ts';
 import type { EnvelopeAttributes } from '../../envelope/envelope-scope.ts';
+import type { RuleMap } from '../../envelope/grammar-rules.ts';
 
 /** Neutral material slots written to `matMeta.x`; renderers map each slot to a shader branch. */
 export const MaterialRole = Object.freeze({
-	/** Main wall surface (plaster, ashlar or brick). */
-	wall: 0,
-	/** Stone trim: surrounds, sills, courses and copings. */
-	trim: 1,
-	/** Contrasting accent: pilasters, quoins and banding. */
-	accent: 2,
-	/** Rusticated or stone base. */
-	plinth: 3,
-	/** Exposed carpentry: half-timbering, mullions and brackets. */
-	timber: 4,
-	/** Roof covering of mansards, gables and eaves. */
-	roof: 5,
-	/** Wrought or cast metal: railings and consoles. */
-	metal: 6,
-	/** Dark infill below or between openings. */
-	spandrel: 7,
-	/** Door leaves and other wooden fittings. */
-	door: 8,
-	/** Window panes: opaque parallax in `opaque`, clear glazing in `glass`. */
-	glass: 9,
-	/** Flat procedural facade cell drawn at distance (LOD 2). */
-	distant: 10
+	/** Main wall surface (plaster, ashlar or brick). */ wall: 0,
+	/** Stone trim: surrounds, sills, courses and copings. */ trim: 1,
+	/** Contrasting accent: pilasters, quoins and banding. */ accent: 2,
+	/** Rusticated or stone base. */ plinth: 3,
+	/** Exposed carpentry: half-timbering, mullions and brackets. */ timber: 4,
+	/** Roof covering of mansards, gables and eaves. */ roof: 5,
+	/** Wrought or cast metal: railings and consoles. */ metal: 6,
+	/** Dark infill below or between openings. */ spandrel: 7,
+	/** Door leaves and other wooden fittings. */ door: 8,
+	/** Window panes: opaque parallax in `opaque`, clear glazing in `glass`. */ glass: 9,
+	/** Flat procedural facade cell drawn at distance (LOD 2). */ distant: 10
 } as const);
 export type MaterialRole = (typeof MaterialRole)[keyof typeof MaterialRole];
 
@@ -69,16 +59,14 @@ export interface FacadeMesh {
 }
 
 interface FacadeParameter {
-	/** Short human-readable label. */
 	readonly label: string;
 	/** `layout` rebuilds bays/stories, `geometry` rebuilds relief, `uniform` only changes shading. */
 	readonly cadence: 'layout' | 'geometry' | 'uniform';
 }
 
-/** Slider for a continuous grammar coordinate. */
+/** Slider for a continuous grammar coordinate with inclusive bounds. */
 export interface FacadeNumberParameter extends FacadeParameter {
 	readonly type: 'number';
-	/** Inclusive bounds. */
 	readonly range: readonly [number, number];
 	/** Suggested slider step. */
 	readonly step: number;
@@ -103,15 +91,33 @@ export type FacadeParameterDescriptor =
 	| FacadeBooleanParameter
 	| FacadeChoiceParameter;
 
-/** Envelope inputs produced by a grammar's `resolve()`; spread into `new Envelope({...})`. */
-export interface FacadePlan {
-	/** Grammar name stored as `Envelope.facade`. */
-	readonly facade: string;
+/** Descriptors of every parameter in `Params`, also readable by plain string key. */
+export type ParameterMap<Params extends object> = Readonly<
+	Record<string, FacadeParameterDescriptor> &
+		Record<Extract<keyof Params, string>, FacadeParameterDescriptor>
+>;
+
+/**
+ * Envelope inputs of `resolve()` for `new Envelope({...})` or `setValues()`. `facade` and `rules`
+ * are always present, so a plan replaces whichever grammar the Envelope used before. An Envelope
+ * keeps its previous `floorHeight` across the switch unless the new plan sets one.
+ */
+export interface GrammarPlan {
+	/** Mesh grammar stored as `Envelope.facade`; `undefined` lets `rules` derive the parts. */
+	readonly facade: string | undefined;
 	/** Grammar coordinates stored as `Envelope.params`. */
 	readonly params: EnvelopeAttributes;
-	/** Optional story height in meters when the grammar prescribes one. */
+	/** Rules stored as `Envelope.rules`; empty for mesh grammars. */
+	readonly rules: RuleMap;
+	/**
+	 * Story height in meters when the grammar prescribes one. Only `spectrum` does (`bayWidth`), and
+	 * its value persists after a switch to `historic`, `industrial` or `recipes` unless overridden.
+	 */
 	readonly floorHeight?: number;
 }
+
+/** Plan of a grammar that meshes the Envelope itself; `facade` is the grammar name. */
+export type FacadePlan = GrammarPlan & { readonly facade: string };
 
 /** Options for a grammar's `build()`. */
 export interface FacadeBuildOptions {
@@ -121,22 +127,46 @@ export interface FacadeBuildOptions {
 	readonly params?: EnvelopeAttributes;
 }
 
-/** Contract of a grammar that meshes a whole Envelope. The renderer depends on nothing else. */
-export interface FacadeGrammar {
-	/** Name stored in `Envelope.facade`. */
+/** Contract shared by every grammar: named parameters, presets and a plan for one Envelope. */
+export interface GrammarDefinition<
+	Params extends object,
+	PresetName extends string,
+	Plan extends GrammarPlan
+> {
+	/** Stable grammar name, equal to its key in `grammars`. */
 	readonly name: string;
-	/** Complete coordinates used for every unset value. */
-	readonly defaults: object;
-	/** Label, bounds and cadence per coordinate (A8). */
-	readonly parameters: Readonly<Record<string, FacadeParameterDescriptor>>;
-	/** Complete named coordinate sets. */
-	readonly presets: Readonly<Record<string, object>>;
+	/** Complete parameters used for every unset value. */
+	readonly defaults: Readonly<Params>;
+	/** Label, accepted values and A8 cadence per parameter. */
+	readonly parameters: ParameterMap<Params>;
+	/** Complete named parameter sets. */
+	readonly presets: Readonly<Record<PresetName, Readonly<Params>>>;
+	/** Throws `RangeError` for unknown keys or invalid values. */
+	validate(patch: unknown): void;
+	/** Resolves a preset name or a patch over `defaults` into Envelope inputs. */
+	resolve(input?: PresetName | Partial<Params>): Plan;
+}
+
+/** Grammar whose parameters are stored in `Envelope.params`. */
+export interface CoordinateGrammar<
+	Params extends object,
+	PresetName extends string,
+	Plan extends GrammarPlan
+> extends GrammarDefinition<Params, PresetName, Plan> {
+	/** Reads complete coordinates from Envelope params, ignoring unrelated keys. */
+	extract(attrs: EnvelopeAttributes): Params;
+}
+
+/** Contract of a grammar that meshes a whole Envelope. The renderer depends on nothing else. */
+export interface FacadeGrammar<Params extends object = object, PresetName extends string = string>
+	extends CoordinateGrammar<Params, PresetName, FacadePlan> {
 	/** Which buffers or uniforms depend on the seed. Defaults to geometry. */
 	readonly seedCadence?: 'geometry' | 'uniform';
-	/** Throws `RangeError` for unknown keys or invalid values. */
-	readonly validate: (patch: unknown) => void;
-	/** Reads complete coordinates from Envelope params, ignoring unrelated keys. */
-	readonly extract: (attrs: EnvelopeAttributes) => object;
+	/**
+	 * Identifies the parameters behind one LOD: equal keys build equal streams of an Envelope, so
+	 * renderers keep its buffers. Defaults to the values of every parameter that is not `uniform`.
+	 */
+	geometryKey?(params: EnvelopeAttributes, lod: FacadeLod): string;
 	/** Builds the indexed streams of one Envelope. */
-	readonly build: (envelope: Envelope, options?: FacadeBuildOptions) => FacadeMesh;
+	build(envelope: Envelope, options?: FacadeBuildOptions): FacadeMesh;
 }

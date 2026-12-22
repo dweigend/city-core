@@ -14,7 +14,7 @@ import { createClearanceWorld, indexDocks, type SkywayWorldIndex } from './clear
 import { SkywayReservations } from './reservations.ts';
 import { buildSkywayLayer } from './skyway-dispatch.ts';
 import { type SkywayPattern, type SkywaysInputs, sameGeometryInputs } from './skyway-options.ts';
-import { sameLoads } from './skyway-validate.ts';
+import { sameLoadMap } from './skyway-validate.ts';
 
 /** Sampled 3D deck centerline with variable left/right widths (primitive 1 of 3). */
 export interface SkywayRun {
@@ -148,7 +148,7 @@ export class SkywayCache {
 		const layers = this.evaluate(world, upstream, specs);
 		const { last } = this;
 		const layersChanged = upstreamChanged || !sameItems(layers, last.layers);
-		const loadsChanged = !sameLoads(loads, last.loads);
+		const loadsChanged = !sameLoadMap(loads, last.loads);
 		if (!layersChanged && !loadsChanged) return last;
 		this.last = Object.freeze({
 			revision: last.revision + Number(layersChanged),

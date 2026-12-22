@@ -193,6 +193,7 @@
 									"three/tsl": "Rule B2: no TSL imports in sim/.",
 									"three/src/math/MathUtils.js": {
 										"importNames": [
+											"*",
 											"MathUtils",
 											"generateUUID",
 											"seededRandom",
@@ -209,7 +210,7 @@
 											"three/addons/**",
 											"three/src/**",
 											"!three/src/math/**",
-											"!three/src/extras/core/**",
+											"!three/src/extras/core/Curve.js",
 											"!three/src/extras/curves/**",
 											"!three/src/extras/Earcut.js",
 											"!three/src/extras/ShapeUtils.js",
