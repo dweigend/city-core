@@ -57,7 +57,7 @@ export function choiceParam(
 /** Freezes every complete parameter set of a preset table and the table itself. */
 export function freezePresets<Presets extends Readonly<Record<string, object>>>(
 	presets: Presets
-): Readonly<Presets> {
+): { readonly [Name in keyof Presets]: Readonly<Presets[Name]> } {
 	for (const preset of Object.values(presets)) Object.freeze(preset);
 	return Object.freeze(presets);
 }
@@ -125,33 +125,42 @@ export function resolvePresetOrPatch<Params extends object, PresetName extends s
 }
 
 /**
- * Interpolates two complete parameter sets. Switches and menus change at the midpoint.
+ * Interpolates two complete parameter sets. Switches and menus change at the midpoint. Keys outside
+ * the schema, such as derived plan params, are left out.
  *
  * @param schema - Grammar both sets belong to.
  * @param a - Parameters at `t = 0`.
  * @param b - Parameters at `t = 1`.
  * @param t - Blend factor, clamped to [0, 1].
- * @returns A new parameter set.
+ * @returns A new parameter set, equal to `a` or `b` at the ends.
+ * @throws RangeError when `t` is not finite.
  */
 export function lerpCoordinates<Params extends object>(
-	{ parameters }: GrammarSchema<Params>,
+	{ name, parameters }: GrammarSchema<Params>,
 	a: Readonly<Params>,
 	b: Readonly<Params>,
 	t: number
 ): Params {
-	const blend = Math.max(0, Math.min(1, t));
-	const result: Params = { ...a };
-	for (const key of Object.keys(parameters) as (keyof Params)[]) {
-		result[key] = mixValue(a[key], b[key], blend);
-	}
-	return result;
+	if (!Number.isFinite(t)) throw new RangeError(`${title(name)} lerp t must be a finite number`);
+	const keys = Object.keys(parameters) as Extract<keyof Params, string>[];
+	const mixed = keys.map((key) => [key, mixValue(a[key], b[key], t, parameters[key])]);
+	return Object.fromEntries(mixed) as Params;
 }
 
-function mixValue<Value>(from: Value, to: Value, blend: number): Value {
-	if (typeof from === 'number' && typeof to === 'number') {
-		return (from + (to - from) * blend) as Value;
+function mixValue(
+	from: unknown,
+	to: unknown,
+	t: number,
+	descriptor: FacadeParameterDescriptor
+): unknown {
+	if (t <= 0) return from;
+	if (t >= 1) return to;
+	if (descriptor.type !== 'number' || typeof from !== 'number' || typeof to !== 'number') {
+		return t < 0.5 ? from : to;
 	}
-	return blend < 0.5 ? from : to;
+	// Rounding may step just past a bound that both ends respect.
+	const [min, max] = descriptor.range;
+	return Math.min(max, Math.max(min, from + (to - from) * t));
 }
 
 function assertPlainParams(name: string, value: unknown): asserts value is Record<string, unknown> {

@@ -40,7 +40,7 @@ export const INDUSTRIAL_SCHEMA = Object.freeze({
 }) satisfies GrammarSchema<IndustrialParams>;
 
 /** Rejects unknown keys and invalid values with `RangeError`. */
-export function validateIndustrial(patch: unknown): asserts patch is Partial<IndustrialParams> {
+export function validateIndustrial(patch: unknown): void {
 	validateCoordinates(INDUSTRIAL_SCHEMA, patch);
 }
 

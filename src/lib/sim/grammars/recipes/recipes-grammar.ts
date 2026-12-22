@@ -7,7 +7,12 @@ import { checkOptions, chooseRecipes, composePick, composePlan } from './recipe-
 import type { RecipesOptions, RecipesPick, RecipesPlan } from './recipe-types.ts';
 import type { RecipesParams } from './recipes-params.ts';
 import { RECIPES_PRESETS, type RecipesPresetName } from './recipes-presets.ts';
-import { librarySchema, RECIPES_SCHEMA, validateRecipes } from './recipes-schema.ts';
+import {
+	libraryParameters,
+	librarySchema,
+	RECIPES_SCHEMA,
+	validateRecipes
+} from './recipes-schema.ts';
 
 /** Composes typology, construction, detail, layer and palette into Envelope rules. */
 export const recipes = Object.freeze({
@@ -16,7 +21,9 @@ export const recipes = Object.freeze({
 	presets: RECIPES_PRESETS,
 	/** Built-in catalog. `library.extend([...])` returns a catalog with own recipes. */
 	library: defaultRecipes,
-	/** Throws `RangeError` for unknown slots, recipes or tags. */
+	/** Slot descriptors of a catalog, e.g. of `library.extend([...])`. */
+	parametersFor: libraryParameters,
+	/** Throws `RangeError` for unknown slots, recipes or tags and invalid libraries. */
 	validate: validateRecipes,
 	resolve,
 	pick

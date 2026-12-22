@@ -18,7 +18,7 @@ import {
 import { hashSeed, rng } from '../../seeded-random.ts';
 import { isPlainRecord } from '../../value-validation.ts';
 import { defaultRecipes } from './recipe-catalog.ts';
-import { RecipeLibrary } from './recipe-library.ts';
+import { assertRecipeLibrary, type RecipeLibrary } from './recipe-library.ts';
 import { validatePalette } from './recipe-palettes.ts';
 import type {
 	ParamSpec,
@@ -54,9 +54,7 @@ export function checkOptions(options: RecipesOptions): CheckedOptions {
 	if (typeof seed !== 'number' || !Number.isFinite(seed)) {
 		throw new RangeError(`${LABEL} seed must be finite, got ${String(seed)}`);
 	}
-	if (!(library instanceof RecipeLibrary)) {
-		throw new RangeError(`${LABEL} library must be recipes.library or an extension of it`);
-	}
+	assertRecipeLibrary(library);
 	return {
 		seed,
 		library,

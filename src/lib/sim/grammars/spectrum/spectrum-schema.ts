@@ -34,7 +34,7 @@ export const SPECTRUM_SCHEMA = Object.freeze({
 }) satisfies GrammarSchema<SpectrumParams>;
 
 /** Rejects unknown keys and out-of-range values with `RangeError`. */
-export function validateSpectrum(patch: unknown): asserts patch is Partial<SpectrumParams> {
+export function validateSpectrum(patch: unknown): void {
 	validateCoordinates(SPECTRUM_SCHEMA, patch);
 }
 

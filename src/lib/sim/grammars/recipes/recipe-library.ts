@@ -103,6 +103,12 @@ export class RecipeLibrary {
 	}
 }
 
+/** Throws `RangeError` unless `library` is `recipes.library` or an extension of it. */
+export function assertRecipeLibrary(library: unknown): asserts library is RecipeLibrary {
+	if (library instanceof RecipeLibrary) return;
+	throw new RangeError('Recipes library must be recipes.library or an extension of it');
+}
+
 function validateRecipe(
 	raw: Recipe,
 	slots: ReadonlySet<RecipeSlot>,
@@ -115,6 +121,7 @@ function validateRecipe(
 	if (typeof raw.name !== 'string' || raw.name.length === 0) {
 		throw new RangeError('Recipe requires a non-empty string name');
 	}
+	if (raw.name === 'auto') throw new RangeError("Recipe name 'auto' is reserved for open slots");
 	if (existing.has(raw.name)) throw new RangeError(`Duplicate recipe name '${raw.name}'`);
 	if (!slots.has(raw.slot)) {
 		throw new RangeError(`Recipe '${raw.name}' has unknown slot '${String(raw.slot)}'`);

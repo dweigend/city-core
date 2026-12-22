@@ -40,7 +40,7 @@ export const HISTORIC_SCHEMA = Object.freeze({
 }) satisfies GrammarSchema<HistoricParams>;
 
 /** Rejects unknown keys and out-of-range values with `RangeError`. */
-export function validateHistoric(patch: unknown): asserts patch is Partial<HistoricParams> {
+export function validateHistoric(patch: unknown): void {
 	validateCoordinates(HISTORIC_SCHEMA, patch);
 }
 
