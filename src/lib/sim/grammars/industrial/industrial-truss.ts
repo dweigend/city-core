@@ -6,7 +6,8 @@ import { parapetRise } from './industrial-roof.ts';
 import { UP, type WallEdge } from './industrial-sections.ts';
 import type { TierSite } from './industrial-tier-site.ts';
 import { isReflex } from './industrial-topology.ts';
-import { RingTruss, straightTruss, TRUSS } from './industrial-truss-frame.ts';
+import { straightTruss, TRUSS } from './industrial-truss-frame.ts';
+import { RingTruss } from './industrial-truss-ring.ts';
 
 /** Reach and height of a belt truss, its target panel and narrowest wall in meters. */
 const BELT = { reach: 1.15, rise: 1.12, panel: 1.6, minWall: 2.4 } as const;

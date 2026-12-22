@@ -75,7 +75,7 @@ export function planOpening(course: WallCourse, bay: number): OpeningPlan | unde
 	const depth = Math.min(RECESS.max, cell * RECESS.share);
 	const size = fitRecess(narrow, edge, bays, center, [Math.min(maxWidth, ratio * cell), depth]);
 	const slant = centerline(course, center, bottom);
-	const height = convertSlant(slant, top, 'v');
+	const height = slantAt(slant, top);
 	if (size.width < MIN_SIZE.width || height < MIN_SIZE.height) return;
 	const key = `${site.tier.volume.key}/${edge}/${storey}/${bay}`;
 	const room = hashSeed(0, 'industrial-room', key) % ROOMS;
@@ -93,13 +93,14 @@ export function paneHalfWidth({ width, height, shape }: OpeningPlan, t: number):
 	return half < MIN_HALF_WIDTH ? 0 : half;
 }
 
-/** Converts a course fraction `v` to metric slant `t` above the sill or back, linear in folds. */
-export function convertSlant(slant: readonly Range[], value: number, from: 'v' | 't'): number {
-	const [source, target] = from === 'v' ? ([0, 1] as const) : ([1, 0] as const);
-	const above = slant.findIndex((station, i) => i > 0 && value <= station[source]);
-	const [a, b] = slant.slice(above < 0 ? -2 : above - 1);
-	const span = b[source] - a[source] || 1;
-	return a[target] + ((b[target] - a[target]) * (value - a[source])) / span;
+/** Metric slant above the sill at course fraction `v`, linear between folds. */
+export function slantAt(slant: readonly Range[], v: number): number {
+	return interpolate(slant, v, 0, 1);
+}
+
+/** Course fraction at metric slant `t` above the sill, linear between folds. */
+export function slantToV(slant: readonly Range[], t: number): number {
+	return interpolate(slant, t, 1, 0);
 }
 
 /** Sizes a round pane as a true metric circle centered on the bay, and an arch as a semicircle. */
@@ -108,8 +109,8 @@ function fitShape(plan: OpeningPlan): OpeningPlan {
 	if (shape === 'arch') return { ...plan, width: Math.min(width, height * 1.6) };
 	if (shape === 'rect') return plan;
 	const size = Math.min(width, height);
-	const bottom = convertSlant(slant, height / 2 - size / 2, 't');
-	const top = convertSlant(slant, height / 2 + size / 2, 't');
+	const bottom = slantToV(slant, height / 2 - size / 2);
+	const top = slantToV(slant, height / 2 + size / 2);
 	const raised = slant.map(([v, t]): Range => [v, t - height / 2 + size / 2]);
 	return { ...plan, bottom, top, width: size, height: size, slant: raised };
 }
@@ -123,7 +124,7 @@ function centerline(course: WallCourse, center: number, sill: number): Range[] {
 		travel += points[i].distanceTo(points[Math.max(0, i - 1)]);
 		return [v, travel];
 	});
-	const zero = convertSlant(raw, sill, 'v');
+	const zero = slantAt(raw, sill);
 	return raw.map(([v, t]) => [v, t - zero]);
 }
 
@@ -155,4 +156,12 @@ function isExceptional(course: WallCourse, bay: number): boolean {
 /** The middle bay, or the middle pair on even counts, so zoning stays mirror-symmetric. */
 function isCentral(bay: number, bays: number): boolean {
 	return Math.abs(2 * bay + 1 - bays) <= 1;
+}
+
+/** Maps one column of the slant table to the other within the segment around `value`. */
+function interpolate(slant: readonly Range[], value: number, from: 0 | 1, to: 0 | 1): number {
+	let upper = 1;
+	while (upper < slant.length - 1 && value > slant[upper][from]) upper++;
+	const [a, b] = [slant[upper - 1], slant[upper]];
+	return a[to] + ((b[to] - a[to]) * (value - a[from])) / (b[from] - a[from] || 1);
 }

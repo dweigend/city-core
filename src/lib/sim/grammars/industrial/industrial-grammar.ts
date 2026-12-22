@@ -52,7 +52,7 @@ function resolve(input: PresetName | Partial<IndustrialParams> = {}): facade.Fac
  * @throws RangeError when a coordinate or the LOD is invalid.
  */
 function build(envelope: Envelope, options: facade.FacadeBuildOptions = {}): facade.FacadeMesh {
-	const { lod = 0, params = envelope.params } = options;
+	const lod = options.lod ?? 0;
 	if (lod !== 0 && lod !== 1 && lod !== 2) throw new RangeError('Industrial lod must be 0, 1 or 2');
-	return buildIndustrial(envelope, extractIndustrial(params), lod);
+	return buildIndustrial(envelope, extractIndustrial(options.params ?? envelope.params), lod);
 }

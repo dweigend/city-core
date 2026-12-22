@@ -3,7 +3,7 @@
 import { Quaternion } from 'three/src/math/Quaternion.js';
 import type { Vector3 } from 'three/src/math/Vector3.js';
 import type { IndustrialMeshWriter, Paint, Vertex } from './industrial-mesh.ts';
-import { type Line, moved, type Points, sectionAxes, UP } from './industrial-sections.ts';
+import { type Line, moved, type Points, sectionAxes, UP, xyz } from './industrial-sections.ts';
 import { type Range, range } from './industrial-topology.ts';
 
 /** One end of a tube band: vertices, their smooth normals and the travelled length in meters. */
@@ -73,13 +73,13 @@ export function emitTube(mesh: IndustrialMeshWriter, band: TubeBand, paint: Pain
 		const next = (i + 1) % length;
 		const width = Math.max(...band.map(({ points }) => points[i].distanceTo(points[next])));
 		const vertex = ({ points, normals, travel }: TubeEnd, corner: number, u: number): Vertex => ({
-			position: points[corner].toArray(),
-			normal: normals[corner].toArray(),
+			position: xyz(points[corner]),
+			normal: xyz(normals[corner]),
 			uv: [u * width, travel]
 		});
 		const [[a, b], [d, c]] = band.map((end) => [vertex(end, i, i), vertex(end, next, i + 1)]);
 		const outward = band[0].normals[i].clone().add(band[1].normals[next]);
-		mesh.quad([a, b, c, d], outward.toArray(), paint);
+		mesh.quad([a, b, c, d], xyz(outward), paint);
 	}
 }
 

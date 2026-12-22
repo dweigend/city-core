@@ -1,7 +1,7 @@
 /** Assembles the headless industrial hull, glazing, interior and baked components. */
 
 import type { Envelope } from '../../envelope/envelope.ts';
-import type { FacadeLod, FacadeMesh } from '../facade/facade-types.ts';
+import type { FacadeLod, FacadeMesh, FacadeMeshBuffers } from '../facade/facade-types.ts';
 import { emitCatwalk, emitHortonLegs } from './industrial-appendages.ts';
 import { emitCrownCap, planCrown } from './industrial-crown.ts';
 import { emitHull } from './industrial-hull.ts';
@@ -31,6 +31,8 @@ const CROWN_DESIGN = {
 // Only the live volume retains its meshes. The global LRU holds weak eviction handles.
 const MAX_REUSE_BYTES = 48 * 1024 * 1024;
 const MAX_VARIANTS = 128;
+/** Opaque vertices reserved per LOD. */
+const OPAQUE_VERTICES = [2048, 2048, 128] as const;
 const { parameters } = INDUSTRIAL_SCHEMA;
 const geometryKeys = (Object.keys(parameters) as (keyof IndustrialParams)[]).filter(
 	(key) => key !== 'detailLevel' && parameters[key].cadence !== 'uniform'
@@ -65,7 +67,7 @@ export function buildIndustrial(
 	if (previous) {
 		recent.delete(previous.handle);
 		recent.add(previous.handle);
-		return structuredClone(previous.mesh);
+		return copyFacade(previous.mesh);
 	}
 	const mesh = assemble(envelope, params, lod);
 	retain(variants, key, mesh);
@@ -73,7 +75,8 @@ export function buildIndustrial(
 }
 
 function assemble(envelope: Envelope, params: IndustrialParams, lod: FacadeLod): FacadeMesh {
-	const [opaque, glass] = [new IndustrialMeshWriter(), new IndustrialMeshWriter()];
+	const opaque = new IndustrialMeshWriter(OPAQUE_VERTICES[lod]);
+	const glass = new IndustrialMeshWriter();
 	const interior = lod === 0 && params.glass !== 'parallax';
 	const context = { lod, detail: detailTier(params.detailLevel, lod), opaque, glass, interior };
 	const { tiers, drum, apex, clearance } = planCrown(envelope, params, lod);
@@ -116,7 +119,7 @@ function retain(owner: Variants, key: string, mesh: FacadeMesh): void {
 	const bytes = components * Float32Array.BYTES_PER_ELEMENT;
 	if (bytes > MAX_REUSE_BYTES || !bytes) return;
 	const handle = { owner: new WeakRef(owner), key, bytes };
-	owner.set(key, { mesh: structuredClone(mesh), handle });
+	owner.set(key, { mesh: copyFacade(mesh), handle });
 	recent.add(handle);
 	retainedBytes += bytes;
 	for (const oldest of recent) {
@@ -125,4 +128,20 @@ function retain(owner: Variants, key: string, mesh: FacadeMesh): void {
 		oldest.owner.deref()?.delete(oldest.key);
 		retainedBytes -= oldest.bytes;
 	}
+}
+
+/** Tight copy of a mesh, because callers may write to its typed arrays. */
+function copyFacade({ opaque, glass, stats }: FacadeMesh): FacadeMesh {
+	return { opaque: copyStream(opaque), glass: copyStream(glass), stats: { ...stats } };
+}
+
+function copyStream(stream: FacadeMeshBuffers): FacadeMeshBuffers {
+	return {
+		...stream,
+		positions: stream.positions.slice(),
+		normals: stream.normals.slice(),
+		uvs: stream.uvs.slice(),
+		matMeta: stream.matMeta.slice(),
+		indices: stream.indices.slice()
+	};
 }

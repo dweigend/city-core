@@ -1,15 +1,27 @@
 /** Cuts opening outlines into wall courses and fills them with recessed opaque or clear panes. */
 
 import { Vector3 } from 'three/src/math/Vector3.js';
+import type { Ring } from '../../grid/planar-geometry.ts';
 import type { Vec3 } from '../../ports.ts';
 import { MaterialRole as Role } from '../facade/facade-types.ts';
-import { type GlassNormal, opposite, recessFraction } from './industrial-courses.ts';
-import { PAINTS, PANE_CODES, type Paint, Pane } from './industrial-mesh.ts';
-import { convertSlant, type OpeningPlan, paneHalfWidth } from './industrial-opening-plan.ts';
-import { edgeWidth, range } from './industrial-topology.ts';
+import { type GlassNormal, recessFraction } from './industrial-courses.ts';
+import { PAINTS, PANE_CODES, type Paint, Pane, type Vertex } from './industrial-mesh.ts';
+import { type OpeningPlan, paneHalfWidth, slantAt, slantToV } from './industrial-opening-plan.ts';
+import { edgeWidth, type Range } from './industrial-topology.ts';
 
-/** One horizontal cut of a pane with its face and recess vertices at the left and right jamb. */
-type PaneCut = ReturnType<typeof paneCut>;
+/** One side of a pane: its edge fractions and its vertices on the face and in the recess. */
+interface Jamb extends Readonly<Record<'face' | 'u', number>> {
+	readonly solid: Vertex;
+	readonly pane: Vertex;
+}
+
+/** One horizontal cut of a pane at course fraction `v`, metric slant `t` and half-width `half`. */
+interface PaneCut extends Readonly<Record<'v' | 't' | 'half', number>> {
+	readonly left: Jamb;
+	readonly right: Jamb;
+}
+
+type Side = -1 | 1;
 
 /** Cuts per semicircle and LOD. Even counts retain both poles and the exact widest section. */
 const CURVE_STEPS = [16, 6, 6] as const;
@@ -17,23 +29,26 @@ const CURVE_STEPS = [16, 6, 6] as const;
 const MAX_SPANDREL = 0.2;
 
 /** Emits a cutout with reveal and pane. A `joined` row mirrors its walls across bay boundaries. */
-export function emitOpening(plan: OpeningPlan, joined: boolean): void {
+export function emitOpening(plan: OpeningPlan, joined: boolean, smooth?: GlassNormal): void {
 	const { course, fill, bay } = plan;
 	const { opaque, glass, lod } = course.site.build;
 	const infill = fill === 'glass' && isClear(plan) ? glass : opaque;
 	if (!joined || bay === 0) emitEnds(plan, joined);
-	const smooth = course.glassNormals();
-	const cuts = cutSlants(plan, CURVE_STEPS[lod]).map((t) => paneCut(plan, t, smooth));
+	const slants = cutSlants(plan, CURVE_STEPS[lod]);
 	const paint = panePaint(plan);
-	for (const [i, upper] of cuts.slice(1).entries()) {
-		emitSides(plan, cuts[i], upper, joined);
-		emitReveals(plan, cuts[i], upper);
-		const [a, b, d, c] = [...cuts[i].jambs, ...upper.jambs].map(({ pane }) => pane);
-		infill.quad([a, b, c, d], course.outward, paint);
+	const lowest = paneCut(plan, slants[0], smooth);
+	let lower = lowest;
+	for (let i = 1; i < slants.length; i++) {
+		const upper = paneCut(plan, slants[i], smooth);
+		emitSides(plan, lower, upper, joined);
+		emitReveals(plan, lower, upper);
+		const pane = [lower.left.pane, lower.right.pane, upper.right.pane, upper.left.pane] as const;
+		infill.quad(pane, course.outward, paint);
+		lower = upper;
 	}
 	// A ground gate stands on the ground plane, which already closes its reveal.
-	if (fill !== 'door' || !course.ground) emitSill(plan, cuts[0], [0, 1, 0]);
-	emitSill(plan, cuts[cuts.length - 1], [0, -1, 0]);
+	if (fill !== 'door' || !course.ground) emitSill(plan, lowest, [0, 1, 0]);
+	emitSill(plan, lower, [0, -1, 0]);
 }
 
 /** Whether the authored glass option opens this pane to the interior. */
@@ -55,78 +70,97 @@ function emitEnds({ course, bay, bottom, top, fill }: OpeningPlan, joined: boole
 /** Slants at every fold plus angle-uniform cuts around round and arched heads. */
 function cutSlants(plan: OpeningPlan, steps: number): number[] {
 	const { course, bottom, top, slant, shape, width, height } = plan;
-	const folds = course.sections(bottom, top).map((v) => convertSlant(slant, v, 'v'));
+	const slants = new Set(course.sections(bottom, top).map((v) => slantAt(slant, v)));
 	const radius = width / 2;
-	const quarter = Math.ceil(steps / 2);
-	const { PI } = Math;
-	const curves = {
-		rect: [],
-		round: range(steps - 1).map((i) => radius * (1 - Math.cos(((i + 1) * PI) / steps))),
-		arch: range(quarter).map((i) => height - radius + radius * Math.sin((i * PI) / 2 / quarter))
-	};
-	return [...new Set([...folds, ...curves[shape]])].sort((a, b) => a - b);
+	if (shape === 'round') {
+		for (let i = 1; i < steps; i++) slants.add(radius * (1 - Math.cos((i * Math.PI) / steps)));
+	}
+	if (shape === 'arch') {
+		const quarter = Math.ceil(steps / 2);
+		for (let i = 0; i < quarter; i++) {
+			slants.add(height - radius + radius * Math.sin((i * Math.PI) / 2 / quarter));
+		}
+	}
+	return [...slants].sort((a, b) => a - b);
 }
 
 /** Samples both jambs once, shared by the bands above and below this cut. */
-function paneCut(plan: OpeningPlan, t: number, smooth?: GlassNormal) {
-	const { course, center, depth } = plan;
-	const v = convertSlant(plan.slant, t, 't');
+function paneCut(plan: OpeningPlan, t: number, smooth?: GlassNormal): PaneCut {
+	const v = slantToV(plan.slant, t);
 	const half = paneHalfWidth(plan, t);
-	const ring = course.ring(v);
-	const width = edgeWidth(ring, course.edge);
-	const jambs = [-half, half].map((offset) => {
-		const face = (center * width + offset) / Math.max(width, 1e-6);
-		const u = recessFraction(ring, course.edge, center * width + offset, depth);
-		const uv = [0.5 + offset / plan.width, t / plan.height] as const;
-		const pane = { ...course.vertex(u, v, depth, uv), normal: smooth?.(u, v) };
-		return { face, u, pane, solid: course.vertex(face, v) };
-	});
-	return { v, t, half, jambs };
+	const ring = plan.course.ring(v);
+	const jamb = (side: Side) => paneJamb(plan, ring, [v, t], side * half, smooth);
+	return { v, t, half, left: jamb(-1), right: jamb(1) };
+}
+
+/** Samples the jamb `offset` meters from the pane's centerline. */
+function paneJamb(
+	{ course, center, depth, width, height }: OpeningPlan,
+	ring: Ring,
+	[v, t]: Range,
+	offset: number,
+	smooth?: GlassNormal
+): Jamb {
+	const wall = edgeWidth(ring, course.edge);
+	const along = center * wall + offset;
+	const face = along / Math.max(wall, 1e-6);
+	const u = recessFraction(ring, course.edge, along, depth);
+	const { position, uv } = course.vertex(u, v, depth, [0.5 + offset / width, t / height]);
+	return { face, u, pane: { position, uv, normal: smooth?.(u, v) }, solid: course.vertex(face, v) };
 }
 
 /** Wall beside the opening, up to the mirrored neighbor in a joined row. */
 function emitSides({ course, bay }: OpeningPlan, lower: PaneCut, upper: PaneCut, joined: boolean) {
 	const { bays, cladding } = course;
-	const [left, right] = [bay / bays, (bay + 1) / bays];
-	const start = ({ v, jambs: [{ face }] }: PaneCut) =>
-		[joined && left > 0 ? 2 * left - face : left, face, v] as const;
-	course.panel(start(lower), start(upper), cladding);
-	if (joined && right < 1) return;
-	const end = ({ v, jambs }: PaneCut) => [jambs[1].face, right, v] as const;
-	course.panel(end(lower), end(upper), cladding);
+	const [start, end] = [bay / bays, (bay + 1) / bays];
+	const from = (face: number) => (joined && start > 0 ? 2 * start - face : start);
+	course.panel(
+		[from(lower.left.face), lower.left.face, lower.v],
+		[from(upper.left.face), upper.left.face, upper.v],
+		cladding
+	);
+	if (joined && end < 1) return;
+	course.panel([lower.right.face, end, lower.v], [upper.right.face, end, upper.v], cladding);
 }
 
 /** Reveal normals belong to one band only. A fold can change the slope at a shared cut. */
 function emitReveals(plan: OpeningPlan, lower: PaneCut, upper: PaneCut): void {
 	const { course, center } = plan;
-	const at = (v: number) => new Vector3(...course.vertex(center, v).position);
-	const up = at(upper.v).sub(at(lower.v)).normalize();
-	const tangent: Vec3 = [course.outward[2], 0, -course.outward[0]];
-	for (const side of [0, 1] as const) {
-		const [[a, b], [c, d]] = [lower, upper].map((cut) => {
-			const normal = revealNormal(plan, cut, side, up);
-			const { solid, pane } = cut.jambs[side];
-			return [solid, pane].map((vertex) => ({ ...vertex, normal }));
-		});
-		const outward = side ? opposite(tangent) : tangent;
-		const corners = side ? ([a, c, d, b] as const) : ([a, b, d, c] as const);
-		course.site.build.opaque.quad(corners, outward, PAINTS.trim);
-	}
+	const { opaque } = course.site.build;
+	const foot = new Vector3(...course.vertex(center, lower.v).position);
+	const up = new Vector3(...course.vertex(center, upper.v).position).sub(foot).normalize();
+	const [x, , z] = course.outward;
+	const lowerLeft = revealJamb(plan, lower, -1, up);
+	const upperLeft = revealJamb(plan, upper, -1, up);
+	const left = [lowerLeft.solid, lowerLeft.pane, upperLeft.pane, upperLeft.solid] as const;
+	opaque.quad(left, [z, 0, -x], PAINTS.trim);
+	const lowerRight = revealJamb(plan, lower, 1, up);
+	const upperRight = revealJamb(plan, upper, 1, up);
+	const right = [lowerRight.solid, upperRight.solid, upperRight.pane, lowerRight.pane] as const;
+	opaque.quad(right, [-z, 0, x], PAINTS.trim);
+}
+
+/** Vertices of one jamb with the normal of their reveal. */
+function revealJamb(plan: OpeningPlan, cut: PaneCut, side: Side, up: Vector3) {
+	const { solid, pane } = side < 0 ? cut.left : cut.right;
+	const normal = revealNormal(plan, cut, side, up);
+	return {
+		solid: { position: solid.position, uv: solid.uv, normal },
+		pane: { position: pane.position, uv: pane.uv, normal }
+	};
 }
 
 /** Smooth reveal normal pointing from the cut edge toward the pane's circle or jamb center. */
-function revealNormal(plan: OpeningPlan, cut: PaneCut, side: 0 | 1, up: Vector3): Vec3 {
+function revealNormal(plan: OpeningPlan, cut: PaneCut, side: Side, up: Vector3): Vec3 {
 	const { shape, width, height, course } = plan;
 	const radius = width / 2;
 	const center = shape === 'round' ? radius : height - radius;
 	const curved = shape === 'round' || (shape === 'arch' && cut.t > center);
-	const across = (side ? -1 : 1) * (curved ? cut.half : radius);
+	const across = -side * (curved ? cut.half : radius);
 	const [x, , z] = course.outward;
-	const normal = new Vector3(z, 0, -x).multiplyScalar(across);
-	return normal
-		.addScaledVector(up, curved ? center - cut.t : 0)
-		.normalize()
-		.toArray();
+	const rise = curved ? center - cut.t : 0;
+	const normal = new Vector3(z, 0, -x).multiplyScalar(across).addScaledVector(up, rise).normalize();
+	return [normal.x, normal.y, normal.z];
 }
 
 function panePaint({ fill, shape, width, height, room }: OpeningPlan): Paint {
@@ -135,10 +169,10 @@ function panePaint({ fill, shape, width, height, room }: OpeningPlan): Paint {
 	return [Role.glass, width, height, Pane[shape] + room * PANE_CODES];
 }
 
-function emitSill({ course, depth }: OpeningPlan, { v, half, jambs }: PaneCut, normal: Vec3): void {
+function emitSill({ course, depth }: OpeningPlan, cut: PaneCut, normal: Vec3): void {
+	const { v, half, left, right } = cut;
 	if (half <= 1e-6) return;
-	const [left, right] = jambs;
-	const inner = [right, left].map(({ u }) => course.vertex(u, v, depth));
-	const corners = [left.solid, right.solid, inner[0], inner[1]] as const;
+	const inner = [course.vertex(right.u, v, depth), course.vertex(left.u, v, depth)] as const;
+	const corners = [left.solid, right.solid, ...inner] as const;
 	course.site.build.opaque.quad(corners, normal, PAINTS.trim);
 }

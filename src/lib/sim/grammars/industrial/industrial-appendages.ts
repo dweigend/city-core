@@ -3,7 +3,7 @@
 import { Vector3 } from 'three/src/math/Vector3.js';
 import { mitreOffset, ringMeanRadius } from '../../envelope/ring-mitre.ts';
 import { PAINTS, paintOf } from './industrial-mesh.ts';
-import { convertSlant, type OpeningPlan, paneHalfWidth } from './industrial-opening-plan.ts';
+import { type OpeningPlan, paneHalfWidth, slantToV } from './industrial-opening-plan.ts';
 import * as sections from './industrial-sections.ts';
 import type { SurfaceBand, TierSite } from './industrial-tier-site.ts';
 import { edgeWidth, neighbors, range } from './industrial-topology.ts';
@@ -75,7 +75,7 @@ export function emitLouvers(plan: OpeningPlan): void {
 	const size = [Math.min(0.23, height / blades), 0.027] as const;
 	for (const i of range(blades)) {
 		const t = ((i + 0.5) / blades) * height;
-		const { position } = course.vertex(center, convertSlant(slant, t, 't'), depth * 0.7);
+		const { position } = course.vertex(center, slantToV(slant, t), depth * 0.7);
 		const middle = new Vector3(...position);
 		const { tangent, outward } = course.site.wall(course.edge, middle.y);
 		const half = paneHalfWidth(plan, t) * 0.94;

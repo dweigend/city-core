@@ -118,9 +118,12 @@ function tiersAbove(tiers: readonly TierLattice[], y: number): Ring[] {
 
 /** Shortest distance from the corners of one ring to the edges of another in meters. */
 function ringGap(corners: Ring, ring: Ring): number {
-	const gap = (corner: Vec2, edge: planar.Edge) => {
-		const share = Math.min(1, Math.max(0, planar.parameter(corner, edge) || 0));
-		return planar.distance(corner, planar.mix(...edge, share));
+	const gap = ([x, z]: Vec2, [[startX, startZ], [endX, endZ]]: planar.Edge) => {
+		const [run, rise] = [endX - startX, endZ - startZ];
+		const along = (x - startX) * run + (z - startZ) * rise;
+		const share = Math.min(1, Math.max(0, along / (run * run + rise * rise || 1)));
+		// Subtracting stepwise keeps a terrace of exactly `minDeck` at full width.
+		return Math.hypot(x - startX - run * share, z - startZ - rise * share);
 	};
 	const sides = planar.edges(ring);
 	return Math.min(...corners.flatMap((corner) => sides.map((edge) => gap(corner, edge))));

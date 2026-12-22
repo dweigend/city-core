@@ -81,7 +81,8 @@ const { opaque, glass, stats } = industrial.build(hall, { lod: 0 });
 | `industrial-tier-site.ts`    | One tier under construction: lattice, design, member writer and exterior reservations           |
 | `industrial-topology.ts`     | Envelope-derived tier profiles, storey elevations and metric wall lengths                       |
 | `industrial-towers.ts`       | Open stair towers with switchback flights, and concrete service cores                           |
-| `industrial-truss-frame.ts`  | Straight steel trusses, and mitred truss rings around consecutive edges                         |
+| `industrial-truss-frame.ts`  | Flat steel frames: chords, posts and webs of a straight truss                                   |
+| `industrial-truss-ring.ts`   | Mitred truss rings around consecutive edges, tied back to the wall or standing on legs          |
 | `industrial-truss.ts`        | Places belts, exoskeletons, roof rings, collars and crane gantries                              |
 | `industrial-tubes.ts`        | Round sections for turned pipes, stacks and pipe runs with tangent-continuous elbows            |
 

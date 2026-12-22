@@ -61,13 +61,14 @@ function emitCourse({ course, openings }: CoursePlan, louverTop?: number): void 
 	const { site, bays, cladding, ground, top } = course;
 	const matching = openings.length === bays && isUniform(openings);
 	const joined = site.members.lod === 1 && site.tier.profile.length === 1 && matching;
+	const smooth = openings.length ? course.glassNormals() : undefined;
 	let start = 0;
 	for (const opening of openings) {
 		course.strip([start, opening.bay / bays], [0, 1], cladding);
 		start = (opening.bay + 1) / bays;
 		const louver = top === louverTop && opening.fill === 'glass';
 		const plan = louver ? { ...opening, fill: 'louver' as const } : opening;
-		emitOpening(plan, joined);
+		emitOpening(plan, joined, smooth);
 		if (louver) emitLouvers(plan);
 		if (plan.fill === 'door' && ground && site.params.canopy) emitCanopy(plan);
 	}

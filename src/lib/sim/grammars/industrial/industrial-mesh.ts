@@ -77,29 +77,35 @@ export class IndustrialMeshWriter {
 	private readonly secondNormal = new Vector3();
 	private readonly edge = new Vector3();
 
+	/** Reserves the expected vertex count. An empty stream allocates on first use. */
+	constructor(capacity = 0) {
+		if (capacity) this.grow(capacity);
+	}
+
 	/** Emits a face toward `outward`, split at a fold. A repeated third corner yields a triangle. */
-	quad(corners: Quad, outward: Vec3, paint: Paint): void {
-		const [first, second, third, fourth] = corners;
+	quad([first, second, third, fourth]: Quad, outward: Vec3, paint: Paint): void {
 		const { firstNormal, secondNormal } = this;
 		const front = this.orient(first, second, third, outward, firstNormal);
 		const back = this.orient(first, third, fourth, outward, secondNormal);
 		if (front && front === back && firstNormal.dot(secondNormal) > PLANAR) {
-			this.append(corners, firstNormal, front, paint);
+			const start = this.appendTriangle(first, second, third, firstNormal, front, paint);
+			this.appendVertex(fourth, firstNormal, paint);
+			this.appendIndices(start, start + 2, start + 3, back);
 			return;
 		}
-		if (front) this.append([first, second, third], firstNormal, front, paint);
-		if (back) this.append([first, third, fourth], secondNormal, back, paint);
+		if (front) this.appendTriangle(first, second, third, firstNormal, front, paint);
+		if (back) this.appendTriangle(first, third, fourth, secondNormal, back, paint);
 	}
 
-	/** Copies the used prefix of every buffer. */
+	/** Exposes the used prefix of every buffer without copying. */
 	finish(): FacadeMeshBuffers {
 		const { vertexCount, indexCount } = this;
 		return {
-			positions: this.positions.slice(0, vertexCount * 3),
-			normals: this.normals.slice(0, vertexCount * 3),
-			uvs: this.uvs.slice(0, vertexCount * 2),
-			matMeta: this.matMeta.slice(0, vertexCount * 4),
-			indices: this.indices.slice(0, indexCount),
+			positions: this.positions.subarray(0, vertexCount * 3),
+			normals: this.normals.subarray(0, vertexCount * 3),
+			uvs: this.uvs.subarray(0, vertexCount * 2),
+			matMeta: this.matMeta.subarray(0, vertexCount * 4),
+			indices: this.indices.subarray(0, indexCount),
 			vertexCount,
 			triangleCount: indexCount / 3
 		};
@@ -107,8 +113,9 @@ export class IndustrialMeshWriter {
 
 	/** Writes the unit normal toward `outward`. Returns its winding, or 0 for a degenerate face. */
 	private orient(origin: Vertex, second: Vertex, third: Vertex, outward: Vec3, out: Vector3) {
-		roundedEdge(out, origin.position, second.position);
-		out.cross(roundedEdge(this.edge, origin.position, third.position));
+		setEdge(out, origin.position, second.position);
+		setEdge(this.edge, origin.position, third.position);
+		out.cross(this.edge);
 		const squared = out.lengthSq();
 		if (squared <= MIN_CROSS_SQUARED) return 0;
 		const winding = Math.sign(out.x * outward[0] + out.y * outward[1] + out.z * outward[2]);
@@ -116,30 +123,51 @@ export class IndustrialMeshWriter {
 		return winding;
 	}
 
-	/** Appends a convex fan of corners. */
-	private append(corners: readonly Vertex[], flat: Vector3, winding: number, paint: Paint): void {
+	/** Appends one face and returns the index of its first vertex. */
+	private appendTriangle(
+		first: Vertex,
+		second: Vertex,
+		third: Vertex,
+		flat: Vector3,
+		winding: number,
+		paint: Paint
+	): number {
 		const start = this.vertexCount;
-		this.reserve(start + corners.length);
-		const { positions, uvs, matMeta } = this;
-		for (const { position, uv, normal } of corners) {
-			const i = this.vertexCount++;
-			const direction = normal ? this.edge.fromArray(normal).normalize() : flat;
-			for (let axis = 0; axis < 3; axis++) positions[i * 3 + axis] = position[axis];
-			direction.toArray(this.normals, i * 3);
-			for (let axis = 0; axis < 2; axis++) uvs[i * 2 + axis] = uv[axis];
-			for (let channel = 0; channel < 4; channel++) matMeta[i * 4 + channel] = paint[channel];
-		}
-		for (let i = 2; i < corners.length; i++) {
-			this.indices[this.indexCount++] = start;
-			this.indices[this.indexCount++] = start + (winding > 0 ? i - 1 : i);
-			this.indices[this.indexCount++] = start + (winding > 0 ? i : i - 1);
-		}
+		// Reserving the fourth corner of a quad as well keeps the growth check outside its vertices.
+		if ((start + 4) * 3 > this.positions.length) this.grow(Math.max(128, (start + 4) * 2));
+		this.appendVertex(first, flat, paint);
+		this.appendVertex(second, flat, paint);
+		this.appendVertex(third, flat, paint);
+		this.appendIndices(start, start + 1, start + 2, winding);
+		return start;
 	}
 
-	/** Doubles full storage. A fan never has more than 1.5 indices per vertex. */
-	private reserve(vertices: number): void {
-		if (vertices * 3 <= this.positions.length) return;
-		const capacity = Math.max(128, vertices * 2);
+	private appendVertex({ position, uv, normal }: Vertex, flat: Vector3, paint: Paint): void {
+		const { positions, normals, uvs, matMeta } = this;
+		const direction = normal ? this.edge.fromArray(normal).normalize() : flat;
+		const i = this.vertexCount++;
+		positions[i * 3] = position[0];
+		positions[i * 3 + 1] = position[1];
+		positions[i * 3 + 2] = position[2];
+		normals[i * 3] = direction.x;
+		normals[i * 3 + 1] = direction.y;
+		normals[i * 3 + 2] = direction.z;
+		uvs[i * 2] = uv[0];
+		uvs[i * 2 + 1] = uv[1];
+		matMeta[i * 4] = paint[0];
+		matMeta[i * 4 + 1] = paint[1];
+		matMeta[i * 4 + 2] = paint[2];
+		matMeta[i * 4 + 3] = paint[3];
+	}
+
+	private appendIndices(first: number, second: number, third: number, winding: number): void {
+		this.indices[this.indexCount++] = first;
+		this.indices[this.indexCount++] = winding > 0 ? second : third;
+		this.indices[this.indexCount++] = winding > 0 ? third : second;
+	}
+
+	/** Moves all streams to a new vertex capacity. A quad has 1.5 indices per vertex. */
+	private grow(capacity: number): void {
 		this.positions = grown(this.positions, capacity * 3);
 		this.normals = grown(this.normals, capacity * 3);
 		this.uvs = grown(this.uvs, capacity * 2);
@@ -153,11 +181,13 @@ function codes<const Name extends string>(...names: readonly Name[]) {
 	return Object.freeze(Object.fromEntries(entries)) as Readonly<Record<Name, number>>;
 }
 
-/** Edge between two positions, rounded as the GPU reads them. */
-function roundedEdge(out: Vector3, start: Vec3, end: Vec3): Vector3 {
-	const { fround } = Math;
-	const [x, y, z] = [fround(end[0]), fround(end[1]), fround(end[2])];
-	return out.set(x - fround(start[0]), y - fround(start[1]), z - fround(start[2]));
+/** Sets the edge between two positions, rounded as the GPU reads them. */
+function setEdge(out: Vector3, start: Vec3, end: Vec3): void {
+	out.set(
+		Math.fround(end[0]) - Math.fround(start[0]),
+		Math.fround(end[1]) - Math.fround(start[1]),
+		Math.fround(end[2]) - Math.fround(start[2])
+	);
 }
 
 function grown<T extends Float32Array | Uint32Array>(data: T, size: number): T {

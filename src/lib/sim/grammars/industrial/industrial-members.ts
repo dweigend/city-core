@@ -74,14 +74,15 @@ export class IndustrialMembers {
 		if (rings.length < 2 || !rings.every((ring) => this.fits(ring))) return;
 		const centers = rings.map(center);
 		const face = (points: Points, inside: Vector3) =>
-			this.build.opaque.quad(quad(points), center(points).sub(inside).toArray(), paint);
+			this.build.opaque.quad(quad(points), sections.xyz(center(points).sub(inside)), paint);
 		face(rings[0], centers[1]);
 		face(rings[rings.length - 1], centers[rings.length - 2]);
-		for (const [i, upper] of rings.slice(1).entries()) {
-			const middle = centers[i].clone().lerp(centers[i + 1], 0.5);
-			for (const side of anchored ? [1, 2, 3] : [0, 1, 2, 3]) {
+		for (let i = 1; i < rings.length; i++) {
+			const [lower, upper] = [rings[i - 1], rings[i]];
+			const middle = centers[i - 1].clone().lerp(centers[i], 0.5);
+			for (let side = anchored ? 1 : 0; side < 4; side++) {
 				const next = (side + 1) % 4;
-				face([rings[i][side], rings[i][next], upper[next], upper[side]], middle);
+				face([lower[side], lower[next], upper[next], upper[side]], middle);
 			}
 		}
 	}
@@ -114,13 +115,19 @@ export class IndustrialMembers {
 }
 
 function center(points: Points): Vector3 {
-	return points.reduce((sum, point) => sum.add(point), new Vector3()).divideScalar(points.length);
+	const sum = new Vector3();
+	for (const point of points) sum.add(point);
+	return sum.divideScalar(points.length);
 }
 
 /** Vertices of a face with metric UVs from its first corner. */
 function quad([a, b, c, d]: Points): Quad {
-	const [width, height] = [a.distanceTo(b), a.distanceTo(d)];
-	const vertex = (point: Vector3, u: number, v: number) =>
-		({ position: point.toArray(), uv: [u, v] }) as const;
-	return [vertex(a, 0, 0), vertex(b, width, 0), vertex(c, width, height), vertex(d, 0, height)];
+	const width = a.distanceTo(b);
+	const height = a.distanceTo(d);
+	return [
+		{ position: sections.xyz(a), uv: [0, 0] },
+		{ position: sections.xyz(b), uv: [width, 0] },
+		{ position: sections.xyz(c), uv: [width, height] },
+		{ position: sections.xyz(d), uv: [0, height] }
+	];
 }

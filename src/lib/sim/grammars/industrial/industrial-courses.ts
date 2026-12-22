@@ -1,7 +1,7 @@
 /** Wall courses: one storey of one wall with its folds, panels, recesses and glass normals. */
 
 import { mitreOffset } from '../../envelope/ring-mitre.ts';
-import { dot, mix, type Ring, subtract, unit } from '../../grid/planar-geometry.ts';
+import { dot, type Ring, unit } from '../../grid/planar-geometry.ts';
 import type { Vec2, Vec3 } from '../../ports.ts';
 import { PAINTS, type Paint, type Quad, type Vertex } from './industrial-mesh.ts';
 import type { BuildContext, TierSite } from './industrial-tier-site.ts';
@@ -35,6 +35,7 @@ export class WallCourse {
 	readonly ground: boolean;
 	readonly cladding: Paint;
 
+	/** Frames one storey between its two boundaries and samples the folds inside it. */
 	constructor(
 		readonly site: TierSite,
 		readonly edge: number,
@@ -64,12 +65,16 @@ export class WallCourse {
 
 	/** Surface point, optionally recessed along the ring mitres. */
 	vertex(u: number, v: number, depth = 0, uv?: Vec2): Vertex {
-		const { site, edge } = this;
+		const { edge } = this;
+		const { tier } = this.site;
 		const y = this.bottom + this.height * v;
-		const ring = this.ring(v);
-		const corner = (i: number) => (depth ? insetCorner(ring, i, depth) : ring[i]);
-		const [x, z] = mix(corner(edge), corner(lattice.neighbors(ring, edge)[1]), u);
-		return { position: [x, y, z], uv: uv ?? wallUv(site.tier, edge, u, y) };
+		const ring = tier.section(y);
+		const next = (edge + 1) % ring.length;
+		const start = depth ? insetCorner(ring, edge, depth) : ring[edge];
+		const end = depth ? insetCorner(ring, next, depth) : ring[next];
+		const x = start[0] + (end[0] - start[0]) * u;
+		const z = start[1] + (end[1] - start[1]) * u;
+		return { position: [x, y, z], uv: uv ?? wallUv(tier, edge, u, y) };
 	}
 
 	/** Both ends of an interval and every fold between them. */
@@ -80,15 +85,22 @@ export class WallCourse {
 	/** Emits a solid strip, split at each fold. */
 	strip(across: Range, rise: Range, paint: Paint): void {
 		if (rise[1] <= rise[0] || across[1] <= across[0]) return;
-		const sections = this.sections(...rise).map((v) => [...across, v] as const);
-		for (const [i, upper] of sections.slice(1).entries()) this.panel(sections[i], upper, paint);
+		const [left, right] = across;
+		const heights = this.sections(rise[0], rise[1]);
+		for (let i = 1; i < heights.length; i++) {
+			this.panel([left, right, heights[i - 1]], [left, right, heights[i]], paint);
+		}
 	}
 
 	/** Emits one planar exterior patch. */
 	panel(lower: WallSection, upper: WallSection, paint: Paint): void {
-		const [a, b] = [0, 1].map((side) => this.vertex(lower[side], lower[2]));
-		const [d, c] = [0, 1].map((side) => this.vertex(upper[side], upper[2]));
-		shellQuad(this.site.build, [a, b, c, d], this.outward, paint);
+		const corners = [
+			this.vertex(lower[0], lower[2]),
+			this.vertex(lower[1], lower[2]),
+			this.vertex(upper[1], upper[2]),
+			this.vertex(upper[0], upper[2])
+		] as const;
+		shellQuad(this.site.build, corners, this.outward, paint);
 	}
 
 	/** Mean of both faces on every soft fold, linear between. Undefined without soft folds. */
@@ -96,15 +108,16 @@ export class WallCourse {
 		const { site, edge, bottom, height } = this;
 		const { reference, levels } = site.tier;
 		const own = site.tier.normal(edge);
-		const around = lattice.neighbors(reference, edge);
-		const sides = around.map((side) => softMean(own, site.tier.normal(side)));
+		const [previous, next] = lattice.neighbors(reference, edge);
+		const start = softMean(own, site.tier.normal(previous));
+		const end = softMean(own, site.tier.normal(next));
 		const pitches = wallPitches(site.tier, edge);
-		if (sides.every((side) => side === own) && new Set(pitches).size < 2) return;
+		const flatRise = pitches.every((pitch) => pitch === pitches[0]);
+		if (start === own && end === own && flatRise) return;
 		return (u, v) => {
-			const [x, z] = mix(sides[0], sides[1], u);
-			const [upper, share] = lattice.locate(levels, bottom + height * v);
-			const [low, high] = pitches.length ? pitches.slice(2 * upper - 2, 2 * upper) : [0, 0];
-			const pitch = low + (high - low) * share;
+			const x = start[0] + (end[0] - start[0]) * u;
+			const z = start[1] + (end[1] - start[1]) * u;
+			const pitch = pitchAt(levels, pitches, bottom + height * v);
 			const flat = Math.cos(pitch) / Math.hypot(x, z);
 			return [x * flat, Math.sin(pitch), z * flat];
 		};
@@ -123,19 +136,19 @@ export function shellQuad(build: BuildContext, corners: Quad, outward: Vec3, pai
 }
 
 /** Flips a unit direction for a face seen from the reverse side. */
-export function opposite([x, y, z]: Vec3): Vec3 {
+function opposite([x, y, z]: Vec3): Vec3 {
 	return [-x, -y, -z];
 }
 
 /** Offsets one corner inward, limiting the travel of reflex mitres on short neighboring edges. */
 export function insetCorner(ring: Ring, corner: number, depth: number): Vec2 {
-	const corners = lattice.remember(recentInsets, ring, () => []);
-	if (corners[corner]?.depth === depth) return corners[corner].point;
-	const [before, after] = [lattice.neighbors(ring, corner)[0], corner];
-	const shorter = Math.min(lattice.edgeWidth(ring, before), lattice.edgeWidth(ring, after));
+	const known = recentInsets.get(ring)?.[corner];
+	if (known?.depth === depth) return known.point;
+	const before = (corner + ring.length - 1) % ring.length;
+	const shorter = Math.min(lattice.edgeWidth(ring, before), lattice.edgeWidth(ring, corner));
 	const reach = lattice.isReflex(ring, corner) ? Math.min(depth, RECESS.maxShare * shorter) : depth;
 	const point = mitreOffset(ring, corner, -reach);
-	corners[corner] = { depth, point };
+	lattice.remember(recentInsets, ring, () => [])[corner] = { depth, point };
 	return point;
 }
 
@@ -160,11 +173,12 @@ export function fitRecess(ring: Ring, edge: number, bays: number, center: number
 
 /** Travel of both inset corners toward the middle of the edge in meters. */
 function cornerDrift(ring: Ring, edge: number, depth: number): Range {
-	const [, next] = lattice.neighbors(ring, edge);
-	const along = unit(subtract(ring[next], ring[edge]));
-	const start = subtract(insetCorner(ring, edge, depth), ring[edge]);
-	const end = subtract(ring[next], insetCorner(ring, next, depth));
-	return [dot(start, along), dot(end, along)];
+	const next = (edge + 1) % ring.length;
+	const [a, b] = [ring[edge], ring[next]];
+	const face = Math.max(lattice.edgeWidth(ring, edge), 1e-6);
+	const [x, z] = [(b[0] - a[0]) / face, (b[1] - a[1]) / face];
+	const [start, end] = [insetCorner(ring, edge, depth), insetCorner(ring, next, depth)];
+	return [(start[0] - a[0]) * x + (start[1] - a[1]) * z, (b[0] - end[0]) * x + (b[1] - end[1]) * z];
 }
 
 /** Upward pitch of the wall normal in radians at both ends of every profile segment. */
@@ -177,6 +191,14 @@ function wallPitches(tier: lattice.TierLattice, edge: number): number[] {
 	const blend = (pitch: number, neighbor = pitch) =>
 		Math.abs(pitch - neighbor) < SOFT_FOLD ? (pitch + neighbor) / 2 : pitch;
 	return faces.flatMap((pitch, i) => [blend(pitch, faces[i - 1]), blend(pitch, faces[i + 1])]);
+}
+
+/** Pitch at elevation `y`, linear within its profile segment. */
+function pitchAt(levels: readonly number[], pitches: readonly number[], y: number): number {
+	if (!pitches.length) return 0;
+	const [upper, share] = lattice.locate(levels, y);
+	const low = pitches[2 * upper - 2];
+	return low + (pitches[2 * upper - 1] - low) * share;
 }
 
 /** Mean direction of two faces that meet in a soft fold, otherwise the first face unchanged. */

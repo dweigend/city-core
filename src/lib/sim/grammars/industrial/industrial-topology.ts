@@ -6,7 +6,7 @@ import type { EdgeRole, TierVolume } from '../../envelope/envelope-volume.ts';
 import { edgeNormal, ringMeanRadius } from '../../envelope/ring-mitre.ts';
 import { azimuthToOrientation, normalAzimuthDeg } from '../../envelope/scope-frame.ts';
 import * as profiles from '../../envelope/volume-profile.ts';
-import { distance, edges, type Ring, turn } from '../../grid/planar-geometry.ts';
+import { distance, type Ring, turn } from '../../grid/planar-geometry.ts';
 import type { Vec2 } from '../../ports.ts';
 import type { FacadeLod } from '../facade/facade-types.ts';
 
@@ -21,7 +21,7 @@ const MIN_STOREY = { base: 2, top: 1 } as const;
 /** Largest section and side counts of a distant profile. */
 const DISTANT = { sections: 20, sides: 24 } as const;
 
-const widthsByRing = new WeakMap<Ring, readonly number[]>();
+const widthsByRing = new WeakMap<Ring, Float64Array>();
 
 /** Sections, wall roles and storeys of one normalized Envelope tier. */
 export class TierLattice {
@@ -68,7 +68,11 @@ export class TierLattice {
 	/** Section at `y`, shared by walls, reveals and anchors at the same elevation. */
 	section(y: number): Ring {
 		if (this.profile.length === 1) return this.reference;
-		return remember(this.sections, y, () => profiles.sampleProfileRing(this.profile, y));
+		const known = this.sections.get(y);
+		if (known) return known;
+		const ring = profiles.sampleProfileRing(this.profile, y);
+		this.sections.set(y, ring);
+		return ring;
 	}
 
 	/** Mean distance of a wall from the world origin along its normal, at every profile station. */
@@ -152,9 +156,15 @@ export function neighbors({ length }: Ring, i: number): [previous: number, next:
 	return [(i + length - 1) % length, (i + 1) % length];
 }
 
-/** Length of one edge of an immutable section in meters. */
+/** Length of one edge of an immutable section in meters, measured on first use. */
 export function edgeWidth(ring: Ring, edge: number): number {
-	return remember(widthsByRing, ring, () => edges(ring).map(([a, b]) => distance(a, b)))[edge];
+	let widths = widthsByRing.get(ring);
+	if (!widths) {
+		widths = new Float64Array(ring.length);
+		widthsByRing.set(ring, widths);
+	}
+	widths[edge] ||= distance(ring[(edge + 1) % ring.length], ring[edge]);
+	return widths[edge];
 }
 
 /** Whether the ring turns inward at a corner. */
@@ -165,9 +175,10 @@ export function isReflex(ring: Ring, corner: number): boolean {
 
 /** Upper index of the segment of ascending stations around `y`, and the share of `y` in it. */
 export function locate(stations: readonly number[], y: number): [upper: number, share: number] {
-	const above = stations.findIndex((station, i) => i > 0 && station >= y);
-	const upper = above < 0 ? stations.length - 1 : above;
-	const [from, to] = [stations[upper - 1], stations[upper]];
+	let upper = 1;
+	while (upper < stations.length - 1 && stations[upper] < y) upper++;
+	const from = stations[upper - 1];
+	const to = stations[upper];
 	return [upper, to > from ? Math.min(1, Math.max(0, (y - from) / (to - from))) : 0];
 }
 
@@ -180,9 +191,14 @@ function storeyElevations(bottom: number, top: number, [datum, pitch]: Range): n
 	const distant = (lowest - datum) / step > Number.MAX_SAFE_INTEGER - MAX_STOREYS;
 	const origin = distant ? bottom - (bottom % step) + (datum % step) - 2 * step : datum;
 	const first = Math.max(0, Math.ceil((lowest - origin) / step - 1e-9));
-	const floors = range(MAX_STOREYS - 1).map((i) => origin + (first + i) * step);
-	const inside = floors.filter((y) => y > bottom && y <= highest + 1e-9 && y < top);
-	return [bottom, ...new Set(inside), top];
+	const elevations = [bottom];
+	for (let i = 0; i < MAX_STOREYS - 1; i++) {
+		const y = origin + (first + i) * step;
+		if (y > highest + 1e-9 || y >= top) break;
+		if (y > elevations[elevations.length - 1]) elevations.push(y);
+	}
+	elevations.push(top);
+	return elevations;
 }
 
 /** Thins the stations and sides of a dense profile that is only seen from afar. */

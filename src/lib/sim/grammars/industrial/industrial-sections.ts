@@ -3,7 +3,7 @@
 import { Vector3 } from 'three/src/math/Vector3.js';
 import { edgeNormal, mitreOffset } from '../../envelope/ring-mitre.ts';
 import type { Ring } from '../../grid/planar-geometry.ts';
-import type { Vec2 } from '../../ports.ts';
+import type { Vec2, Vec3 } from '../../ports.ts';
 import * as lattice from './industrial-topology.ts';
 
 type Range = lattice.Range;
@@ -120,6 +120,11 @@ export function setBack([start, end]: RunJoints, distance: number): RunJoints {
 /** Converts an XZ point and an elevation to a working vector. */
 export function atHeight([x, z]: Vec2, y: number): Vector3 {
 	return new Vector3(x, y, z);
+}
+
+/** Coordinates of a point as a packed literal, unlike the sparse `Vector3.toArray()`. */
+export function xyz({ x, y, z }: Vector3): Vec3 {
+	return [x, y, z];
 }
 
 /** Copy of a point moved `distance` meters along a unit direction. */

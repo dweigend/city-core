@@ -9,7 +9,7 @@ import type { FacadeLod } from '../facade/facade-types.ts';
 import { type IndustrialMeshWriter, PAINTS } from './industrial-mesh.ts';
 import type { IndustrialParams } from './industrial-params.ts';
 import { DOWNWARD, emitDeck } from './industrial-roof.ts';
-import { atHeight, type PartyClearance, partyClearance } from './industrial-sections.ts';
+import { atHeight, type PartyClearance, partyClearance, xyz } from './industrial-sections.ts';
 import * as lattice from './industrial-topology.ts';
 
 type Range = lattice.Range;
@@ -84,12 +84,12 @@ export function emitCrownCap(mesh: IndustrialMeshWriter, tier: TierLattice, apex
 		const climb = peak.clone().sub(start);
 		const along = climb.dot(tangent);
 		const slant = climb.addScaledVector(tangent, -along).length();
-		const at = (point: Vector3, ...uv: Vec2) => ({ position: point.toArray(), uv });
-		const [lower, upper] = [at(start, 0, 0), at(end, width, 0)];
-		const foot = at(atHeight(a, topY), 0, -CAP.fascia);
-		const head = at(atHeight(b, topY), width, -CAP.fascia);
+		const at = (point: Vector3, uv: Vec2) => ({ position: xyz(point), uv });
+		const [lower, upper] = [at(start, [0, 0]), at(end, [width, 0])];
+		const foot = at(atHeight(a, topY), [0, -CAP.fascia]);
+		const head = at(atHeight(b, topY), [width, -CAP.fascia]);
 		mesh.quad([foot, head, upper, lower], outward, PAINTS.cap);
-		const tip = at(peak, along, slant);
+		const tip = at(peak, [along, slant]);
 		mesh.quad([lower, upper, tip, tip], outward, PAINTS.cap);
 	}
 }
