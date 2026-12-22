@@ -3,6 +3,7 @@
 import { Vector3 } from 'three/src/math/Vector3.js';
 import type { TierComponents } from './industrial-bands.ts';
 import { type WallCourse, wallVertex } from './industrial-courses.ts';
+import { INDUSTRIAL_DETAIL } from './industrial-detail.ts';
 import { isGround, type OpeningPlan, paneHalfWidth, slantToV } from './industrial-opening-plan.ts';
 import type { IndustrialParams } from './industrial-params.ts';
 import { section, UP_VECTOR } from './industrial-sections.ts';
@@ -43,7 +44,7 @@ function emitCanopy(
 	if (width < span || !occupancy.claimBands(tier.volume.tierIndex, course.edge, [band])) return;
 	const slab = [width, CANOPY_DEPTH] as const;
 	members.box(wall.point(center), wall.point(center, reach), wall.tangent, slab, 'trim', 'slab');
-	if (members.lod !== 0 || anchorY < y + 0.25) return;
+	if (members.detail < INDUSTRIAL_DETAIL.fittings || anchorY < y + 0.25) return;
 	const anchor = section(tier, course.edge, anchorY);
 	const margin = Math.min(0.5, 0.08 / anchor.width);
 	for (const sign of [-1, 1]) {

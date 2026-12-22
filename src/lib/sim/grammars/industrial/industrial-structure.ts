@@ -3,6 +3,7 @@
 import { edgeNormal } from '../../envelope/ring-mitre.ts';
 import type { Vec2 } from '../../ports.ts';
 import { bandCorners, runJoint, type TierComponents } from './industrial-bands.ts';
+import { INDUSTRIAL_DETAIL } from './industrial-detail.ts';
 import { emitDiagrid } from './industrial-diagrid.ts';
 import type { IndustrialParams } from './industrial-params.ts';
 import { section } from './industrial-sections.ts';
@@ -36,11 +37,14 @@ export function emitStructure(context: TierComponents, params: IndustrialParams)
 					tier.profile.map(({ y }) => y),
 					tier.storeys
 				);
+	// The diagrid is the primary structure of its design, so every detail level keeps it.
+	const diagrid = params.structure === 'diagrid';
+	const emitSecondary = diagrid ? emitDiagrid : emitMullions;
+	const secondary = diagrid ? members.lod === 0 : members.detail >= INDUSTRIAL_DETAIL.subdivision;
 	for (const [edge, role] of tier.edgeRoles.entries()) {
 		emitCornerRib(context, edge, levels, spec);
 		if (role === 'party') continue;
-		const emitSecondary = params.structure === 'diagrid' ? emitDiagrid : emitMullions;
-		if (members.lod === 0) emitSecondary(context, edge, levels, spec, params.bayWidth);
+		if (secondary) emitSecondary(context, edge, levels, spec, params.bayWidth);
 		emitBelts(context, edge, spec);
 	}
 }

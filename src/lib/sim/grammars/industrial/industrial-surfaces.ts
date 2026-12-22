@@ -88,6 +88,8 @@ export const SurfaceMeta = Object.freeze({
 /** Writers, interior visibility and roof cover for one facade build. */
 export interface HullStreams {
 	readonly lod: FacadeLod;
+	/** Detail tier of the build, see `INDUSTRIAL_DETAIL`. */
+	readonly detail: number;
 	/** Tiers that can cover a roof. Omitted for a crown, whose flat top carries no parapet. */
 	readonly cover?: BuildingLattice;
 	readonly opaque: IndustrialMeshWriter;

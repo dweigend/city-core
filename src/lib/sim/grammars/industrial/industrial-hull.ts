@@ -1,6 +1,7 @@
 /** Plans occupied courses, emits their openings and counts the dressed facade. */
 
 import { type WallCourse, wallCourse } from './industrial-courses.ts';
+import { INDUSTRIAL_DETAIL } from './industrial-detail.ts';
 import { emitFlatWall } from './industrial-flat-wall.ts';
 import type { SurfaceOccupancy } from './industrial-occupancy.ts';
 import { isAttic, isGround, type OpeningPlan, planOpening } from './industrial-opening-plan.ts';
@@ -44,7 +45,7 @@ export function emitHull(
 ): HullCounts {
 	const counts = { walls: 0, bays: 0, floors: 0, openings: 0 };
 	const deferred: CoursePlan[] = [];
-	const louvers = streams.lod === 0 && params.louvers;
+	const louvers = params.louvers && streams.detail >= INDUSTRIAL_DETAIL.fixtures;
 	let highestGlass = -Infinity;
 	function emit(course: WallCourse): void {
 		const openings = planBays(course, occupancy, params);

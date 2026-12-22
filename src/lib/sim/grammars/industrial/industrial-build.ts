@@ -10,6 +10,7 @@ import type {
 import { emitOpeningDetail } from './industrial-appendages.ts';
 import { emitCatwalk } from './industrial-catwalk.ts';
 import { emitCrownCap, planCrown } from './industrial-crown.ts';
+import { detailTier } from './industrial-detail.ts';
 import { emitHortonLegs } from './industrial-horton-legs.ts';
 import { emitHull } from './industrial-hull.ts';
 import { emitInteriorFloors } from './industrial-interior.ts';
@@ -45,9 +46,10 @@ const CROWN_DETAILS = {
 // Only the live volume retains its meshes. The global LRU holds weak eviction handles.
 const MAX_REUSE_BYTES = 48 * 1024 * 1024;
 const MAX_VARIANTS = 128;
+// The key holds the detail tier instead of `detailLevel`, so a dragged slider reuses its meshes.
 const geometryKeys = (
 	Object.keys(INDUSTRIAL_SCHEMA.parameters) as (keyof IndustrialParams)[]
-).filter((key) => INDUSTRIAL_SCHEMA.parameters[key].cadence !== 'uniform');
+).filter((key) => key !== 'detailLevel' && INDUSTRIAL_SCHEMA.parameters[key].cadence !== 'uniform');
 
 interface Eviction {
 	readonly owner: WeakRef<Variants>;
@@ -72,7 +74,7 @@ export function buildIndustrial(
 		variants = new Map();
 		variantsByVolume.set(volume, variants);
 	}
-	let key = `${lod}/${floorHeight}/${datum}`;
+	let key = `${lod}/${detailTier(params.detailLevel, lod)}/${floorHeight}/${datum}`;
 	for (const name of geometryKeys) key += `/${params[name]}`;
 	const previous = variants.get(key);
 	if (previous) {
@@ -88,6 +90,7 @@ export function buildIndustrial(
 function assemble(envelope: Envelope, params: IndustrialParams, lod: FacadeLod): FacadeMesh {
 	const streams = {
 		lod,
+		detail: detailTier(params.detailLevel, lod),
 		opaque: new IndustrialMeshWriter(lod === 2 ? 128 : 2048),
 		glass: new IndustrialMeshWriter(),
 		interior: lod === 0 && params.glass !== 'parallax'
@@ -127,7 +130,7 @@ function emitBuilding(
 	const occupancy = new SurfaceOccupancy(lattice);
 	const contexts = lattice.tiers.map((tier) => {
 		const allowed = partyClearance(tier, parentClearance);
-		const members = new IndustrialMembers(streams.opaque, streams.lod, allowed);
+		const members = new IndustrialMembers(streams.opaque, streams, allowed);
 		return { tier, occupancy, members };
 	});
 	const ascending = [...contexts].sort((a, b) => a.tier.volume.topY - b.tier.volume.topY);

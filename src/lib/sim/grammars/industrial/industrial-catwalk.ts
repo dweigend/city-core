@@ -10,6 +10,7 @@ import {
 	runJoint,
 	type TierComponents
 } from './industrial-bands.ts';
+import { INDUSTRIAL_DETAIL } from './industrial-detail.ts';
 import type { IndustrialMembers } from './industrial-members.ts';
 import type { IndustrialParams } from './industrial-params.ts';
 import {
@@ -59,7 +60,7 @@ export function emitCatwalk(
 		const bays = bayCount(edgeWidth(tier.reference, edge), bayWidth);
 		bandSlab(members, wall, [BACK, REACH], DECK, joint, 'metal');
 		emitBrackets(context, wall, joint, groupedBays(bays, wall.width, MIN_BRACKET_FIELD));
-		if (members.lod !== 0) continue;
+		if (members.detail < INDUSTRIAL_DETAIL.fixtures) continue;
 		const perBay = Math.max(1, Math.round(wall.width / bays / POST_PITCH));
 		emitRails(members, wall, joint);
 		emitRailPosts(members, wall, joint, bays * perBay);

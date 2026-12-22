@@ -3,6 +3,7 @@
 import type { Vector3 } from 'three/src/math/Vector3.js';
 import { mitreOffset } from '../../envelope/ring-mitre.ts';
 import { bandSlab, runJoint, type TierComponents } from './industrial-bands.ts';
+import { INDUSTRIAL_DETAIL } from './industrial-detail.ts';
 import type { IndustrialMembers } from './industrial-members.ts';
 import { atHeight, section, UP, type WallEdge } from './industrial-sections.ts';
 import type { IndustrialTone } from './industrial-surfaces.ts';
@@ -113,24 +114,25 @@ function emitBay(context: TierComponents, run: RingRun, bay: RingBay): void {
 		spans.push([lower.map((node) => node.clone().setY(foot)), lower]);
 	}
 	const corners = sharedEnds(walls[0], connects);
+	const subdivided = members.detail >= INDUSTRIAL_DETAIL.subdivision;
 	for (const [bottom, top] of spans) {
 		if (corners[0]) cornerPost(context, run, edge, [bottom[0].y, top[0].y]);
-		for (const i of postNodes(bay.panels, corners, members.lod === 0)) {
+		for (const i of postNodes(bay.panels, corners, subdivided)) {
 			framePost(members, bottom[i], top[i], outward, TRUSS, tone);
 		}
 	}
-	if (members.lod === 0) frameWebs(members, lower, upper, outward, TRUSS, tone);
+	if (subdivided) frameWebs(members, lower, upper, outward, TRUSS, tone);
 }
 
-/** Node indices with a post of their own: open ends, plus the inner nodes in the near view. */
+/** Node indices with a post of their own: open ends, plus the inner nodes of a subdivided frame. */
 function postNodes(
 	panels: number,
 	corners: readonly [boolean, boolean],
-	near: boolean
+	subdivided: boolean
 ): readonly number[] {
 	return Array.from({ length: panels + 1 }, (_, i) => i).filter((i) => {
 		if (i === 0) return !corners[0];
-		return i === panels ? !corners[1] : near;
+		return i === panels ? !corners[1] : subdivided;
 	});
 }
 

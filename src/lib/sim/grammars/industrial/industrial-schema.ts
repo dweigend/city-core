@@ -35,7 +35,8 @@ export const INDUSTRIAL_SCHEMA = Object.freeze({
 		catwalk: choiceParam('Catwalk', OPTIONS.catwalk, 'geometry'),
 		canopy: booleanParam('Canopy', 'geometry'),
 		louvers: booleanParam('Louvers', 'geometry'),
-		crown: choiceParam('Crown', OPTIONS.crown, 'layout')
+		crown: choiceParam('Crown', OPTIONS.crown, 'layout'),
+		detailLevel: numberParam('Detail level', [0, 1], 'geometry')
 	} satisfies Record<keyof IndustrialParams, FacadeParameterDescriptor>)
 }) satisfies GrammarSchema<IndustrialParams>;
 

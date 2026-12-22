@@ -107,7 +107,8 @@ export function sampleIndustrial(roll: number): IndustrialParams {
 			INDUSTRIAL_OPTIONS[hero].filter((mode) => mode !== 'off')
 		),
 		canopy: pick('canopy', [true, false]),
-		louvers: pick('louvers', [true, false, false])
+		louvers: pick('louvers', [true, false, false]),
+		detailLevel: 1
 	};
 }
 

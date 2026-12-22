@@ -4,6 +4,7 @@ import type { Vector3 } from 'three/src/math/Vector3.js';
 import type { TierComponents } from './industrial-bands.ts';
 import { emitChimney } from './industrial-chimney.ts';
 import { emitCoreTower } from './industrial-core-tower.ts';
+import { INDUSTRIAL_DETAIL } from './industrial-detail.ts';
 import type { IndustrialParams } from './industrial-params.ts';
 import { section } from './industrial-sections.ts';
 import { type ShaftMode, type ShaftSite, shaftSites } from './industrial-shaft-site.ts';
@@ -105,7 +106,8 @@ function emitSilos(
 		const axis = [foot, foot.clone().setY(top)] as const;
 		members.drum(axis, shell, 'wall');
 		members.drum(axis, cone, 'roof', INDUSTRIAL_FINISH.roof);
-		if (members.lod === 0) members.drum(axis, skirt, 'metal', INDUSTRIAL_FINISH.steel);
+		if (members.detail < INDUSTRIAL_DETAIL.fittings) continue;
+		members.drum(axis, skirt, 'metal', INDUSTRIAL_FINISH.steel);
 	}
 }
 

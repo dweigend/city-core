@@ -32,14 +32,27 @@ const DRUM_SEGMENTS = [16, 8, 4] as const;
 /** Largest elbow turn in radians between two sections per LOD. */
 const ARC_STEPS = [Math.PI / 6, Math.PI / 2, Math.PI] as const;
 
+/** Distance and ornament level of one build. */
+interface MemberDetail {
+	readonly lod: FacadeLod;
+	/** Detail tier, see `INDUSTRIAL_DETAIL`. */
+	readonly detail: number;
+}
+
 /** Writes member geometry and rejects sections crossing the tier's party planes. */
 export class IndustrialMembers {
-	/** Targets the opaque stream at the requested detail level. */
+	readonly lod: FacadeLod;
+	readonly detail: number;
+
+	/** Targets the opaque stream at the requested levels. */
 	constructor(
 		private readonly mesh: IndustrialMeshWriter,
-		readonly lod: FacadeLod,
+		{ lod, detail }: MemberDetail,
 		private readonly allowed: (point: Vector3) => boolean
-	) {}
+	) {
+		this.lod = lod;
+		this.detail = detail;
+	}
 
 	/** Tests the complete extent of a proposed member or component footprint. */
 	fits(points: Ring): boolean {

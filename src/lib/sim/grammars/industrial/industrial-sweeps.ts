@@ -2,6 +2,7 @@
 
 import { Vector3 } from 'three/src/math/Vector3.js';
 import { edgeNormal, mitreOffset } from '../../envelope/ring-mitre.ts';
+import { INDUSTRIAL_DETAIL } from './industrial-detail.ts';
 import type { IndustrialMembers } from './industrial-members.ts';
 import { atHeight, section, UP } from './industrial-sections.ts';
 import type { IndustrialTone } from './industrial-surfaces.ts';
@@ -166,7 +167,7 @@ function chevron(
 	web(right, apex.clone().addScaledVector(shift, half));
 }
 
-/** A closed flush frame between two chord lines, with evenly spaced posts and symmetric webs. */
+/** A closed flush frame between two chord lines; a subdivided one adds inner posts and webs. */
 export function flushFrame(
 	members: IndustrialMembers,
 	lower: readonly [Vector3, Vector3],
@@ -181,9 +182,10 @@ export function flushFrame(
 	const top = nodes(upper);
 	frameChord(members, lower, side, spec, tone);
 	frameChord(members, upper, side, spec, tone);
-	const posts = members.lod === 0 ? bottom.keys() : [0, panels];
+	const subdivided = members.detail >= INDUSTRIAL_DETAIL.subdivision;
+	const posts = subdivided ? bottom.keys() : [0, panels];
 	for (const i of posts) framePost(members, bottom[i], top[i], side, spec, tone);
-	if (members.lod === 0) frameWebs(members, bottom, top, side, spec, tone);
+	if (subdivided) frameWebs(members, bottom, top, side, spec, tone);
 }
 
 function normal(ring: TierLattice['reference'], edge: number, tier: TierLattice): Vector3 {

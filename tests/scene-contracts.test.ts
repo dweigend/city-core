@@ -109,3 +109,13 @@ test('picked recipes rebuild the plan they describe', () => {
 		recipes.resolve({ construction: 'own' }, options)
 	);
 });
+
+test('a lower industrial detail level thins the near view only', () => {
+	const house = new Envelope({ volume, ...grammars.industrial.resolve('ruhr-foundry') });
+	const triangles = (detailLevel: number, lod: 0 | 2) =>
+		grammars.industrial.build(house, { lod, params: { ...house.params, detailLevel } }).stats
+			.triangles;
+	const near = [1, 0.7, 0.45, 0.1].map((level) => triangles(level, 0));
+	expect(near).toEqual([...new Set(near)].sort((a, b) => b - a));
+	expect(triangles(0, 2)).toBe(triangles(1, 2));
+});

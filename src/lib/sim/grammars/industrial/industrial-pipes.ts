@@ -1,6 +1,7 @@
 /** Routes risers up a pier axis, detours them around galleries and wraps manifold headers. */
 
 import { claimRun, preferredLevels, type TierComponents } from './industrial-bands.ts';
+import { INDUSTRIAL_DETAIL } from './industrial-detail.ts';
 import { type EdgeSpan, type SurfaceBand, spansOverlap } from './industrial-occupancy.ts';
 import { entranceSpan } from './industrial-opening-rules.ts';
 import type { IndustrialParams } from './industrial-params.ts';
@@ -124,12 +125,13 @@ function emitRisers(
 	const last = others.pop() ?? [first[0].clone().setY(tier.volume.bottomY)];
 	members.pipeRun([...[...first].reverse(), ...last], radius);
 	for (const middle of others) members.pipeRun(middle, radius);
+	const fitted = members.detail >= INDUSTRIAL_DETAIL.fittings;
 	for (const points of risers) {
 		const tip = points[points.length - 1];
 		members.pipe(tip, tip.clone().addScaledVector(UP, 0.28), radius * 1.18, 'metal', 'cone');
-		if (members.lod === 0) emitFlanges(members, points, radius);
+		if (fitted) emitFlanges(members, points, radius);
 	}
-	if (members.lod === 0) emitClips({ tier, members }, edge, axes, stops, radius);
+	if (fitted) emitClips({ tier, members }, edge, axes, stops, radius);
 }
 
 function emitManifold(context: TierComponents): void {

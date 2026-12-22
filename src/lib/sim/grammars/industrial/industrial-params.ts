@@ -51,6 +51,8 @@ export interface IndustrialParams extends FacadeAppearance, Choices {
 	readonly canopy: boolean;
 	/** Ventilation infill on the highest glazed course. */
 	readonly louvers: boolean;
+	/** Near-view ornament in [0, 1], reduced in steps below 0.85, 0.6 and 0.35. */
+	readonly detailLevel: number;
 }
 
 /** Default foundry design. */
@@ -69,5 +71,6 @@ export const INDUSTRIAL_DEFAULTS: IndustrialParams = Object.freeze({
 	catwalk: 'lower',
 	canopy: true,
 	louvers: false,
-	crown: 'auto'
+	crown: 'auto',
+	detailLevel: 1
 });
