@@ -35,8 +35,8 @@ Layers, in dependency order: Scene → Terrain → Grid → Space → content (h
 4. **A4 Changes flow up.** `terrain.setValues()` re-derives grid, space and houses, never the other way.
 5. **A5 Simulation and rendering are separate.** Simulations return data; the GPU only reads it.
 6. **A6 Randomness hangs on stable keys.** Every thing derives its seed from parent seed, kind and stable key or `name` (never runtime `id`).
-7. **A7 Truth on the CPU, appearance on the GPU.** Anything `tick`, `toJSON`, collision or pathfinding needs is computed on the CPU. The GPU never feeds back (no readback) and only computes what can be rebuilt from CPU data.
-8. **A8 Every parameter has a cadence.** Structure values rebuild CPU data and upload buffers; uniform values change a shader input live.
+7. **A7 Simulation owns truth.** Everything `tick`, `toJSON`, collision or pathfinding needs is reproducible headlessly from inputs, without a GPU. The renderer may generate, place, cull and evolve GPU data freely, as long as it can be rebuilt from those inputs. Asynchronous readback is allowed for picking and diagnostics, but the simulation never depends on it.
+8. **A8 Every parameter has a cadence.** Structure values rebuild their data once, on the CPU or in a compute pass; uniform values change a shader input live.
 9. **A9 Shapes work in a local frame.** A shape operates in the (u, v, w) ∈ [0, 1]³ frame of its cell or body, never in world coordinates.
 
 ## Boundary to three.js

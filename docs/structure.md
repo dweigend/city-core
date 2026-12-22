@@ -80,7 +80,7 @@ city-core/
 - `sun-shadow-window.ts` fits the sun's shadow camera to the visible casters. Once they outgrow 260 m, the window follows the camera in whole texels.
 - `renderer-stage.ts` builds the backend, canvas mount, scene, lighting and fallback ground for `city-renderer.ts`. Static facade viewers can reuse the sun shadow map. The overlay reports changes to geometry, placement proxies and visibility.
 - **Belongs here:** `CityRenderer`, three.js `Scene`/meshes/lights/buffers, one `InstancedMesh` per kind, TSL shader nodes. Reads data from `sim/` and draws it.
-- **Must NOT go here:** simulation truth/state, `tick`/`toJSON`/collision logic, GPU-to-CPU readback, Svelte/UI code, CodeMirror, `lil-gui`, `Stats`, or imports from `preview/` or `experiments/`.
+- **Must NOT go here:** simulation truth/state, `tick`/`toJSON`/collision logic, readback the simulation depends on (A7), Svelte/UI code, CodeMirror, `lil-gui`, `Stats`, or imports from `preview/` or `experiments/`.
 
 ### `src/lib/index.ts` — Public library entry point
 - **Belongs here:** clean re-exports of the public classes, functions, and types of `city-core`.

@@ -20,7 +20,7 @@ pre { margin: 0; white-space: pre-wrap; }
 <li><b>Only what three.js does not have.</b> A function goes into this list only if three.js does not provide it explicitly and it cannot be written in a few three.js/TSL lines (triage T1 and T2 in city-core <code>AGENTS.md</code>).</li>
 <li><b>Only with a user.</b> Port a row only when a demo or module needs it now (T0). Everything else stays a candidate.</li>
 <li><b>Port, never depend.</b> A foreign function is ported into city-reference (one function per file, type check), then copied into city-core. No npm dependency (T5).</li>
-<li><b>Truth on the CPU.</b> Functions that run on the GPU are appearance only and never feed back into simulation state (A7).</li>
+<li><b>Simulation owns truth.</b> Everything the simulation needs is reproducible headlessly, without a GPU. GPU data can be rebuilt from the same inputs and never feeds back into simulation state (A7).</li>
 </ol>
 
 <h2>Already in three.js or a few lines</h2>
