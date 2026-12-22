@@ -1,13 +1,6 @@
 /** One facade-grammar draw per Envelope: retained opaque and glass streams plus live shading (A8). */
 
-import {
-	Box3,
-	type BufferGeometry,
-	Group,
-	type LineBasicNodeMaterial,
-	LineSegments,
-	type Scene
-} from 'three/webgpu';
+import * as THREE from 'three/webgpu';
 import type { Envelope } from '../sim/envelope/envelope.ts';
 import type { EnvelopeAttributes, Scope } from '../sim/envelope/envelope-scope.ts';
 import { type FacadeGrammar, type FacadeLod, grammars } from '../sim/grammars/index.ts';
@@ -20,10 +13,9 @@ import { HistoricShading } from './facades/historic-material.ts';
 import { IndustrialShading } from './facades/industrial-material.ts';
 
 /** Guide line materials shared with the discrete Envelope draws. */
-export interface FacadeLineMaterials {
-	readonly wire: LineBasicNodeMaterial;
-	readonly axis: LineBasicNodeMaterial;
-}
+export type FacadeLineMaterials = Readonly<Record<'wire' | 'axis', THREE.LineBasicNodeMaterial>>;
+/** Builders of the scope guides that use these materials. */
+const GUIDES = { wire: buildWireGeometry, axis: buildAxisGeometry } as const;
 
 /** A facade grammar paired with the shading that reads its mesh streams. */
 export interface FacadeKind {
@@ -52,19 +44,16 @@ const FACADES: Readonly<Record<string, FacadeKind>> = Object.freeze({
  * upload the used buffer prefix; uniform params and renderer overrides only write TSL uniforms.
  */
 export class FacadeDraw {
-	readonly facade: string;
-	private readonly group = new Group();
+	private readonly group = new THREE.Group();
 	private readonly kind: FacadeKind;
 	private readonly shading: FacadeShading;
 	private readonly opaque: FacadeStream;
 	private readonly glass: FacadeStream;
-	private wire?: LineSegments;
-	private axes?: LineSegments;
+	private guides: { wire?: THREE.LineSegments; axis?: THREE.LineSegments } = {};
 	private roots?: readonly Scope[];
 	private seed?: number;
 	private params?: EnvelopeAttributes;
 	private geometryKey?: string;
-	private disposed = false;
 
 	/**
 	 * Attaches an empty draw to the stage.
@@ -72,11 +61,10 @@ export class FacadeDraw {
 	 * @throws RangeError when `facade` names no known grammar.
 	 */
 	constructor(
-		stage: Scene,
-		facade: string,
+		stage: THREE.Scene,
+		readonly facade: string,
 		private readonly lines: FacadeLineMaterials
 	) {
-		this.facade = facade;
 		this.kind = facadeKind(facade);
 		this.shading = this.kind.createShading(false);
 		this.opaque = new FacadeStream(this.shading.opaque);
@@ -93,22 +81,14 @@ export class FacadeDraw {
 		if (!rootsChanged && params === this.params && seed === this.seed) return false;
 		this.shading.setValues(params, seed);
 		const geometryKey = facadeGeometryKey(this.kind.grammar, seed, params, 0);
-		if (!rootsChanged && geometryKey === this.geometryKey) {
-			this.params = params;
-			this.seed = seed;
-			return false;
-		}
-		const mesh = this.kind.grammar.build(node);
-		const bounds = new Box3().setFromArray(mesh.opaque.positions);
-		bounds.union(new Box3().setFromArray(mesh.glass.positions));
-		this.opaque.write(mesh.opaque, bounds);
-		this.glass.write(mesh.glass, bounds);
+		const stale = rootsChanged || geometryKey !== this.geometryKey;
+		if (stale) this.rebuild(node);
 		if (rootsChanged) this.clearGuides();
 		this.roots = roots;
 		this.seed = seed;
 		this.params = params;
 		this.geometryKey = geometryKey;
-		return true;
+		return stale;
 	}
 
 	/** Frame cadence: update visibility and uniforms. Build guides only on first display. */
@@ -116,21 +96,13 @@ export class FacadeDraw {
 		this.group.visible = style.visible;
 		this.opaque.mesh.visible = style.parts && !this.opaque.empty;
 		this.glass.mesh.visible = style.parts && !this.glass.empty;
-		if (this.roots && style.wireframe && !this.wire) {
-			this.wire = this.addLines(buildWireGeometry(this.roots), this.lines.wire);
-		}
-		if (this.roots && style.axes && !this.axes) {
-			this.axes = this.addLines(buildAxisGeometry(this.roots), this.lines.axis);
-		}
-		if (this.wire) this.wire.visible = style.wireframe;
-		if (this.axes) this.axes.visible = style.axes;
+		this.showGuide('wire', style.wireframe);
+		this.showGuide('axis', style.axes);
 		this.shading.track(style.overrides);
 	}
 
-	/** Releases streams, materials and guides once and detaches the draw. */
+	/** Releases streams, materials and guides and detaches the draw; repeated calls are harmless. */
 	dispose(): void {
-		if (this.disposed) return;
-		this.disposed = true;
 		this.opaque.dispose();
 		this.glass.dispose();
 		this.shading.dispose();
@@ -138,17 +110,29 @@ export class FacadeDraw {
 		this.group.removeFromParent();
 	}
 
-	private clearGuides(): void {
-		releaseLines(this.wire);
-		releaseLines(this.axes);
-		this.wire = undefined;
-		this.axes = undefined;
+	private rebuild(node: Envelope): void {
+		const { opaque, glass } = this.kind.grammar.build(node);
+		const bounds = new THREE.Box3().setFromArray(opaque.positions);
+		bounds.union(new THREE.Box3().setFromArray(glass.positions));
+		this.opaque.write(opaque, bounds);
+		this.glass.write(glass, bounds);
 	}
 
-	private addLines(geometry: BufferGeometry, material: LineBasicNodeMaterial): LineSegments {
-		const lines = new LineSegments(geometry, material);
-		this.group.add(lines);
-		return lines;
+	private showGuide(name: keyof FacadeLineMaterials, visible: boolean): void {
+		if (visible && this.roots && !this.guides[name]) {
+			this.guides[name] = new THREE.LineSegments(GUIDES[name](this.roots), this.lines[name]);
+			this.group.add(this.guides[name]);
+		}
+		const guide = this.guides[name];
+		if (guide) guide.visible = visible;
+	}
+
+	private clearGuides(): void {
+		for (const guide of Object.values(this.guides)) {
+			guide.removeFromParent();
+			guide.geometry.dispose();
+		}
+		this.guides = {};
 	}
 }
 
@@ -175,9 +159,4 @@ export function facadeGeometryKey(
 	const values =
 		grammar.geometryKey?.(params, lod) ?? structure.map((key) => params[key]).join('/');
 	return seedCadence === 'uniform' ? values : `${seed}/${values}`;
-}
-
-function releaseLines(lines?: LineSegments): void {
-	lines?.removeFromParent();
-	lines?.geometry.dispose();
 }

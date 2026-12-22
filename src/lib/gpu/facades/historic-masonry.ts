@@ -1,23 +1,9 @@
 /** TSL masonry, stone trim and roofing albedo of the historic facade, driven by live uniforms. */
 
-import {
-	float,
-	floor,
-	fract,
-	fwidth,
-	hash,
-	max,
-	min,
-	mix,
-	mx_noise_float,
-	positionWorld,
-	smoothstep,
-	uv,
-	vec2,
-	vec3
-} from 'three/tsl';
+import * as tsl from 'three/tsl';
 import { Color, type Node } from 'three/webgpu';
 
+const { float, floor, fract, fwidth, max, min, mix, positionWorld, smoothstep, uv, vec2 } = tsl;
 type Scalar = Node<'float'>;
 type Tone = Node<'vec3'>;
 
@@ -34,23 +20,13 @@ export function pixelWidths() {
 	};
 }
 
-/** Albedo of every masonry role plus the base tone shared with distant cells. */
-export interface MasonryTones {
-	readonly tone: Tone;
-	readonly wall: Tone;
-	readonly trim: Tone;
-	readonly accent: Tone;
-	readonly plinth: Tone;
-	readonly spandrel: Tone;
-}
+/** Albedo of every masonry role plus the base `tone` shared with distant cells. */
+export type MasonryTones = ReturnType<typeof masonry>;
 
-/** Brick course in meters (length, height) and its mortar joint. */
+/** Unit size (length, height) and joint width in meters of every bond. */
 const BRICK = { size: vec2(0.25, 0.076), joint: 0.006 };
-/** Dressed ashlar block and joint in meters. */
 const ASHLAR = { size: vec2(0.92, 0.44), joint: 0.004 };
-/** Rusticated plinth block and joint in meters. */
 const RUSTIC = { size: vec2(0.7, 0.34), joint: 0.01 };
-/** Slate diamond and roof tile courses in meters. */
 const SLATE = { size: vec2(0.3, 0.3), joint: 0.012 };
 const TILE = { size: vec2(0.24, 0.17), joint: 0.01 };
 /** Vertical pitch of polychrome brick banding in meters. */
@@ -59,7 +35,7 @@ const BAND_PITCH = 0.62;
 /** An authored sRGB hex as a linear color node. */
 export function rgb(hex: number): Tone {
 	const { r, g, b } = new Color(hex);
-	return vec3(r, g, b);
+	return tsl.vec3(r, g, b);
 }
 
 /**
@@ -70,7 +46,7 @@ export function rgb(hex: number): Tone {
  * @param pixel - Metric pixel width along the wall.
  * @returns Linear albedo per role.
  */
-export function masonry(warmth: Scalar, banding: Scalar, pixel: Scalar): MasonryTones {
+export function masonry(warmth: Scalar, banding: Scalar, pixel: Scalar) {
 	const brickness = smoothstep(0.44, 0.6, warmth);
 	const ashlarness = smoothstep(0.1, 0.3, warmth).oneMinus();
 	let tone = mix(rgb(0xe4ddcb), rgb(0xe8d6b2), smoothstep(0.12, 0.32, warmth));
@@ -81,23 +57,20 @@ export function masonry(warmth: Scalar, banding: Scalar, pixel: Scalar): Masonry
 	const ashlar = joints(plane, ASHLAR, pixel);
 	const bricked = (base: Tone): Tone =>
 		mix(rgb(0xd9d1c1), base.mul(brick.tint.mul(0.2).add(1)), mix(1, brick.face, brickness));
-	const grain = mx_noise_float(positionWorld.mul(7)).mul(0.035).mul(brickness.oneMinus()).add(1);
+	const noise = tsl.mx_noise_float(positionWorld.mul(7)).mul(0.035);
+	const grain = noise.mul(brickness.oneMinus()).add(1);
 	const stripe = fract(positionWorld.y.div(BAND_PITCH));
 	const band = smoothstep(0, 0.02, stripe).mul(smoothstep(0.26, 0.24, stripe));
-	const dressed = bricked(tone)
-		.mul(mix(1, mix(0.9, 1, ashlar.face), ashlarness))
-		.mul(grain);
+	const hewn = mix(1, mix(0.9, 1, ashlar.face), ashlarness);
 	const polychrome = band.mul(smoothstep(0.72, 1, banding)).mul(brickness);
-	const trimTone = mix(rgb(0xefe9dc), rgb(0xdfc189), smoothstep(0.35, 0.9, warmth));
-	const rustic = joints(plane, RUSTIC, pixel);
+	const trim = mix(rgb(0xefe9dc), rgb(0xdfc189), smoothstep(0.35, 0.9, warmth));
+	const plinth = mix(rgb(0xa49f95), rgb(0x7c8188), brickness);
 	return {
 		tone,
-		wall: mix(dressed, rgb(0xeee4cd), polychrome),
-		trim: trimTone.mul(mix(0.94, 1, ashlar.face)),
-		accent: bricked(mix(trimTone.mul(0.93), rgb(0x8c3a29), brickness)),
-		plinth: mix(rgb(0xa49f95), rgb(0x7c8188), brickness)
-			.mul(mix(0.78, 1, rustic.face))
-			.mul(rustic.tint.mul(0.12).add(1)),
+		wall: mix(bricked(tone).mul(hewn).mul(grain), rgb(0xeee4cd), polychrome),
+		trim: trim.mul(mix(0.94, 1, ashlar.face)),
+		accent: bricked(mix(trim.mul(0.93), rgb(0x8c3a29), brickness)),
+		plinth: jointed(plinth, joints(plane, RUSTIC, pixel), 0.78, 0.12),
 		spandrel: mix(tone.mul(0.6), rgb(0x6e3226), brickness.mul(0.5))
 	};
 }
@@ -113,23 +86,20 @@ export function roofing(
 	gable: Scalar,
 	pixels: ReturnType<typeof pixelWidths>
 ) {
-	const terra = smoothstep(0.5, 0.75, gable)
-		.mul(smoothstep(0.4, 0.65, warmth))
-		.mul(smoothstep(0.6, 0.9, banding).oneMinus());
-	const diamond = joints(diagonal, SLATE, pixels.slate);
-	const slate = rgb(0x4c5560)
-		.mul(mix(0.62, 1, diamond.face))
-		.mul(diamond.tint.mul(0.18).add(1));
-	const tiles = joints(plane, TILE, pixels.wall);
-	const tile = rgb(0xa64a2f)
-		.mul(mix(0.66, 1, tiles.face))
-		.mul(tiles.tint.mul(0.3).add(1));
+	const warmGable = smoothstep(0.5, 0.75, gable).mul(smoothstep(0.4, 0.65, warmth));
+	const terra = warmGable.mul(smoothstep(0.6, 0.9, banding).oneMinus());
+	const slate = jointed(rgb(0x4c5560), joints(diagonal, SLATE, pixels.slate), 0.62, 0.18);
+	const tile = jointed(rgb(0xa64a2f), joints(plane, TILE, pixels.wall), 0.66, 0.3);
 	return { roof: mix(slate, tile, terra), terra };
 }
 
+/** Darkens the joints of a bond to `shade` and varies its units by `spread`. */
+function jointed(base: Tone, bond: ReturnType<typeof joints>, shade: number, spread: number): Tone {
+	return base.mul(mix(shade, 1, bond.face)).mul(bond.tint.mul(spread).add(1));
+}
+
 /** Running-bond joints faded with distance: `face` is 1 on a unit and 0 in a joint. */
-function joints(coord: Node<'vec2'>, course: { size: Node<'vec2'>; joint: number }, pixel: Scalar) {
-	const { size, joint } = course;
+function joints(coord: Node<'vec2'>, { size, joint }: typeof BRICK, pixel: Scalar) {
 	const row = floor(coord.y.div(size.y));
 	const shifted = coord.x.div(size.x).add(row.mul(0.5));
 	const fx = fract(shifted);
@@ -137,6 +107,6 @@ function joints(coord: Node<'vec2'>, course: { size: Node<'vec2'>; joint: number
 	const gap = min(min(fx, fx.oneMinus()).mul(size.x), min(fy, fy.oneMinus()).mul(size.y));
 	const edge = smoothstep(float(joint).sub(pixel), float(joint).add(pixel), gap);
 	const fade = smoothstep(size.y.mul(0.2), size.y.mul(0.55), pixel).oneMinus();
-	const tint = hash(floor(shifted).mul(7.13).add(row.mul(91.7)).add(311)).sub(0.5);
+	const tint = tsl.hash(floor(shifted).mul(7.13).add(row.mul(91.7)).add(311)).sub(0.5);
 	return { face: mix(1, edge, fade), tint: tint.mul(fade) };
 }

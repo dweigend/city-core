@@ -1,27 +1,25 @@
 /** Industrial facade shading for the baked hull, members and opaque or clear glazing streams. */
 
 import { attribute, Fn, float, fwidth, If, mix, property, uniform, uv, vec3 } from 'three/tsl';
-import { FrontSide, MeshStandardNodeMaterial, type Node } from 'three/webgpu';
+import { MeshStandardNodeMaterial, type Node } from 'three/webgpu';
 import type { EnvelopeAttributes } from '../../sim/envelope/envelope-scope.ts';
 import { CLADDING_KINDS, grammars, MaterialRole as Role } from '../../sim/grammars/index.ts';
 import { Finish, type FinishName } from '../../sim/grammars/industrial/industrial-mesh.ts';
 import { hashSeed } from '../../sim/seeded-random.ts';
-import { type FacadeShading, INSTANCE_TONE } from './facade-shading.ts';
+import * as shading from './facade-shading.ts';
 import { claddingFactor, distantReflectance, groundShade, seam } from './facade-surface.ts';
 import { DistantWall } from './industrial-distant.ts';
 import * as glazing from './industrial-glass.ts';
 import { IndustrialPalette } from './industrial-palettes.ts';
 
-const { meta } = glazing;
-
-/** Assignable shader properties by name. */
-type Channels = Readonly<Record<string, Node<'vec3'> | Node<'float'>>>;
+const { isCode, isRole, meta, write } = shading;
+type Channels = Parameters<typeof write>[0];
 
 /** Metalness of painted steel. More only darkens it, because the stage has no reflections. */
 const SHEEN = 0.12;
 
 /** Owns the industrial materials and their live cladding, palette, wall and seed uniforms (A8). */
-export class IndustrialShading implements FacadeShading {
+export class IndustrialShading implements shading.FacadeShading {
 	readonly opaque: MeshStandardNodeMaterial;
 	readonly glass: MeshStandardNodeMaterial;
 	readonly distant?: MeshStandardNodeMaterial;
@@ -31,11 +29,10 @@ export class IndustrialShading implements FacadeShading {
 	private readonly detailSeed = uniform(0);
 	private readonly reflectance = uniform(1);
 	private readonly tone: Node<'float'>;
-	private disposed = false;
 
 	/** Creates the material pair; instanced draws use the opaque material for every pane. */
 	constructor(instanced: boolean) {
-		this.tone = instanced ? attribute<'float'>(INSTANCE_TONE, 'float') : float(-1);
+		this.tone = instanced ? attribute<'float'>(shading.INSTANCE_TONE, 'float') : float(-1);
 		this.opaque = this.opaqueMaterial();
 		if (instanced) this.distant = this.distantMaterial();
 		this.glass = instanced ? this.opaque : glazing.clearGlass(this.palette.lookup);
@@ -56,35 +53,27 @@ export class IndustrialShading implements FacadeShading {
 
 	/** Releases each material once, including when both streams share it. */
 	dispose(): void {
-		if (this.disposed) return;
-		this.disposed = true;
 		for (const material of new Set([this.opaque, this.distant, this.glass])) material?.dispose();
 	}
 
 	private opaqueMaterial(): MeshStandardNodeMaterial {
 		const { lookup } = this.palette;
-		const material = new MeshStandardNodeMaterial({ side: FrontSide });
-		// All branches write the same physical channels before standard lighting runs.
-		const [color, emission] = [property('vec3'), property('vec3')];
-		const [roughness, metalness] = [property('float'), property('float')];
-		const channels = { color, emission, roughness, metalness };
-		const nodes = { emissiveNode: emission, roughnessNode: roughness, metalnessNode: metalness };
-		Object.assign(material, nodes);
+		const { material, channels } = shading.createChannelMaterial();
 		material.colorNode = Fn(({ material }) => {
 			// Three.js also requests colorNode.a while casting. All of this stream is opaque.
 			if ('isShadowPassMaterial' in material && material.isShadowPassMaterial) return vec3(0);
 			const { detail, brightness, pixel } = this.fragment();
 			const facet = glazing.facetNormal().toVar();
 			write(channels, { emission: vec3(0), roughness: 0.86, metalness: 0 });
-			If(isCode(meta.x, Role.glass), () => {
+			If(isRole(Role.glass), () => {
 				write(channels, glazing.parallaxGlass(lookup, detail, pixel, facet));
 			})
-				.ElseIf(isCode(meta.x, Role.door), () => {
+				.ElseIf(isRole(Role.door), () => {
 					const door = glazing.slattedDoor(lookup, pixel);
 					write(channels, { color: door, roughness: 0.58, metalness: SHEEN });
 				})
 				.Else(() => this.writeHull(channels, pixel, detail));
-			return color.mul(brightness);
+			return channels.color.mul(brightness);
 		})();
 		return material;
 	}
@@ -113,7 +102,7 @@ export class IndustrialShading implements FacadeShading {
 		material.colorNode = Fn(() => {
 			const { detail, brightness, pixel } = this.fragment();
 			const albedo = property('vec3');
-			If(isCode(meta.x, Role.distant), () => {
+			If(isRole(Role.distant), () => {
 				albedo.assign(wall.color(pixel, palette.lookup, reflectance, detail));
 			}).Else(() => {
 				// Drums keep the mean tone of their unresolved cladding.
@@ -133,13 +122,4 @@ export class IndustrialShading implements FacadeShading {
 		const brightness = tone.greaterThanEqual(0).select(mix(0.86, 1.14, tone), float(1));
 		return { detail, brightness, pixel: fwidth(uv()).toVar() };
 	}
-}
-
-/** Assigns a subset of the channels of one fragment. */
-function write(channels: Channels, values: Readonly<Record<string, Node | number>>): void {
-	for (const [name, value] of Object.entries(values)) channels[name].assign(value);
-}
-
-function isCode(value: Node<'float'>, code: number): Node<'bool'> {
-	return value.sub(code).abs().lessThan(0.5);
 }

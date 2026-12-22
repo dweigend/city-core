@@ -46,11 +46,11 @@ function fitAxis(foot: number, tip: number, depth: number, room: number, angle: 
 	return -Math.sign(angle) * slope;
 }
 
-/** Fits the geometry controls, optionally writing into caller-owned storage. */
+/** Fits the geometry controls into caller-owned storage. */
 export function solveCellPose(
 	context: CellContext,
 	params: Readonly<SpectrumParams>,
-	pose = createCellPose()
+	pose: CellPose
 ): CellPose {
 	const { scope, radius } = context;
 	const fade = smoothstep(radius, 0.04, 0.28);

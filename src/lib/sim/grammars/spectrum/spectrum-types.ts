@@ -46,6 +46,8 @@ export interface SpectrumBuffers {
 
 /** Samples per closed contour. */
 export const SLOTS = 20;
+/** Scalars of one contour ring, as XYZ per slot. */
+export const CONTOUR = 3 * SLOTS;
 /** Subdivisions for a curved sweep. */
 export const CURVED_STATIONS = 5;
 /** Inward sweep and lining depth limit in meters. */

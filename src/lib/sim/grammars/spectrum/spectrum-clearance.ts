@@ -9,8 +9,8 @@ import {
 	type CellContext,
 	type Clearance,
 	type ClearancePlane,
-	MAX_INWARD_DEPTH,
-	SLOTS
+	CONTOUR,
+	MAX_INWARD_DEPTH
 } from './spectrum-types.ts';
 
 const EPSILON = 1e-6;
@@ -33,40 +33,6 @@ export function profilePlanes(profile: Scope['profile']): Plane[][] {
 			);
 		});
 	});
-}
-
-/** Separates converging inward and outward normal cones at each profile face. */
-export function clearanceForScope(scope: Scope, bands = profilePlanes(scope.profile)): Clearance {
-	const inward: ClearancePlane[] = [];
-	const outward: ClearancePlane[] = [];
-	if (bands.length === 0) return { inward, outward };
-	const bottom = scope.profile[0].y;
-	const top = scope.profile[scope.profile.length - 1].y;
-	const ground = new Plane(new Vector3(0, -1, 0), bottom);
-	const roof = new Plane(new Vector3(0, 1, 0), -top);
-	const uAxis = new Vector3(...scope.u);
-	const vAxis = new Vector3(...scope.v);
-	const normal = new Vector3(...scope.w);
-	const origin = new Vector3(...scope.origin);
-	for (const plane of [ground, roof, ...neighborPlanes(scope, bands)]) {
-		const u = plane.normal.dot(uAxis);
-		const v = plane.normal.dot(vAxis);
-		const offset = plane.distanceToPoint(origin);
-		const angle = 1 - plane.normal.dot(normal);
-		if (angle <= EPSILON) continue;
-		const center =
-			offset +
-			(u * (scope.size[0] + scope.topSpan + 2 * scope.topOffset)) / 4 +
-			(v * scope.size[1]) / 2;
-		const factor = 0.9 / angle;
-		if (center > EPSILON) outward.push([u * factor, v * factor, offset * factor]);
-		if (center <= EPSILON) inward.push([-u * factor, -v * factor, -offset * factor]);
-	}
-	if (scope.w[1] < -EPSILON) {
-		const factor = -1 / scope.w[1];
-		outward.push([scope.u[1] * factor, scope.v[1] * factor, (scope.origin[1] - bottom) * factor]);
-	}
-	return { inward, outward };
 }
 
 /** Prepares stable per-scope inputs once per Envelope layout. */
@@ -100,8 +66,8 @@ export function fitSweepDepth(
 	pose: CellPose,
 	clearance: Clearance
 ): void {
-	const first = lip * SLOTS * 3;
-	const end = first + 2 * SLOTS * 3;
+	const first = lip * CONTOUR;
+	const end = first + 2 * CONTOUR;
 	const inward = pose.lipDepth < 0;
 	const planes = inward ? clearance.inward : clearance.outward;
 	if (!inward && planes.length === 0) return;
@@ -130,13 +96,47 @@ export function fitLiningDepth(
 	planes: readonly ClearancePlane[]
 ): number {
 	if (requested <= 0) return 0;
-	const start = opening * SLOTS * 3;
+	const start = opening * CONTOUR;
 	let depth = requested;
-	for (let i = start; i < start + SLOTS * 3; i += 3) {
+	for (let i = start; i < start + CONTOUR; i += 3) {
 		const room = depthRoom(points[i], points[i + 1], planes, MAX_INWARD_DEPTH);
 		depth = Math.min(depth, room + points[i + 2]);
 	}
 	return Math.max(0, depth);
+}
+
+/** Separates converging inward and outward normal cones at each profile face. */
+function clearanceForScope(scope: Scope, bands: readonly Plane[][]): Clearance {
+	const inward: ClearancePlane[] = [];
+	const outward: ClearancePlane[] = [];
+	if (bands.length === 0) return { inward, outward };
+	const bottom = scope.profile[0].y;
+	const top = scope.profile[scope.profile.length - 1].y;
+	const ground = new Plane(new Vector3(0, -1, 0), bottom);
+	const roof = new Plane(new Vector3(0, 1, 0), -top);
+	const uAxis = new Vector3(...scope.u);
+	const vAxis = new Vector3(...scope.v);
+	const normal = new Vector3(...scope.w);
+	const origin = new Vector3(...scope.origin);
+	for (const plane of [ground, roof, ...neighborPlanes(scope, bands)]) {
+		const u = plane.normal.dot(uAxis);
+		const v = plane.normal.dot(vAxis);
+		const offset = plane.distanceToPoint(origin);
+		const angle = 1 - plane.normal.dot(normal);
+		if (angle <= EPSILON) continue;
+		const center =
+			offset +
+			(u * (scope.size[0] + scope.topSpan + 2 * scope.topOffset)) / 4 +
+			(v * scope.size[1]) / 2;
+		const factor = 0.9 / angle;
+		if (center > EPSILON) outward.push([u * factor, v * factor, offset * factor]);
+		if (center <= EPSILON) inward.push([-u * factor, -v * factor, -offset * factor]);
+	}
+	if (scope.w[1] < -EPSILON) {
+		const factor = -1 / scope.w[1];
+		outward.push([scope.u[1] * factor, scope.v[1] * factor, (scope.origin[1] - bottom) * factor]);
+	}
+	return { inward, outward };
 }
 
 function fitInwardSlope(
@@ -155,11 +155,13 @@ function fitInwardSlope(
 	}
 	return Math.max(0, slope);
 }
+
 function depthRoom(x: number, y: number, planes: readonly ClearancePlane[], max: number): number {
 	let room = max;
 	for (const plane of planes) room = Math.min(room, x * plane[0] + y * plane[1] + plane[2]);
 	return Math.max(0, room - FLOAT_CLEARANCE);
 }
+
 function neighborPlanes(scope: Scope, bands: readonly Plane[][]): Plane[] {
 	if (bands.length === 1) return bands[0];
 	const row = Math.max(0, scope.profile.findIndex(({ y }) => y > scope.y0 + EPSILON) - 1);

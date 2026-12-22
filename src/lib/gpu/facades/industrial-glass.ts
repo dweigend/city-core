@@ -3,6 +3,7 @@
 import * as tsl from 'three/tsl';
 import { DoubleSide, MeshStandardNodeMaterial, type Node } from 'three/webgpu';
 import { PANE_CODES, Pane, Tone } from '../../sim/grammars/industrial/industrial-mesh.ts';
+import { meta } from './facade-shading.ts';
 import { hashSalt, seam } from './facade-surface.ts';
 import type { PaletteLookup } from './industrial-palettes.ts';
 
@@ -10,9 +11,6 @@ const { color, cross, Fn, fract, hash, mix, smoothstep, uv, vec2, vec3 } = tsl;
 type Scalar = Node<'float'>;
 type Vec2 = Node<'vec2'>;
 type Vec3 = Node<'vec3'>;
-
-/** Role followed by tone/finish, pane size/shape or distant bay/storey sizes and counts. */
-export const meta = tsl.attribute<'vec4'>('matMeta', 'vec4');
 
 const SKY_HORIZON = color(0xb0cadb).rgb;
 const SKY_ZENITH = color(0x7ca6bf).rgb;

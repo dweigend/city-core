@@ -12,11 +12,10 @@ export interface EnvelopeOverrides {
 }
 
 /** Inclusive bounds of every overridable uniform-cadence parameter. */
-const UNIFORM_RANGES: Readonly<Record<keyof EnvelopeOverrides, readonly [number, number]>> =
-	Object.freeze({
-		warmth: grammars.historic.parameters.warmth.range,
-		chroma: grammars.spectrum.parameters.chroma.range
-	});
+const UNIFORM_RANGES = {
+	warmth: grammars.historic.parameters.warmth.range,
+	chroma: grammars.spectrum.parameters.chroma.range
+} as const satisfies Record<keyof EnvelopeOverrides, readonly [number, number]>;
 
 /** Grammar parameters that exist but rebuild geometry, so they cannot be overridden live. */
 const STRUCTURAL_KEYS = new Set(
@@ -33,8 +32,7 @@ const STRUCTURAL_KEYS = new Set(
  * @returns Sealed overrides, all `null`; assigning an invalid key or value throws `RangeError`.
  */
 export function createOverrides(): EnvelopeOverrides {
-	const values: EnvelopeOverrides = Object.seal({ warmth: null, chroma: null });
-	return new Proxy(values, {
+	return new Proxy<EnvelopeOverrides>(Object.seal({ warmth: null, chroma: null }), {
 		set(target, key, value) {
 			const name = checkedKey(key);
 			target[name] = checkedValue(name, value);
@@ -57,12 +55,8 @@ export function assignOverrides(target: EnvelopeOverrides, patch: unknown): void
 	if (!isPlainRecord(patch)) {
 		throw new RangeError('envelopeStyle.overrides must be a plain object');
 	}
-	const next: EnvelopeOverrides = { warmth: null, chroma: null };
-	for (const [key, value] of Object.entries(patch)) {
-		const name = checkedKey(key);
-		next[name] = checkedValue(name, value);
-	}
-	Object.assign(target, next);
+	// A fresh table checks the whole patch before the live one changes.
+	Object.assign(target, Object.assign(createOverrides(), patch));
 }
 
 function checkedKey(key: string | symbol): keyof EnvelopeOverrides {

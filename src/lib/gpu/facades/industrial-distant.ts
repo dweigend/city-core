@@ -7,8 +7,9 @@ import * as openings from '../../sim/grammars/industrial/industrial-opening-plan
 import * as params from '../../sim/grammars/industrial/industrial-params.ts';
 import { ROOF_PARAPET } from '../../sim/grammars/industrial/industrial-roof.ts';
 import { STRUCTURE_SPECS } from '../../sim/grammars/industrial/industrial-structure.ts';
+import { meta } from './facade-shading.ts';
 import { groundShade, hashSalt } from './facade-surface.ts';
-import { doorTone, meta, roomColor } from './industrial-glass.ts';
+import { doorTone, roomColor } from './industrial-glass.ts';
 import type { PaletteLookup } from './industrial-palettes.ts';
 
 type Scalar = Node<'float'>;
