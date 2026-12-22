@@ -3,41 +3,33 @@
 import type { Envelope } from '../../envelope/envelope.ts';
 import type { EnvelopeAttributes } from '../../envelope/envelope-scope.ts';
 import { resolvePresetOrPatch } from '../facade/facade-schema.ts';
-import type {
-	FacadeBuildOptions,
-	FacadeGrammar,
-	FacadeLod,
-	FacadeMesh,
-	FacadePlan
-} from '../facade/facade-types.ts';
+import type * as facade from '../facade/facade-types.ts';
 import { buildIndustrial, industrialGeometryKey } from './industrial-build.ts';
 import type { IndustrialParams } from './industrial-params.ts';
-import {
-	INDUSTRIAL_PRESETS,
-	type IndustrialPresetName,
-	sampleIndustrial
-} from './industrial-presets.ts';
+import * as presets from './industrial-presets.ts';
 import { extractIndustrial, INDUSTRIAL_SCHEMA, validateIndustrial } from './industrial-schema.ts';
+
+type PresetName = presets.IndustrialPresetName;
 
 /** Industrial facade grammar with discrete component modes. */
 export const industrial = Object.freeze({
 	...INDUSTRIAL_SCHEMA,
 	/** Six curated designs. */
-	presets: INDUSTRIAL_PRESETS,
+	presets: presets.INDUSTRIAL_PRESETS,
 	/** The derived seed only drives shader detail (A8). */
 	seedCadence: 'uniform' as const,
 	/** Steps of `detailLevel` within one detail tier keep the built meshes. */
-	geometryKey: (params: EnvelopeAttributes, lod: FacadeLod) =>
+	geometryKey: (params: EnvelopeAttributes, lod: facade.FacadeLod) =>
 		industrialGeometryKey(extractIndustrial(params), lod),
 	/** Throws `RangeError` for unknown keys or invalid values. */
 	validate: validateIndustrial,
 	/** Reads complete coordinates from Envelope params. */
 	extract: extractIndustrial,
 	/** Rolls a complete design from an unsigned 32-bit integer. */
-	sample: sampleIndustrial,
+	sample: presets.sampleIndustrial,
 	resolve,
 	build
-}) satisfies FacadeGrammar<IndustrialParams, IndustrialPresetName>;
+}) satisfies facade.FacadeGrammar<IndustrialParams, PresetName>;
 
 /**
  * Resolves a preset name or coordinate patch into Envelope inputs.
@@ -46,12 +38,8 @@ export const industrial = Object.freeze({
  * @returns A plan ready to spread into `new Envelope({...})`.
  * @throws RangeError for an unknown preset or an invalid patch.
  */
-function resolve(input: IndustrialPresetName | Partial<IndustrialParams> = {}): FacadePlan {
-	const params = resolvePresetOrPatch<IndustrialParams, IndustrialPresetName>(
-		INDUSTRIAL_SCHEMA,
-		INDUSTRIAL_PRESETS,
-		input
-	);
+function resolve(input: PresetName | Partial<IndustrialParams> = {}): facade.FacadePlan {
+	const params = resolvePresetOrPatch(INDUSTRIAL_SCHEMA, presets.INDUSTRIAL_PRESETS, input);
 	return Object.freeze({ facade: INDUSTRIAL_SCHEMA.name, params, rules: Object.freeze({}) });
 }
 
@@ -63,8 +51,8 @@ function resolve(input: IndustrialPresetName | Partial<IndustrialParams> = {}): 
  * @returns Opaque and glass streams in world meters plus counts.
  * @throws RangeError when a coordinate or the LOD is invalid.
  */
-function build(envelope: Envelope, options: FacadeBuildOptions = {}): FacadeMesh {
-	const lod = options.lod ?? 0;
+function build(envelope: Envelope, options: facade.FacadeBuildOptions = {}): facade.FacadeMesh {
+	const { lod = 0, params = envelope.params } = options;
 	if (lod !== 0 && lod !== 1 && lod !== 2) throw new RangeError('Industrial lod must be 0, 1 or 2');
-	return buildIndustrial(envelope, extractIndustrial(options.params ?? envelope.params), lod);
+	return buildIndustrial(envelope, extractIndustrial(params), lod);
 }

@@ -1,170 +1,167 @@
-/** Growable indexed facade streams with explicit outward winding and optional smooth normals. */
+/** Material codes shared with the industrial shaders, and the indexed stream that carries them. */
 
 import { Vector3 } from 'three/src/math/Vector3.js';
 import type { Vec2, Vec3 } from '../../ports.ts';
-import type { FacadeMeshBuffers, MaterialRole } from '../facade/facade-types.ts';
+import { type FacadeMeshBuffers, MaterialRole as Role } from '../facade/facade-types.ts';
+
+/** Palette tones, written to `matMeta.y` on hull and member vertices. */
+export const Tone = codes('wall', 'plinth', 'trim', 'roof', 'metal', 'accent', 'pipe', 'infill');
+/** Surface finishes, written to `matMeta.z` on hull and member vertices. */
+export const Finish = codes('cladding', 'matte', 'roof', 'interior', 'steel', 'pipe', 'louver');
+/** Opening outlines, and the stride of the room key packed above them in `matMeta.w`. */
+export const Pane = codes('rect', 'door', 'arch', 'round');
+export const PANE_CODES = 4;
+/** Distinct room keys, few enough that interpolated 32-bit floats round back to one of them. */
+export const ROOMS = 1024;
+/** Distant wall codes, and the strides of the storey and bay counts packed above them. */
+export const Wall = codes('body', 'plinth', 'gate', 'crown');
+export const WALL_CODES = 4;
+export const WALL_STOREYS = 1024;
+
+/** Named industrial tone and surface finish. */
+export type ToneName = keyof typeof Tone;
+export type FinishName = keyof typeof Finish;
 
 /**
  * Per-vertex `matMeta` channels:
- * - Hull & members: `[role, toneIndex (INDUSTRIAL_TONE), finish (INDUSTRIAL_FINISH), 0]`
+ * - Hull & members: `[role, Tone, Finish, 0]`
  * - Glazing (`Role.glass | Role.door`): `[role, widthMeters, heightMeters, pane]` with
- *   `pane = INDUSTRIAL_PANE + room * INDUSTRIAL_PANE_CODES` and one room key per glazed opening
+ *   `pane = Pane + room * PANE_CODES` and one room key per glazed opening
  * - Distant LOD 2 (`Role.distant`): `[role, bayMeters, storeyMeters, wall]` with
- *   `wall = INDUSTRIAL_WALL + (storeys + bays * INDUSTRIAL_WALL_STOREYS) * INDUSTRIAL_WALL_CODES`
+ *   `wall = Wall + (storeys + bays * WALL_STOREYS) * WALL_CODES`
  */
-export type IndustrialMeta = readonly [MaterialRole, number, number, number];
+export type Paint = readonly [Role, number, number, number];
 
 /** World-space vertex with metric or cell UVs and an optional smooth normal. */
-export interface IndustrialVertex {
+export interface Vertex {
 	readonly position: Vec3;
 	readonly uv: Vec2;
 	readonly normal?: Vec3;
 }
+/** Corners in order around a quad. */
+export type Quad = readonly [Vertex, Vertex, Vertex, Vertex];
 
-type Triangle = readonly [IndustrialVertex, IndustrialVertex, IndustrialVertex];
-type Quad = readonly [IndustrialVertex, IndustrialVertex, IndustrialVertex, IndustrialVertex];
-
+const TONE_ROLES = { ...Role, pipe: Role.metal, infill: Role.spandrel };
 const MIN_CROSS_SQUARED = 1e-28;
+/** Smallest cosine between two triangle normals that still counts as one plane. */
+const PLANAR = 0.999999;
 
-/** One indexed FrontSide output stream. */
+/** Encodes a neutral role, tone index and geometry finish. */
+export function paintOf(tone: ToneName, finish: FinishName): Paint {
+	return [TONE_ROLES[tone], Tone[tone], Finish[finish], 0];
+}
+
+/** Fixed encodings of the industrial hull and of its slabs. */
+export const PAINTS = Object.freeze({
+	wall: paintOf('wall', 'cladding'),
+	plinth: paintOf('plinth', 'cladding'),
+	trim: paintOf('trim', 'matte'),
+	steel: paintOf('metal', 'steel'),
+	roof: paintOf('roof', 'roof'),
+	spandrel: paintOf('infill', 'matte'),
+	interior: paintOf('infill', 'interior'),
+	cap: paintOf('trim', 'roof'),
+	louver: paintOf('metal', 'louver')
+});
+
+/** Growable FrontSide output stream with explicit outward winding and optional smooth normals. */
 export class IndustrialMeshWriter {
-	private positions: Float32Array;
-	private normals: Float32Array;
-	private uvs: Float32Array;
-	private matMeta: Float32Array;
-	private indices: Uint32Array;
+	private positions = new Float32Array();
+	private normals = new Float32Array();
+	private uvs = new Float32Array();
+	private matMeta = new Float32Array();
+	private indices = new Uint32Array();
 	private vertexCount = 0;
 	private indexCount = 0;
 	private readonly firstNormal = new Vector3();
 	private readonly secondNormal = new Vector3();
 	private readonly edge = new Vector3();
 
-	/** Reserves the expected vertex count. Empty glazing streams allocate on first use. */
-	constructor(capacity = 0) {
-		this.positions = new Float32Array(capacity * 3);
-		this.normals = new Float32Array(capacity * 3);
-		this.uvs = new Float32Array(capacity * 2);
-		this.matMeta = new Float32Array(capacity * 4);
-		this.indices = new Uint32Array(capacity * 1.5);
-	}
-
-	/** Emits a triangle with winding corrected against the requested face direction. */
-	triangle([first, second, third]: Triangle, outward: Vec3, meta: IndustrialMeta): void {
-		const direction = this.orient(first, second, third, outward, this.firstNormal);
-		if (direction) this.append(first, second, third, this.firstNormal, direction, meta);
-	}
-
-	/** Shares corners across a planar quad. Each non-degenerate half of a fold keeps its normal. */
-	quad([first, second, third, fourth]: Quad, outward: Vec3, meta: IndustrialMeta): void {
-		const front = this.orient(first, second, third, outward, this.firstNormal);
-		const back = this.orient(first, third, fourth, outward, this.secondNormal);
-		if (front && front === back && this.firstNormal.dot(this.secondNormal) > 0.999999) {
-			this.append(first, second, third, this.firstNormal, front, meta, fourth);
+	/** Emits a face toward `outward`, split at a fold. A repeated third corner yields a triangle. */
+	quad(corners: Quad, outward: Vec3, paint: Paint): void {
+		const [first, second, third, fourth] = corners;
+		const { firstNormal, secondNormal } = this;
+		const front = this.orient(first, second, third, outward, firstNormal);
+		const back = this.orient(first, third, fourth, outward, secondNormal);
+		if (front && front === back && firstNormal.dot(secondNormal) > PLANAR) {
+			this.append(corners, firstNormal, front, paint);
 			return;
 		}
-		if (front) this.append(first, second, third, this.firstNormal, front, meta);
-		if (back) this.append(first, third, fourth, this.secondNormal, back, meta);
+		if (front) this.append([first, second, third], firstNormal, front, paint);
+		if (back) this.append([first, third, fourth], secondNormal, back, paint);
 	}
 
-	/** Exposes the tight used prefixes without copying. */
+	/** Copies the used prefix of every buffer. */
 	finish(): FacadeMeshBuffers {
-		const vertexCount = this.vertexCount;
+		const { vertexCount, indexCount } = this;
 		return {
-			positions: this.positions.subarray(0, vertexCount * 3),
-			normals: this.normals.subarray(0, vertexCount * 3),
-			uvs: this.uvs.subarray(0, vertexCount * 2),
-			matMeta: this.matMeta.subarray(0, vertexCount * 4),
-			indices: this.indices.subarray(0, this.indexCount),
+			positions: this.positions.slice(0, vertexCount * 3),
+			normals: this.normals.slice(0, vertexCount * 3),
+			uvs: this.uvs.slice(0, vertexCount * 2),
+			matMeta: this.matMeta.slice(0, vertexCount * 4),
+			indices: this.indices.slice(0, indexCount),
 			vertexCount,
-			triangleCount: this.indexCount / 3
+			triangleCount: indexCount / 3
 		};
 	}
 
-	private orient(
-		origin: IndustrialVertex,
-		second: IndustrialVertex,
-		third: IndustrialVertex,
-		outward: Vec3,
-		out: Vector3
-	): number {
-		edgeVector(out, origin.position, second.position);
-		edgeVector(this.edge, origin.position, third.position);
-		out.cross(this.edge);
+	/** Writes the unit normal toward `outward`. Returns its winding, or 0 for a degenerate face. */
+	private orient(origin: Vertex, second: Vertex, third: Vertex, outward: Vec3, out: Vector3) {
+		roundedEdge(out, origin.position, second.position);
+		out.cross(roundedEdge(this.edge, origin.position, third.position));
 		const squared = out.lengthSq();
 		if (squared <= MIN_CROSS_SQUARED) return 0;
-		const dot = out.x * outward[0] + out.y * outward[1] + out.z * outward[2];
-		if (!dot) return 0;
-		const direction = Math.sign(dot);
-		out.multiplyScalar(direction / Math.sqrt(squared));
-		return direction;
+		const winding = Math.sign(out.x * outward[0] + out.y * outward[1] + out.z * outward[2]);
+		out.multiplyScalar(winding / Math.sqrt(squared));
+		return winding;
 	}
 
-	private append(
-		first: IndustrialVertex,
-		second: IndustrialVertex,
-		third: IndustrialVertex,
-		normal: Vector3,
-		direction: number,
-		meta: IndustrialMeta,
-		fourth?: IndustrialVertex
-	): void {
+	/** Appends a convex fan of corners. */
+	private append(corners: readonly Vertex[], flat: Vector3, winding: number, paint: Paint): void {
 		const start = this.vertexCount;
-		this.reserve(start + (fourth ? 4 : 3), this.indexCount + (fourth ? 6 : 3));
-		this.writeVertex(first, normal, meta);
-		this.writeVertex(second, normal, meta);
-		this.writeVertex(third, normal, meta);
-		this.indices[this.indexCount++] = start;
-		this.indices[this.indexCount++] = start + (direction > 0 ? 1 : 2);
-		this.indices[this.indexCount++] = start + (direction > 0 ? 2 : 1);
-		if (!fourth) return;
-		this.writeVertex(fourth, normal, meta);
-		this.indices[this.indexCount++] = start;
-		this.indices[this.indexCount++] = start + (direction > 0 ? 2 : 3);
-		this.indices[this.indexCount++] = start + (direction > 0 ? 3 : 2);
-	}
-
-	private writeVertex(vertex: IndustrialVertex, flat: Vector3, meta: IndustrialMeta): void {
-		const index = this.vertexCount++;
-		const { position, uv, normal } = vertex;
-		const direction = normal ? this.edge.fromArray(normal).normalize() : flat;
-		this.positions[index * 3] = position[0];
-		this.positions[index * 3 + 1] = position[1];
-		this.positions[index * 3 + 2] = position[2];
-		this.normals[index * 3] = direction.x;
-		this.normals[index * 3 + 1] = direction.y;
-		this.normals[index * 3 + 2] = direction.z;
-		this.uvs[index * 2] = uv[0];
-		this.uvs[index * 2 + 1] = uv[1];
-		this.matMeta[index * 4] = meta[0];
-		this.matMeta[index * 4 + 1] = meta[1];
-		this.matMeta[index * 4 + 2] = meta[2];
-		this.matMeta[index * 4 + 3] = meta[3];
-	}
-
-	private reserve(vertices: number, indices: number): void {
-		if (vertices * 3 > this.positions.length) {
-			vertices = Math.max(128, vertices);
-			this.positions = grow(this.positions, vertices * 3);
-			this.normals = grow(this.normals, vertices * 3);
-			this.uvs = grow(this.uvs, vertices * 2);
-			this.matMeta = grow(this.matMeta, vertices * 4);
+		this.reserve(start + corners.length);
+		const { positions, uvs, matMeta } = this;
+		for (const { position, uv, normal } of corners) {
+			const i = this.vertexCount++;
+			const direction = normal ? this.edge.fromArray(normal).normalize() : flat;
+			for (let axis = 0; axis < 3; axis++) positions[i * 3 + axis] = position[axis];
+			direction.toArray(this.normals, i * 3);
+			for (let axis = 0; axis < 2; axis++) uvs[i * 2 + axis] = uv[axis];
+			for (let channel = 0; channel < 4; channel++) matMeta[i * 4 + channel] = paint[channel];
 		}
-		if (indices > this.indices.length) this.indices = grow(this.indices, Math.max(192, indices));
+		for (let i = 2; i < corners.length; i++) {
+			this.indices[this.indexCount++] = start;
+			this.indices[this.indexCount++] = start + (winding > 0 ? i - 1 : i);
+			this.indices[this.indexCount++] = start + (winding > 0 ? i : i - 1);
+		}
+	}
+
+	/** Doubles full storage. A fan never has more than 1.5 indices per vertex. */
+	private reserve(vertices: number): void {
+		if (vertices * 3 <= this.positions.length) return;
+		const capacity = Math.max(128, vertices * 2);
+		this.positions = grown(this.positions, capacity * 3);
+		this.normals = grown(this.normals, capacity * 3);
+		this.uvs = grown(this.uvs, capacity * 2);
+		this.matMeta = grown(this.matMeta, capacity * 4);
+		this.indices = grown(this.indices, capacity * 1.5);
 	}
 }
 
-function edgeVector(out: Vector3, start: Vec3, end: Vec3): void {
-	out.set(
-		Math.fround(end[0]) - Math.fround(start[0]),
-		Math.fround(end[1]) - Math.fround(start[1]),
-		Math.fround(end[2]) - Math.fround(start[2])
-	);
+function codes<const Name extends string>(...names: readonly Name[]) {
+	const entries = names.map((name, i) => [name, i]);
+	return Object.freeze(Object.fromEntries(entries)) as Readonly<Record<Name, number>>;
 }
 
-function grow<T extends Float32Array | Uint32Array>(data: T, minSize: number): T {
-	const result = new (data.constructor as new (size: number) => T)(
-		Math.max(data.length * 2, minSize)
-	);
+/** Edge between two positions, rounded as the GPU reads them. */
+function roundedEdge(out: Vector3, start: Vec3, end: Vec3): Vector3 {
+	const { fround } = Math;
+	const [x, y, z] = [fround(end[0]), fround(end[1]), fround(end[2])];
+	return out.set(x - fround(start[0]), y - fround(start[1]), z - fround(start[2]));
+}
+
+function grown<T extends Float32Array | Uint32Array>(data: T, size: number): T {
+	const result = new (data.constructor as new (size: number) => T)(size);
 	result.set(data);
 	return result;
 }

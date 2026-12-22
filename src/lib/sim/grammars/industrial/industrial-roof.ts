@@ -1,195 +1,192 @@
-/** Earcut decks for roofs and exposed setback terraces. */
+/** Earcut decks and parapets of roofs and setback terraces, and floor slabs behind clear glass. */
 
 import { Earcut } from 'three/src/extras/Earcut.js';
-import { ringCentroid } from '../../envelope/ring-mitre.ts';
-import { sampleProfileRing } from '../../envelope/volume-profile.ts';
-import { type Edge, edges, type Ring, type Shape } from '../../grid/planar-geometry.ts';
+import * as mitre from '../../envelope/ring-mitre.ts';
+import * as planar from '../../grid/planar-geometry.ts';
 import { PointPool } from '../../grid/point-pool.ts';
 import { groupComponents, membership, partition, trace } from '../../grid/region-boundary.ts';
-import type { Vec3 } from '../../ports.ts';
-import { bandCorners, bandSlab } from './industrial-bands.ts';
-import type { IndustrialMembers } from './industrial-members.ts';
-import type { IndustrialMeshWriter, IndustrialMeta, IndustrialVertex } from './industrial-mesh.ts';
-import { type RunJoint, section, type WallEdge } from './industrial-sections.ts';
-import { SurfaceMeta } from './industrial-surfaces.ts';
-import type { BuildingLattice, TierLattice } from './industrial-topology.ts';
+import type { Vec2, Vec3 } from '../../ports.ts';
+import { insetCorner } from './industrial-courses.ts';
+import { type IndustrialMeshWriter, PAINTS, type Paint } from './industrial-mesh.ts';
+import { type RunJoints, WallEdge } from './industrial-sections.ts';
+import type { TierSite } from './industrial-tier-site.ts';
+import { neighbors, type Range, type TierLattice } from './industrial-topology.ts';
 
-/** Upward face direction for horizontal decks. */
-export const UP_AXIS: Vec3 = [0, 1, 0];
-export { UP_AXIS as UP };
+type Ring = planar.Ring;
 
-/** Heights of a roof parapet's wall course and of its trim course in meters. */
+/** Face directions of horizontal decks. */
+const SKYWARD: Vec3 = [0, 1, 0];
+export const DOWNWARD: Vec3 = [0, -1, 0];
+
+/** Height of a roof parapet's wall course in meters. */
 export const ROOF_PARAPET = 0.65;
-export const COPING = 0.09;
+/** Terrace course, coping height, shortest length, and terrace width that clears the tier above. */
+const PARAPET = { terrace: 0.55, coping: 0.09, minLength: 0.18, minDeck: 0.4 } as const;
+/** Meters within which a deck edge follows its wall; far 32-bit rings need the slack. */
+const ON_WALL = 1e-3;
+/** Largest thickness of an interior floor in meters and its share of the storey. */
+const FLOOR = { depth: 0.14, share: 0.08 } as const;
+/** Inset of an interior floor from the wall face, and its largest share of the mean radius. */
+const INSET = { depth: 0.22, share: 0.2 } as const;
 
 /** Height of the parapet including its coping above the deck in meters. */
 export function parapetRise(tier: TierLattice): number {
-	return (tier.volume.isTerrace ? 0.55 : ROOF_PARAPET) + COPING;
+	return (tier.volume.isTerrace ? PARAPET.terrace : ROOF_PARAPET) + PARAPET.coping;
 }
 
-/** Narrowest terrace, wall face to wall face, whose parapet stays clear of the tier above. */
-const MIN_TERRACE = 0.4;
-/** Meters within which a deck edge follows its wall; 32-bit rings far from the origin need the slack. */
-const ON_WALL = 1e-3;
-
-/**
- * Height by which a distant LOD 2 roof and its walls rise above the deck to keep the parapet's
- * silhouette. Zero where a tier above meets the wall face and would share its plane.
- */
-export function distantRise({ volume, profile }: TierLattice, lattice: BuildingLattice): number {
-	if (volume.openTop) return 0;
-	const { ring } = profile[profile.length - 1];
-	const clear = tiersAbove(lattice, volume.topY).every(
-		(upper) => ringGap(upper, ring) >= MIN_TERRACE && ringGap(ring, upper) >= MIN_TERRACE
-	);
-	return clear ? ROOF_PARAPET + COPING : 0;
+/** Rise of a distant deck that replaces the parapet, or zero where a tier above meets the wall. */
+export function distantRise(tier: TierLattice, cover: readonly TierLattice[]): number {
+	const { volume, deck } = tier;
+	const isClear = (upper: Ring) =>
+		Math.min(ringGap(upper, deck), ringGap(deck, upper)) >= PARAPET.minDeck;
+	const clear = !volume.openTop && tiersAbove(cover, volume.topY).every(isClear);
+	return clear ? ROOF_PARAPET + PARAPET.coping : 0;
 }
 
-/**
- * Emits a roof or terrace, clipping its deck against tiers immediately above it. A crown carries no
- * parapet and takes the coping tone, so it stands out from the main deck in views from above.
- */
-export function emitRoof(
-	mesh: IndustrialMeshWriter,
-	members: IndustrialMembers,
-	tier: TierLattice,
-	lattice: BuildingLattice,
-	parapet: boolean
-): void {
+/** Emits the deck around the tiers above. A crown has no parapet and takes the coping tone. */
+export function emitRoof(site: TierSite): void {
+	const { tier, build } = site;
+	const { cover, lod, opaque } = build;
 	if (tier.volume.openTop) return;
-	const rise = parapet && members.lod === 2 ? distantRise(tier, lattice) : 0;
-	const y = tier.volume.topY + rise;
-	const ring = tier.profile[tier.profile.length - 1].ring;
-	const deck = exposedDeck(ring, tiersAbove(lattice, y));
-	const meta = parapet ? SurfaceMeta.roof : SurfaceMeta.cap;
-	for (const component of deck) emitDeck(mesh, component, y, UP_AXIS, meta);
-	if (parapet && members.lod < 2) emitParapets(members, tier, deck);
-}
-
-/** Sections at `y` of every tier that stands on or passes through that elevation. */
-function tiersAbove({ tiers }: BuildingLattice, y: number): Ring[] {
-	return tiers
-		.filter(({ volume }) => volume.bottomY <= y && volume.topY > y)
-		.map(({ profile }) => sampleProfileRing(profile, y));
-}
-
-/** Shortest distance from the corners of one ring to the edges of another in meters. */
-function ringGap(corners: Ring, ring: Ring): number {
-	const gaps = corners.flatMap(([x, z]) =>
-		edges(ring).map(([a, b]) => {
-			const [run, rise] = [b[0] - a[0], b[1] - a[1]];
-			const share = ((x - a[0]) * run + (z - a[1]) * rise) / (run * run + rise * rise || 1);
-			const t = Math.min(1, Math.max(0, share));
-			return Math.hypot(x - a[0] - run * t, z - a[1] - rise * t);
-		})
-	);
-	return Math.min(...gaps);
-}
-
-function emitParapets(members: IndustrialMembers, tier: TierLattice, deck: readonly Shape[]): void {
-	const edgeSections = deck.flatMap((shape) => edges(shape[0]));
-	const y = tier.volume.topY;
-	const walls = tier.edgeRoles.map((_, edge) => section(tier, edge, y));
-	const exposed = walls.map((wall) => spansOnEdge(wall, edgeSections));
-	const full = (edge: number) => exposed[edge].some(([start, end]) => start === 0 && end === 1);
-	for (const wall of walls) {
-		for (const span of exposed[wall.edge]) emitParapet(members, tier, wall, span, full);
-	}
-}
-
-function spansOnEdge(wall: WallEdge, boundary: readonly Edge[]): [number, number][] {
-	const origin = wall.point(0);
-	if (wall.width < 0.18) return [];
-	return boundary.flatMap(([a, b]) => {
-		const along = (point: readonly [number, number]) => {
-			const x = point[0] - origin.x;
-			const z = point[1] - origin.z;
-			if (Math.abs(wall.outward.x * x + wall.outward.z * z) > ON_WALL) return NaN;
-			return (wall.tangent.x * x + wall.tangent.z * z) / wall.width;
-		};
-		const [start, end] = [along(a), along(b)].sort((a, b) => a - b);
-		const lo = start * wall.width < ON_WALL ? 0 : start;
-		const hi = (1 - end) * wall.width < ON_WALL ? 1 : end;
-		return (hi - lo) * wall.width > 0.18 ? [[lo, hi]] : [];
-	});
-}
-
-function emitParapet(
-	members: IndustrialMembers,
-	tier: TierLattice,
-	wall: WallEdge,
-	[lo, hi]: readonly [number, number],
-	full: (edge: number) => boolean
-): void {
-	const span: WallEdge = {
-		...wall,
-		width: wall.width * (hi - lo),
-		point: (u, w) => wall.point(lo + (hi - lo) * u, w)
-	};
-	const joint: RunJoint = (edge) => (lo === 0 && hi === 1 && full(edge) ? 'mitre' : 0);
-	const height = parapetRise(tier) - COPING;
-	const thickness = Math.min(0.31, span.width * 0.32);
-	bandSlab(members, span, [-thickness, 0], height, joint, 'wall');
-	const crown: WallEdge = {
-		...span,
-		y: span.y + height,
-		point: (u, w) => span.point(u, w).setY(span.y + height)
-	};
-	const lip = Math.min(0.07, thickness * 0.3);
-	const exposed: readonly [number, number] = [-thickness - lip, lip];
-	const permitsLip =
-		tier.edgeRoles[wall.edge] !== 'party' && members.fits(bandCorners(crown, exposed, joint));
-	bandSlab(members, crown, permitsLip ? exposed : [-thickness - lip, 0], COPING, joint, 'trim');
+	const y = tier.volume.topY + (cover && lod === 2 ? distantRise(tier, cover) : 0);
+	const deck = exposedDeck(tier.deck, tiersAbove(cover ?? [], y));
+	const paint = cover ? PAINTS.roof : PAINTS.cap;
+	for (const component of deck) emitDeck(opaque, component, y, SKYWARD, paint);
+	if (cover && lod < 2) emitParapets(site, deck);
 }
 
 /** Triangulates a horizontal deck with optional holes and an explicit up or down orientation. */
 export function emitDeck(
 	mesh: IndustrialMeshWriter,
-	rings: Shape,
+	rings: planar.Shape,
 	y: number,
 	outward: Vec3,
-	meta: IndustrialMeta
+	paint: Paint
 ): void {
-	const points = [...rings[0]];
-	const holes: number[] = [];
-	for (const hole of rings.slice(1)) {
-		holes.push(points.length);
-		points.push(...hole);
-	}
-	const [originX, originZ] = ringCentroid(rings[0]);
-	const vertices = points.map(
-		([x, z]): IndustrialVertex => ({ position: [x, y, z], uv: [x - originX, z - originZ] })
-	);
+	const points = rings.flat();
+	const holes = rings.slice(1).map((_, i) => rings.slice(0, i + 1).flat().length);
+	const [originX, originZ] = mitre.ringCentroid(rings[0]);
+	const vertex = ([x, z]: Vec2) => slabVertex([x, z], y, [x - originX, z - originZ]);
 	const indices = Earcut.triangulate(points.flat(), holes.length ? holes : undefined);
 	for (let i = 0; i < indices.length; i += 3) {
-		mesh.triangle(
-			[vertices[indices[i]], vertices[indices[i + 1]], vertices[indices[i + 2]]],
-			outward,
-			meta
-		);
+		const [a, b, c] = indices.slice(i, i + 3).map((index) => vertex(points[index]));
+		mesh.quad([a, b, c, c], outward, paint);
 	}
 }
 
-function exposedDeck(ring: Ring, cover: Shape): Shape[] {
+/** Emits storey floor slabs inside the wall shell. */
+export function emitInteriorFloors({ tier, build }: TierSite): void {
+	const { storeys, reference } = tier;
+	const mesh = build.opaque;
+	for (const [i, storey] of storeys.slice(0, -1).entries()) {
+		const depth = Math.min(FLOOR.depth, (storeys[i + 1] - storey) * FLOOR.share);
+		const top = i === 0 ? storey + depth : storey;
+		const bottom = i === 0 ? storey : top - Math.min(depth, (top - storeys[i - 1]) * FLOOR.share);
+		const [lower, upper] = [bottom, top].map((y) => insetSlab(tier.section(y)));
+		emitDeck(mesh, [upper], top, SKYWARD, PAINTS.interior);
+		emitDeck(mesh, [lower], bottom, DOWNWARD, PAINTS.interior);
+		for (const edge of upper.keys()) {
+			const [, next] = neighbors(upper, edge);
+			const [x, z] = mitre.edgeNormal(upper, edge, reference);
+			const [a, b] = [slabVertex(lower[edge], bottom), slabVertex(lower[next], bottom)];
+			const [c, d] = [slabVertex(upper[next], top), slabVertex(upper[edge], top)];
+			mesh.quad([a, b, c, d], [x, 0, z], PAINTS.interior);
+		}
+	}
+}
+
+function slabVertex([x, z]: Vec2, y: number, uv: Vec2 = [x, z]) {
+	return { position: [x, y, z], uv } as const;
+}
+
+/** Insets a slab footprint; keeps the source section if the inset pinches through itself. */
+function insetSlab(ring: Ring): Ring {
+	const inset = Math.min(INSET.depth, mitre.ringMeanRadius(ring) * INSET.share);
+	const inner = ring.map((_, corner) => insetCorner(ring, corner, inset));
+	if (mitre.ringSignedArea2(inner) >= 0 || mitre.isSelfIntersectingRing(inner)) return ring;
+	const runs = [ring, inner].map((outline) =>
+		planar.edges(outline).map(([start, end]) => planar.subtract(end, start))
+	);
+	return runs[0].every((run, i) => planar.dot(runs[1][i], run) > 0) ? inner : ring;
+}
+
+/** Sections at `y` of every tier that stands on or passes through that elevation. */
+function tiersAbove(tiers: readonly TierLattice[], y: number): Ring[] {
+	const above = tiers.filter(({ volume }) => volume.bottomY <= y && volume.topY > y);
+	return above.map((tier) => tier.section(y));
+}
+
+/** Shortest distance from the corners of one ring to the edges of another in meters. */
+function ringGap(corners: Ring, ring: Ring): number {
+	const gap = (corner: Vec2, edge: planar.Edge) => {
+		const share = Math.min(1, Math.max(0, planar.parameter(corner, edge) || 0));
+		return planar.distance(corner, planar.mix(...edge, share));
+	};
+	const sides = planar.edges(ring);
+	return Math.min(...corners.flatMap((corner) => sides.map((edge) => gap(corner, edge))));
+}
+
+/** Parapets along the exposed deck edges. Fully exposed neighbors share a mitred corner. */
+function emitParapets(site: TierSite, deck: readonly planar.Shape[]): void {
+	const { tier } = site;
+	const boundary = deck.flatMap(([outline]) => planar.edges(outline));
+	const walls = [...tier.edgeRoles.keys()].map((edge) => site.wall(edge, tier.volume.topY));
+	const exposed = walls.map((wall) => spansOnEdge(wall, boundary));
+	const isWhole = ([start, end]: Range) => start === 0 && end === 1;
+	for (const { edge, y, previous, next } of walls) {
+		for (const span of exposed[edge]) {
+			const joint = (neighbor: number) =>
+				isWhole(span) && exposed[neighbor].some(isWhole) ? 'mitre' : 0;
+			emitParapet(site, new WallEdge(tier, edge, y, span), [joint(previous), joint(next)]);
+		}
+	}
+}
+
+/** Intervals of a wall in edge fractions that are part of the deck boundary. */
+function spansOnEdge(wall: WallEdge, boundary: readonly planar.Edge[]): Range[] {
+	const { width, outward, tangent } = wall;
+	const origin = wall.point(0);
+	if (width < PARAPET.minLength) return [];
+	const along = ([x, z]: Vec2) => {
+		const [dx, dz] = [x - origin.x, z - origin.z];
+		if (Math.abs(outward.x * dx + outward.z * dz) > ON_WALL) return NaN;
+		return (tangent.x * dx + tangent.z * dz) / width;
+	};
+	return boundary.flatMap(([a, b]) => {
+		const [start, end] = [along(a), along(b)].sort((a, b) => a - b);
+		const low = start * width < ON_WALL ? 0 : start;
+		const high = (1 - end) * width < ON_WALL ? 1 : end;
+		return (high - low) * width > PARAPET.minLength ? [[low, high] as const] : [];
+	});
+}
+
+/** Wall course under a coping that projects on both sides, unless a party line is in the way. */
+function emitParapet({ tier, members, open }: TierSite, wall: WallEdge, joints: RunJoints): void {
+	const height = parapetRise(tier) - PARAPET.coping;
+	const thickness = Math.min(0.31, wall.width * 0.32);
+	members.band(wall.band([-thickness, 0], joints), height, 'wall');
+	const lip = Math.min(0.07, thickness * 0.3);
+	const projecting = [-thickness - lip, lip] as const;
+	const coping = wall.band(projecting, joints);
+	const free = open.has(wall.edge) && members.fits(coping);
+	const flush = free ? coping : wall.band([projecting[0], 0], joints);
+	members.band(flush, PARAPET.coping, 'trim', height);
+}
+
+/** Subtracts the covering tiers from a deck and returns its components with their holes. */
+function exposedDeck(ring: Ring, cover: planar.Shape): planar.Shape[] {
 	if (!cover.length) return [[ring]];
 	// Grid's planar boundary predicates use positive winding in the XZ plane.
-	const base = [...ring].reverse();
-	const baseEdges = edges(base);
-	const covers = cover.map((upper) => {
-		const ring = [...upper].reverse();
-		return { ring, sides: edges(ring) };
+	const outlines = [ring, ...cover].map((outline) => [...outline].reverse());
+	const sides = outlines.map(planar.edges);
+	const pool = new PointPool(outlines.flat());
+	const boundary = partition(sides.flat(), pool).flatMap(({ edge, sources }): planar.Edge[] => {
+		const [base, ...covers] = outlines.map((outline, i) =>
+			membership([outline], sides[i], edge, pool.epsilon, sources)
+		);
+		const [left, right] = base.map((inside, i) => inside && !covers.some((side) => side[i]));
+		if (left === right) return [];
+		return [left ? edge : [edge[1], edge[0]]];
 	});
-	const pool = new PointPool([base, ...covers.map(({ ring }) => ring)].flat());
-	const boundary: Edge[] = [];
-	const candidates = partition([...baseEdges, ...covers.flatMap(({ sides }) => sides)], pool);
-	for (const { edge, sources } of candidates) {
-		let [left, right] = membership([base], baseEdges, edge, pool.epsilon, sources);
-		for (const { ring, sides } of covers) {
-			const [coveredLeft, coveredRight] = membership([ring], sides, edge, pool.epsilon, sources);
-			left &&= !coveredLeft;
-			right &&= !coveredRight;
-		}
-		if (left !== right) boundary.push(left ? edge : [edge[1], edge[0]]);
-	}
 	return groupComponents(trace(boundary));
 }

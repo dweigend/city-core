@@ -1,20 +1,15 @@
 /** Parameter descriptors (A8 cadence) and validation of industrial coordinates. */
 
 import type { EnvelopeAttributes } from '../../envelope/envelope-scope.ts';
-import {
-	booleanParam,
-	choiceParam,
-	extractCoordinates,
-	type GrammarSchema,
-	numberParam,
-	validateCoordinates
-} from '../facade/facade-schema.ts';
+import * as schema from '../facade/facade-schema.ts';
 import type { FacadeParameterDescriptor } from '../facade/facade-types.ts';
 import {
 	INDUSTRIAL_DEFAULTS,
 	type IndustrialParams,
 	INDUSTRIAL_OPTIONS as OPTIONS
 } from './industrial-params.ts';
+
+const { booleanParam, choiceParam, numberParam } = schema;
 
 /** Name, defaults and descriptors of every industrial coordinate. */
 export const INDUSTRIAL_SCHEMA = Object.freeze({
@@ -38,14 +33,14 @@ export const INDUSTRIAL_SCHEMA = Object.freeze({
 		crown: choiceParam('Crown', OPTIONS.crown, 'layout'),
 		detailLevel: numberParam('Detail level', [0, 1], 'geometry')
 	} satisfies Record<keyof IndustrialParams, FacadeParameterDescriptor>)
-}) satisfies GrammarSchema<IndustrialParams>;
+}) satisfies schema.GrammarSchema<IndustrialParams>;
 
 /** Rejects unknown keys and invalid values with `RangeError`. */
 export function validateIndustrial(patch: unknown): void {
-	validateCoordinates(INDUSTRIAL_SCHEMA, patch);
+	schema.validateCoordinates(INDUSTRIAL_SCHEMA, patch);
 }
 
 /** Reads complete coordinates from Envelope params, ignoring unrelated grammar parameters. */
 export function extractIndustrial(attrs: EnvelopeAttributes): IndustrialParams {
-	return extractCoordinates<IndustrialParams>(INDUSTRIAL_SCHEMA, attrs);
+	return schema.extractCoordinates<IndustrialParams>(INDUSTRIAL_SCHEMA, attrs);
 }

@@ -1,190 +1,126 @@
-/** Bakes closed, outward-oriented linear members into the opaque indexed stream. */
+/** Bakes closed, outward-oriented members into the opaque indexed stream. */
 
 import { Vector3 } from 'three/src/math/Vector3.js';
 import type { FacadeLod } from '../facade/facade-types.ts';
-import type { IndustrialMeshWriter, IndustrialMeta, IndustrialVertex } from './industrial-mesh.ts';
-import { sectionAxes, xyz } from './industrial-sections.ts';
-import {
-	INDUSTRIAL_FINISH,
-	type IndustrialFinish,
-	type IndustrialTone,
-	surfaceMeta
-} from './industrial-surfaces.ts';
-import {
-	emitTube,
-	runBands,
-	type TubeBand,
-	type TurnedCorner,
-	turnedBands
-} from './industrial-tubes.ts';
+import { PAINTS, type Paint, paintOf, type Quad, type ToneName } from './industrial-mesh.ts';
+import * as sections from './industrial-sections.ts';
+import type { BuildContext } from './industrial-tier-site.ts';
+import type { Range } from './industrial-topology.ts';
+import * as tubes from './industrial-tubes.ts';
 
-type Ring = readonly Vector3[];
-const BOX_CORNERS = [
-	[-1, -1],
-	[1, -1],
-	[1, 1],
-	[-1, 1]
-] as const;
-/** Sides of a round section per LOD. */
-const TUBE_SEGMENTS = [8, 6, 4] as const;
-/** Sides of a stack or silo per LOD, enough to round its silhouette at street level. */
-const DRUM_SEGMENTS = [16, 8, 4] as const;
+type Points = sections.Points;
+
+/**
+ * Lowest detail tier of each ornament group: mullions, inner truss posts and webs; railings and
+ * louvers; pipe flanges and inner clips, canopy tie-rods and silo foot rings.
+ */
+const ORNAMENT = { subdivision: 1, fixtures: 2, fittings: 3 } as const;
+/** Detail levels from which tier 1, 2 and 3 apply. */
+const TIER_STARTS = [0.35, 0.6, 0.85] as const;
+/** Sides of a pipe, and of a stack or silo that has to round its silhouette, per LOD. */
+const TUBE_SIDES = [8, 6, 4] as const;
+const DRUM_SIDES = [16, 8, 4] as const;
 /** Largest elbow turn in radians between two sections per LOD. */
 const ARC_STEPS = [Math.PI / 6, Math.PI / 2, Math.PI] as const;
 
-/** Distance and ornament level of one build. */
-interface MemberDetail {
-	readonly lod: FacadeLod;
-	/** Detail tier, see `INDUSTRIAL_DETAIL`. */
-	readonly detail: number;
+/** Ornament tier in [0, 3]. LOD 1 and 2 share tier 0, and so one mesh at every detail level. */
+export function detailTier(detailLevel: number, lod: FacadeLod): number {
+	return lod === 0 ? TIER_STARTS.filter((start) => detailLevel >= start).length : 0;
 }
 
 /** Writes member geometry and rejects sections crossing the tier's party planes. */
 export class IndustrialMembers {
 	readonly lod: FacadeLod;
-	readonly detail: number;
 
-	/** Targets the opaque stream at the requested levels. */
+	/** Targets the opaque stream of a build. */
 	constructor(
-		private readonly mesh: IndustrialMeshWriter,
-		{ lod, detail }: MemberDetail,
-		private readonly allowed: (point: Vector3) => boolean
+		private readonly build: BuildContext,
+		private readonly allowed: sections.PartyClearance
 	) {
-		this.lod = lod;
-		this.detail = detail;
+		this.lod = build.lod;
+	}
+
+	/** Whether the build carries an ornament group. */
+	shows(ornament: keyof typeof ORNAMENT): boolean {
+		return this.build.detail >= ORNAMENT[ornament];
 	}
 
 	/** Tests the complete extent of a proposed member or component footprint. */
-	fits(points: Ring): boolean {
+	fits(points: Points): boolean {
 		return points.every(this.allowed);
 	}
 
-	/** Emits a box-section steel beam or matte slab. */
-	box(
-		start: Vector3,
-		end: Vector3,
-		side: Vector3,
-		[width, depth]: readonly [number, number],
-		tone: IndustrialTone = 'metal',
-		kind: 'steel' | 'slab' = 'steel'
-	): void {
+	/** Emits a rectangular beam or slab whose `width` follows `side`. */
+	box(start: Vector3, end: Vector3, side: Vector3, size: Range, paint = PAINTS.steel): void {
 		const axis = end.clone().sub(start);
-		if (axis.lengthSq() < 1e-10 || width <= 0 || depth <= 0) return;
-		const [across, cross] = sectionAxes(axis.normalize(), side);
-		const offsets = BOX_CORNERS.map(([u, v]) =>
-			across
-				.clone()
-				.multiplyScalar((u * width) / 2)
-				.addScaledVector(cross, (v * depth) / 2)
-		);
-		this.prism(translate(offsets, start), translate(offsets, end), tone, kind);
+		if (axis.lengthSq() < 1e-10 || size[0] <= 0 || size[1] <= 0) return;
+		const [u, v] = sections.sectionAxes(axis.normalize(), side);
+		u.multiplyScalar(size[0] / 2);
+		v.multiplyScalar(size[1] / 2);
+		const corners = [u.clone().add(v).negate(), u.clone().sub(v), u.clone().add(v), v.sub(u)];
+		const section = (origin: Vector3) => corners.map((corner) => origin.clone().add(corner));
+		this.sweep([section(start), section(end)], paint);
 	}
 
-	/** Sweeps a rib whose first side is buried in the wall and would only show through clear glass. */
-	anchored(rings: readonly Ring[], tone: IndustrialTone): void {
-		this.sweep(rings, tone, 'slab', 1);
+	/** Emits a flat-sided strip of a wall section, `height` meters high from `rise` above it. */
+	band(section: Points, height: number, tone: ToneName, rise = 0): void {
+		const lower = section.map((point) => point.clone().setY(point.y + rise));
+		const upper = lower.map((point) => point.clone().setY(point.y + height));
+		this.sweep([lower, upper], paintOf(tone, 'matte'));
 	}
 
-	/** Extrudes quadrilateral sections through stations, capped at both ends, from `firstSide` on. */
-	sweep(
-		rings: readonly Ring[],
-		tone: IndustrialTone,
-		kind: 'steel' | 'slab' = 'slab',
-		firstSide = 0
-	): void {
+	/** Extrudes capped quads. An `anchored` rib omits its first side, which the wall hides. */
+	sweep(rings: readonly Points[], paint: Paint, anchored = false): void {
 		if (rings.length < 2 || !rings.every((ring) => this.fits(ring))) return;
-		const finish = kind === 'slab' ? INDUSTRIAL_FINISH.matte : INDUSTRIAL_FINISH.steel;
-		const meta = surfaceMeta(tone, finish);
 		const centers = rings.map(center);
-		const last = rings.length - 1;
-		this.mesh.quad(quad(rings[0]), xyz(centers[0].clone().sub(centers[1])), meta);
-		this.mesh.quad(quad(rings[last]), xyz(centers[last].clone().sub(centers[last - 1])), meta);
-		for (let s = 1; s <= last; s++) {
-			const middle = centers[s - 1].clone().lerp(centers[s], 0.5);
-			for (let i = firstSide; i < 4; i++) {
-				const next = (i + 1) % 4;
-				const points = [rings[s - 1][i], rings[s - 1][next], rings[s][next], rings[s][i]];
-				this.mesh.quad(quad(points), xyz(center(points).sub(middle)), meta);
+		const face = (points: Points, inside: Vector3) =>
+			this.build.opaque.quad(quad(points), center(points).sub(inside).toArray(), paint);
+		face(rings[0], centers[1]);
+		face(rings[rings.length - 1], centers[rings.length - 2]);
+		for (const [i, upper] of rings.slice(1).entries()) {
+			const middle = centers[i].clone().lerp(centers[i + 1], 0.5);
+			for (const side of anchored ? [1, 2, 3] : [0, 1, 2, 3]) {
+				const next = (side + 1) % 4;
+				face([rings[i][side], rings[i][next], upper[next], upper[side]], middle);
 			}
 		}
 	}
 
-	/** Extrudes a quadrilateral between two matching sections with flat face normals. */
-	prism(lower: Ring, upper: Ring, tone: IndustrialTone, kind: 'steel' | 'slab' = 'slab'): void {
-		this.sweep([lower, upper], tone, kind);
-	}
-
-	/** Emits a smooth cylinder with flat ends, or a cone closing at `end`. */
-	pipe(
-		start: Vector3,
-		end: Vector3,
-		radius: number,
-		tone: IndustrialTone = 'pipe',
-		kind: 'pipe' | 'cone' = 'pipe'
-	): void {
+	/** Emits a smooth cylinder with flat ends that narrows to the radius `tip` at `end`. */
+	pipe(start: Vector3, end: Vector3, radius: number, tone: ToneName = 'pipe', tip = radius): void {
 		const length = start.distanceTo(end);
 		if (length < 1e-5 || radius <= 0) return;
-		const wall: TurnedCorner[] = kind === 'cone' ? [] : [[radius, length]];
-		const profile: TurnedCorner[] = [[0, 0], [radius, 0], ...wall, [0, length]];
-		const meta = surfaceMeta(tone, INDUSTRIAL_FINISH.pipe);
-		this.turned([start, end], profile, TUBE_SEGMENTS[this.lod], meta);
+		const turn = (...profile: tubes.TurnedProfile) =>
+			tubes.turnedBands([start, end], profile, TUBE_SIDES[this.lod]);
+		this.tube(turn([0, 0], [radius, 0], [tip, length], [0, length]), paintOf(tone, 'pipe'));
 	}
 
-	/** Turns the open profile of a stack or silo, clad like the facade unless `finish` differs. */
-	drum(
-		axis: readonly [Vector3, Vector3],
-		profile: readonly TurnedCorner[],
-		tone: IndustrialTone,
-		finish: IndustrialFinish = INDUSTRIAL_FINISH.cladding
-	): void {
-		this.turned(axis, profile, DRUM_SEGMENTS[this.lod], surfaceMeta(tone, finish));
+	/** Turns the open profile of a stack or silo. */
+	drum(axis: sections.Line, paint: Paint, ...profile: tubes.TurnedProfile): void {
+		this.tube(tubes.turnedBands(axis, profile, DRUM_SIDES[this.lod]), paint);
 	}
 
 	/** Emits one continuous pipe through every point, with smooth tangent elbows at its corners. */
-	pipeRun(points: Ring, radius: number, tone: IndustrialTone = 'pipe'): void {
+	pipeRun(points: Points, radius: number): void {
 		if (radius <= 0) return;
-		const bands = runBands(points, radius, TUBE_SEGMENTS[this.lod], ARC_STEPS[this.lod]);
-		this.tube(bands, surfaceMeta(tone, INDUSTRIAL_FINISH.pipe));
+		const bands = tubes.runBands(points, radius, TUBE_SIDES[this.lod], ARC_STEPS[this.lod]);
+		this.tube(bands, paintOf('pipe', 'pipe'));
 	}
 
-	/** Turns a profile of radii and rises around the axis from `start` toward `end`. */
-	private turned(
-		[start, end]: readonly [Vector3, Vector3],
-		profile: readonly TurnedCorner[],
-		segments: number,
-		meta: IndustrialMeta
-	): void {
-		const axis = end.clone().sub(start).normalize();
-		this.tube(turnedBands(start, axis, profile, segments), meta);
-	}
-
-	private tube(bands: readonly TubeBand[], meta: IndustrialMeta): void {
-		if (!bands.every(([lower, upper]) => this.fits(lower.points) && this.fits(upper.points)))
-			return;
-		emitTube(this.mesh, bands, meta);
+	private tube(bands: readonly tubes.TubeBand[], paint: Paint): void {
+		if (!bands.every((band) => band.every(({ points }) => this.fits(points)))) return;
+		for (const band of bands) tubes.emitTube(this.build.opaque, band, paint);
 	}
 }
 
-function translate(ring: Ring, origin: Vector3): Vector3[] {
-	return ring.map((point) => origin.clone().add(point));
+function center(points: Points): Vector3 {
+	return points.reduce((sum, point) => sum.add(point), new Vector3()).divideScalar(points.length);
 }
 
-function center(points: Ring): Vector3 {
-	return points.reduce((point, next) => point.add(next), new Vector3()).divideScalar(points.length);
-}
-
-function quad([a, b, c, d]: Ring): readonly [
-	IndustrialVertex,
-	IndustrialVertex,
-	IndustrialVertex,
-	IndustrialVertex
-] {
-	const width = a.distanceTo(b);
-	const height = a.distanceTo(d);
-	return [
-		{ position: xyz(a), uv: [0, 0] },
-		{ position: xyz(b), uv: [width, 0] },
-		{ position: xyz(c), uv: [width, height] },
-		{ position: xyz(d), uv: [0, height] }
-	];
+/** Vertices of a face with metric UVs from its first corner. */
+function quad([a, b, c, d]: Points): Quad {
+	const [width, height] = [a.distanceTo(b), a.distanceTo(d)];
+	const vertex = (point: Vector3, u: number, v: number) =>
+		({ position: point.toArray(), uv: [u, v] }) as const;
+	return [vertex(a, 0, 0), vertex(b, width, 0), vertex(c, width, height), vertex(d, 0, height)];
 }

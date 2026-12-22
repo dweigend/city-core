@@ -2,18 +2,12 @@
 
 import { CLADDING_KINDS, type FacadeAppearance } from '../facade/facade-appearance.ts';
 
-/** Menus for the industrial grammar's discrete design choices. */
+/** Menus for the industrial grammar's discrete design choices. The schema freezes every menu. */
 export const INDUSTRIAL_OPTIONS = Object.freeze({
 	cladding: CLADDING_KINDS,
-	palette: Object.freeze(['ruhr', 'concrete', 'bauhaus', 'oxide', 'graphite', 'maquette'] as const),
-	structure: Object.freeze([
-		'flush',
-		'pilasters',
-		'steel-grid',
-		'deep-concrete',
-		'diagrid'
-	] as const),
-	openings: Object.freeze([
+	palette: ['ruhr', 'concrete', 'bauhaus', 'oxide', 'graphite', 'maquette'],
+	structure: ['flush', 'pilasters', 'steel-grid', 'deep-concrete', 'diagrid'],
+	openings: [
 		'industrial-grid',
 		'curtain-ribbon',
 		'vertical-slots',
@@ -21,22 +15,16 @@ export const INDUSTRIAL_OPTIONS = Object.freeze({
 		'fanlight-arcade',
 		'clerestory-strip',
 		'blind-bunker'
-	] as const),
-	zoning: Object.freeze([
-		'uniform',
-		'plinth-gate',
-		'attic-crown',
-		'stair-core',
-		'grouped-bays'
-	] as const),
-	glass: Object.freeze(['parallax', 'mixed', 'transparent'] as const),
-	truss: Object.freeze(['off', 'belt', 'exoskeleton', 'roof-truss', 'gantry'] as const),
-	pipes: Object.freeze(['off', 'single', 'twin', 'triple', 'manifold'] as const),
-	shaft: Object.freeze(['off', 'chimney', 'stair', 'twin-silos', 'core'] as const),
-	shaftSide: Object.freeze(['left', 'right', 'back'] as const),
-	catwalk: Object.freeze(['off', 'lower', 'mid', 'upper'] as const),
-	crown: Object.freeze(['auto', 'off', 'lantern'] as const)
-});
+	],
+	zoning: ['uniform', 'plinth-gate', 'attic-crown', 'stair-core', 'grouped-bays'],
+	glass: ['parallax', 'mixed', 'transparent'],
+	truss: ['off', 'belt', 'exoskeleton', 'roof-truss', 'gantry'],
+	pipes: ['off', 'single', 'twin', 'triple', 'manifold'],
+	shaft: ['off', 'chimney', 'stair', 'twin-silos', 'core'],
+	shaftSide: ['left', 'right', 'back'],
+	catwalk: ['off', 'lower', 'mid', 'upper'],
+	crown: ['auto', 'off', 'lantern']
+} as const);
 
 type Menus = typeof INDUSTRIAL_OPTIONS;
 type Choices = { readonly [Key in keyof Menus]: Menus[Key][number] };
@@ -54,6 +42,17 @@ export interface IndustrialParams extends FacadeAppearance, Choices {
 	/** Near-view ornament in [0, 1], reduced in steps below 0.85, 0.6 and 0.35. */
 	readonly detailLevel: number;
 }
+
+/** Every optional component switched off. */
+export const COMPONENTS_OFF = {
+	truss: 'off',
+	pipes: 'off',
+	shaft: 'off',
+	catwalk: 'off',
+	crown: 'off',
+	canopy: false,
+	louvers: false
+} as const satisfies Partial<IndustrialParams>;
 
 /** Default foundry design. */
 export const INDUSTRIAL_DEFAULTS: IndustrialParams = Object.freeze({

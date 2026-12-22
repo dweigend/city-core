@@ -2,29 +2,23 @@
 
 import { Quaternion } from 'three/src/math/Quaternion.js';
 import type { Vector3 } from 'three/src/math/Vector3.js';
-import type { IndustrialMeshWriter, IndustrialMeta, IndustrialVertex } from './industrial-mesh.ts';
-import { sectionAxes, UP, xyz } from './industrial-sections.ts';
-
-type Ring = readonly Vector3[];
+import type { IndustrialMeshWriter, Paint, Vertex } from './industrial-mesh.ts';
+import { type Line, moved, type Points, sectionAxes, UP } from './industrial-sections.ts';
+import { type Range, range } from './industrial-topology.ts';
 
 /** One end of a tube band: vertices, their smooth normals and the travelled length in meters. */
 interface TubeEnd {
-	readonly points: Ring;
-	readonly normals: Ring;
+	readonly points: Points;
+	readonly normals: Points;
 	readonly travel: number;
 }
 
 /** Surface between two matching round sections. A collapsed end closes the tube. */
 export type TubeBand = readonly [lower: TubeEnd, upper: TubeEnd];
-
-/** Corner of a turned profile: radius and rise along the axis in meters. */
-export type TurnedCorner = readonly [radius: number, rise: number];
-
+/** Corners of a turned profile in meters. */
+export type TurnedProfile = readonly (readonly [radius: number, rise: number])[];
 /** Station of a centerline with its unit direction. */
-interface PathStation {
-	readonly point: Vector3;
-	readonly direction: Vector3;
-}
+type PathStation = Readonly<Record<'point' | 'direction', Vector3>>;
 
 /** Elbow centerline radius as a multiple of the pipe radius. */
 const BEND_RATIO = 2.2;
@@ -34,154 +28,107 @@ const BEND_SHARE = 0.46;
 const MIN_TURN = 1e-3;
 
 /** Turns a profile around an axis; every profile edge stays crisp and shades smoothly around. */
-export function turnedBands(
-	base: Vector3,
-	axis: Vector3,
-	profile: readonly TurnedCorner[],
-	segments: number
-): TubeBand[] {
-	const spokes = radialSpokes(axis, segments);
+export function turnedBands(line: Line, profile: TurnedProfile, sides: number): TubeBand[] {
+	const axis = line[1].clone().sub(line[0]).normalize();
+	const spokes = radialSpokes(axis, sides);
 	// A cone tip has one normal per facet, taken at the facet's middle.
-	const middles = radialSpokes(axis, segments, -0.5);
+	const middles = radialSpokes(axis, sides, -0.5);
 	return profile.slice(1).map((upper, i) => {
-		const lower = profile[i];
-		const [run, rise] = [upper[0] - lower[0], upper[1] - lower[1]];
-		const end = ([radius, height]: TurnedCorner, travel: number): TubeEnd => ({
-			points: spokes.map((spoke) =>
-				base.clone().addScaledVector(axis, height).addScaledVector(spoke, radius)
-			),
-			normals: (radius > 0 ? spokes : middles).map((spoke) =>
-				spoke.clone().multiplyScalar(rise).addScaledVector(axis, -run).normalize()
-			),
+		const [run, rise] = [upper[0] - profile[i][0], upper[1] - profile[i][1]];
+		const slope = (spoke: Vector3) =>
+			spoke.clone().multiplyScalar(rise).addScaledVector(axis, -run).normalize();
+		const end = ([radius, height]: Range, travel: number): TubeEnd => ({
+			points: spokes.map((spoke) => moved(line[0], axis, height).addScaledVector(spoke, radius)),
+			normals: (radius > 0 ? spokes : middles).map(slope),
 			travel
 		});
-		return [end(lower, 0), end(upper, Math.hypot(run, rise))];
+		return [end(profile[i], 0), end(upper, Math.hypot(run, rise))];
 	});
 }
 
 /** Sweeps a circle along a polyline whose corners are rounded to tangent arcs, with flat ends. */
-export function runBands(
-	points: Ring,
-	radius: number,
-	segments: number,
-	arcStep: number
-): TubeBand[] {
-	const path = roundedPath(points, radius * BEND_RATIO, arcStep);
+export function runBands(points: Points, radius: number, sides: number, arc: number): TubeBand[] {
+	const path = roundedPath(points, radius * BEND_RATIO, arc);
 	if (path.length < 2) return [];
-	let spokes = radialSpokes(path[0].direction, segments);
+	let normals = radialSpokes(path[0].direction, sides);
 	let travel = 0;
-	const sections = path.map(({ point, direction }, i): TubeEnd => {
+	const rings = path.map(({ point, direction }, i): TubeEnd => {
 		if (i > 0) {
 			const twist = new Quaternion().setFromUnitVectors(path[i - 1].direction, direction);
-			spokes = spokes.map((spoke) => spoke.clone().applyQuaternion(twist));
+			normals = normals.map((spoke) => spoke.clone().applyQuaternion(twist));
 			travel += point.distanceTo(path[i - 1].point);
 		}
-		const ring = spokes.map((spoke) => point.clone().addScaledVector(spoke, radius));
-		return { points: ring, normals: spokes, travel };
+		return { points: normals.map((spoke) => moved(point, spoke, radius)), normals, travel };
 	});
 	const last = path.length - 1;
-	return [
-		capBand(sections[0], path[0].point, path[0].direction.clone().negate()),
-		...sections.slice(1).map((section, i): TubeBand => [sections[i], section]),
-		capBand(sections[last], path[last].point, path[last].direction)
-	];
+	const foot = capBand(rings[0].points, path[0].point, path[0].direction.clone().negate());
+	const tip = capBand(rings[last].points, path[last].point, path[last].direction);
+	return [foot, ...rings.slice(1).map((ring, i): TubeBand => [rings[i], ring]), tip];
 }
 
-/** Writes tube bands with smooth normals around the axis. */
-export function emitTube(
-	mesh: IndustrialMeshWriter,
-	bands: readonly TubeBand[],
-	meta: IndustrialMeta
-): void {
-	for (const [lower, upper] of bands) {
-		const count = lower.points.length;
-		for (let i = 0; i < count; i++) {
-			const next = (i + 1) % count;
-			const width = Math.max(
-				lower.points[i].distanceTo(lower.points[next]),
-				upper.points[i].distanceTo(upper.points[next])
-			);
-			const vertex = (end: TubeEnd, corner: number, u: number): IndustrialVertex => ({
-				position: xyz(end.points[corner]),
-				normal: xyz(end.normals[corner]),
-				uv: [u * width, end.travel]
-			});
-			const outward = lower.normals[i].clone().add(upper.normals[next]);
-			mesh.quad(
-				[
-					vertex(lower, i, i),
-					vertex(lower, next, i + 1),
-					vertex(upper, next, i + 1),
-					vertex(upper, i, i)
-				],
-				xyz(outward),
-				meta
-			);
-		}
+/** Writes one tube band with smooth normals around the axis. */
+export function emitTube(mesh: IndustrialMeshWriter, band: TubeBand, paint: Paint): void {
+	const { length } = band[0].points;
+	for (const i of range(length)) {
+		const next = (i + 1) % length;
+		const width = Math.max(...band.map(({ points }) => points[i].distanceTo(points[next])));
+		const vertex = ({ points, normals, travel }: TubeEnd, corner: number, u: number): Vertex => ({
+			position: points[corner].toArray(),
+			normal: normals[corner].toArray(),
+			uv: [u * width, travel]
+		});
+		const [[a, b], [d, c]] = band.map((end) => [vertex(end, i, i), vertex(end, next, i + 1)]);
+		const outward = band[0].normals[i].clone().add(band[1].normals[next]);
+		mesh.quad([a, b, c, d], outward.toArray(), paint);
 	}
 }
 
 /** Unit directions around an axis, optionally shifted by a share of one segment. */
-function radialSpokes(axis: Vector3, segments: number, shift = 0): Ring {
+function radialSpokes(axis: Vector3, sides: number, shift = 0): Points {
 	const [across, cross] = sectionAxes(axis, UP);
-	return Array.from({ length: segments }, (_, i) => {
-		const angle = ((i + shift) * Math.PI * 2) / segments;
+	return range(sides).map((i) => {
+		const angle = ((i + shift) * Math.PI * 2) / sides;
 		return across.clone().multiplyScalar(Math.cos(angle)).addScaledVector(cross, Math.sin(angle));
 	});
 }
 
-function capBand({ points }: TubeEnd, center: Vector3, outward: Vector3): TubeBand {
+function capBand(points: Points, center: Vector3, outward: Vector3): TubeBand {
 	const normals = points.map(() => outward);
-	return [
-		{ points, normals, travel: 0 },
-		{ points: points.map(() => center), normals, travel: points[0].distanceTo(center) }
-	];
+	const tip = { points: points.map(() => center), normals, travel: points[0].distanceTo(center) };
+	return [{ points, normals, travel: 0 }, tip];
 }
 
 /** Replaces every corner by an arc tangent to both of its straights. */
-function roundedPath(points: Ring, bend: number, arcStep: number): PathStation[] {
+function roundedPath(points: Points, bend: number, arcStep: number): PathStation[] {
 	const corners = turningPoints(points);
-	if (corners.length < 2) return [];
-	const directions = corners.slice(1).map((point, i) => point.clone().sub(corners[i]).normalize());
+	const last = corners.length - 1;
+	if (last < 1) return [];
+	const straights = corners.slice(1).map((point, i) => point.clone().sub(corners[i]));
+	const directions = straights.map((straight) => straight.clone().normalize());
 	const inner = corners.slice(1, -1).flatMap((corner, i) => {
-		const room =
-			BEND_SHARE * Math.min(corner.distanceTo(corners[i]), corner.distanceTo(corners[i + 2]));
+		const room = BEND_SHARE * Math.min(straights[i].length(), straights[i + 1].length());
 		return elbow(corner, [directions[i], directions[i + 1]], [bend, room], arcStep);
 	});
-	const last = corners.length - 1;
-	return [
-		{ point: corners[0], direction: directions[0] },
-		...inner,
-		{ point: corners[last], direction: directions[last - 1] }
-	];
+	const tip = { point: corners[last], direction: directions[last - 1] };
+	return [{ point: corners[0], direction: directions[0] }, ...inner, tip];
 }
 
-function elbow(
-	corner: Vector3,
-	[before, after]: readonly [Vector3, Vector3],
-	[bend, room]: readonly [number, number],
-	arcStep: number
-): PathStation[] {
+function elbow(corner: Vector3, [before, after]: Line, [bend, room]: Range, arcStep: number) {
 	const angle = before.angleTo(after);
 	const setback = Math.min(bend * Math.tan(angle / 2), room);
 	const radius = setback / Math.tan(angle / 2);
-	const inward = after.clone().addScaledVector(before, -after.dot(before)).normalize();
-	const start = corner.clone().addScaledVector(before, -setback);
+	const inward = moved(after, before, -after.dot(before)).normalize();
+	const start = moved(corner, before, -setback);
 	const steps = Math.max(1, Math.ceil(angle / arcStep - 1e-6));
-	return Array.from({ length: steps + 1 }, (_, i) => {
+	return range(steps + 1).map((i): PathStation => {
 		const [sin, cos] = [Math.sin((angle * i) / steps), Math.cos((angle * i) / steps)];
-		return {
-			point: start
-				.clone()
-				.addScaledVector(before, radius * sin)
-				.addScaledVector(inward, radius * (1 - cos)),
-			direction: before.clone().multiplyScalar(cos).addScaledVector(inward, sin).normalize()
-		};
+		const point = moved(start, before, radius * sin).addScaledVector(inward, radius * (1 - cos));
+		const direction = before.clone().multiplyScalar(cos).addScaledVector(inward, sin).normalize();
+		return { point, direction };
 	});
 }
 
-/** Drops repeated points and points on a straight. */
-function turningPoints(points: Ring): Vector3[] {
+function turningPoints(points: Points): Points {
 	const distinct = points.filter((point, i) => i === 0 || point.distanceTo(points[i - 1]) > 1e-4);
 	return distinct.filter((point, i) => {
 		if (i === 0 || i === distinct.length - 1) return true;

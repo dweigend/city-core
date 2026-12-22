@@ -1,206 +1,198 @@
-/** Envelope-derived tier profiles, storey elevations and wall sectors. */
+/** Envelope-derived tier profiles, storey elevations and metric wall lengths. */
 
 import type { Envelope } from '../../envelope/envelope.ts';
 import { resolveEdgeRole } from '../../envelope/envelope-scope-roots.ts';
 import type { EdgeRole, TierVolume } from '../../envelope/envelope-volume.ts';
-import { edgeNormal } from '../../envelope/ring-mitre.ts';
+import { edgeNormal, ringMeanRadius } from '../../envelope/ring-mitre.ts';
 import { azimuthToOrientation, normalAzimuthDeg } from '../../envelope/scope-frame.ts';
-import {
-	type ProfileStation,
-	sampleProfileRing,
-	tierProfile,
-	widestProfileRing
-} from '../../envelope/volume-profile.ts';
+import * as profiles from '../../envelope/volume-profile.ts';
+import { distance, edges, type Ring, turn } from '../../grid/planar-geometry.ts';
 import type { Vec2 } from '../../ports.ts';
 import type { FacadeLod } from '../facade/facade-types.ts';
 
-/** Derived geometry and wall roles for one normalized Envelope tier. */
-export interface TierLattice {
-	readonly volume: TierVolume;
-	readonly profile: readonly ProfileStation[];
-	readonly reference: readonly Vec2[];
-	readonly edgeRoles: readonly EdgeRole[];
-	/** World-Y course boundaries in meters, including both tier ends. */
-	readonly storeys: readonly number[];
-}
+/** Two numbers on one axis, usually the ends of an interval. */
+export type Range = readonly [low: number, high: number];
+export type Profile = readonly profiles.ProfileStation[];
 
-/** Ordered tiers of one industrial envelope. */
-export interface BuildingLattice {
-	readonly tiers: readonly TierLattice[];
-}
-
-// Bound tessellation for submillimeter story pitches while keeping normal pitches exact.
+/** Most storeys of a tier, which bounds the tessellation of submillimeter pitches. */
 const MAX_STOREYS = 512;
-/**
- * Shorter remainders below the first or above the last datum floor join the adjacent storey. The
- * lowest storey needs room for a gate; at the top only slivers without room for a window merge.
- */
-const MIN_BASE_STOREY = 2;
-const MIN_TOP_STOREY = 1;
-const widthsByRing = new WeakMap<readonly Vec2[], Float64Array>();
-const sampledSections = new WeakMap<TierLattice, Map<number, readonly Vec2[]>>();
-const slantsByProfile = new WeakMap<readonly ProfileStation[], Map<number, readonly number[]>>();
+/** Shorter remainders at a tier end join the next storey: a gate needs more room than a window. */
+const MIN_STOREY = { base: 2, top: 1 } as const;
+/** Largest section and side counts of a distant profile. */
+const DISTANT = { sections: 20, sides: 24 } as const;
 
-/** Derives the lattice from the original Envelope without materializing another volume. */
-export function buildLattice(envelope: Envelope, lod: FacadeLod): BuildingLattice {
-	const { floorHeight, datum, volume } = envelope;
-	return { tiers: volume.tiers.map((tier) => buildTier(tier, [datum, floorHeight], lod)) };
-}
+const widthsByRing = new WeakMap<Ring, readonly number[]>();
 
-/**
- * Shares a sampled XZ section across walls, reveals and anchors at the same elevation.
- * The derived tier owns the cache lifetime, so a new profile cannot reuse stale rings.
- */
-export function sampleTierRing(tier: TierLattice, y: number): readonly Vec2[] {
-	const { profile } = tier;
-	if (profile.length === 1) return tier.reference;
-	let sections = sampledSections.get(tier);
-	if (!sections) {
-		sections = new Map(profile.map((station) => [station.y, station.ring]));
-		sampledSections.set(tier, sections);
+/** Sections, wall roles and storeys of one normalized Envelope tier. */
+export class TierLattice {
+	/** Widest section of the profile, and its elevation in world meters. */
+	readonly reference: Ring;
+	readonly shoulder: number;
+	readonly edgeRoles: readonly EdgeRole[];
+	/** Elevations of all profile stations. */
+	readonly levels: readonly number[];
+	private readonly sections: Map<number, Ring>;
+	private readonly slopes = new Map<number, readonly number[]>();
+
+	/** `storeys` holds the world elevations of all course boundaries, including both tier ends. */
+	constructor(
+		readonly volume: TierVolume,
+		readonly profile: Profile,
+		readonly storeys: readonly number[]
+	) {
+		this.levels = profile.map(({ y }) => y);
+		this.sections = new Map(profile.map(({ y, ring }) => [y, ring]));
+		this.reference = profiles.widestProfileRing(profile);
+		this.shoulder = this.levels[profile.findIndex(({ ring }) => ring === this.reference)];
+		this.edgeRoles = this.reference.map((_, edge) => {
+			const orientation = azimuthToOrientation(normalAzimuthDeg(...this.normal(edge)));
+			return resolveEdgeRole(volume.edgeRoles, edge, orientation);
+		});
 	}
-	const known = sections.get(y);
-	if (known) return known;
-	const ring = sampleProfileRing(profile, y);
-	sections.set(y, ring);
-	return ring;
-}
 
-/** Shares metric edge lengths across openings, inset corners and ribs on an immutable section. */
-export function edgeWidth(ring: readonly Vec2[], edge: number): number {
-	let widths = widthsByRing.get(ring);
-	if (!widths) {
-		widths = new Float64Array(ring.length);
-		widthsByRing.set(ring, widths);
+	/** Uppermost section. */
+	get deck(): Ring {
+		return this.profile[this.profile.length - 1].ring;
 	}
-	if (widths[edge]) return widths[edge];
-	const start = ring[edge];
-	const end = ring[(edge + 1) % ring.length];
-	const width = Math.hypot(end[0] - start[0], end[1] - start[1]);
-	widths[edge] = width;
-	return width;
-}
 
-/** Fits at least one bay to the wall's width in meters. */
-export function bayCount(width: number, bayWidth: number): number {
-	return Math.max(1, Math.round(width / bayWidth));
-}
-
-/** Merges bays evenly until each group is at least `minBay` meters wide on a tapered wall. */
-export function groupedBays(bays: number, width: number, minBay: number): number {
-	for (let groups = bays; groups > 1; groups--) {
-		if (bays % groups === 0 && width / groups >= minBay) return groups;
+	/** Profile stations strictly between two elevations, where every wall folds. */
+	folds(bottom: number, top: number): number[] {
+		return this.levels.filter((y) => y > bottom && y < top);
 	}
-	return 1;
+
+	/** Outward direction of one wall. */
+	normal(edge: number): Vec2 {
+		return edgeNormal(this.reference, edge);
+	}
+
+	/** Section at `y`, shared by walls, reveals and anchors at the same elevation. */
+	section(y: number): Ring {
+		if (this.profile.length === 1) return this.reference;
+		return remember(this.sections, y, () => profiles.sampleProfileRing(this.profile, y));
+	}
+
+	/** Mean distance of a wall from the world origin along its normal, at every profile station. */
+	reach(edge: number): number[] {
+		const [x, z] = this.normal(edge);
+		return this.profile.map(({ ring }) => {
+			const [a, b] = [ring[edge], ring[(edge + 1) % ring.length]];
+			return ((a[0] + b[0]) * x + (a[1] + b[1]) * z) / 2;
+		});
+	}
+
+	/** Distance in meters from the tier base to `y`, measured up the slope of one wall. */
+	travel(edge: number, y: number): number {
+		const { levels } = this;
+		const last = levels.length - 1;
+		if (!last) return y - this.volume.bottomY;
+		const travel = remember(this.slopes, edge, () => this.slope(edge));
+		if (y >= levels[last]) return travel[last] + y - levels[last];
+		const [upper, share] = locate(levels, y);
+		return travel[upper - 1] + (travel[upper] - travel[upper - 1]) * share;
+	}
+
+	/** Elevation above the shoulder where the tier narrows to a share of its widest radius. */
+	narrowed(share: number): number {
+		const target = ringMeanRadius(this.reference) * share;
+		let [low, high] = [this.shoulder, this.volume.topY];
+		for (let i = 0; i < 16; i++) {
+			const y = (low + high) / 2;
+			if (ringMeanRadius(profiles.sampleProfileRing(this.profile, y)) >= target) low = y;
+			else high = y;
+		}
+		return low;
+	}
+
+	private slope(edge: number): number[] {
+		const { levels } = this;
+		const reach = this.reach(edge);
+		let travel = 0;
+		return levels.map((y, i) => {
+			if (i > 0) travel += Math.hypot(y - levels[i - 1], reach[i] - reach[i - 1]);
+			return travel;
+		});
+	}
 }
 
-/** Distance in meters from the tier base to `y`, measured up the slope of one wall. */
-export function slantTravel(tier: TierLattice, edge: number, y: number): number {
-	const { profile, volume } = tier;
-	if (profile.length === 1) return y - volume.bottomY;
-	const travel = slantStations(tier, edge);
-	const last = profile.length - 1;
-	if (y >= profile[last].y) return travel[last] + y - profile[last].y;
-	const upper = Math.max(
-		1,
-		profile.findIndex((station) => station.y > y)
-	);
-	const [from, to] = [profile[upper - 1].y, profile[upper].y];
-	const share = to > from ? (y - from) / (to - from) : 0;
-	return travel[upper - 1] + (travel[upper] - travel[upper - 1]) * share;
-}
-
-/** Signed turn through three XZ points. Positive turns are reflex in normalized rings. */
-export function turn(a: Vec2, b: Vec2, c: Vec2): number {
-	return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+/** Derives the tiers of an Envelope without materializing another volume. */
+export function buildLattice(envelope: Envelope, lod: FacadeLod): TierLattice[] {
+	const floors = [envelope.datum, envelope.floorHeight] as const;
+	return envelope.volume.tiers.map((tier) => buildTier(tier, floors, lod));
 }
 
 /** Derives one tier with storeys on the `[datum, pitch]` floor grid, including crown tiers. */
-export function buildTier(
-	volume: TierVolume,
-	floors: readonly [datum: number, pitch: number],
-	lod: FacadeLod
-): TierLattice {
-	// An extrusion has one constant section. Re-interpolating identical endpoints
-	// at every corner would allocate an entire ring for a single wall vertex.
-	const original = volume.profile
-		? tierProfile(volume)
-		: [{ y: volume.bottomY, ring: volume.ring }];
+export function buildTier(volume: TierVolume, floors: Range, lod: FacadeLod): TierLattice {
+	const { bottomY, topY, ring } = volume;
+	// An extrusion has one constant section, so no vertex has to interpolate a ring.
+	const original = volume.profile ? profiles.tierProfile(volume) : [{ y: bottomY, ring }];
 	const profile = lod === 2 && original.length > 2 ? distantProfile(original) : original;
-	const reference = widestProfileRing(profile);
-	const edgeRoles = reference.map((_, edge) => {
-		const [x, z] = edgeNormal(reference, edge);
-		const orientation = azimuthToOrientation(normalAzimuthDeg(x, z));
-		return resolveEdgeRole(volume.edgeRoles, edge, orientation);
-	});
-	return {
-		volume,
-		profile,
-		reference,
-		edgeRoles,
-		storeys: storeyElevations(volume.bottomY, volume.topY, floors)
-	};
+	return new TierLattice(volume, profile, storeyElevations(bottomY, topY, floors));
+}
+
+/** Returns the cached value of `key`, creating it on first use. */
+export function remember<Key, Value>(
+	cache: { get(key: Key): Value | undefined; set(key: Key, value: Value): unknown },
+	key: Key,
+	create: () => Value
+): Value {
+	const known = cache.get(key);
+	if (known !== undefined) return known;
+	const value = create();
+	cache.set(key, value);
+	return value;
+}
+
+/** Integers from zero up to but excluding `count`. */
+export function range(count: number): number[] {
+	return Array.from({ length: count }, (_, i) => i);
+}
+
+/** Indices around a corner or edge of a closed ring. */
+export function neighbors({ length }: Ring, i: number): [previous: number, next: number] {
+	return [(i + length - 1) % length, (i + 1) % length];
+}
+
+/** Length of one edge of an immutable section in meters. */
+export function edgeWidth(ring: Ring, edge: number): number {
+	return remember(widthsByRing, ring, () => edges(ring).map(([a, b]) => distance(a, b)))[edge];
+}
+
+/** Whether the ring turns inward at a corner. */
+export function isReflex(ring: Ring, corner: number): boolean {
+	const [previous, next] = neighbors(ring, corner);
+	return turn(ring[previous], ring[corner], ring[next]) > 0;
+}
+
+/** Upper index of the segment of ascending stations around `y`, and the share of `y` in it. */
+export function locate(stations: readonly number[], y: number): [upper: number, share: number] {
+	const above = stations.findIndex((station, i) => i > 0 && station >= y);
+	const upper = above < 0 ? stations.length - 1 : above;
+	const [from, to] = [stations[upper - 1], stations[upper]];
+	return [upper, to > from ? Math.min(1, Math.max(0, (y - from) / (to - from))) : 0];
 }
 
 /** Datum floors inside the tier, without slivers at its ends. Floors start at the datum. */
-function storeyElevations(
-	bottom: number,
-	top: number,
-	[datum, pitch]: readonly [number, number]
-): readonly number[] {
+function storeyElevations(bottom: number, top: number, [datum, pitch]: Range): number[] {
 	const step = Math.max(pitch, (top - bottom) / MAX_STOREYS);
-	const lowest = bottom + Math.min(MIN_BASE_STOREY, step / 2);
-	const highest = top - Math.min(MIN_TOP_STOREY, step / 2);
-	// A distant datum can put the first floor beyond the last exact integer. Shift
-	// the grid by whole steps before counting locally, so every iteration advances.
+	const lowest = bottom + Math.min(MIN_STOREY.base, step / 2);
+	const highest = top - Math.min(MIN_STOREY.top, step / 2);
+	// Beyond the last exact integer, whole steps shift the grid so that every floor advances.
 	const distant = (lowest - datum) / step > Number.MAX_SAFE_INTEGER - MAX_STOREYS;
 	const origin = distant ? bottom - (bottom % step) + (datum % step) - 2 * step : datum;
 	const first = Math.max(0, Math.ceil((lowest - origin) / step - 1e-9));
-	const elevations = [bottom];
-	for (let i = 0; i < MAX_STOREYS - 1; i++) {
-		const y = origin + (first + i) * step;
-		if (y > highest + 1e-9 || y >= top) break;
-		if (y > elevations[elevations.length - 1]) elevations.push(y);
-	}
-	elevations.push(top);
-	return elevations;
+	const floors = range(MAX_STOREYS - 1).map((i) => origin + (first + i) * step);
+	const inside = floors.filter((y) => y > bottom && y <= highest + 1e-9 && y < top);
+	return [bottom, ...new Set(inside), top];
 }
 
-/** Slope length from the base to every profile station, measured square to the wall's edge. */
-function slantStations({ profile, reference }: TierLattice, edge: number): readonly number[] {
-	let edges = slantsByProfile.get(profile);
-	if (!edges) {
-		edges = new Map();
-		slantsByProfile.set(profile, edges);
-	}
-	const known = edges.get(edge);
-	if (known) return known;
-	const [x, z] = edgeNormal(reference, edge);
-	const next = (edge + 1) % reference.length;
-	const reach = ({ ring }: ProfileStation) =>
-		((ring[edge][0] + ring[next][0]) * x + (ring[edge][1] + ring[next][1]) * z) / 2;
-	let travel = 0;
-	const stations = profile.map((station, i) => {
-		const below = profile[i - 1] ?? station;
-		travel += Math.hypot(station.y - below.y, reach(station) - reach(below));
-		return travel;
-	});
-	edges.set(edge, stations);
-	return stations;
-}
-
-function distantProfile(profile: readonly ProfileStation[]): readonly ProfileStation[] {
-	if (profile.length <= 21 && profile[0].ring.length <= 24) return profile;
-	const sections = Math.min(20, profile.length - 1);
-	const sides = Math.min(24, profile[0].ring.length);
-	return Array.from({ length: sections + 1 }, (_, step) => {
+/** Thins the stations and sides of a dense profile that is only seen from afar. */
+function distantProfile(profile: Profile): Profile {
+	const count = profile[0].ring.length;
+	if (profile.length <= DISTANT.sections + 1 && count <= DISTANT.sides) return profile;
+	const sections = Math.min(DISTANT.sections, profile.length - 1);
+	const sides = range(Math.min(DISTANT.sides, count));
+	return range(sections + 1).map((step) => {
 		const { y, ring } = profile[Math.round((step * (profile.length - 1)) / sections)];
-		return {
-			y,
-			ring: Array.from(
-				{ length: sides },
-				(_, side) => ring[Math.floor((side * ring.length) / sides)]
-			)
-		};
+		return { y, ring: sides.map((side) => ring[Math.floor((side * count) / sides.length)]) };
 	});
 }
