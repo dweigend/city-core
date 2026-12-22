@@ -122,7 +122,7 @@ function emitRisers(
 	const risers = axes.map((u) => walls.map((wall, i) => wall.point(u, stops[i].offset)));
 	const [first, ...others] = risers;
 	const last = others.pop() ?? [first[0].clone().setY(tier.volume.bottomY)];
-	members.pipeRun([...first.toReversed(), ...last], radius);
+	members.pipeRun([...[...first].reverse(), ...last], radius);
 	for (const middle of others) members.pipeRun(middle, radius);
 	for (const points of risers) {
 		const tip = points[points.length - 1];

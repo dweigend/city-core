@@ -10,10 +10,11 @@ import type { Space } from '../space/space.ts';
 import type { SpaceComplex } from '../space/space-complex.ts';
 import type { TerrainSurface } from '../terrain/terrain-surface.ts';
 import { auditLayers, type SkywayAudit } from './audit.ts';
-import { createClearanceWorld, type SkywayWorldIndex } from './clearance-world.ts';
+import { createClearanceWorld, indexDocks, type SkywayWorldIndex } from './clearance-world.ts';
 import { SkywayReservations } from './reservations.ts';
 import { buildSkywayLayer } from './skyway-dispatch.ts';
 import { type SkywayPattern, type SkywaysInputs, sameGeometryInputs } from './skyway-options.ts';
+import { sameLoads } from './skyway-validate.ts';
 
 /** Sampled 3D deck centerline with variable left/right widths (primitive 1 of 3). */
 export interface SkywayRun {
@@ -147,7 +148,7 @@ export class SkywayCache {
 		const layers = this.evaluate(world, upstream, specs);
 		const { last } = this;
 		const layersChanged = upstreamChanged || !sameItems(layers, last.layers);
-		const loadsChanged = !sameItems([...loads.values()], [...last.loads.values()]);
+		const loadsChanged = !sameLoads(loads, last.loads);
 		if (!layersChanged && !loadsChanged) return last;
 		this.last = Object.freeze({
 			revision: last.revision + Number(layersChanged),
@@ -156,7 +157,7 @@ export class SkywayCache {
 			reports: layersChanged
 				? Object.freeze(layers.flatMap((layer) => layer.reports))
 				: last.reports,
-			loads,
+			loads: loadsChanged ? loads : last.loads,
 			ports: this.ports
 		});
 		return this.last;
@@ -173,11 +174,10 @@ export class SkywayCache {
 		this.upstream = upstream;
 		this.entries = new Map();
 		this.ports = Object.freeze([...city.ports, ...pathPlan.ports]);
-		const docks = city.ports.filter(({ kind }) => kind !== 'core' && kind !== 'ground');
 		this.world = {
 			clearance: createClearanceWorld(city.units, surface, pathPlan, halfWorld, space),
 			portByKey: new Map(this.ports.map((port) => [port.key, port])),
-			docksByUnit: Map.groupBy(docks, (port) => port.unit),
+			docksByUnit: indexDocks(city.ports),
 			unitByKey: new Map(city.units.map((unit) => [unit.key, unit]))
 		};
 		return this.world;

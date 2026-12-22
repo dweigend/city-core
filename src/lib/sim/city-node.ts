@@ -36,11 +36,12 @@ export class CityNode {
 	private kindIndices?: ReadonlyMap<CityNode, number>;
 	private readonly listeners = new Set<ChangeListener>();
 
-	/** Creates a detached node. Subclasses supply their registered kind. */
+	/** Creates a detached node. Subclasses supply their registered kind and check their own options. */
 	constructor(options: CityNodeOptions = {}, kind: string = KIND) {
 		this.id = nextId++;
 		this.kind = kind;
-		this.nodeName = this.checkedName(options.name);
+		if (kind === KIND) validatePatch(options, NODE_SCHEMA, KIND);
+		this.nodeName = validateString('name', options.name ?? defaults.name);
 	}
 
 	get name(): string {
@@ -230,4 +231,8 @@ function indexByKind(children: readonly CityNode[]): ReadonlyMap<CityNode, numbe
 const KIND = 'CityNode';
 const NODE_SCHEMA: ValueSchema = { name: { type: 'string' } };
 
-defineKind(KIND, (name) => new CityNode({ name }));
+defineKind(
+	KIND,
+	(name, { kind: _kind, variation: _variation, children: _children, ...fields }) =>
+		new CityNode({ ...fields, name })
+);

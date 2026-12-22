@@ -30,7 +30,7 @@ export function isPlainRecord(value: unknown): value is Record<string, unknown> 
 	return prototype === Object.prototype || prototype === null;
 }
 
-/** Checks supplied fields before a node mutates any state. Undefined entries are skipped. */
+/** Checks supplied fields before a node mutates any state. Known undefined entries are skipped. */
 export function validatePatch(
 	patch: object,
 	schema: ValueSchema,
@@ -39,8 +39,8 @@ export function validatePatch(
 	if (!isPlainRecord(patch)) throw new RangeError(`${kind} options must be a plain object`);
 	const validated: Record<string, unknown> = {};
 	for (const [key, value] of Object.entries(patch)) {
-		if (value === undefined) continue;
 		if (!Object.hasOwn(schema, key)) throw new RangeError(`Unknown property "${key}" on ${kind}`);
+		if (value === undefined) continue;
 		validated[key] = validateValue(key, value, schema[key]);
 	}
 	return validated;

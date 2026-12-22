@@ -130,7 +130,7 @@ function emitBuilding(
 		const members = new IndustrialMembers(streams.opaque, streams.lod, allowed);
 		return { tier, occupancy, members };
 	});
-	const ascending = contexts.toSorted((a, b) => a.tier.volume.topY - b.tier.volume.topY);
+	const ascending = [...contexts].sort((a, b) => a.tier.volume.topY - b.tier.volume.topY);
 	const base = contexts.reduce((lowest, part) =>
 		part.tier.volume.bottomY < lowest.tier.volume.bottomY ? part : lowest
 	);

@@ -61,6 +61,18 @@ export function sameRequest(a: LinkRequest, b: LinkRequest): boolean {
 	return ta.length === tb.length && ta.every((tag, i) => tag === tb[i]);
 }
 
+/** Compares two load maps by their values. */
+export function sameLoads(
+	first: ReadonlyMap<string, LinkLoad>,
+	second: ReadonlyMap<string, LinkLoad>
+): boolean {
+	if (first.size !== second.size) return false;
+	return [...first].every(([key, { flow, capacity, used }]) => {
+		const other = second.get(key);
+		return other?.flow === flow && other.capacity === capacity && other.used === used;
+	});
+}
+
 /** True when two SkywayTagRule records match. */
 export function sameTagRule(a: SkywayTagRule, b: SkywayTagRule): boolean {
 	return a.from === b.from && a.to === b.to && (a.skyDeck ?? true) === (b.skyDeck ?? true);

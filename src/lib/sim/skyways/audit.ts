@@ -8,7 +8,7 @@ import { checkPatchClear, checkPolygonClear, checkSectionsClear } from './cleara
 import type { ClearanceWorld } from './clearance-world.ts';
 import { SkywayReservations } from './reservations.ts';
 import type { SkywayMetrics } from './skyway-options.ts';
-import type { SkywayLayerPlan, SkywayRun } from './skyway-plan.ts';
+import type { SkywayLayerPlan, SkywayPlan, SkywayRun } from './skyway-plan.ts';
 
 /** Violations found by `skyways.audit()`. A sound plan has zero everywhere. */
 export interface SkywayAudit {
@@ -49,6 +49,23 @@ export function auditLayers(
 	const seen = new SkywayReservations();
 	for (const entry of routed) auditLayer(world, entry, seen, counts);
 	return Object.freeze(counts);
+}
+
+/**
+ * Audits a plan in a separately built world, with one set of metrics for all layers.
+ * @deprecated Use `skyways.audit()`, which checks each layer with its own metrics.
+ */
+export function auditSkywayPlan(
+	world: ClearanceWorld,
+	{ layers }: SkywayPlan,
+	headroom: number,
+	clashGap: number
+): SkywayAudit {
+	const inputs = { headroom, clashGap };
+	return auditLayers(
+		world,
+		layers.map((layer) => ({ layer, inputs }))
+	);
 }
 
 function auditLayer(

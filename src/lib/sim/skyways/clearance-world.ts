@@ -53,3 +53,15 @@ export function createClearanceWorld(
 	}
 	return Object.freeze({ surface, halfWorld, tiers, streets, space });
 }
+
+/** Groups the ports that a deck can dock to by building. */
+export function indexDocks(ports: readonly Port[]): ReadonlyMap<string, readonly Port[]> {
+	const docks = new Map<string, Port[]>();
+	for (const port of ports) {
+		if (port.kind === 'core' || port.kind === 'ground') continue;
+		const known = docks.get(port.unit);
+		if (known) known.push(port);
+		else docks.set(port.unit, [port]);
+	}
+	return docks;
+}
