@@ -4,7 +4,7 @@
  * and View › LOD exposes the district's camera tiers.
  * The offset trio sphere uses single-placement parallax. The standalone sphere supports clear glass.
  */
-import { Envelope, EnvelopeSet, grammars, type IndustrialParams } from 'city-core';
+import { Envelope, EnvelopeSet, grammars } from 'city-core';
 import { Mesh, MeshStandardNodeMaterial, PlaneGeometry } from 'three/webgpu';
 import { createCityTemplate } from 'city-template';
 import { addGrammarControls, addMeshView, addPresetMenu, refreshPanel } from 'grammar-panel';
@@ -20,7 +20,7 @@ const initialNear = style.lod.near;
 const campusShape = 'district-1000';
 const shapes = ['trio', 'cube', 'pyramid', 'sphere', 'cylinder', 'pentagon', 'stepped', 'street-row', campusShape];
 const state = { shape: 'trio', width: 13, height: 15, depth: 14, floorHeight: 3.6, seed: scene.seed };
-const params: IndustrialParams = { ...industrial.presets['ruhr-foundry'] };
+const params = { ...industrial.presets['ruhr-foundry'] };
 let roll = state.seed;
 let buildings: (Envelope | EnvelopeSet)[] = [];
 // The stage ground covers one study. The campus plane carries every block out to the full fog.

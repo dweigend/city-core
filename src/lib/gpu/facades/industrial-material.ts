@@ -29,6 +29,7 @@ export class IndustrialShading implements shading.FacadeShading {
 	private readonly detailSeed = uniform(0);
 	private readonly reflectance = uniform(1);
 	private readonly tone: Node<'float'>;
+	private disposed = false;
 
 	/** Creates the material pair; instanced draws use the opaque material for every pane. */
 	constructor(instanced: boolean) {
@@ -51,8 +52,10 @@ export class IndustrialShading implements shading.FacadeShading {
 	/** Industrial shading has no frame-cadence style overrides. */
 	track(): void {}
 
-	/** Releases each material once, including when both streams share it. */
+	/** Releases each distinct material once; repeated calls are harmless. */
 	dispose(): void {
+		if (this.disposed) return;
+		this.disposed = true;
 		for (const material of new Set([this.opaque, this.distant, this.glass])) material?.dispose();
 	}
 

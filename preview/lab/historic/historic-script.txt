@@ -7,7 +7,8 @@
  * (`Global arch` pins every arch), View › LOD tunes the camera tiers.
  */
 import {
-	type EdgeRole, Envelope, EnvelopeSet, grammars, type HistoricParams, type Vec2, type VolumeInput
+	type EdgeRole, Envelope, EnvelopeSet, grammars, type HistoricParams, type HistoricPresetName, type Vec2,
+	type VolumeInput
 } from 'city-core';
 import { createCityTemplate } from 'city-template';
 import { addGrammarControls, addMeshView, addPresetMenu } from 'grammar-panel';
@@ -61,7 +62,7 @@ const SHAPES: Record<string, { view: [number, number, number]; lots: Lot[] }> = 
 	'city-1000': { view: [-70, 24, 69], lots: [] }
 };
 
-const state = { shape: 'townhouse', morphTo: 'cape-dutch-baroque', morph: 0, seed: scene.seed };
+const state = { shape: 'townhouse', morphTo: 'cape-dutch-baroque' as HistoricPresetName, morph: 0, seed: scene.seed };
 const params: HistoricParams = { ...historic.presets['berliner-gruenderzeit'] };
 /** Coordinates applied over every blend; `arch` joins them only while its override is on. */
 const { detailLevel, balconies, balconySpread } = historic.defaults;
@@ -136,7 +137,7 @@ function applyWarmth(): void {
 const sceneFolder = gui.addFolder('Scene');
 sceneFolder.add(state, 'shape', Object.keys(SHAPES)).onChange(build);
 addPresetMenu(sceneFolder, historic.presets, params, update);
-sceneFolder.add(state, 'morphTo', Object.keys(historic.presets)).onChange(update);
+sceneFolder.add(state, 'morphTo', Object.keys(historic.presets) as HistoricPresetName[]).onChange(update);
 sceneFolder.add(state, 'morph', 0, 1, 0.01).onChange(update);
 sceneFolder.add(state, 'seed', 0, 999, 1).onChange((seed: number) => scene.setValues({ seed }));
 

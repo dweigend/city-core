@@ -26,30 +26,30 @@ export function createSpectrumBuffers(capacity: number): SpectrumBuffers {
 	if (!Number.isSafeInteger(capacity) || capacity < 0 || capacity * MAX_VERTICES > 0xffffffff) {
 		throw new RangeError('Spectrum capacity must fit in the Uint32 vertex address space');
 	}
-	const vertices = capacity * MAX_VERTICES;
+	const lengths = bufferLengths(capacity);
 	return {
-		positions: new Float32Array(vertices * 3),
-		normals: new Float32Array(vertices * 3),
-		toneMeta: new Float32Array(vertices * 4),
-		cellMeta: new Float32Array(vertices * 4),
-		indices: new Uint32Array(capacity * MAX_INDICES),
-		contours: new Float64Array(MAX_RINGS * CONTOUR + 3),
-		tones: new Float64Array(MAX_RINGS),
+		positions: new Float32Array(lengths.positions),
+		normals: new Float32Array(lengths.normals),
+		toneMeta: new Float32Array(lengths.toneMeta),
+		cellMeta: new Float32Array(lengths.cellMeta),
+		indices: new Uint32Array(lengths.indices),
+		contours: new Float64Array(lengths.contours),
+		tones: new Float64Array(lengths.tones),
 		pose: createCellPose()
 	};
 }
 
-/** Rebuilds the draw prefix using contexts derived from the caller's Envelope seed. */
+/**
+ * Rebuilds the draw prefix using contexts derived from the caller's Envelope seed.
+ *
+ * @throws RangeError before the first write when any buffer is too short for `contexts`.
+ */
 export function writeSpectrumGeometry(
 	contexts: readonly CellContext[],
 	params: Readonly<SpectrumParams>,
 	buffers: SpectrumBuffers
 ): { vertexCount: number; indexCount: number } {
-	if (buffers.indices.length < contexts.length * MAX_INDICES) {
-		throw new RangeError(
-			`Spectrum buffers must have a capacity of at least ${contexts.length} cells`
-		);
-	}
+	assertCapacity(buffers, contexts.length);
 	const vertices = new VertexEmitter(buffers);
 	const triangles = new IndexEmitter(buffers);
 	for (const context of contexts) {
@@ -60,6 +60,28 @@ export function writeSpectrumGeometry(
 		triangles.emitCell(base, stations);
 	}
 	return { vertexCount: vertices.count, indexCount: triangles.count };
+}
+
+/** Elements that each stream needs for the curved configuration of `cells` cells. */
+function bufferLengths(cells: number): Record<Exclude<keyof SpectrumBuffers, 'pose'>, number> {
+	const vertices = cells * MAX_VERTICES;
+	return {
+		positions: vertices * 3,
+		normals: vertices * 3,
+		toneMeta: vertices * 4,
+		cellMeta: vertices * 4,
+		indices: cells * MAX_INDICES,
+		contours: MAX_RINGS * CONTOUR + 3,
+		tones: MAX_RINGS
+	};
+}
+
+function assertCapacity(buffers: SpectrumBuffers, cells: number): void {
+	const lengths = bufferLengths(cells);
+	for (const key of Object.keys(lengths) as (keyof typeof lengths)[]) {
+		if (buffers[key].length >= lengths[key]) continue;
+		throw new RangeError(`Spectrum ${key} requires at least ${lengths[key]} elements`);
+	}
 }
 
 /** Appends the index strips of cell after cell and skips degenerate triangles. */

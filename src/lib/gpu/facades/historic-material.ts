@@ -33,6 +33,7 @@ export class HistoricShading implements shading.FacadeShading {
 	/** Instanced glazing shares the relief material and its role branch. */
 	readonly glass: MeshStandardNodeMaterial;
 	private authored: Readonly<HistoricParams> = defaults;
+	private disposed = false;
 
 	/**
 	 * Creates the relief material with independent uniforms per prototype.
@@ -67,8 +68,10 @@ export class HistoricShading implements shading.FacadeShading {
 
 	/** Releases the allocated materials; repeated calls are harmless. */
 	dispose(): void {
+		if (this.disposed) return;
+		this.disposed = true;
 		this.opaque.dispose();
-		this.glass.dispose();
+		if (this.glass !== this.opaque) this.glass.dispose();
 	}
 }
 

@@ -55,6 +55,7 @@ export function addGrammarControls(
 
 /**
  * Adds a `preset` menu that names the preset equal to `params`, or `custom` after any other edit.
+ * It follows every panel edit through the root's `onChange`, and script edits through `refreshPanel()`.
  *
  * @param onSelect - Runs after a preset replaced `params` and the panel shows its values.
  */
@@ -75,7 +76,8 @@ export function addPresetMenu(
 			Object.assign(params, presets[name]);
 		}
 	};
-	const controller = folder.add(menu, 'preset', [CUSTOM, ...names]).listen();
+	const controller = folder.add(menu, 'preset', [CUSTOM, ...names]);
+	folder.root.onChange(() => controller.updateDisplay());
 	controller.onChange(() => {
 		refreshPanel(folder.root);
 		onSelect();

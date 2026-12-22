@@ -54,6 +54,7 @@ export class EnvelopeSpectrumDraw {
 	private contexts: readonly types.CellContext[] = [];
 	private seed?: number;
 	private params?: Readonly<SpectrumParams>;
+	private disposed = false;
 
 	/** Binds the material once for the lifetime of the mesh. */
 	constructor() {
@@ -99,6 +100,8 @@ export class EnvelopeSpectrumDraw {
 
 	/** Detaches the mesh and releases its GPU resources; repeated calls are harmless. */
 	dispose(): void {
+		if (this.disposed) return;
+		this.disposed = true;
 		this.mesh.removeFromParent();
 		this.mesh.dispose();
 		this.geometry.dispose();

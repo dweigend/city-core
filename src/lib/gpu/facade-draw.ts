@@ -54,6 +54,7 @@ export class FacadeDraw {
 	private seed?: number;
 	private params?: EnvelopeAttributes;
 	private geometryKey?: string;
+	private disposed = false;
 
 	/**
 	 * Attaches an empty draw to the stage.
@@ -103,6 +104,8 @@ export class FacadeDraw {
 
 	/** Releases streams, materials and guides and detaches the draw; repeated calls are harmless. */
 	dispose(): void {
+		if (this.disposed) return;
+		this.disposed = true;
 		this.opaque.dispose();
 		this.glass.dispose();
 		this.shading.dispose();

@@ -22,6 +22,8 @@ export const DOWNWARD: Vec3 = [0, -1, 0];
 export const ROOF_PARAPET = 0.65;
 /** Terrace course, coping height, shortest length, and terrace width that clears the tier above. */
 const PARAPET = { terrace: 0.55, coping: 0.09, minLength: 0.18, minDeck: 0.4 } as const;
+/** Rounding slack in meters that lets a terrace of exactly `minDeck` clear. */
+const ROUNDING = 1e-9;
 /** Meters within which a deck edge follows its wall; far 32-bit rings need the slack. */
 const ON_WALL = 1e-3;
 /** Largest thickness of an interior floor in meters and its share of the storey. */
@@ -38,7 +40,7 @@ export function parapetRise(tier: TierLattice): number {
 export function distantRise(tier: TierLattice, cover: readonly TierLattice[]): number {
 	const { volume, deck } = tier;
 	const isClear = (upper: Ring) =>
-		Math.min(ringGap(upper, deck), ringGap(deck, upper)) >= PARAPET.minDeck;
+		Math.min(ringGap(upper, deck), ringGap(deck, upper)) >= PARAPET.minDeck - ROUNDING;
 	const clear = !volume.openTop && tiersAbove(cover, volume.topY).every(isClear);
 	return clear ? ROOF_PARAPET + PARAPET.coping : 0;
 }
@@ -122,7 +124,6 @@ function ringGap(corners: Ring, ring: Ring): number {
 		const [run, rise] = [endX - startX, endZ - startZ];
 		const along = (x - startX) * run + (z - startZ) * rise;
 		const share = Math.min(1, Math.max(0, along / (run * run + rise * rise || 1)));
-		// Subtracting stepwise keeps a terrace of exactly `minDeck` at full width.
 		return Math.hypot(x - startX - run * share, z - startZ - rise * share);
 	};
 	const sides = planar.edges(ring);

@@ -126,8 +126,11 @@ function validateTags(name: string, tags: readonly string[]): readonly string[] 
 	if (!Array.isArray(tags) || tags.length === 0) {
 		throw new RangeError(`Recipe '${name}' requires a non-empty tags array`);
 	}
-	if (tags.some((tag) => typeof tag !== 'string' || tag.length === 0)) {
-		throw new RangeError(`Recipe '${name}'.tags entries must be non-empty strings`);
+	// Iteration also visits the holes of a sparse array, which `some()` skips.
+	for (const tag of tags) {
+		if (typeof tag !== 'string' || tag.length === 0) {
+			throw new RangeError(`Recipe '${name}'.tags entries must be non-empty strings`);
+		}
 	}
 	return Object.freeze([...new Set(tags)]);
 }

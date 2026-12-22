@@ -16,6 +16,7 @@ const GROWTH = 1.5;
 /** Opaque or glass stream of one facade draw. Structure edits upload only the used prefix. */
 export class FacadeStream {
 	readonly mesh: THREE.Mesh<THREE.BufferGeometry, THREE.Material>;
+	private disposed = false;
 
 	/** Creates an empty mesh that casts and receives shadows. */
 	constructor(material: THREE.Material) {
@@ -47,8 +48,10 @@ export class FacadeStream {
 		geometry.boundingSphere = bounds.getBoundingSphere(new THREE.Sphere());
 	}
 
-	/** Detaches the mesh and releases its geometry; the material belongs to the shading. */
+	/** Detaches the mesh and releases its geometry; the material belongs to the shading. Idempotent. */
 	dispose(): void {
+		if (this.disposed) return;
+		this.disposed = true;
 		this.mesh.removeFromParent();
 		this.mesh.geometry.dispose();
 	}
