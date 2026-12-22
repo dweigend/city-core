@@ -1,6 +1,7 @@
 /** Live renderer overrides of uniform-cadence grammar parameters (A8): validated, never structural. */
 
 import { grammars } from '../../sim/grammars/index.ts';
+import { isPlainRecord } from '../../sim/value-validation.ts';
 
 /** Per-parameter shading overrides; `null` restores each node's authored value. */
 export interface EnvelopeOverrides {
@@ -53,7 +54,7 @@ export function createOverrides(): EnvelopeOverrides {
  * @throws RangeError for a non-object, unknown or structural key, or an out-of-range value.
  */
 export function assignOverrides(target: EnvelopeOverrides, patch: unknown): void {
-	if (!patch || typeof patch !== 'object' || Array.isArray(patch)) {
+	if (!isPlainRecord(patch)) {
 		throw new RangeError('envelopeStyle.overrides must be a plain object');
 	}
 	const next: EnvelopeOverrides = { warmth: null, chroma: null };

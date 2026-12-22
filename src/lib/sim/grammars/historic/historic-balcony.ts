@@ -56,15 +56,15 @@ export function balcony(
 	params: Readonly<HistoricParams>,
 	orielDepth: number
 ): void {
-	if (!params.balconiesEnabled || params.balcony < MIN_BALCONY || floor.index === 0) return;
-	const gallery = ramp(params.balconyDistribution, 0.67, 1);
+	if (!params.balconies || params.balconyDepth < MIN_BALCONY || floor.index === 0) return;
+	const gallery = ramp(params.balconySpread, 0.67, 1);
 	if (gallery === 1 && bay.key !== 0) return;
-	const weight = balconyWeight(bay, floor, params.balconyDistribution);
+	const weight = balconyWeight(bay, floor, params.balconySpread);
 	if (weight * bay.fit < MIN_WEIGHT) return;
 	const half = bay.width * (0.36 + 0.14 * gallery) * bay.fit;
 	const left = gallery === 1 ? wall.margin : bay.center - half;
 	const right = gallery === 1 ? wall.width - wall.margin : bay.center + half;
-	const projection = params.balcony * weight;
+	const projection = params.balconyDepth * weight;
 	const front = orielDepth + 1.12 * projection;
 	const base = gallery === 1 ? 0 : orielDepth;
 	const bottom = floor.bottom + SLAB_LIFT;
@@ -109,10 +109,10 @@ export function railing(surface: Surface, span: RailSpan, detail: number, lattic
 }
 
 /** Accent bay is always full; otherwise alternating bays fill first, then the rest. */
-function balconyWeight(bay: Bay, floor: Story, distribution: number): number {
+function balconyWeight(bay: Bay, floor: Story, spread: number): number {
 	if (bay.key === 0 && floor.index === 1) return 1;
 	const checker = (bay.key + floor.index) % 2 !== 0;
-	return checker ? ramp(distribution, 0, 0.33) : ramp(distribution, 0.33, 0.67);
+	return checker ? ramp(spread, 0, 0.33) : ramp(spread, 0.33, 0.67);
 }
 
 /** Handrail returns to the wall and, on the primary wall, rail piers and slab consoles. */

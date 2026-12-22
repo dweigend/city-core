@@ -145,7 +145,7 @@ function divideBays(
 	params: HistoricParams
 ): Bay[] {
 	const usable = width - 2 * margin;
-	const pairs = Math.max(0, (usable / params.bayScale - 1) / 2);
+	const pairs = Math.max(0, (usable / params.bayWidth - 1) / 2);
 	const outer = Math.ceil(pairs);
 	const pitch = usable / Math.max(1, 2 * outer - 1 + 2 * ramp(pairs - outer + 1));
 	const result: Bay[] = [];

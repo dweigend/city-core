@@ -75,7 +75,7 @@ function measureOpening(
 	const height = top - bottom;
 	const radius = bay.width * (door ? 0.325 : 0.25 + 0.04 * params.hierarchy) * bay.fit;
 	if (radius < MIN_RADIUS) return null;
-	const sill = bottom + height * (door ? 0 : 0.22 - 0.105 * params.balcony);
+	const sill = bottom + height * (door ? 0 : 0.22 - 0.105 * params.balconyDepth);
 	const head = top - height * (0.105 + 0.074 * params.surround);
 	const rise = Math.min((head - sill) * (door ? 0.42 : 0.72), radius * archRise(params.arch));
 	const trim = params.surround * params.detailLevel * bay.fit * emphasis * 0.15;

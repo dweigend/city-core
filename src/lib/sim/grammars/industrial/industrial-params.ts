@@ -53,9 +53,6 @@ export interface IndustrialParams extends FacadeAppearance, Choices {
 	readonly louvers: boolean;
 }
 
-/** Inclusive bounds for continuous coordinates. */
-export const INDUSTRIAL_RANGES = Object.freeze({ bayWidth: Object.freeze([2.2, 4.5] as const) });
-
 /** Default foundry design. */
 export const INDUSTRIAL_DEFAULTS: IndustrialParams = Object.freeze({
 	cladding: 'brick',

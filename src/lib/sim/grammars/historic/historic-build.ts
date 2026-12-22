@@ -91,7 +91,7 @@ function dressWall(
 
 /**
  * Keeps the exact story heights and central pitch; one quad spans a whole floor. Distant quads
- * encode `arch`, balcony depth and distribution in `matMeta.yzw` and the bay grid in their UVs.
+ * encode `arch`, balcony depth and spread in `matMeta.yzw` and the bay grid in their UVs.
  */
 function distantWall(surface: Surface, wall: Wall, params: Readonly<HistoricParams>): void {
 	const { width, margin, bays, floors, height } = wall;
@@ -102,8 +102,8 @@ function distantWall(surface: Surface, wall: Wall, params: Readonly<HistoricPara
 	surface.panel(Role.wall, width - margin, width, floors[0].bottom, height, 0);
 	surface.panel(Role.trim, margin, width - margin, floors[floors.length - 1].top, height, 0);
 	surface.mesh.drift = params.arch;
-	surface.mesh.phase = params.balconiesEnabled ? params.balcony : 0;
-	surface.mesh.visibility = params.balconyDistribution;
+	surface.mesh.phase = params.balconies ? params.balconyDepth : 0;
+	surface.mesh.visibility = params.balconySpread;
 	for (const floor of floors) {
 		surface.panel(Role.distant, margin, width - margin, floor.bottom, floor.top, 0);
 		surface.mesh.cells(0.5 - span, 0.5 + span, floor.index);

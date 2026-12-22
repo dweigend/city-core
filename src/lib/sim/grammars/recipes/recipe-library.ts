@@ -70,6 +70,15 @@ export class RecipeLibrary {
 		return this.slotMap.get(slot) ?? [];
 	}
 
+	/** Finds a recipe of `slot` by its name, else the first one that carries the tag `choice`. */
+	find(slot: RecipeSlot, choice: string): Recipe | undefined {
+		const recipes = this.bySlot(slot);
+		return (
+			recipes.find((recipe) => recipe.name === choice) ??
+			recipes.find((recipe) => recipe.tags.includes(choice))
+		);
+	}
+
 	/** Returns true if at least one recipe in the library declares `tag`. */
 	hasTag(tag: string): boolean {
 		return this.knownTags.has(tag);

@@ -85,3 +85,27 @@ test('an edited scene derives the same city as a fresh one', () => {
 	requireNode(scene, Space).setValues({ height: 20 });
 	expect(derivedState(scene)).toEqual(derivedState(buildScene({ relief: 40, blocks, height: 20 })));
 });
+
+test('an Envelope that switches grammars equals a fresh one', () => {
+	const plans = Object.values(grammars).map((grammar) => grammar.resolve());
+	const house = new Envelope({ volume });
+	for (const plan of [...plans, ...plans.slice().reverse()]) {
+		const inputs = { floorHeight: 3, ...plan };
+		const fresh = new Envelope({ volume, ...inputs });
+		house.setValues(inputs);
+		expect(house.toJSON()).toEqual(fresh.toJSON());
+		expect(house.scopes).toEqual(fresh.scopes);
+	}
+});
+
+test('picked recipes rebuild the plan they describe', () => {
+	const { recipes } = grammars;
+	const { rules } = recipes.library.get('brick') ?? {};
+	const own = { name: 'own-brick', slot: 'construction', tags: ['own'], rules } as const;
+	const options = { seed: 7, library: recipes.library.extend([own]), tags: ['timber'] };
+	const { picked } = recipes.pick({ construction: 'own' }, options);
+	expect(picked.construction).toBe('own-brick');
+	expect(recipes.resolve(picked, options)).toEqual(
+		recipes.resolve({ construction: 'own' }, options)
+	);
+});

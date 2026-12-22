@@ -29,11 +29,8 @@ import {
 	createSpectrumBuffers,
 	writeSpectrumGeometry
 } from '../sim/grammars/spectrum/spectrum-geometry.ts';
-import {
-	extractSpectrum,
-	SPECTRUM_PARAMETERS,
-	type SpectrumParams
-} from '../sim/grammars/spectrum/spectrum-params.ts';
+import type { SpectrumParams } from '../sim/grammars/spectrum/spectrum-params.ts';
+import { extractSpectrum, SPECTRUM_SCHEMA } from '../sim/grammars/spectrum/spectrum-schema.ts';
 import {
 	type CellContext,
 	DRIFT_PACK_SCALE,
@@ -48,8 +45,8 @@ const SLATE = linear(0x3d5472);
 const CHARCOAL = linear(0x1c2129);
 const TERRACOTTA = linear(0xc84939);
 const MINERALS = [0xc26e53, 0xd4ae58, 0x7d95a8, 0x8da184, 0xcfa397].map(linear);
-const STRUCTURE = (Object.keys(SPECTRUM_PARAMETERS) as (keyof SpectrumParams)[]).filter(
-	(key) => SPECTRUM_PARAMETERS[key].cadence !== 'uniform'
+const STRUCTURE = (Object.keys(SPECTRUM_SCHEMA.parameters) as (keyof SpectrumParams)[]).filter(
+	(key) => SPECTRUM_SCHEMA.parameters[key].cadence !== 'uniform'
 );
 
 /** Retains cell contexts across pose edits and GPU storage across layout edits. */

@@ -1,12 +1,15 @@
-/** Entry point of the recipe grammar and its authoring types. */
+/** Entry point of the recipe grammar and its public input types. */
 
-export { recipes } from './recipe-grammar.ts';
 export type { RecipeLibrary } from './recipe-library.ts';
 export type {
 	ParamRange,
 	ParamSpec,
 	Recipe,
-	RecipeQuery,
 	RecipeSlot,
-	ResolvedRecipe
+	RecipesOptions,
+	RecipesPick,
+	RecipesPlan
 } from './recipe-types.ts';
+export { recipes } from './recipes-grammar.ts';
+export type { RecipesParams } from './recipes-params.ts';
+export type { RecipesPresetName } from './recipes-presets.ts';

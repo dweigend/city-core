@@ -19,7 +19,7 @@ import { SurfaceOccupancy } from './industrial-occupancy.ts';
 import type { IndustrialParams } from './industrial-params.ts';
 import { emitPipes } from './industrial-pipes.ts';
 import { emitRoof } from './industrial-roof.ts';
-import { INDUSTRIAL_PARAMETERS } from './industrial-schema.ts';
+import { INDUSTRIAL_SCHEMA } from './industrial-schema.ts';
 import { type PartyClearance, partyClearance } from './industrial-sections.ts';
 import { emitShaft } from './industrial-shafts.ts';
 import { emitStructure } from './industrial-structure.ts';
@@ -45,9 +45,9 @@ const CROWN_DETAILS = {
 // Only the live volume retains its meshes. The global LRU holds weak eviction handles.
 const MAX_REUSE_BYTES = 48 * 1024 * 1024;
 const MAX_VARIANTS = 128;
-const geometryKeys = (Object.keys(INDUSTRIAL_PARAMETERS) as (keyof IndustrialParams)[]).filter(
-	(key) => INDUSTRIAL_PARAMETERS[key].cadence !== 'uniform'
-);
+const geometryKeys = (
+	Object.keys(INDUSTRIAL_SCHEMA.parameters) as (keyof IndustrialParams)[]
+).filter((key) => INDUSTRIAL_SCHEMA.parameters[key].cadence !== 'uniform');
 
 interface Eviction {
 	readonly owner: WeakRef<Variants>;

@@ -1,43 +1,52 @@
 /** Public `grammars.historic` namespace: continuous historicist facades from Gründerzeit to revival. */
 
 import type { Envelope } from '../../envelope/envelope.ts';
-import type { EnvelopeAttributes } from '../../envelope/envelope-scope.ts';
-import type { FacadeBuildOptions, FacadeMesh, FacadePlan } from '../facade/facade-types.ts';
+import { resolvePresetOrPatch } from '../facade/facade-schema.ts';
+import type {
+	FacadeBuildOptions,
+	FacadeGrammar,
+	FacadeMesh,
+	FacadePlan
+} from '../facade/facade-types.ts';
 import { buildHistoric } from './historic-build.ts';
+import type { HistoricParams } from './historic-params.ts';
+import { HISTORIC_PRESETS, type HistoricPresetName } from './historic-presets.ts';
 import {
-	HISTORIC_DEFAULTS,
-	HISTORIC_RANGES,
-	type HistoricParams,
-	lerpHistoric
-} from './historic-params.ts';
-import { CLASSIC_PRESETS } from './historic-presets-classic.ts';
-import { REVIVAL_PRESETS } from './historic-presets-revival.ts';
-import { extractHistoric, HISTORIC_PARAMETERS, validateHistoric } from './historic-schema.ts';
+	extractHistoric,
+	HISTORIC_SCHEMA,
+	lerpHistoric,
+	validateHistoric
+} from './historic-schema.ts';
 
-/** Name stored in `Envelope.facade` by `resolve()`. */
-export const HISTORIC_FACADE = 'historic';
-
-/** All fourteen reference plates as complete coordinate sets. */
-export const HISTORIC_PRESETS = Object.freeze({ ...CLASSIC_PRESETS, ...REVIVAL_PRESETS });
-
-/** Name of a built-in historic preset. */
-export type HistoricPresetName = keyof typeof HISTORIC_PRESETS;
+/** Continuous historicist facade grammar (Gründerzeit, Beaux-Arts, revival styles). */
+export const historic = Object.freeze({
+	...HISTORIC_SCHEMA,
+	/** Fourteen reference plates; any pair interpolates. */
+	presets: HISTORIC_PRESETS,
+	/** Throws `RangeError` for unknown keys or out-of-range values. */
+	validate: validateHistoric,
+	/** Reads complete coordinates from Envelope params. */
+	extract: extractHistoric,
+	/** Interpolates two coordinate sets; `t` is clamped to [0, 1]. */
+	lerp: lerpHistoric,
+	resolve,
+	build
+}) satisfies FacadeGrammar<HistoricParams, HistoricPresetName>;
 
 /**
  * Resolves a preset name or coordinate patch into Envelope inputs.
  *
  * @param input - Preset name, or a partial coordinate set merged over `defaults`.
- * @returns `{ facade: 'historic', params }`, ready to spread into `new Envelope({...})`.
+ * @returns A plan ready to spread into `new Envelope({...})`.
  * @throws RangeError for an unknown preset or an invalid patch.
  */
 function resolve(input: HistoricPresetName | Partial<HistoricParams> = {}): FacadePlan {
-	if (typeof input === 'string' && !Object.hasOwn(HISTORIC_PRESETS, input)) {
-		throw new RangeError(`Unknown historic preset '${input}'`);
-	}
-	const patch = typeof input === 'string' ? HISTORIC_PRESETS[input] : input;
-	validateHistoric(patch);
-	const params: EnvelopeAttributes = Object.freeze({ ...HISTORIC_DEFAULTS, ...patch });
-	return Object.freeze({ facade: HISTORIC_FACADE, params });
+	const params = resolvePresetOrPatch<HistoricParams, HistoricPresetName>(
+		HISTORIC_SCHEMA,
+		HISTORIC_PRESETS,
+		input
+	);
+	return Object.freeze({ facade: HISTORIC_SCHEMA.name, params, rules: Object.freeze({}) });
 }
 
 /**
@@ -53,25 +62,3 @@ function build(envelope: Envelope, options: FacadeBuildOptions = {}): FacadeMesh
 	if (lod !== 0 && lod !== 1 && lod !== 2) throw new RangeError('Historic lod must be 0, 1 or 2');
 	return buildHistoric(envelope, extractHistoric(options.params ?? envelope.params), lod);
 }
-
-/** Continuous historicist facade grammar (Gründerzeit, Beaux-Arts, revival styles). */
-export const historic = Object.freeze({
-	/** Facade name written to `Envelope.facade`. */
-	name: HISTORIC_FACADE,
-	/** Neutral coordinates used for every unset value. */
-	defaults: HISTORIC_DEFAULTS,
-	/** Inclusive bounds of the numeric coordinates. */
-	ranges: HISTORIC_RANGES,
-	/** Label, range, step and A8 cadence per coordinate. */
-	parameters: HISTORIC_PARAMETERS,
-	/** Fourteen reference plates; any pair interpolates. */
-	presets: HISTORIC_PRESETS,
-	/** Interpolates two coordinate sets; `t` is clamped to [0, 1]. */
-	lerp: lerpHistoric,
-	/** Throws `RangeError` for unknown keys or out-of-range values. */
-	validate: validateHistoric,
-	/** Reads complete coordinates from Envelope params. */
-	extract: extractHistoric,
-	resolve,
-	build
-});

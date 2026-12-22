@@ -1,97 +1,50 @@
-/** A8 cadence, boundary validation and extraction of industrial coordinates. */
+/** Parameter descriptors (A8 cadence) and validation of industrial coordinates. */
 
 import type { EnvelopeAttributes } from '../../envelope/envelope-scope.ts';
-import type {
-	FacadeBooleanParameter,
-	FacadeChoiceParameter,
-	FacadeParameterDescriptor
-} from '../facade/facade-types.ts';
+import {
+	booleanParam,
+	choiceParam,
+	extractCoordinates,
+	type GrammarSchema,
+	numberParam,
+	validateCoordinates
+} from '../facade/facade-schema.ts';
+import type { FacadeParameterDescriptor } from '../facade/facade-types.ts';
 import {
 	INDUSTRIAL_DEFAULTS,
-	INDUSTRIAL_OPTIONS,
-	INDUSTRIAL_RANGES,
-	type IndustrialParams
+	type IndustrialParams,
+	INDUSTRIAL_OPTIONS as OPTIONS
 } from './industrial-params.ts';
 
-/** Control descriptors for each industrial coordinate. */
-export const INDUSTRIAL_PARAMETERS = Object.freeze({
-	cladding: choice('Cladding', 'cladding', 'uniform'),
-	palette: choice('Palette', 'palette', 'uniform'),
-	structure: choice('Structure', 'structure', 'layout'),
-	openings: choice('Openings', 'openings', 'layout'),
-	zoning: choice('Zoning', 'zoning', 'layout'),
-	glass: choice('Glass', 'glass', 'geometry'),
-	bayWidth: Object.freeze({
-		label: 'Bay width (m)',
-		type: 'number',
-		range: INDUSTRIAL_RANGES.bayWidth,
-		step: 0.1,
-		cadence: 'layout'
-	}),
-	truss: choice('Truss', 'truss', 'geometry'),
-	pipes: choice('Pipes', 'pipes', 'geometry'),
-	shaft: choice('Shaft', 'shaft', 'geometry'),
-	shaftSide: choice('Shaft side', 'shaftSide', 'geometry'),
-	catwalk: choice('Catwalk', 'catwalk', 'geometry'),
-	canopy: toggle('Canopy'),
-	louvers: toggle('Louvers'),
-	crown: choice('Crown', 'crown', 'layout')
-} satisfies Record<keyof IndustrialParams, FacadeParameterDescriptor>);
+/** Name, defaults and descriptors of every industrial coordinate. */
+export const INDUSTRIAL_SCHEMA = Object.freeze({
+	name: 'industrial',
+	defaults: INDUSTRIAL_DEFAULTS,
+	parameters: Object.freeze({
+		cladding: choiceParam('Cladding', OPTIONS.cladding, 'uniform'),
+		palette: choiceParam('Palette', OPTIONS.palette, 'uniform'),
+		structure: choiceParam('Structure', OPTIONS.structure, 'layout'),
+		openings: choiceParam('Openings', OPTIONS.openings, 'layout'),
+		zoning: choiceParam('Zoning', OPTIONS.zoning, 'layout'),
+		glass: choiceParam('Glass', OPTIONS.glass, 'geometry'),
+		bayWidth: numberParam('Bay width (m)', [2.2, 4.5], 'layout', 0.1),
+		truss: choiceParam('Truss', OPTIONS.truss, 'geometry'),
+		pipes: choiceParam('Pipes', OPTIONS.pipes, 'geometry'),
+		shaft: choiceParam('Shaft', OPTIONS.shaft, 'geometry'),
+		shaftSide: choiceParam('Shaft side', OPTIONS.shaftSide, 'geometry'),
+		catwalk: choiceParam('Catwalk', OPTIONS.catwalk, 'geometry'),
+		canopy: booleanParam('Canopy', 'geometry'),
+		louvers: booleanParam('Louvers', 'geometry'),
+		crown: choiceParam('Crown', OPTIONS.crown, 'layout')
+	} satisfies Record<keyof IndustrialParams, FacadeParameterDescriptor>)
+}) satisfies GrammarSchema<IndustrialParams>;
 
-/** Rejects unknown keys and invalid values in an authored coordinate patch. */
+/** Rejects unknown keys and invalid values with `RangeError`. */
 export function validateIndustrial(patch: unknown): asserts patch is Partial<IndustrialParams> {
-	if (!patch || typeof patch !== 'object' || Array.isArray(patch)) {
-		throw new RangeError('Industrial params must be a plain object');
-	}
-	for (const [key, value] of Object.entries(patch)) {
-		if (!Object.hasOwn(INDUSTRIAL_PARAMETERS, key)) {
-			throw new RangeError(`Unknown industrial parameter '${key}'`);
-		}
-		validateValue(key as keyof IndustrialParams, value);
-	}
+	validateCoordinates(INDUSTRIAL_SCHEMA, patch);
 }
 
-/** Reads known coordinates from Envelope attributes and fills missing values from defaults. */
+/** Reads complete coordinates from Envelope params, ignoring unrelated grammar parameters. */
 export function extractIndustrial(attrs: EnvelopeAttributes): IndustrialParams {
-	const patch = Object.fromEntries(
-		Object.entries(attrs).filter(([key]) => Object.hasOwn(INDUSTRIAL_PARAMETERS, key))
-	);
-	validateIndustrial(patch);
-	return { ...INDUSTRIAL_DEFAULTS, ...patch };
-}
-
-function choice(
-	label: string,
-	key: keyof typeof INDUSTRIAL_OPTIONS,
-	cadence: FacadeChoiceParameter['cadence']
-): FacadeChoiceParameter {
-	return Object.freeze({ label, type: 'choice', cadence, options: INDUSTRIAL_OPTIONS[key] });
-}
-
-function toggle(label: string): FacadeBooleanParameter {
-	return Object.freeze({
-		label,
-		type: 'boolean',
-		cadence: 'geometry',
-		range: Object.freeze([0, 1] as const),
-		step: 1
-	});
-}
-
-function validateValue(key: keyof IndustrialParams, value: unknown): void {
-	const spec = INDUSTRIAL_PARAMETERS[key];
-	switch (spec.type) {
-		case 'choice':
-			if (typeof value === 'string' && spec.options.includes(value)) return;
-			throw new RangeError(`Industrial ${key} must be one of: ${spec.options.join(', ')}`);
-		case 'number': {
-			const [min, max] = spec.range;
-			if (typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max)
-				return;
-			throw new RangeError(`Industrial ${key} must be a finite number in [${min}, ${max}]`);
-		}
-		case 'boolean':
-			if (typeof value === 'boolean') return;
-			throw new RangeError(`Industrial ${key} must be boolean`);
-	}
+	return extractCoordinates<IndustrialParams>(INDUSTRIAL_SCHEMA, attrs);
 }

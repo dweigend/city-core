@@ -1,12 +1,13 @@
 /** Curated industrial designs and deterministic design sampling (A6). */
 
 import { hashSeed, resolveSeed } from '../../seeded-random.ts';
+import { freezePresets } from '../facade/facade-schema.ts';
 import {
 	INDUSTRIAL_DEFAULTS,
 	INDUSTRIAL_OPTIONS,
-	INDUSTRIAL_RANGES,
 	type IndustrialParams
 } from './industrial-params.ts';
+import { INDUSTRIAL_SCHEMA } from './industrial-schema.ts';
 
 const STANDBY = {
 	truss: 'off',
@@ -20,7 +21,7 @@ const STANDBY = {
 const HEROES = ['truss', 'pipes', 'shaft', 'catwalk', 'crown'] as const;
 
 /** Six complete designs with a distinct envelope treatment and authored component modes. */
-export const INDUSTRIAL_PRESETS = Object.freeze({
+export const INDUSTRIAL_PRESETS = freezePresets({
 	'ruhr-foundry': INDUSTRIAL_DEFAULTS,
 	'concrete-bunker': preset({
 		cladding: 'concrete',
@@ -89,7 +90,7 @@ export function sampleIndustrial(roll: number): IndustrialParams {
 	const pick = <T>(key: string, values: readonly T[]): T =>
 		values[hashSeed(seed, 'industrial-design', key) % values.length];
 	const hero = pick('hero', HEROES);
-	const [min, max] = INDUSTRIAL_RANGES.bayWidth;
+	const [min, max] = INDUSTRIAL_SCHEMA.parameters.bayWidth.range;
 	const widthSteps = Math.round((max - min) * 10) + 1;
 	return {
 		...STANDBY,
@@ -111,5 +112,5 @@ export function sampleIndustrial(roll: number): IndustrialParams {
 }
 
 function preset(patch: Partial<IndustrialParams>): IndustrialParams {
-	return Object.freeze({ ...INDUSTRIAL_DEFAULTS, ...STANDBY, ...patch });
+	return { ...INDUSTRIAL_DEFAULTS, ...STANDBY, ...patch };
 }

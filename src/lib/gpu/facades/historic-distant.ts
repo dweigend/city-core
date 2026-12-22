@@ -15,7 +15,7 @@ const LIGHT_HALF_WIDTH = 0.28;
 
 /**
  * Shades one distant cell; `uv = (baySpan, floorIndex)` and `meta.yzw = (arch, balcony depth,
- * balcony distribution)` as written by the historic LOD 2 builder.
+ * balcony spread)` as written by the historic LOD 2 builder.
  *
  * @param meta - Per-vertex `matMeta`.
  * @param wall - Masonry tone behind the openings.
