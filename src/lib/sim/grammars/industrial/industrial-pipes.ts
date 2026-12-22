@@ -125,13 +125,13 @@ function emitRisers(
 	const last = others.pop() ?? [first[0].clone().setY(tier.volume.bottomY)];
 	members.pipeRun([...[...first].reverse(), ...last], radius);
 	for (const middle of others) members.pipeRun(middle, radius);
-	const fitted = members.detail >= INDUSTRIAL_DETAIL.fittings;
+	const flanged = members.detail >= INDUSTRIAL_DETAIL.fittings;
 	for (const points of risers) {
 		const tip = points[points.length - 1];
 		members.pipe(tip, tip.clone().addScaledVector(UP, 0.28), radius * 1.18, 'metal', 'cone');
-		if (fitted) emitFlanges(members, points, radius);
+		if (flanged) emitFlanges(members, points, radius);
 	}
-	if (fitted) emitClips({ tier, members }, edge, axes, stops, radius);
+	if (members.lod === 0) emitClips({ tier, members }, edge, axes, stops, radius);
 }
 
 function emitManifold(context: TierComponents): void {

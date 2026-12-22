@@ -46,7 +46,6 @@ const CROWN_DETAILS = {
 // Only the live volume retains its meshes. The global LRU holds weak eviction handles.
 const MAX_REUSE_BYTES = 48 * 1024 * 1024;
 const MAX_VARIANTS = 128;
-// The key holds the detail tier instead of `detailLevel`, so a dragged slider reuses its meshes.
 const geometryKeys = (
 	Object.keys(INDUSTRIAL_SCHEMA.parameters) as (keyof IndustrialParams)[]
 ).filter((key) => key !== 'detailLevel' && INDUSTRIAL_SCHEMA.parameters[key].cadence !== 'uniform');
@@ -62,6 +61,11 @@ const variantsByVolume = new WeakMap<Envelope['volume'], Variants>();
 const recent = new Set<Eviction>();
 let retainedBytes = 0;
 
+/** Names one LOD by its detail tier instead of `detailLevel`, so a dragged slider reuses its mesh. */
+export function industrialGeometryKey(params: IndustrialParams, lod: FacadeLod): string {
+	return [detailTier(params.detailLevel, lod), ...geometryKeys.map((key) => params[key])].join('/');
+}
+
 /** Builds the Envelope facade in world meters using the supplied authored coordinates. */
 export function buildIndustrial(
 	envelope: Envelope,
@@ -74,8 +78,7 @@ export function buildIndustrial(
 		variants = new Map();
 		variantsByVolume.set(volume, variants);
 	}
-	let key = `${lod}/${detailTier(params.detailLevel, lod)}/${floorHeight}/${datum}`;
-	for (const name of geometryKeys) key += `/${params[name]}`;
+	const key = `${lod}/${floorHeight}/${datum}/${industrialGeometryKey(params, lod)}`;
 	const previous = variants.get(key);
 	if (previous) {
 		recent.delete(previous.handle);

@@ -1,14 +1,16 @@
 /** Public `grammars.industrial` namespace: factory facades meshed from the volume tiers. */
 
 import type { Envelope } from '../../envelope/envelope.ts';
+import type { EnvelopeAttributes } from '../../envelope/envelope-scope.ts';
 import { resolvePresetOrPatch } from '../facade/facade-schema.ts';
 import type {
 	FacadeBuildOptions,
 	FacadeGrammar,
+	FacadeLod,
 	FacadeMesh,
 	FacadePlan
 } from '../facade/facade-types.ts';
-import { buildIndustrial } from './industrial-build.ts';
+import { buildIndustrial, industrialGeometryKey } from './industrial-build.ts';
 import type { IndustrialParams } from './industrial-params.ts';
 import {
 	INDUSTRIAL_PRESETS,
@@ -24,6 +26,9 @@ export const industrial = Object.freeze({
 	presets: INDUSTRIAL_PRESETS,
 	/** The derived seed only drives shader detail (A8). */
 	seedCadence: 'uniform' as const,
+	/** Steps of `detailLevel` within one detail tier keep the built meshes. */
+	geometryKey: (params: EnvelopeAttributes, lod: FacadeLod) =>
+		industrialGeometryKey(extractIndustrial(params), lod),
 	/** Throws `RangeError` for unknown keys or invalid values. */
 	validate: validateIndustrial,
 	/** Reads complete coordinates from Envelope params. */

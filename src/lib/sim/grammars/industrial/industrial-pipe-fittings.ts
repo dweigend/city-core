@@ -2,6 +2,7 @@
 
 import type { Vector3 } from 'three/src/math/Vector3.js';
 import type { TierComponents } from './industrial-bands.ts';
+import { INDUSTRIAL_DETAIL } from './industrial-detail.ts';
 import { type RiserStop, STANDOFF } from './industrial-riser-route.ts';
 import { section, UP, type WallEdge } from './industrial-sections.ts';
 
@@ -29,6 +30,7 @@ export function emitFlanges(
 /**
  * Rails behind the pipes on two standoffs, spaced evenly between the ends and the flange of every
  * straight in the wall lane. Detours stay free, because a gallery fills the space behind them.
+ * Below the fittings tier only the lowest and highest clip remain, which still anchor the group.
  */
 export function emitClips(
 	{ tier, members }: Pick<TierComponents, 'tier' | 'members'>,
@@ -37,13 +39,14 @@ export function emitClips(
 	stops: readonly RiserStop[],
 	radius: number
 ): void {
+	const complete = members.detail >= INDUSTRIAL_DETAIL.fittings;
 	for (let i = 1; i < stops.length; i++) {
 		const [lower, upper] = [stops[i - 1], stops[i]];
 		const length = upper.y - lower.y;
 		if (upper.offset !== lower.offset || upper.offset > STANDOFF + 0.1) continue;
 		if (length <= MIN_FLANGED) continue;
 		const clips = 2 * Math.max(1, Math.round(length / CLIP_PITCH / 2));
-		for (let k = 0; k < clips; k++) {
+		for (let k = 0; k < clips; k += complete ? 1 : clips - 1) {
 			const wall = section(tier, edge, lower.y + (length * (k + 0.5)) / clips);
 			emitClip(members, wall, axes, [upper.offset - radius, radius]);
 		}

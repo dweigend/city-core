@@ -108,7 +108,10 @@ export function frameChord(
 	);
 }
 
-/** A post fitted between the inner faces of chords centered on `bottom` and `top`. */
+/**
+ * A post fitted between the inner faces of chords centered on `bottom` and `top`. In a frame
+ * without webs both ends stay on the chord axes, so a leaning post never slips off its chords.
+ */
 export function framePost(
 	members: IndustrialMembers,
 	bottom: Vector3,
@@ -118,13 +121,13 @@ export function framePost(
 	tone: IndustrialTone
 ): void {
 	const share = spec.chord / 2 / Math.max(top.y - bottom.y, spec.chord);
-	members.box(
-		bottom.clone().lerp(top, share),
-		top.clone().lerp(bottom, share),
-		side,
-		[spec.depth, spec.post],
-		tone
-	);
+	const foot = bottom.clone().lerp(top, share);
+	const head = top.clone().lerp(bottom, share);
+	if (members.detail < INDUSTRIAL_DETAIL.subdivision) {
+		foot.setX(bottom.x).setZ(bottom.z);
+		head.setX(top.x).setZ(top.z);
+	}
+	members.box(foot, head, side, [spec.depth, spec.post], tone);
 }
 
 /** Mirror-symmetric webs rising toward the middle; an odd middle panel gets a chevron. */

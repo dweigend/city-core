@@ -175,6 +175,11 @@ export interface FacadeGrammar<Params extends object = object, PresetName extend
 	extends CoordinateGrammar<Params, PresetName, FacadePlan> {
 	/** Which buffers or uniforms depend on the seed. Defaults to geometry. */
 	readonly seedCadence?: 'geometry' | 'uniform';
+	/**
+	 * Identifies the parameters behind one LOD: equal keys build equal streams of an Envelope, so
+	 * renderers keep its buffers. Defaults to the values of every parameter that is not `uniform`.
+	 */
+	geometryKey?(params: EnvelopeAttributes, lod: FacadeLod): string;
 	/** Builds the indexed streams of one Envelope. */
 	build(envelope: Envelope, options?: FacadeBuildOptions): FacadeMesh;
 }

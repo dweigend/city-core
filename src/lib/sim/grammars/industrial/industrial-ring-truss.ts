@@ -68,7 +68,7 @@ function emitLevel(context: TierComponents, run: RingRun, level: number): void {
 	}
 }
 
-/** Ties at the panel nodes of a tied level. Open ends are tied at every level, so none hangs. */
+/** Ties from the wall to the chord nodes. Open ends are tied at every level, so none hangs. */
 function emitTies(
 	context: TierComponents,
 	run: RingRun,
@@ -77,25 +77,24 @@ function emitTies(
 	connects: (edge: number) => boolean
 ): void {
 	const { tier, members } = context;
-	const wall = section(tier, bay.edge, run.levels[level]);
-	const nodes = ringNodes(context, run, bay, wall, connects);
+	const y = run.levels[level];
+	const wall = section(tier, bay.edge, y);
+	const feet = ringNodes(context, run, bay, wall, connects);
+	const nodes = chordNodes(context, run, bay, y, connects);
 	const tied = run.ties === 'all' || level === 0;
 	const corners = sharedEnds(wall, connects);
 	if (corners[0] && tied) {
-		const head = mitreOffset(wall.ring, bay.edge, run.reach - TRUSS.depth / 2, tier.reference);
-		members.box(atHeight(wall.ring[bay.edge], wall.y), atHeight(head, wall.y), UP, TIE);
+		const { ring } = section(tier, bay.edge, outlineLevel(members, run, y, y));
+		const head = mitreOffset(ring, bay.edge, run.reach - TRUSS.depth / 2, tier.reference);
+		members.box(atHeight(wall.ring[bay.edge], y), atHeight(head, y), UP, TIE);
 	}
 	for (const [i, node] of nodes.entries()) {
 		const end = i === 0 || i === nodes.length - 1;
 		if (end && corners[i ? 1 : 0]) continue;
-		if (end || (tied && members.lod === 0)) emitTie(members, node, wall, run.reach);
+		if (!end && !(tied && members.lod === 0)) continue;
+		const foot = feet[i].addScaledVector(wall.outward, -run.reach);
+		members.box(foot, node.addScaledVector(wall.outward, -TRUSS.depth / 2), UP, TIE);
 	}
-}
-
-/** Horizontal tie from the wall face to the inner face of a chord node. */
-function emitTie(members: IndustrialMembers, node: Vector3, wall: WallEdge, reach: number): void {
-	const at = (offset: number) => node.clone().addScaledVector(wall.outward, offset);
-	members.box(at(-reach), at(-TRUSS.depth / 2), UP, TIE);
 }
 
 /** Posts, webs and deck legs of one edge between two chord levels. */
@@ -104,24 +103,24 @@ function emitBay(context: TierComponents, run: RingRun, bay: RingBay): void {
 	const { edge, storey } = bay;
 	const tone = run.tone ?? 'metal';
 	const connects = (neighbor: number) => run.storeys[storey].has(neighbor);
-	const walls = [run.levels[storey], run.levels[storey + 1]].map((y) => section(tier, edge, y));
-	const [lower, upper] = walls.map((wall) => ringNodes(context, run, bay, wall, connects));
-	const { outward } = walls[0];
+	const levels = [run.levels[storey], run.levels[storey + 1]];
+	const [lower, upper] = levels.map((y) => chordNodes(context, run, bay, y, connects));
+	const wall = section(tier, edge, levels[0]);
 	// A deck counts as a chord axis whose upper face is flush with the ground of the legs.
 	const spans: [Vector3[], Vector3[]][] = [[lower, upper]];
 	if (storey === 0 && run.deck !== undefined) {
 		const foot = run.deck - TRUSS.chord / 2;
 		spans.push([lower.map((node) => node.clone().setY(foot)), lower]);
 	}
-	const corners = sharedEnds(walls[0], connects);
+	const corners = sharedEnds(wall, connects);
 	const subdivided = members.detail >= INDUSTRIAL_DETAIL.subdivision;
 	for (const [bottom, top] of spans) {
 		if (corners[0]) cornerPost(context, run, edge, [bottom[0].y, top[0].y]);
 		for (const i of postNodes(bay.panels, corners, subdivided)) {
-			framePost(members, bottom[i], top[i], outward, TRUSS, tone);
+			framePost(members, bottom[i], top[i], wall.outward, TRUSS, tone);
 		}
 	}
-	if (subdivided) frameWebs(members, lower, upper, outward, TRUSS, tone);
+	if (subdivided) frameWebs(members, lower, upper, wall.outward, TRUSS, tone);
 }
 
 /** Node indices with a post of their own: open ends, plus the inner nodes of a subdivided frame. */
@@ -146,15 +145,25 @@ function cornerPost(
 	{ tier, members }: TierComponents,
 	run: RingRun,
 	vertex: number,
-	[lower, upper]: readonly [number, number]
+	axes: readonly [lower: number, upper: number]
 ): void {
 	const { chord, post, depth } = TRUSS;
 	const size = [post, run.reach - depth / 2, run.reach + depth / 2] as const;
-	const ends = [lower + chord / 2, upper - chord / 2];
-	members.sweep(
-		ends.map((y) => vertexSection(tier, vertex, y, size)),
-		run.tone ?? 'metal'
-	);
+	const ends = [axes[0] + chord / 2, axes[1] - chord / 2].map((y, i) => {
+		const outline = vertexSection(tier, vertex, outlineLevel(members, run, axes[i], y), size);
+		return outline.map((point) => point.setY(y));
+	});
+	members.sweep(ends, run.tone ?? 'metal');
+}
+
+/**
+ * Wall elevation that outlines a member at height `y` on the chord axis `axis`. Chords keep the
+ * outline of their lower face. A frame without webs follows them, so its posts and ties meet the
+ * chords on sloped walls as well.
+ */
+function outlineLevel(members: IndustrialMembers, run: RingRun, axis: number, y: number): number {
+	if (members.detail >= INDUSTRIAL_DETAIL.subdivision) return y;
+	return Math.max(axis, run.levels[0]) - TRUSS.chord / 2;
 }
 
 function ringBay({ tier }: TierComponents, run: RingRun, edge: number, storey: number): RingBay {
@@ -163,7 +172,19 @@ function ringBay({ tier }: TierComponents, run: RingRun, edge: number, storey: n
 	return { edge, storey, panels: Math.max(1, run.panels(edge, width)) };
 }
 
-/** Chord-axis nodes on even fractions of the edge. Connected ends sit on the corner mitre. */
+/** Nodes of one edge on the chord axis at `y`. */
+function chordNodes(
+	context: TierComponents,
+	run: RingRun,
+	bay: RingBay,
+	y: number,
+	connects: (edge: number) => boolean
+): Vector3[] {
+	const wall = section(context.tier, bay.edge, outlineLevel(context.members, run, y, y));
+	return ringNodes(context, run, bay, wall, connects).map((node) => node.setY(y));
+}
+
+/** Points at `reach` on even fractions of the edge. Connected ends sit on the corner mitre. */
 function ringNodes(
 	context: TierComponents,
 	{ reach }: RingRun,

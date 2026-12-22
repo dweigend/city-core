@@ -10,7 +10,7 @@ import {
 } from 'three/webgpu';
 import type { Envelope } from '../sim/envelope/envelope.ts';
 import type { EnvelopeAttributes, Scope } from '../sim/envelope/envelope-scope.ts';
-import { type FacadeGrammar, grammars } from '../sim/grammars/index.ts';
+import { type FacadeGrammar, type FacadeLod, grammars } from '../sim/grammars/index.ts';
 import type { EnvelopeStyle } from './envelope-style.ts';
 import { buildWireGeometry } from './envelope-view-geometry.ts';
 import { buildAxisGeometry } from './envelope-view-parts.ts';
@@ -63,6 +63,7 @@ export class FacadeDraw {
 	private roots?: readonly Scope[];
 	private seed?: number;
 	private params?: EnvelopeAttributes;
+	private geometryKey?: string;
 	private disposed = false;
 
 	/**
@@ -91,9 +92,8 @@ export class FacadeDraw {
 		const rootsChanged = roots !== this.roots;
 		if (!rootsChanged && params === this.params && seed === this.seed) return false;
 		this.shading.setValues(params, seed);
-		if (
-			!needsFacadeRebuild(this.kind.grammar, rootsChanged, seed, this.seed, params, this.params)
-		) {
+		const geometryKey = facadeGeometryKey(this.kind.grammar, seed, params, 0);
+		if (!rootsChanged && geometryKey === this.geometryKey) {
 			this.params = params;
 			this.seed = seed;
 			return false;
@@ -107,6 +107,7 @@ export class FacadeDraw {
 		this.roots = roots;
 		this.seed = seed;
 		this.params = params;
+		this.geometryKey = geometryKey;
 		return true;
 	}
 
@@ -162,19 +163,18 @@ export function facadeKind(facade: string): FacadeKind {
 	throw new RangeError(`Unknown Envelope facade '${facade}'; expected one of: ${known}`);
 }
 
-/** True when roots or a geometry-dependent input changed. */
-export function needsFacadeRebuild(
-	{ parameters, seedCadence }: FacadeGrammar,
-	rootsChanged: boolean,
+/** Identifies the seed and params behind one LOD; streams with an equal key need no rebuild. */
+export function facadeGeometryKey(
+	grammar: FacadeGrammar,
 	seed: number,
-	lastSeed: number | undefined,
 	params: EnvelopeAttributes,
-	lastParams: EnvelopeAttributes | undefined
-): boolean {
-	if (rootsChanged || (seedCadence !== 'uniform' && seed !== lastSeed)) return true;
-	return Object.keys(parameters).some(
-		(key) => parameters[key].cadence !== 'uniform' && params[key] !== lastParams?.[key]
-	);
+	lod: FacadeLod
+): string {
+	const { parameters, seedCadence } = grammar;
+	const structure = Object.keys(parameters).filter((key) => parameters[key].cadence !== 'uniform');
+	const values =
+		grammar.geometryKey?.(params, lod) ?? structure.map((key) => params[key]).join('/');
+	return seedCadence === 'uniform' ? values : `${seed}/${values}`;
 }
 
 function releaseLines(lines?: LineSegments): void {

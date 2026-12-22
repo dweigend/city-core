@@ -8,7 +8,7 @@ export const INDUSTRIAL_DETAIL = Object.freeze({
 	subdivision: 1,
 	/** Catwalk railings and louvers. */
 	fixtures: 2,
-	/** Pipe flanges and clips, canopy tie-rods and silo foot rings. */
+	/** Pipe flanges, clips between the end anchors of a riser, canopy tie-rods and silo foot rings. */
 	fittings: 3
 });
 
