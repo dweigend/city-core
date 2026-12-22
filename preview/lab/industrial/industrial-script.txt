@@ -4,10 +4,10 @@
  * and View › LOD exposes the district's camera tiers.
  * The offset trio sphere uses single-placement parallax. The standalone sphere supports clear glass.
  */
-import { Envelope, EnvelopeSet, grammars, type IndustrialParams, type IndustrialPresetName } from 'city-core';
+import { Envelope, EnvelopeSet, grammars, type IndustrialParams } from 'city-core';
 import { Mesh, MeshStandardNodeMaterial, PlaneGeometry } from 'three/webgpu';
 import { createCityTemplate } from 'city-template';
-import { addGrammarControls, addMeshView } from 'grammar-panel';
+import { addGrammarControls, addMeshView, addPresetMenu, refreshPanel } from 'grammar-panel';
 import { INDUSTRIAL_PROTOTYPES, industrialPlacements, industrialVolumes } from 'industrial-district';
 
 const { industrial } = grammars;
@@ -17,18 +17,10 @@ const { scene, renderer, camera, controls, gui, dispose: release } =
 renderer.autoUpdateShadows = false;
 const style = renderer.envelopeStyle;
 const initialNear = style.lod.near;
-const presets = Object.keys(industrial.presets) as IndustrialPresetName[];
-const shapes = ['trio', 'cube', 'pyramid', 'sphere', 'cylinder', 'pentagon', 'stepped', 'street-row', 'district-1000'];
-const state = {
-	shape: 'trio',
-	preset: 'ruhr-foundry' as IndustrialPresetName,
-	width: 13,
-	height: 15,
-	depth: 14,
-	floorHeight: 3.6,
-	seed: scene.seed
-};
-const params = { ...industrial.presets[state.preset] };
+const campusShape = 'district-1000';
+const shapes = ['trio', 'cube', 'pyramid', 'sphere', 'cylinder', 'pentagon', 'stepped', 'street-row', campusShape];
+const state = { shape: 'trio', width: 13, height: 15, depth: 14, floorHeight: 3.6, seed: scene.seed };
+const params: IndustrialParams = { ...industrial.presets['ruhr-foundry'] };
 let roll = state.seed;
 let buildings: (Envelope | EnvelopeSet)[] = [];
 // The stage ground covers one study. The campus plane carries every block out to the full fog.
@@ -42,13 +34,15 @@ renderer.threeScene.add(campusGround);
 
 /** Applies one design to the study; the campus shares the edit through its overlay. */
 function applyDesign(): void {
+	// The shaft side only matters while a shaft is on.
+	shaftSideControl.show(params.shaft !== 'off');
 	for (const building of buildings) building.setValues({ params });
 }
 
 /** Standalone Envelopes preserve the glazing mode. The offset sphere uses a single placement. */
 function buildStudy(): (Envelope | EnvelopeSet)[] {
-	const { width, height, depth, floorHeight } = state;
-	const study = industrialVolumes(state.shape, { width, height, depth });
+	const { floorHeight } = state;
+	const study = industrialVolumes(state.shape, { width: state.width, height: state.height, depth: state.depth });
 	// Keep the draws and their pipelines while resizing or switching between standalone shapes.
 	if (study.length === buildings.length && buildings[0] instanceof Envelope) {
 		study.forEach(({ name, volume }, index) => {
@@ -69,26 +63,23 @@ function buildStudy(): (Envelope | EnvelopeSet)[] {
 
 /** The campus uses fixed, spaced footprints and the current storey height. */
 function buildDistrict(): EnvelopeSet {
+	const { floorHeight } = state;
 	const district = new EnvelopeSet({ name: 'district', params });
 	for (const { name, volume } of INDUSTRIAL_PROTOTYPES) {
-		district.add(new Envelope({
-			name, volume, floorHeight: state.floorHeight, ...industrial.resolve()
-		}));
+		district.add(new Envelope({ name, volume, floorHeight, ...industrial.resolve() }));
 	}
 	return district.setValues({ placements: industrialPlacements() });
 }
 
 /** Resizes the current study while keeping the user's camera position. */
 function rebuild(): void {
-	const district = state.shape === 'district-1000';
+	const campus = state.shape === campusShape;
 	const [current] = buildings;
-	if (district && current instanceof EnvelopeSet) {
-		for (const prototype of current.prototypes) {
-			prototype.setValues({ floorHeight: state.floorHeight });
-		}
+	if (campus && current instanceof EnvelopeSet) {
+		for (const prototype of current.prototypes) prototype.setValues({ floorHeight: state.floorHeight });
 		return;
 	}
-	const next = district ? [buildDistrict()] : buildStudy();
+	const next = campus ? [buildDistrict()] : buildStudy();
 	if (next === buildings) return;
 	scene.remove(...buildings);
 	scene.add(...next);
@@ -97,52 +88,36 @@ function rebuild(): void {
 
 /** Frames each study; the campus camera looks down an aisle toward the far blocks. */
 function frame(): void {
-	const campus = state.shape === 'district-1000';
-	campusGround.visible = campus;
+	const campus = state.shape === campusShape;
+	const middle = state.height * 0.44;
+	const poses: Record<string, { position: number[]; target: number[] }> = {
+		[campusShape]: { position: [-118, 48, 382], target: [25, 9, 130] },
+		trio: { position: [15, 20, 118], target: [13, middle, 0] },
+		'street-row': { position: [10, 18, 72], target: [8, middle, 0] }
+	};
+	const { position, target } = poses[state.shape] ?? { position: [20, 15, 26], target: [0, middle, 0] };
 	const [near, far, clip] = campus ? [260, 1450, 2000] : [120, 260, 500];
-	const fog = renderer.threeScene.fog;
-	if (fog && 'near' in fog) Object.assign(fog, { near, far });
+	campusGround.visible = campus;
+	Object.assign(renderer.threeScene.fog ?? {}, { near, far });
 	camera.far = clip;
-	camera.filmOffset = 0;
 	camera.updateProjectionMatrix();
 	setNear(campus ? initialNear : 120);
-	let pos: [number, number, number] = [20, 15, 26];
-	let target: [number, number, number] = [0, state.height * 0.44, 0];
-	if (campus) {
-		pos = [-118, 48, 382];
-		target = [25, 9, 130];
-	} else if (state.shape === 'trio') {
-		pos = [15, 20, 118];
-		target = [13, state.height * 0.44, 0];
-	} else if (state.shape === 'street-row') {
-		pos = [10, 18, 72];
-		target = [8, state.height * 0.44, 0];
-	}
-	camera.position.fromArray(pos);
+	camera.position.fromArray(position);
 	controls.target.fromArray(target);
 	controls.update();
 }
 
-/** Synchronizes controls after a preset, randomization or shape switch. */
-function syncControls(): void {
-	const shape = state.shape;
-	const box = shape === 'cube' || shape === 'pyramid' || shape === 'stepped';
-	widthControl.show(shape !== 'sphere' && shape !== 'district-1000');
-	heightControl.show(shape !== 'district-1000');
-	depthControl.show(box || shape === 'trio' || shape === 'street-row');
-	shaftSideControl.show(params.shaft !== 'off');
-	for (const controller of gui.controllersRecursive()) controller.updateDisplay();
+/** Offers only the dimensions that the current shape uses. */
+function showDimensions(): void {
+	const { shape } = state;
+	widthControl.show(shape !== 'sphere' && shape !== campusShape);
+	heightControl.show(shape !== campusShape);
+	depthControl.show(['cube', 'pyramid', 'stepped', 'trio', 'street-row'].includes(shape));
 }
 
-function selectDesign(design: IndustrialParams): void {
-	Object.assign(params, design);
-	syncControls();
-	applyDesign();
-}
-
-/** The shaft side only matters while a shaft is on. */
-function editComponent(): void {
-	shaftSideControl.show(params.shaft !== 'off');
+function randomize(): void {
+	Object.assign(params, industrial.sample(roll++));
+	refreshPanel(gui);
 	applyDesign();
 }
 
@@ -150,28 +125,30 @@ const sceneFolder = gui.addFolder('Scene');
 sceneFolder.add(state, 'shape', shapes).onChange(() => {
 	rebuild();
 	frame();
-	syncControls();
+	showDimensions();
 });
-sceneFolder.add(state, 'preset', presets)
-	.onChange((preset: IndustrialPresetName) => selectDesign(industrial.presets[preset]));
+addPresetMenu(sceneFolder, industrial.presets, params, applyDesign);
 const widthControl = sceneFolder.add(state, 'width', 7, 16, 0.1).onFinishChange(rebuild);
 const heightControl = sceneFolder.add(state, 'height', 7, 18, 0.1).onFinishChange(rebuild);
 const depthControl = sceneFolder.add(state, 'depth', 7, 20, 0.1).onFinishChange(rebuild);
 sceneFolder.add(state, 'floorHeight', 2.8, 6, 0.1).onFinishChange(rebuild);
 // The industrial seed feeds shader detail, leaving facade geometry intact.
 sceneFolder.add(state, 'seed', 0, 999, 1).onChange((seed: number) => scene.setValues({ seed }));
-sceneFolder.add({ randomize: () => selectDesign(industrial.sample(roll++)) }, 'randomize').name('Randomize');
+sceneFolder.add({ randomize }, 'randomize').name('Randomize');
 
 const components = ['truss', 'pipes', 'shaft', 'shaftSide', 'catwalk', 'canopy', 'louvers', 'crown'];
 const coordinates = Object.keys(industrial.parameters).filter((key) => !components.includes(key));
-addGrammarControls(gui.addFolder('Design'), industrial.parameters, params, applyDesign, coordinates);
-const { shaftSide: shaftSideControl } =
-	addGrammarControls(gui.addFolder('Components'), industrial.parameters, params, editComponent, components);
+// A new bay width rebuilds the whole study, so it waits for the end of the drag.
+addGrammarControls(gui.addFolder('Design'), industrial.parameters, params, applyDesign,
+	{ keys: coordinates, finishKeys: ['bayWidth'] });
+const { shaftSide: shaftSideControl } = addGrammarControls(gui.addFolder('Components'),
+	industrial.parameters, params, applyDesign, { keys: components });
 const setNear = addMeshView(gui, style);
 
 rebuild();
 frame();
-syncControls();
+showDimensions();
+applyDesign();
 
 /** Releases the campus ground and the template on reload or navigation. */
 function dispose(): Promise<void> {

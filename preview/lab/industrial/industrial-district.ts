@@ -33,39 +33,32 @@ export const INDUSTRIAL_PROTOTYPES: readonly BuildingVolume[] = [
 	{ name: 'works', volume: stepped({ width: 19, depth: 16, height: 21 }) }
 ];
 
+/** Studies of a single centered building. */
+const SINGLES: Readonly<Record<string, (size: Dimensions) => VolumeInput>> = {
+	cube: (size) => size,
+	pyramid: (size) => ({ shape: 'pyramid', ...size }),
+	sphere: ({ height }) => ({ shape: 'sphere', radius: height / 2, segments: 16, rings: 12 }),
+	cylinder: ({ width, height }) => ({ shape: 'cylinder', radius: width / 2, height }),
+	pentagon: ({ width, height }) => ({ shape: 'prism', sides: 5, radius: width / 2, height }),
+	stepped
+};
+
 /** Builds the selected study; the district uses the centered prototypes separately. */
-export function industrialVolumes(
-	shape: string,
-	dimensions: Dimensions
-): readonly BuildingVolume[] {
-	const { width, height, depth } = dimensions;
-	const pyramid: VolumeInput = { shape: 'pyramid', width, height, depth };
-	const sphere: VolumeInput = { shape: 'sphere', radius: height / 2, segments: 16, rings: 12 };
-	switch (shape) {
-		case 'trio':
-			return [
-				{ name: 'cube', volume: box(-20, dimensions) },
-				{ name: 'pyramid', volume: pyramid },
-				{ name: 'sphere', volume: sphere, offsetX: 20 }
-			];
-		case 'street-row':
-			return Array.from({ length: 5 }, (_, i) => ({
-				name: `lot-${i}`,
-				volume: box((i - 2) * width, dimensions, PARTY_WALLS)
-			}));
-		case 'pyramid':
-			return [{ name: shape, volume: pyramid }];
-		case 'sphere':
-			return [{ name: shape, volume: sphere }];
-		case 'cylinder':
-			return [{ name: shape, volume: { shape, radius: width / 2, height } }];
-		case 'pentagon':
-			return [{ name: shape, volume: { shape: 'prism', sides: 5, radius: width / 2, height } }];
-		case 'stepped':
-			return [{ name: shape, volume: stepped(dimensions) }];
-		default:
-			return [{ name: 'cube', volume: dimensions }];
+export function industrialVolumes(shape: string, size: Dimensions): readonly BuildingVolume[] {
+	if (shape === 'trio') {
+		return [
+			{ name: 'cube', volume: box(-20, size) },
+			{ name: 'pyramid', volume: SINGLES.pyramid(size) },
+			{ name: 'sphere', volume: SINGLES.sphere(size), offsetX: 20 }
+		];
 	}
+	if (shape === 'street-row') {
+		return Array.from({ length: 5 }, (_, i) => ({
+			name: `lot-${i}`,
+			volume: box((i - 2) * size.width, size, PARTY_WALLS)
+		}));
+	}
+	return [{ name: shape, volume: SINGLES[shape](size) }];
 }
 
 /** Places forty buildings in each of twenty-five blocks with wider aisles between blocks. */

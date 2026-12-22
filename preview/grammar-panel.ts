@@ -1,10 +1,7 @@
-/** Builds lil-gui controls from grammar descriptors and the shared `View` folder of grammar labs. */
+/** Builds lil-gui controls from grammar descriptors, plus the preset menu and `View` folder of labs. */
 
 import type { GUI } from 'three/addons/libs/lil-gui.module.min.js';
 import type { EnvelopeLodStyle, EnvelopeStyle, FacadeParameterDescriptor } from '#lib';
-
-/** Descriptors by parameter key, e.g. `grammars.historic.parameters`. */
-type Descriptors = Readonly<Record<string, FacadeParameterDescriptor>>;
 
 /** The lil-gui controller methods that labs use after binding, free of its value types. */
 export interface GrammarControl {
@@ -12,11 +9,21 @@ export interface GrammarControl {
 	updateDisplay(): unknown;
 }
 
+/** Which parameters one folder shows and which of them wait for the end of a drag. */
+export interface GrammarControlOptions {
+	/** Parameters in display order. Defaults to all of them. */
+	readonly keys?: readonly string[];
+	/** Parameters that report on `onFinishChange`, because they rebuild too much to follow a drag. */
+	readonly finishKeys?: readonly string[];
+}
+
 /** Slider bounds of the LOD distances in meters; `mid` never drops below its own minimum. */
 const NEAR_RANGE = [0, 120] as const;
 const MID_RANGE = [90, 400] as const;
 /** Largest number of near houses offered by the LOD budget slider. */
 const MAX_BUDGET = 1000;
+/** Menu entry shown while the design matches no preset. */
+const CUSTOM = 'custom';
 
 /**
  * Adds one labeled control per grammar parameter to a folder.
@@ -24,25 +31,60 @@ const MAX_BUDGET = 1000;
  * @param folder - Panel folder that receives the controls.
  * @param parameters - `grammar.parameters`; ranges, steps, menus and labels come from here only.
  * @param values - Mutable object that the controls edit, usually the lab's grammar params.
- * @param onChange - Runs after every edit with the changed key.
- * @param keys - Parameters of this folder in display order. Defaults to all of them.
- * @returns Controllers by parameter key, for conditional visibility and display updates.
+ * @param onChange - Runs with the changed key after every edit, or on release for `finishKeys`.
+ * @returns Controllers by parameter key, for conditional visibility.
  */
 export function addGrammarControls(
 	folder: GUI,
-	parameters: Descriptors,
+	parameters: Readonly<Record<string, FacadeParameterDescriptor>>,
 	values: object,
 	onChange: (key: string) => void,
-	keys: readonly string[] = Object.keys(parameters)
+	{ keys = Object.keys(parameters), finishKeys = [] }: GrammarControlOptions = {}
 ): Record<string, GrammarControl> {
-	return Object.fromEntries(
-		keys.map((key) => {
-			const descriptor = parameters[key];
-			if (!descriptor) throw new RangeError(`Unknown grammar parameter '${key}'`);
-			const controller = addControl(folder, descriptor, values, key);
-			return [key, controller.name(descriptor.label).onChange(() => onChange(key))];
-		})
-	);
+	const bind = (key: string) => {
+		const descriptor = parameters[key];
+		if (!descriptor) throw new RangeError(`Unknown grammar parameter '${key}'`);
+		const controller = addControl(folder, descriptor, values, key).name(descriptor.label);
+		const report = () => onChange(key);
+		return finishKeys.includes(key)
+			? controller.onFinishChange(report)
+			: controller.onChange(report);
+	};
+	return Object.fromEntries(keys.map((key) => [key, bind(key)]));
+}
+
+/**
+ * Adds a `preset` menu that names the preset equal to `params`, or `custom` after any other edit.
+ *
+ * @param onSelect - Runs after a preset replaced `params` and the panel shows its values.
+ */
+export function addPresetMenu(
+	folder: GUI,
+	presets: Readonly<Record<string, object>>,
+	params: object,
+	onSelect: () => void
+): void {
+	const names = Object.keys(presets);
+	const isCurrent = (name: string) =>
+		Object.entries(presets[name]).every(([key, value]) => Reflect.get(params, key) === value);
+	const menu = {
+		get preset(): string {
+			return names.find(isCurrent) ?? CUSTOM;
+		},
+		set preset(name: string) {
+			Object.assign(params, presets[name]);
+		}
+	};
+	const controller = folder.add(menu, 'preset', [CUSTOM, ...names]).listen();
+	controller.onChange(() => {
+		refreshPanel(folder.root);
+		onSelect();
+	});
+}
+
+/** Shows values that a script changed, e.g. after a randomized design. */
+export function refreshPanel(gui: GUI): void {
+	for (const controller of gui.controllersRecursive()) controller.updateDisplay();
 }
 
 /**

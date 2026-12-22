@@ -4,15 +4,15 @@
 	import script from './spectrum-script.txt?raw';
 
 	const title = 'Spectrum · City Core';
-
-	/** Mounts the shared editor and live viewport with their navigation cleanup. */
-	function mount(host: HTMLElement): () => void {
-		return mountPlaygroundShell(host, { title, script, filename: 'spectrum.ts' });
-	}
+	const options = {
+		title,
+		script,
+		filename: 'spectrum.ts'
+	};
 </script>
 
 <svelte:head>
 	<title>{title}</title>
 </svelte:head>
 
-<div {@attach mount}></div>
+<div {@attach (host) => mountPlaygroundShell(host, options)}></div>

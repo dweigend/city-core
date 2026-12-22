@@ -4,19 +4,15 @@
 	import script from './recipes-script.txt?raw';
 
 	const title = 'Recipes · City Core';
-
-	/** Mounts the shared split-view editor and WebGPU viewport with their navigation cleanup. */
-	function mount(host: HTMLElement): () => void {
-		return mountPlaygroundShell(host, {
-			title,
-			script,
-			filename: 'recipes.ts'
-		});
-	}
+	const options = {
+		title,
+		script,
+		filename: 'recipes.ts'
+	};
 </script>
 
 <svelte:head>
 	<title>{title}</title>
 </svelte:head>
 
-<div {@attach mount}></div>
+<div {@attach (host) => mountPlaygroundShell(host, options)}></div>

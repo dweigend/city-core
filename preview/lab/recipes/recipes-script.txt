@@ -7,15 +7,9 @@
  * - Randomize opens every slot and moves to the next seed.
  * - Changing only the palette updates GPU uniforms (A8).
  */
-import {
-	Envelope,
-	grammars,
-	type RecipesParams,
-	type RecipesPresetName,
-	type VolumeInput
-} from 'city-core';
+import { Envelope, grammars, type RecipesParams, type VolumeInput } from 'city-core';
 import { createCityTemplate } from 'city-template';
-import { addGrammarControls, addRuleView } from 'grammar-panel';
+import { addGrammarControls, addPresetMenu, addRuleView, refreshPanel } from 'grammar-panel';
 
 const { recipes } = grammars;
 const { scene, renderer, camera, controls, gui, dispose } =
@@ -26,7 +20,6 @@ controls.update();
 
 const state = {
 	shape: 'cube',
-	preset: 'limestone-classic' as RecipesPresetName,
 	// Dimensions, base height and story height in meters.
 	width: 15,
 	height: 13.6,
@@ -37,34 +30,24 @@ const state = {
 	seed: scene.seed,
 	picked: ''
 };
-const slots: RecipesParams = { ...recipes.presets[state.preset] };
+const slots: RecipesParams = { ...recipes.presets['limestone-classic'] };
 
-/** Maps the active shape and dimensions to a volume input. */
-function volume(): VolumeInput {
-	const { width, height, depth, segments } = state;
-	const radius = width / 2;
-	switch (state.shape) {
-		case 'pentagon':
-			return { shape: 'prism', sides: 5, radius, height };
-		case 'cylinder':
-			return { shape: 'cylinder', radius, height, segments };
-		case 'pyramid':
-			return { shape: 'pyramid', width, depth, height };
-		case 'sphere':
-			return { shape: 'sphere', radius: height / 2, segments };
-		default:
-			return { width, height, depth };
-	}
-}
-
-const envelope = new Envelope({ name: 'building', volume: volume() });
+/** Maps the current dimensions to the volume of each shape. */
+const volumes: Record<string, (size: typeof state) => VolumeInput> = {
+	cube: ({ width, height, depth }) => ({ width, height, depth }),
+	pentagon: ({ width, height }) => ({ shape: 'prism', sides: 5, radius: width / 2, height }),
+	cylinder: ({ width, height, segments }) => ({ shape: 'cylinder', radius: width / 2, height, segments }),
+	pyramid: ({ width, height, depth }) => ({ shape: 'pyramid', width, depth, height }),
+	sphere: ({ height, segments }) => ({ shape: 'sphere', radius: height / 2, segments })
+};
+const envelope = new Envelope({ name: 'building', volume: volumes.cube(state) });
 scene.add(envelope);
 
 /** Live A8 palette update without touching CPU scopes. */
 function syncPalette(): void {
-	const pick = recipes.pick(slots, { seed: envelope.seed });
-	renderer.envelopeStyle.palette = pick.palette;
-	state.picked = Object.values(pick.picked).join(' · ');
+	const { palette, picked } = recipes.pick(slots, { seed: envelope.seed });
+	renderer.envelopeStyle.palette = palette;
+	state.picked = Object.values(picked).join(' · ');
 	pickedControl.updateDisplay();
 }
 
@@ -76,28 +59,21 @@ function sync(): void {
 	segmentsControl.show(shape === 'cylinder' || shape === 'sphere');
 	scene.setValues({ seed });
 	const plan = recipes.resolve(slots, { seed: envelope.seed });
-	envelope.setValues({ ...plan, volume: volume(), datum, floorHeight });
+	envelope.setValues({ ...plan, volume: volumes[shape](state), datum, floorHeight });
 	syncPalette();
 	setMaxDepth(envelope.maxDepth);
 }
 
-function selectSlots(next: Readonly<RecipesParams>): void {
-	Object.assign(slots, next);
-	for (const controller of gui.controllersRecursive()) controller.updateDisplay();
+function randomize(): void {
+	state.seed = (state.seed + 1) % 1000;
+	Object.assign(slots, recipes.defaults);
+	refreshPanel(gui);
 	sync();
 }
 
-function randomize(): void {
-	state.seed = (state.seed + 1) % 1000;
-	selectSlots(recipes.defaults);
-}
-
-const shapes = ['cube', 'pentagon', 'cylinder', 'pyramid', 'sphere'];
-const presets = Object.keys(recipes.presets) as RecipesPresetName[];
 const sceneFolder = gui.addFolder('Scene');
-sceneFolder.add(state, 'shape', shapes).onChange(sync);
-sceneFolder.add(state, 'preset', presets)
-	.onChange((preset: RecipesPresetName) => selectSlots(recipes.presets[preset]));
+sceneFolder.add(state, 'shape', Object.keys(volumes)).onChange(sync);
+addPresetMenu(sceneFolder, recipes.presets, slots, sync);
 sceneFolder.add({ randomize }, 'randomize').name('Randomize');
 const widthControl = sceneFolder.add(state, 'width', 8, 30, 0.5).onChange(sync);
 sceneFolder.add(state, 'height', 6.4, 32, 0.4).onChange(sync);

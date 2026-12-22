@@ -62,8 +62,12 @@ const plan = grammars.spectrum.resolve('bent-pods');
 const house = new Envelope({ name: 'west', volume, ...plan });
 scene.add(house);
 
-house.setValues(grammars.recipes.resolve({ typology: 'residential' }, { seed: house.seed }));
-renderer.envelopeStyle.overrides.chroma = 0.8; // Live uniform; null restores per-Envelope value.
+renderer.envelopeStyle.overrides.chroma = 0.8; // Live Spectrum uniform; null restores the authored value.
+
+const slots = { typology: 'residential' };
+const options = { seed: house.seed };
+house.setValues(grammars.recipes.resolve(slots, options)); // Replaces the Spectrum rules.
+renderer.envelopeStyle.palette = grammars.recipes.pick(slots, options).palette;
 ```
 
 - **Ownership (A2/A3/A6/A8):** `Envelope` owns authored inputs (`volume`, `floorHeight`, `datum`, `roofs`, `params`, `rules`, and later `palette`); `CityScene` / `Envelope` own `seed` (never `params.seed`); `EnvelopeSet` owns placements and a params overlay over its prototype Envelopes; `renderer.envelopeStyle` holds live A8 overrides and LOD tiers only.
