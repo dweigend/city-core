@@ -17,11 +17,12 @@ export const Face = Object.freeze({
 	bottom: 8,
 	top: 16,
 	back: 32,
-	/** Every face except the buried back. */
-	exposed: 31,
-	/** Front, bottom and top only, for strips that run into neighbors. */
-	strip: 25
+	/** Every face except the buried back. */ exposed: 31,
+	/** Front, bottom and top only, for strips that run into neighbors. */ strip: 25
 } as const);
+
+/** Faces of a block that stands on the wall between a sill and a head: front and both sides. */
+export const UPRIGHT = Face.front | Face.left | Face.right;
 
 /** Smallest emitted panel edge in meters. */
 const MIN_PANEL = 0.0001;
@@ -36,13 +37,8 @@ export class Surface {
 	private readonly corners = new Float64Array(12);
 
 	/**
-	 * Binds a scope frame to a writer.
-	 *
-	 * @param scope - Wall scope whose origin and unit axes define the frame.
-	 * @param mesh - Target stream.
-	 * @param lod - Level of detail the shapes may branch on.
-	 * @param limits - Local x interval every corner is clamped into, so relief never crosses a
-	 * neighbor's party plane (default unbounded).
+	 * Binds the origin and unit axes of a wall scope to a target stream. Every corner is clamped into
+	 * the local x interval `limits`, so relief never crosses a neighbor's party plane.
 	 */
 	constructor(
 		readonly scope: Scope,
@@ -95,6 +91,24 @@ export class Surface {
 		this.quad(role, x0, y0, z, x1, y0, z, x1, y1, z, x0, y1, z);
 	}
 
+	/** Panel of twice `half` meters centered on `x`. */
+	post(role: MaterialRole, x: number, half: number, y0: number, y1: number, z: number): void {
+		this.panel(role, x - half, x + half, y0, y1, z);
+	}
+
+	/** Edge from `(x0, y0)` to `(x1, y1)` extruded from depth `z0` to `z1`. */
+	extrude(
+		role: MaterialRole,
+		x0: number,
+		y0: number,
+		x1: number,
+		y1: number,
+		z0: number,
+		z1: number
+	): void {
+		this.quad(role, x0, y0, z0, x1, y1, z0, x1, y1, z1, x0, y0, z1);
+	}
+
 	/** Axis-aligned box; `mask` selects faces (default: all but the buried back). */
 	box(
 		role: MaterialRole,
@@ -111,8 +125,22 @@ export class Surface {
 		if (mask & Face.back) this.quad(role, x1, y0, z0, x0, y0, z0, x0, y1, z0, x1, y1, z0);
 		if (mask & Face.left) this.quad(role, x0, y0, z0, x0, y0, z1, x0, y1, z1, x0, y1, z0);
 		if (mask & Face.right) this.quad(role, x1, y0, z1, x1, y0, z0, x1, y1, z0, x1, y1, z1);
-		if (mask & Face.bottom) this.quad(role, x0, y0, z0, x1, y0, z0, x1, y0, z1, x0, y0, z1);
-		if (mask & Face.top) this.quad(role, x0, y1, z1, x1, y1, z1, x1, y1, z0, x0, y1, z0);
+		if (mask & Face.bottom) this.extrude(role, x0, y0, x1, y0, z0, z1);
+		if (mask & Face.top) this.extrude(role, x0, y1, x1, y1, z1, z0);
+	}
+
+	/** Box of twice `half` meters centered on `x`. */
+	block(
+		role: MaterialRole,
+		x: number,
+		half: number,
+		y0: number,
+		y1: number,
+		z0: number,
+		z1: number,
+		mask?: number
+	): void {
+		this.box(role, x - half, x + half, y0, y1, z0, z1, mask);
 	}
 
 	/** Triangular prism (pediment) with apex at mid-width; default mask front, left and right. */
@@ -124,15 +152,15 @@ export class Surface {
 		y1: number,
 		z0: number,
 		z1: number,
-		mask: number = Face.front | Face.left | Face.right
+		mask: number = UPRIGHT
 	): void {
 		if (x1 - x0 < MIN_SOLID || y1 - y0 < MIN_SOLID || z1 - z0 < MIN_SOLID) return;
-		const mid = (x0 + x1) / 2;
-		if (mask & Face.front) this.quad(role, x0, y0, z1, x1, y0, z1, mid, y1, z1);
-		if (mask & Face.back) this.quad(role, x1, y0, z0, x0, y0, z0, mid, y1, z0);
-		if (mask & Face.left) this.quad(role, x0, y0, z1, mid, y1, z1, mid, y1, z0, x0, y0, z0);
-		if (mask & Face.right) this.quad(role, mid, y1, z1, x1, y0, z1, x1, y0, z0, mid, y1, z0);
-		if (mask & Face.bottom) this.quad(role, x0, y0, z0, x1, y0, z0, x1, y0, z1, x0, y0, z1);
+		const x = (x0 + x1) / 2;
+		if (mask & Face.front) this.quad(role, x0, y0, z1, x1, y0, z1, x, y1, z1);
+		if (mask & Face.back) this.quad(role, x1, y0, z0, x0, y0, z0, x, y1, z0);
+		if (mask & Face.left) this.extrude(role, x0, y0, x, y1, z1, z0);
+		if (mask & Face.right) this.extrude(role, x, y1, x1, y0, z1, z0);
+		if (mask & Face.bottom) this.extrude(role, x0, y0, x1, y0, z0, z1);
 	}
 
 	/** Flat diagonal strip of `width` meters from `(x0, y0)` to `(x1, y1)` at depth `z`. */
@@ -147,22 +175,8 @@ export class Surface {
 	): void {
 		const scale = (width * 0.5) / Math.hypot(x1 - x0, y1 - y0);
 		if (!Number.isFinite(scale) || width < 0.002) return;
-		const dx = (y0 - y1) * scale;
-		const dy = (x1 - x0) * scale;
-		this.quad(
-			role,
-			x0 - dx,
-			y0 - dy,
-			z,
-			x1 - dx,
-			y1 - dy,
-			z,
-			x1 + dx,
-			y1 + dy,
-			z,
-			x0 + dx,
-			y0 + dy,
-			z
-		);
+		const u = (y0 - y1) * scale;
+		const v = (x1 - x0) * scale;
+		this.quad(role, x0 - u, y0 - v, z, x1 - u, y1 - v, z, x1 + u, y1 + v, z, x0 + u, y0 + v, z);
 	}
 }

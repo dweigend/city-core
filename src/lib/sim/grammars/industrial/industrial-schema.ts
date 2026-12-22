@@ -1,6 +1,5 @@
 /** Parameter descriptors (A8 cadence) and validation of industrial coordinates. */
 
-import type { EnvelopeAttributes } from '../../envelope/envelope-scope.ts';
 import * as schema from '../facade/facade-schema.ts';
 import type { FacadeParameterDescriptor } from '../facade/facade-types.ts';
 import {
@@ -35,12 +34,6 @@ export const INDUSTRIAL_SCHEMA = Object.freeze({
 	} satisfies Record<keyof IndustrialParams, FacadeParameterDescriptor>)
 }) satisfies schema.GrammarSchema<IndustrialParams>;
 
-/** Rejects unknown keys and invalid values with `RangeError`. */
-export function validateIndustrial(patch: unknown): void {
-	schema.validateCoordinates(INDUSTRIAL_SCHEMA, patch);
-}
-
-/** Reads complete coordinates from Envelope params, ignoring unrelated grammar parameters. */
-export function extractIndustrial(attrs: EnvelopeAttributes): IndustrialParams {
-	return schema.extractCoordinates<IndustrialParams>(INDUSTRIAL_SCHEMA, attrs);
-}
+/** `validate` and `extract` of the industrial coordinates. */
+export const { validate: validateIndustrial, extract: extractIndustrial } =
+	schema.coordinateFunctions<IndustrialParams>(INDUSTRIAL_SCHEMA);

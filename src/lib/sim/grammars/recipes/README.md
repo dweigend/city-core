@@ -51,6 +51,7 @@ Presets fix all five slots. The seed still varies bay, pier and apron sizes.
 | `recipe-library.ts`            | Immutable `RecipeLibrary`: validation, lookup by slot and `extend()`                   |
 | `recipe-palettes.ts`           | Complete palettes for all material tokens and palette validation                       |
 | `recipe-resolve.ts`            | Picks one recipe per slot from choices or seed, samples ranges, merges rules           |
+| `recipe-rule-parts.ts`         | Typed constructors for the rule fragments the built-in recipes share                   |
 | `recipe-rules-construction.ts` | Rules of `masonry`, `brick`, `timber` and `concrete`                                   |
 | `recipe-rules-detail.ts`       | Rules of `plain`, `classic`, `factory`, `shading` and `adaptive-reuse`                 |
 | `recipe-rules-gallery.ts`      | Rules of the `gallery` typology                                                        |

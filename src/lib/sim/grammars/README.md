@@ -1,6 +1,6 @@
 # Grammars
 
-Facade grammar sets above [`envelope/`](../envelope/README.md) (A1). A grammar resolves authored inputs for an `Envelope`. `recipes` and `spectrum` return Envelope rules, `historic` and `industrial` build indexed facade meshes. All four share the contract in `facade-types.ts` and the validation in `facade-schema.ts`. Historic builds from `envelope.roots` using `Surface` and `MeshWriter`. Industrial reads `envelope.volume.tiers` directly and uses its own `IndustrialMeshWriter`. The Envelope layer is style-independent.
+Facade grammar sets above [`envelope/`](../envelope/README.md) (A1). A grammar resolves authored inputs for an `Envelope`. `recipes` and `spectrum` return Envelope rules, `historic` and `industrial` build indexed facade meshes. All four share the contract in `facade-types.ts` and the validation in `facade-schema.ts`. Historic builds from `envelope.roots` using `Surface` and `MeshWriter`. Industrial reads `envelope.volume.tiers` directly and writes through `IndustrialMeshWriter`. Both writers extend `FacadeStream`. The Envelope layer is style-independent.
 
 | Grammar                              | Kind                          | Live uniforms               | Lab                                                      |
 | ------------------------------------ | ----------------------------- | --------------------------- | -------------------------------------------------------- |
@@ -32,7 +32,7 @@ const { opaque, glass, stats } = grammars.historic.build(house, { lod: 0 });
 | every grammar | `<name>-schema.ts`                                        | Name, defaults and A8 descriptors in one schema; validation built on `facade-schema.ts`                              |
 | every grammar | `<name>-presets.ts`                                       | Named complete parameter sets and `<Name>PresetName`                                                                 |
 | `facade/`     | `facade-types.ts`                                         | `GrammarDefinition`, `CoordinateGrammar`, `FacadeGrammar`, plans, descriptors, `MaterialRole` slots, LODs and meshes |
-| `facade/`     | `facade-schema.ts`                                        | Descriptor constructors, `validateCoordinates`, `extractCoordinates`, `resolvePresetOrPatch`, `lerpCoordinates`      |
+| `facade/`     | `facade-schema.ts`                                        | Descriptor constructors, `coordinateFunctions`, `validateCoordinates`, `resolveFacade`, `facadeBuilder`              |
 | `facade/`     | `facade-appearance.ts`                                    | Shared cladding identifiers and facade appearance contract                                                           |
 | `facade/`     | `surface-frame.ts`, `mesh-writer.ts`, `corner-profile.ts` | Metric local wall frame (A9), growable indexed writer with unit normals, corner-mitred profile sweeps                |
 | `<name>/`     | see the README of each grammar                            | Rules, geometry and presets of one grammar                                                                           |

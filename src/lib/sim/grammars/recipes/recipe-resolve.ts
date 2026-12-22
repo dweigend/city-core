@@ -1,14 +1,12 @@
 /**
- * Pure deterministic recipe composition: picks one recipe per orthogonal slot using explicit slot
- * choices or A6 name-hashed Efraimidis-Spirakis (2006) A-Res weighted reservoir scoring, samples
- * `[min, max]` parameter ranges and merges frozen `rules` and `palette`.
+ * Deterministic recipe composition: picks one recipe per slot from explicit choices or weighted
+ * A-Res scores keyed by recipe name (A6), samples `[min, max]` ranges and merges the fragments.
  *
  * @source Efraimidis & Spirakis (2006), "Weighted random sampling with a reservoir",
  *         Information Processing Letters 97(5), 181-185.
  */
 
 import type { EnvelopeAttributes, EnvelopeValue } from '../../envelope/envelope-scope.ts';
-import type { Palette, RuleMap } from '../../envelope/grammar-rules.ts';
 import { validateRules } from '../../envelope/grammar-validate.ts';
 import {
 	assertAllowedKeys,
@@ -31,14 +29,7 @@ import type {
 import type { RecipesParams } from './recipes-params.ts';
 
 /** Validated options with every default filled in. */
-export interface CheckedOptions {
-	readonly seed: number;
-	readonly tags: ReadonlySet<string>;
-	readonly library: RecipeLibrary;
-	readonly overrides: EnvelopeAttributes;
-	readonly rules: RuleMap;
-	readonly palette: Palette;
-}
+export type CheckedOptions = Required<RecipesOptions>;
 
 const DEFAULT_SEED = 1;
 const MIN_UNIFORM = 1e-9;
@@ -68,12 +59,12 @@ export function checkOptions(options: RecipesOptions): CheckedOptions {
 /** Picks one recipe per slot in merge order; slots left as `'auto'` follow tags and seed. */
 export function chooseRecipes(
 	params: Readonly<RecipesParams>,
-	{ library, tags, seed }: CheckedOptions
+	options: CheckedOptions
 ): readonly Recipe[] {
-	return library.slots.map((slot) => {
+	return options.library.slots.map((slot) => {
 		const choice = params[slot];
-		const chosen = choice === 'auto' ? undefined : library.find(slot, choice);
-		return chosen ?? rollRecipe(library, slot, tags, seed);
+		const chosen = choice === 'auto' ? undefined : options.library.find(slot, choice);
+		return chosen ?? rollRecipe(slot, options);
 	});
 }
 
@@ -107,67 +98,49 @@ export function composePick(
 	});
 }
 
-function rollRecipe(
-	library: RecipeLibrary,
-	slot: RecipeSlot,
-	requestedTags: ReadonlySet<string>,
-	seed: number
-): Recipe {
+/** Prefers recipes with the most requested tags, then the highest weighted score. */
+function rollRecipe(slot: RecipeSlot, { library, tags, seed }: CheckedOptions): Recipe {
 	const candidates = library.bySlot(slot);
 	let best = candidates[0];
 	let bestHits = -1;
 	let bestScore = -1;
 	for (const recipe of candidates) {
-		const hits = countTagHits(recipe.tags, requestedTags);
+		const hits = tags.length ? recipe.tags.filter((tag) => tags.includes(tag)).length : 0;
 		const score = aresScore(seed, slot, recipe);
-		if (hits > bestHits || (hits === bestHits && score > bestScore)) {
-			best = recipe;
-			bestHits = hits;
-			bestScore = score;
-		}
+		if (hits < bestHits || (hits === bestHits && score <= bestScore)) continue;
+		best = recipe;
+		bestHits = hits;
+		bestScore = score;
 	}
 	return best;
 }
 
 /**
- * Efraimidis-Spirakis (2006) A-Res weighted reservoir key `k_i = u_i^(1 / w_i)`.
- * Selecting `argmax_i k_i` yields exact weighted probabilities `w_i / sum(w)` independently of
- * catalog ordering while staying A6-stable under recipe additions keyed by `slot:recipe.name`.
+ * A-Res key `u^(1 / weight)`: the highest one wins with probability `weight / sum(weights)`,
+ * whatever the catalog order, and stays stable when recipes are added.
  */
 function aresScore(seed: number, slot: RecipeSlot, recipe: Recipe): number {
 	const u = Math.max(MIN_UNIFORM, rng(hashSeed(seed, 'recipe-pick', `${slot}:${recipe.name}`))());
 	return u ** (1 / (recipe.weight ?? 1));
 }
 
-function countTagHits(tags: readonly string[], requested: ReadonlySet<string>): number {
-	let hits = 0;
-	for (const tag of tags) if (requested.has(tag)) hits++;
-	return hits;
-}
-
 function sampleParam(key: string, spec: ParamSpec, seed: number): EnvelopeValue {
-	if (!isParamRange(spec)) return spec;
+	if (typeof spec !== 'object') return spec;
 	const [min, max] = spec;
 	const t = rng(hashSeed(seed, 'recipe-param', key))();
 	return Math.round((min + t * (max - min)) * 1000) / 1000;
 }
 
-function isParamRange(spec: ParamSpec): spec is readonly [number, number] {
-	return Array.isArray(spec);
-}
-
-function checkTags(library: RecipeLibrary, tags: readonly string[]): ReadonlySet<string> {
+function checkTags(library: RecipeLibrary, tags: readonly string[]): readonly string[] {
 	if (!Array.isArray(tags)) throw new RangeError(`${LABEL} tags must be an array`);
 	for (const tag of tags) {
 		if (!library.hasTag(tag)) throw new RangeError(`Unknown recipes tag '${String(tag)}'`);
 	}
-	return new Set(tags);
+	return tags;
 }
 
 function checkOverrides(overrides: EnvelopeAttributes): EnvelopeAttributes {
-	if (!isPlainRecord(overrides)) {
-		throw new RangeError(`${LABEL} overrides must be a plain object`);
-	}
+	if (!isPlainRecord(overrides)) throw new RangeError(`${LABEL} overrides must be a plain object`);
 	const checked: Record<string, EnvelopeValue> = {};
 	for (const [key, value] of Object.entries(overrides)) {
 		assertSafeKey(key, `${LABEL} overrides.${key}`);

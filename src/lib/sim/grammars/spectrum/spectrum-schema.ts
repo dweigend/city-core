@@ -1,13 +1,6 @@
 /** Parameter descriptors (A8 cadence), validation and interpolation of Spectrum coordinates. */
 
-import type { EnvelopeAttributes } from '../../envelope/envelope-scope.ts';
-import {
-	extractCoordinates,
-	type GrammarSchema,
-	lerpCoordinates,
-	numberParam,
-	validateCoordinates
-} from '../facade/facade-schema.ts';
+import { coordinateFunctions, type GrammarSchema, numberParam } from '../facade/facade-schema.ts';
 import type { FacadeParameterDescriptor } from '../facade/facade-types.ts';
 import { SPECTRUM_DEFAULTS, type SpectrumParams } from './spectrum-params.ts';
 
@@ -33,21 +26,8 @@ export const SPECTRUM_SCHEMA = Object.freeze({
 	} satisfies Record<keyof SpectrumParams, FacadeParameterDescriptor>)
 }) satisfies GrammarSchema<SpectrumParams>;
 
-/** Rejects unknown keys and out-of-range values with `RangeError`. */
-export function validateSpectrum(patch: unknown): void {
-	validateCoordinates(SPECTRUM_SCHEMA, patch);
-}
+/** `validate`, `extract` and `lerp` of the Spectrum coordinates. */
+export const spectrumCoordinates = coordinateFunctions<SpectrumParams>(SPECTRUM_SCHEMA);
 
 /** Reads complete coordinates from Envelope params, ignoring unrelated grammar parameters. */
-export function extractSpectrum(attrs: EnvelopeAttributes): SpectrumParams {
-	return extractCoordinates<SpectrumParams>(SPECTRUM_SCHEMA, attrs);
-}
-
-/** Interpolates two coordinate sets; `t` is clamped to [0, 1]. */
-export function lerpSpectrum(
-	a: Readonly<SpectrumParams>,
-	b: Readonly<SpectrumParams>,
-	t: number
-): SpectrumParams {
-	return lerpCoordinates<SpectrumParams>(SPECTRUM_SCHEMA, a, b, t);
-}
+export const extractSpectrum = spectrumCoordinates.extract;

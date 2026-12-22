@@ -5,13 +5,8 @@ import { validateRules } from '../../envelope/grammar-validate.ts';
 import { resolvePresetOrPatch } from '../facade/facade-schema.ts';
 import type { CoordinateGrammar, GrammarPlan } from '../facade/facade-types.ts';
 import type { SpectrumParams } from './spectrum-params.ts';
-import { SPECTRUM_PRESETS, type SpectrumPresetName } from './spectrum-presets.ts';
-import {
-	extractSpectrum,
-	lerpSpectrum,
-	SPECTRUM_SCHEMA,
-	validateSpectrum
-} from './spectrum-schema.ts';
+import { SPECTRUM_PRESETS as PRESETS, type SpectrumPresetName } from './spectrum-presets.ts';
+import { SPECTRUM_SCHEMA as SCHEMA, spectrumCoordinates } from './spectrum-schema.ts';
 
 /** Envelope inputs of one Spectrum facade; spread into `new Envelope({...})`. */
 export interface SpectrumPlan extends GrammarPlan {
@@ -47,32 +42,17 @@ const SPHERE_RINGS = [10, 48] as const;
 
 /** Continuous grammar of tilted, hollow and rounded cells. Its parts live in the Envelope rules. */
 export const spectrum = Object.freeze({
-	...SPECTRUM_SCHEMA,
+	...SCHEMA,
 	/** Nine reference facades; any pair interpolates. */
-	presets: SPECTRUM_PRESETS,
-	/** Throws `RangeError` for unknown keys or out-of-range values. */
-	validate: validateSpectrum,
-	/** Reads complete coordinates from Envelope params. */
-	extract: extractSpectrum,
-	/** Interpolates two coordinate sets; `t` is clamped to [0, 1]. */
-	lerp: lerpSpectrum,
+	presets: PRESETS,
+	...spectrumCoordinates,
 	resolve,
 	sphereRings
 }) satisfies CoordinateGrammar<SpectrumParams, SpectrumPresetName, SpectrumPlan>;
 
-/**
- * Resolves a preset name or coordinate patch into Envelope inputs.
- *
- * @param input - Preset name, or a partial coordinate set merged over `defaults`.
- * @returns A plan ready to spread into `new Envelope({...})`.
- * @throws RangeError for an unknown preset or an invalid patch.
- */
+/** Resolves a preset name, or a patch merged over `defaults`, into Envelope inputs. */
 function resolve(input: SpectrumPresetName | Partial<SpectrumParams> = {}): SpectrumPlan {
-	const params = resolvePresetOrPatch<SpectrumParams, SpectrumPresetName>(
-		SPECTRUM_SCHEMA,
-		SPECTRUM_PRESETS,
-		input
-	);
+	const params = resolvePresetOrPatch<SpectrumParams, SpectrumPresetName>(SCHEMA, PRESETS, input);
 	const { bayWidth, stagger } = params;
 	return Object.freeze({
 		facade: undefined,

@@ -6,28 +6,17 @@ import type { RuleMap } from '../../envelope/grammar-rules.ts';
 
 /** Neutral material slots written to `matMeta.x`; renderers map each slot to a shader branch. */
 export const MaterialRole = Object.freeze({
-	/** Main wall surface (plaster, ashlar or brick). */
-	wall: 0,
-	/** Stone trim: surrounds, sills, courses and copings. */
-	trim: 1,
-	/** Contrasting accent: pilasters, quoins and banding. */
-	accent: 2,
-	/** Rusticated or stone base. */
-	plinth: 3,
-	/** Exposed carpentry: half-timbering, mullions and brackets. */
-	timber: 4,
-	/** Roof covering of mansards, gables and eaves. */
-	roof: 5,
-	/** Wrought or cast metal: railings and consoles. */
-	metal: 6,
-	/** Dark infill below or between openings. */
-	spandrel: 7,
-	/** Door leaves and other wooden fittings. */
-	door: 8,
-	/** Window panes: opaque parallax in `opaque`, clear glazing in `glass`. */
-	glass: 9,
-	/** Flat procedural facade cell drawn at distance (LOD 2). */
-	distant: 10
+	/** Main wall surface (plaster, ashlar or brick). */ wall: 0,
+	/** Stone trim: surrounds, sills, courses and copings. */ trim: 1,
+	/** Contrasting accent: pilasters, quoins and banding. */ accent: 2,
+	/** Rusticated or stone base. */ plinth: 3,
+	/** Exposed carpentry: half-timbering, mullions and brackets. */ timber: 4,
+	/** Roof covering of mansards, gables and eaves. */ roof: 5,
+	/** Wrought or cast metal: railings and consoles. */ metal: 6,
+	/** Dark infill below or between openings. */ spandrel: 7,
+	/** Door leaves and other wooden fittings. */ door: 8,
+	/** Window panes: opaque parallax in `opaque`, clear glazing in `glass`. */ glass: 9,
+	/** Flat procedural facade cell drawn at distance (LOD 2). */ distant: 10
 } as const);
 export type MaterialRole = (typeof MaterialRole)[keyof typeof MaterialRole];
 
@@ -70,16 +59,14 @@ export interface FacadeMesh {
 }
 
 interface FacadeParameter {
-	/** Short human-readable label. */
 	readonly label: string;
 	/** `layout` rebuilds bays/stories, `geometry` rebuilds relief, `uniform` only changes shading. */
 	readonly cadence: 'layout' | 'geometry' | 'uniform';
 }
 
-/** Slider for a continuous grammar coordinate. */
+/** Slider for a continuous grammar coordinate with inclusive bounds. */
 export interface FacadeNumberParameter extends FacadeParameter {
 	readonly type: 'number';
-	/** Inclusive bounds. */
 	readonly range: readonly [number, number];
 	/** Suggested slider step. */
 	readonly step: number;
@@ -111,9 +98,8 @@ export type ParameterMap<Params extends object> = Readonly<
 >;
 
 /**
- * Envelope inputs produced by every grammar's `resolve()`; spread into `new Envelope({...})` or
- * pass to `setValues()`. `facade` and `rules` are always present, so a plan replaces whichever
- * grammar the Envelope used before.
+ * Envelope inputs of `resolve()` for `new Envelope({...})` or `setValues()`. `facade` and `rules`
+ * are always present, so a plan replaces whichever grammar the Envelope used before.
  */
 export interface GrammarPlan {
 	/** Mesh grammar stored as `Envelope.facade`; `undefined` lets `rules` derive the parts. */
@@ -126,11 +112,8 @@ export interface GrammarPlan {
 	readonly floorHeight?: number;
 }
 
-/** Plan of a grammar that meshes the Envelope itself. */
-export interface FacadePlan extends GrammarPlan {
-	/** Grammar name stored as `Envelope.facade`. */
-	readonly facade: string;
-}
+/** Plan of a grammar that meshes the Envelope itself; `facade` is the grammar name. */
+export type FacadePlan = GrammarPlan & { readonly facade: string };
 
 /** Options for a grammar's `build()`. */
 export interface FacadeBuildOptions {

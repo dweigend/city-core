@@ -2,7 +2,8 @@
 
 import { Vector3 } from 'three/src/math/Vector3.js';
 import type { Vec2, Vec3 } from '../../ports.ts';
-import { type FacadeMeshBuffers, MaterialRole as Role } from '../facade/facade-types.ts';
+import { MaterialRole as Role } from '../facade/facade-types.ts';
+import { FacadeStream } from '../facade/mesh-writer.ts';
 
 /** Palette tones, written to `matMeta.y` on hull and member vertices. */
 export const Tone = codes('wall', 'plinth', 'trim', 'roof', 'metal', 'accent', 'pipe', 'infill');
@@ -65,20 +66,14 @@ export const PAINTS = Object.freeze({
 });
 
 /** Growable FrontSide output stream with explicit outward winding and optional smooth normals. */
-export class IndustrialMeshWriter {
-	private positions = new Float32Array();
-	private normals = new Float32Array();
-	private uvs = new Float32Array();
-	private matMeta = new Float32Array();
-	private indices = new Uint32Array();
-	private vertexCount = 0;
-	private indexCount = 0;
+export class IndustrialMeshWriter extends FacadeStream {
 	private readonly firstNormal = new Vector3();
 	private readonly secondNormal = new Vector3();
 	private readonly edge = new Vector3();
 
 	/** Reserves the expected vertex count. An empty stream allocates on first use. */
 	constructor(capacity = 0) {
+		super();
 		if (capacity) this.grow(capacity);
 	}
 
@@ -95,20 +90,6 @@ export class IndustrialMeshWriter {
 		}
 		if (front) this.appendTriangle(first, second, third, firstNormal, front, paint);
 		if (back) this.appendTriangle(first, third, fourth, secondNormal, back, paint);
-	}
-
-	/** Exposes the used prefix of every buffer without copying. */
-	finish(): FacadeMeshBuffers {
-		const { vertexCount, indexCount } = this;
-		return {
-			positions: this.positions.subarray(0, vertexCount * 3),
-			normals: this.normals.subarray(0, vertexCount * 3),
-			uvs: this.uvs.subarray(0, vertexCount * 2),
-			matMeta: this.matMeta.subarray(0, vertexCount * 4),
-			indices: this.indices.subarray(0, indexCount),
-			vertexCount,
-			triangleCount: indexCount / 3
-		};
 	}
 
 	/** Writes the unit normal toward `outward`. Returns its winding, or 0 for a degenerate face. */
@@ -165,15 +146,6 @@ export class IndustrialMeshWriter {
 		this.indices[this.indexCount++] = winding > 0 ? second : third;
 		this.indices[this.indexCount++] = winding > 0 ? third : second;
 	}
-
-	/** Moves all streams to a new vertex capacity. A quad has 1.5 indices per vertex. */
-	private grow(capacity: number): void {
-		this.positions = grown(this.positions, capacity * 3);
-		this.normals = grown(this.normals, capacity * 3);
-		this.uvs = grown(this.uvs, capacity * 2);
-		this.matMeta = grown(this.matMeta, capacity * 4);
-		this.indices = grown(this.indices, capacity * 1.5);
-	}
 }
 
 function codes<const Name extends string>(...names: readonly Name[]) {
@@ -188,10 +160,4 @@ function setEdge(out: Vector3, start: Vec3, end: Vec3): void {
 		Math.fround(end[1]) - Math.fround(start[1]),
 		Math.fround(end[2]) - Math.fround(start[2])
 	);
-}
-
-function grown<T extends Float32Array | Uint32Array>(data: T, size: number): T {
-	const result = new (data.constructor as new (size: number) => T)(size);
-	result.set(data);
-	return result;
 }

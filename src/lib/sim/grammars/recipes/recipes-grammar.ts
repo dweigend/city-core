@@ -36,31 +36,31 @@ type RecipesInput = RecipesPresetName | Partial<RecipesParams>;
  *
  * @param input - Preset name, or slot choices merged over `defaults`. Open slots follow the seed.
  * @param options - Seed, preferred tags, library and overrides of the derived params and rules.
- * @returns A plan ready to spread into `new Envelope({...})`.
  * @throws RangeError for unknown presets, slots, recipes or tags and invalid options.
  */
 function resolve(input: RecipesInput = {}, options: RecipesOptions = {}): RecipesPlan {
-	const checked = checkOptions(options);
-	return composePlan(chooseRecipes(slotChoices(input, checked.library), checked), checked);
+	const { checked, chosen } = choose(input, options);
+	return composePlan(chosen, checked);
 }
 
 /**
  * Reports the recipes that `resolve()` uses for the same arguments, with their merged palette.
  *
- * @param input - Preset name, or slot choices merged over `defaults`. Open slots follow the seed.
- * @param options - The options passed to `resolve()`, plus optional `palette` overrides.
  * @returns Picked names and tags for readouts and `palette` for `renderer.envelopeStyle`.
  * @throws RangeError for unknown presets, slots, recipes or tags and invalid options.
  */
 function pick(input: RecipesInput = {}, options: RecipesOptions = {}): RecipesPick {
-	const checked = checkOptions(options);
-	return composePick(chooseRecipes(slotChoices(input, checked.library), checked), checked);
+	const { checked, chosen } = choose(input, options);
+	return composePick(chosen, checked);
 }
 
-function slotChoices(input: RecipesInput, library: typeof defaultRecipes): Readonly<RecipesParams> {
-	return resolvePresetOrPatch<RecipesParams, RecipesPresetName>(
-		librarySchema(library),
+function choose(input: RecipesInput, options: RecipesOptions) {
+	const checked = checkOptions(options);
+	const schema = librarySchema(checked.library);
+	const params = resolvePresetOrPatch<RecipesParams, RecipesPresetName>(
+		schema,
 		RECIPES_PRESETS,
 		input
 	);
+	return { checked, chosen: chooseRecipes(params, checked) };
 }

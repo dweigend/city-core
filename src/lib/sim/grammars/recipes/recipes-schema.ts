@@ -14,58 +14,38 @@ type SlotDescriptors = Readonly<Record<RecipeSlot, FacadeChoiceParameter>>;
 export const RECIPES_SCHEMA = Object.freeze({
 	name: 'recipes',
 	defaults: RECIPES_DEFAULTS,
-	parameters: describeSlots(defaultRecipes, recipeNames)
+	parameters: describeSlots(defaultRecipes, false)
 }) satisfies GrammarSchema<RecipesParams>;
 
-/**
- * Describes the slots of one catalog like `recipes.parameters` does for the built-in one.
- *
- * @param library - `recipes.library` or an extension of it.
- * @returns One menu of recipe names per slot. Tags are accepted as well but not listed.
- * @throws RangeError for anything but a recipe library.
- */
+/** Menus of the recipe names of one catalog. Tags are accepted as well but not listed. */
 export function libraryParameters(library: RecipeLibrary): SlotDescriptors {
 	assertRecipeLibrary(library);
-	return describeSlots(library, recipeNames);
+	return describeSlots(library, false);
 }
 
 /** Schema that accepts every recipe name and tag of `library`. */
 export function librarySchema(library: RecipeLibrary): GrammarSchema<RecipesParams> {
 	assertRecipeLibrary(library);
-	return { ...RECIPES_SCHEMA, parameters: describeSlots(library, recipeNamesAndTags) };
+	return { ...RECIPES_SCHEMA, parameters: describeSlots(library, true) };
 }
 
-/**
- * Rejects unknown slots and choices.
- *
- * @param patch - Untrusted partial slot choices.
- * @param library - Catalog that defines the accepted names and tags.
- * @throws RangeError naming the slot and its accepted choices, or for an invalid library.
- */
+/** Throws `RangeError` for slots and choices that `library` does not define. */
 export function validateRecipes(patch: unknown, library: RecipeLibrary = defaultRecipes): void {
 	validateCoordinates(librarySchema(library), patch);
 }
 
-function recipeNames(library: RecipeLibrary, slot: RecipeSlot): readonly string[] {
-	return ['auto', ...library.bySlot(slot).map((recipe) => recipe.name)];
-}
-
-function recipeNamesAndTags(library: RecipeLibrary, slot: RecipeSlot): readonly string[] {
-	const tags = library.bySlot(slot).flatMap((recipe) => recipe.tags);
-	return [...new Set([...recipeNames(library, slot), ...tags])];
-}
-
-function describeSlots(
-	library: RecipeLibrary,
-	list: (library: RecipeLibrary, slot: RecipeSlot) => readonly string[]
-): SlotDescriptors {
-	const choices = (slot: RecipeSlot) => list(library, slot);
+function describeSlots(library: RecipeLibrary, withTags: boolean): SlotDescriptors {
+	const menu = (slot: RecipeSlot): readonly string[] => {
+		const recipes = library.bySlot(slot);
+		const names = ['auto', ...recipes.map(({ name }) => name)];
+		return withTags ? [...new Set([...names, ...recipes.flatMap(({ tags }) => tags)])] : names;
+	};
 	return Object.freeze({
-		typology: choiceParam('Typology', choices('typology'), 'layout'),
-		construction: choiceParam('Construction', choices('construction'), 'layout'),
-		detail: choiceParam('Detail', choices('detail'), 'layout'),
-		layer: choiceParam('Layer', choices('layer'), 'layout'),
-		palette: choiceParam('Palette', choices('palette'), paletteCadence(library))
+		typology: choiceParam('Typology', menu('typology'), 'layout'),
+		construction: choiceParam('Construction', menu('construction'), 'layout'),
+		detail: choiceParam('Detail', menu('detail'), 'layout'),
+		layer: choiceParam('Layer', menu('layer'), 'layout'),
+		palette: choiceParam('Palette', menu('palette'), paletteCadence(library))
 	});
 }
 

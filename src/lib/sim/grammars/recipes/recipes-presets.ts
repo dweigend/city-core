@@ -5,42 +5,22 @@ import type { RecipesParams } from './recipes-params.ts';
 
 /** Complete slot choices without `'auto'`; the seed still varies bay, pier and apron sizes. */
 export const RECIPES_PRESETS = freezePresets({
-	'limestone-classic': {
-		typology: 'residential',
-		construction: 'masonry',
-		detail: 'classic',
-		layer: 'none',
-		palette: 'limestone'
-	},
-	'red-brick-factory': {
-		typology: 'industrial',
-		construction: 'brick',
-		detail: 'factory',
-		layer: 'none',
-		palette: 'red-brick'
-	},
-	'timber-screen': {
-		typology: 'residential',
-		construction: 'timber',
-		detail: 'plain',
-		layer: 'screen',
-		palette: 'warm-timber'
-	},
-	'concrete-folded': {
-		typology: 'industrial',
-		construction: 'concrete',
-		detail: 'shading',
-		layer: 'folded',
-		palette: 'raw-concrete'
-	},
-	'gallery-veil': {
-		typology: 'gallery',
-		construction: 'concrete',
-		detail: 'plain',
-		layer: 'veil',
-		palette: 'folded-model'
-	}
-} satisfies Record<string, Readonly<RecipesParams>>);
+	'limestone-classic': choices('residential', 'masonry', 'classic', 'none', 'limestone'),
+	'red-brick-factory': choices('industrial', 'brick', 'factory', 'none', 'red-brick'),
+	'timber-screen': choices('residential', 'timber', 'plain', 'screen', 'warm-timber'),
+	'concrete-folded': choices('industrial', 'concrete', 'shading', 'folded', 'raw-concrete'),
+	'gallery-veil': choices('gallery', 'concrete', 'plain', 'veil', 'folded-model')
+});
 
 /** Name of a built-in recipe preset. */
 export type RecipesPresetName = keyof typeof RECIPES_PRESETS;
+
+function choices(
+	typology: string,
+	construction: string,
+	detail: string,
+	layer: string,
+	palette: string
+): RecipesParams {
+	return { typology, construction, detail, layer, palette };
+}

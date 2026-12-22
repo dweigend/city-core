@@ -1,13 +1,10 @@
 /** Parameter descriptors (A8 cadence), validation and interpolation of historic coordinates. */
 
-import type { EnvelopeAttributes } from '../../envelope/envelope-scope.ts';
 import {
 	booleanParam,
-	extractCoordinates,
+	coordinateFunctions,
 	type GrammarSchema,
-	lerpCoordinates,
-	numberParam,
-	validateCoordinates
+	numberParam
 } from '../facade/facade-schema.ts';
 import type { FacadeParameterDescriptor } from '../facade/facade-types.ts';
 import { HISTORIC_DEFAULTS, type HistoricParams } from './historic-params.ts';
@@ -39,21 +36,5 @@ export const HISTORIC_SCHEMA = Object.freeze({
 	} satisfies Record<keyof HistoricParams, FacadeParameterDescriptor>)
 }) satisfies GrammarSchema<HistoricParams>;
 
-/** Rejects unknown keys and out-of-range values with `RangeError`. */
-export function validateHistoric(patch: unknown): void {
-	validateCoordinates(HISTORIC_SCHEMA, patch);
-}
-
-/** Reads complete coordinates from Envelope params, ignoring unrelated grammar parameters. */
-export function extractHistoric(attrs: EnvelopeAttributes): HistoricParams {
-	return extractCoordinates<HistoricParams>(HISTORIC_SCHEMA, attrs);
-}
-
-/** Interpolates two coordinate sets; `t` is clamped to [0, 1] and `balconies` switches midway. */
-export function lerpHistoric(
-	a: Readonly<HistoricParams>,
-	b: Readonly<HistoricParams>,
-	t: number
-): HistoricParams {
-	return lerpCoordinates<HistoricParams>(HISTORIC_SCHEMA, a, b, t);
-}
+/** `validate`, `extract` and `lerp` of the historic coordinates. */
+export const historicCoordinates = coordinateFunctions<HistoricParams>(HISTORIC_SCHEMA);

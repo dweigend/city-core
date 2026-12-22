@@ -1,8 +1,7 @@
 /** Public `grammars.industrial` namespace: factory facades meshed from the volume tiers. */
 
-import type { Envelope } from '../../envelope/envelope.ts';
 import type { EnvelopeAttributes } from '../../envelope/envelope-scope.ts';
-import { resolvePresetOrPatch } from '../facade/facade-schema.ts';
+import { facadeBuilder, resolveFacade } from '../facade/facade-schema.ts';
 import type * as facade from '../facade/facade-types.ts';
 import { buildIndustrial, industrialGeometryKey } from './industrial-build.ts';
 import type { IndustrialParams } from './industrial-params.ts';
@@ -27,32 +26,13 @@ export const industrial = Object.freeze({
 	extract: extractIndustrial,
 	/** Rolls a complete design from an unsigned 32-bit integer. */
 	sample: presets.sampleIndustrial,
-	resolve,
-	build
+	/** Resolves a preset name, or a patch merged over `defaults`, into Envelope inputs. */
+	resolve: (input: PresetName | Partial<IndustrialParams> = {}): facade.FacadePlan =>
+		resolveFacade<IndustrialParams, PresetName>(
+			INDUSTRIAL_SCHEMA,
+			presets.INDUSTRIAL_PRESETS,
+			input
+		),
+	/** Builds the opaque and glass streams of an Envelope; party edges stay blank. */
+	build: facadeBuilder<IndustrialParams>(INDUSTRIAL_SCHEMA, buildIndustrial)
 }) satisfies facade.FacadeGrammar<IndustrialParams, PresetName>;
-
-/**
- * Resolves a preset name or coordinate patch into Envelope inputs.
- *
- * @param input - Preset name, or a partial design merged over `defaults`.
- * @returns A plan ready to spread into `new Envelope({...})`.
- * @throws RangeError for an unknown preset or an invalid patch.
- */
-function resolve(input: PresetName | Partial<IndustrialParams> = {}): facade.FacadePlan {
-	const params = resolvePresetOrPatch(INDUSTRIAL_SCHEMA, presets.INDUSTRIAL_PRESETS, input);
-	return Object.freeze({ facade: INDUSTRIAL_SCHEMA.name, params, rules: Object.freeze({}) });
-}
-
-/**
- * Builds opaque and clear facade streams for an Envelope from its params (or `options.params`).
- *
- * @param envelope - Source volume; party edges (`edgeRole: 'party'`) stay blank.
- * @param options - Level of detail and optional live coordinate override.
- * @returns Opaque and glass streams in world meters plus counts.
- * @throws RangeError when a coordinate or the LOD is invalid.
- */
-function build(envelope: Envelope, options: facade.FacadeBuildOptions = {}): facade.FacadeMesh {
-	const lod = options.lod ?? 0;
-	if (lod !== 0 && lod !== 1 && lod !== 2) throw new RangeError('Industrial lod must be 0, 1 or 2');
-	return buildIndustrial(envelope, extractIndustrial(options.params ?? envelope.params), lod);
-}

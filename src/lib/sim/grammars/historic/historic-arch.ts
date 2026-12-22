@@ -1,8 +1,8 @@
 /** Shared arch head: the normalized profile, the measured opening and the segmented head. */
 
 import { MaterialRole as Role } from '../facade/facade-types.ts';
-import type { Surface } from '../facade/surface-frame.ts';
 import { ramp } from './historic-params.ts';
+import type { WallSite } from './historic-topology.ts';
 
 /** One measured window or door opening in wall-local meters. */
 export interface Opening {
@@ -28,25 +28,18 @@ export interface Opening {
 	readonly trim: number;
 }
 
-/** Circle radius and center offset of the segmental head, in half-widths. */
+/** Smallest surround width in meters that is built at all. */
+export const MIN_TRIM = 0.01;
+/** Projection of the flat surrounds of side and court walls in meters. */
+export const FLAT_PROJECTION = 0.018;
+/** Circle radius, center offset and rise of the segmental head, in half-widths. */
 const SEGMENT_RADIUS = 1.45;
 const SEGMENT_CENTER = 1.05;
-/** Normalized rise of the segmental head. */
 const SEGMENT_RISE = 0.4;
-/** Smallest surround width in meters that receives an archivolt. */
-const MIN_TRIM = 0.01;
 /** Smallest rise in meters that is still segmented. */
 const MIN_RISE = 0.003;
-/** Archivolt offset of side and court walls in meters. */
-const FLAT_ARCHIVOLT = 0.018;
 
-/**
- * Samples the shared head profile, blending segmental, round and pointed arches.
- *
- * @param x - Normalized position across the opening, in [-1, 1].
- * @param arch - Arch coordinate, in [0, 1].
- * @returns Normalized height in [0, 1] above the spring line.
- */
+/** Normalized head height at `x` in [-1, 1], blending segmental, round and pointed arches. */
 export function archHeight(x: number, arch: number): number {
 	const distance = Math.min(1, Math.abs(x));
 	const segment = (Math.sqrt(SEGMENT_RADIUS ** 2 - distance ** 2) - SEGMENT_CENTER) / SEGMENT_RISE;
@@ -63,42 +56,34 @@ export function archRise(arch: number): number {
 
 /**
  * Cuts the masonry above the spring line, the arched soffit, the pane fan and, at full relief,
- * the stone archivolt, all from one set of arch samples.
+ * the stone archivolt, all from one set of arch samples: `x, y` inside and `u, v` outside.
  */
-export function archHead(surface: Surface, glass: Surface, arch: number, opening: Opening): void {
+export function archHead({ solid, glass, wall, params }: WallSite, opening: Opening): void {
 	const { center, radius, spring, rise, top, depth, pane, trim } = opening;
-	const street = surface.scope.context.edgeRole === 'street';
-	const segments = archSegments(surface.lod, street, arch, rise);
-	const segment: ArchSegment = {
-		x0: center - radius,
-		y0: spring,
-		x1: 0,
-		y1: 0,
-		outer0: center - radius - trim
-	};
+	const segments = archSegments(solid.lod, wall.street, params.arch, rise);
+	const carved = !solid.lod && trim > MIN_TRIM;
+	const front = depth + (wall.street ? trim * 0.65 : FLAT_PROJECTION);
+	let x0 = center - radius;
+	let y0 = spring;
+	let u0 = x0 - trim;
 	for (let i = 1; i <= segments; i++) {
 		const along = -Math.cos((i * Math.PI) / segments);
-		segment.x1 = center + radius * along;
-		segment.y1 = spring + rise * archHeight(along, arch);
-		const outer1 = center + (radius + trim) * along;
-		const { x0, y0, x1, y1 } = segment;
-		surface.quad(Role.wall, x0, y0, depth, x1, y1, depth, x1, top, depth, x0, top, depth);
-		surface.quad(Role.trim, x0, y0, pane, x1, y1, pane, x1, y1, depth, x0, y0, depth);
+		const x1 = center + radius * along;
+		const y1 = spring + rise * archHeight(along, params.arch);
+		const u1 = center + (radius + trim) * along;
+		const [v0, v1] = [y0 + trim, y1 + trim];
+		solid.quad(Role.wall, x0, y0, depth, x1, y1, depth, x1, top, depth, x0, top, depth);
+		solid.extrude(Role.trim, x0, y0, x1, y1, pane, depth);
 		if (segments > 1) glass.quad(Role.glass, center, spring, pane, x1, y1, pane, x0, y0, pane);
-		if (!surface.lod && trim > MIN_TRIM) archivolt(surface, opening, street, segment, outer1);
-		segment.x0 = x1;
-		segment.y0 = y1;
-		segment.outer0 = outer1;
+		if (carved) solid.quad(Role.trim, x0, y0, front, x1, y1, front, u1, v1, front, u0, v0, front);
+		if (carved && wall.street) {
+			solid.extrude(Role.trim, x0, y0, x1, y1, depth, front);
+			solid.extrude(Role.trim, u0, v0, u1, v1, front, depth);
+		}
+		x0 = x1;
+		y0 = y1;
+		u0 = u1;
 	}
-}
-
-/** One arch step from `(x0, y0)` to `(x1, y1)`; `outer0` is the archivolt edge at `x0`. */
-interface ArchSegment {
-	x0: number;
-	y0: number;
-	x1: number;
-	y1: number;
-	outer0: number;
 }
 
 /** Street walls get finer heads, raised further for round and pointed arches. */
@@ -107,36 +92,4 @@ function archSegments(lod: number, street: boolean, arch: number, rise: number):
 	if (lod === 1) return street ? 4 : 2;
 	if (!street) return 4;
 	return arch > 0.56 ? 8 : 6;
-}
-
-/** Archivolt face of one step; street walls add its soffit and outer return. */
-function archivolt(
-	surface: Surface,
-	opening: Opening,
-	street: boolean,
-	segment: Readonly<ArchSegment>,
-	outer1: number
-): void {
-	const { depth, trim } = opening;
-	const { x0, y0, x1, y1, outer0 } = segment;
-	const front = depth + (street ? trim * 0.65 : FLAT_ARCHIVOLT);
-	const [high0, high1] = [y0 + trim, y1 + trim];
-	surface.quad(Role.trim, x0, y0, front, x1, y1, front, outer1, high1, front, outer0, high0, front);
-	if (!street) return;
-	surface.quad(Role.trim, x0, y0, depth, x1, y1, depth, x1, y1, front, x0, y0, front);
-	surface.quad(
-		Role.trim,
-		outer0,
-		high0,
-		front,
-		outer1,
-		high1,
-		front,
-		outer1,
-		high1,
-		depth,
-		outer0,
-		high0,
-		depth
-	);
 }

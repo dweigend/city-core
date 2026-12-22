@@ -69,27 +69,23 @@ Every preset uses the default `detailLevel`, `balconies` and `balconySpread`.
 
 ## Module Map
 
-| File                          | Responsibility                                                                                |
-| ----------------------------- | --------------------------------------------------------------------------------------------- |
-| `historic-arch.ts`            | Shared arch head: the normalized profile, the measured opening and the segmented head         |
-| `historic-balcony.ts`         | Balconies and railings: one slab per selected bay, or one continuous gallery per floor        |
-| `historic-bay-relief.ts`      | Per-bay wall relief: oriel projections, giant-order pilasters and basement lights             |
-| `historic-build.ts`           | Headless historic facade assembly, from full relief (LOD 0) to flat procedural cells (LOD 2)  |
-| `historic-crown.ts`           | Crown above each tier: roof deck, mansard slope, gable ends and the open parapet              |
-| `historic-gable.ts`           | Pitched, crow-stepped and scroll gable silhouettes; the two gable ends share one ridge        |
-| `historic-grammar.ts`         | Public namespace: `resolve`, `build`, `lerp`, `extract`, `validate`, `presets`                |
-| `historic-mansard.ts`         | Mansard dressing: iron cresting along the mansard top and one dormer per bay                  |
-| `historic-moldings.ts`        | Continuous wall moldings: plinth, belts, cornice, dentils, Lombard frieze and quoins          |
-| `historic-params.ts`          | Continuous historicist facade coordinates: types and defaults                                 |
-| `historic-portal.ts`          | Portal entrance: paneled double door, brass handles and the stepped entry stair               |
-| `historic-presets-classic.ts` | Seven reference plates of nineteenth-century urban facades as pure coordinates                |
-| `historic-presets-revival.ts` | Seven revival plates with sculpted crowns, historicist trim and iron galleries                |
-| `historic-presets.ts`         | All fourteen historic reference plates and their names                                        |
-| `historic-schema.ts`          | Parameter descriptors (A8 cadence), validation and interpolation of historic coordinates      |
-| `historic-surround.ts`        | Stone window surrounds: jambs, sills, capitals, keystones and piano nobile pediments          |
-| `historic-topology.ts`        | Fits symmetric bays, weighted stories and shared corner cuts to the root walls of an Envelope |
-| `historic-window.ts`          | Recessed window and door openings: masonry cut, reveals, pane, surround and mullions          |
-| `index.ts`                    | Entry point of the historic facade grammar and its public input types                         |
+| File                   | Responsibility                                                                                |
+| ---------------------- | --------------------------------------------------------------------------------------------- |
+| `historic-arch.ts`     | Shared arch head: the normalized profile, the measured opening and the segmented head         |
+| `historic-balcony.ts`  | Balconies and railings: one slab per selected bay, or one continuous gallery per floor        |
+| `historic-build.ts`    | Headless historic facade assembly, from full relief (LOD 0) to flat procedural cells (LOD 2)  |
+| `historic-crown.ts`    | Crown above each tier: roof deck, mansard slope, gable ends and the open parapet              |
+| `historic-gable.ts`    | Pitched, crow-stepped and scroll gable silhouettes; the two gable ends share one ridge        |
+| `historic-grammar.ts`  | Public namespace: `resolve`, `build`, `lerp`, `extract`, `validate`, `presets`                |
+| `historic-mansard.ts`  | Mansard dressing: iron cresting along the mansard top and one dormer per bay                  |
+| `historic-moldings.ts` | Wall relief: plinth, belts, cornice, dentils, Lombard frieze, quoins and per-bay projections  |
+| `historic-params.ts`   | Continuous historicist facade coordinates: types and defaults                                 |
+| `historic-presets.ts`  | Fourteen reference plates of nineteenth-century and revival facades as pure coordinates       |
+| `historic-schema.ts`   | Parameter descriptors (A8 cadence), validation and interpolation of historic coordinates      |
+| `historic-surround.ts` | Stone window surrounds: jambs, sills, capitals, keystones and piano nobile pediments          |
+| `historic-topology.ts` | Fits symmetric bays, weighted stories and shared corner cuts to the root walls of an Envelope |
+| `historic-window.ts`   | Recessed window and door openings: masonry cut, reveals, pane, mullions, door and entry stair |
+| `index.ts`             | Entry point of the historic facade grammar and its public input types                         |
 
 Only `index.ts` is public. The wall frame, mesh writer and corner profiles come from [`facade/`](../facade/).
 

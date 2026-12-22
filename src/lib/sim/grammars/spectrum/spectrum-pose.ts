@@ -9,33 +9,15 @@ import {
 	MAX_INWARD_DEPTH
 } from './spectrum-types.ts';
 
-/** Metric sweep and cavity controls with reusable scalar fields. */
-export interface CellPose {
-	centerX: number;
-	centerY: number;
-	depth: number;
-	lipDepth: number;
-	slopeX: number;
-	slopeY: number;
-	foot: number;
-	tip: number;
-	bevel: number;
-	curve: number;
-	elbow: number;
-	round: number;
-	hollow: number;
-	window: number;
-	drop: number;
-	cavity: number;
-	joint: number;
-}
+/** Metric sweep and cavity controls of one cell, reused as scalar storage. */
+export type CellPose = ReturnType<typeof createCellPose>;
 
 const STATION_THRESHOLD = 1e-3;
 const MAX_TURN = (78 * Math.PI) / 180;
 const MAX_BEND = (38 * Math.PI) / 180;
 
-/** Creates reusable scalar storage for the per-cell pose. */
-export function createCellPose(): CellPose {
+/** Creates zeroed storage for the pose of one cell. */
+export function createCellPose() {
 	return {
 		centerX: 0,
 		centerY: 0,
@@ -58,19 +40,10 @@ export function createCellPose(): CellPose {
 }
 
 /** Limits tilt by the symmetric foot/tip hinge and returns its slope. */
-export function fitAxis(
-	foot: number,
-	tip: number,
-	depth: number,
-	room: number,
-	angle: number
-): number {
-	const maxRise = Math.min(room, (2 * tip * depth) / (foot + tip));
-	const extent = 2 * tip;
-	return (
-		-Math.sign(angle) *
-		Math.min(Math.tan(Math.abs(angle)), maxRise / Math.max(extent, Number.EPSILON))
-	);
+function fitAxis(foot: number, tip: number, depth: number, room: number, angle: number): number {
+	const rise = Math.min(room, (2 * tip * depth) / (foot + tip));
+	const slope = Math.min(Math.tan(Math.abs(angle)), rise / Math.max(2 * tip, Number.EPSILON));
+	return -Math.sign(angle) * slope;
 }
 
 /** Fits the geometry controls, optionally writing into caller-owned storage. */
@@ -81,11 +54,8 @@ export function solveCellPose(
 ): CellPose {
 	const { scope, radius } = context;
 	const fade = smoothstep(radius, 0.04, 0.28);
-	const active = smoothstep(
-		context.activation,
-		0.32 * params.variation,
-		0.32 * params.variation + 0.34
-	);
+	const onset = 0.32 * params.variation;
+	const active = smoothstep(context.activation, onset, onset + 0.34);
 	const varied = smoothstep(params.variation, 0, 0.6);
 	const flush = varied * (1 - smoothstep(active, 0.05, 0.5));
 	const amount = params.relief * lerp(1, active * 1.28, params.variation) * (1 - flush);
@@ -147,21 +117,12 @@ function fitLipPlane(
 	const room = 2 * distance * (1 - LIP_DEPTH_SHARE);
 	const activity = smoothstep(distance, 0, 0.11) * smoothstep(radius, 0, 0.08);
 	const direction = handedness < 0.5 ? lerp(1, -1, smoothstep(params.variation, 0.15, 0.55)) : 1;
-	const x = fitAxis(
-		halfWidth * pose.foot,
-		halfWidth * pose.tip,
-		distance,
-		room,
-		direction * params.turn * MAX_TURN * activity
-	);
-	const y = fitAxis(
-		pose.centerY * pose.foot,
-		pose.centerY * pose.tip,
-		distance,
-		room,
-		-params.bend * MAX_BEND * activity
-	);
-	const support = pose.tip * (Math.abs(x) * halfWidth + Math.abs(y) * pose.centerY);
+	const { foot, tip, centerY } = pose;
+	const yaw = direction * params.turn * MAX_TURN * activity;
+	const pitch = -params.bend * MAX_BEND * activity;
+	const x = fitAxis(halfWidth * foot, halfWidth * tip, distance, room, yaw);
+	const y = fitAxis(centerY * foot, centerY * tip, distance, room, pitch);
+	const support = tip * (Math.abs(x) * halfWidth + Math.abs(y) * centerY);
 	const share = (Math.sign(pose.depth) * room) / Math.max(room, 2 * support, Number.EPSILON);
 	pose.slopeX = x * share;
 	pose.slopeY = y * share;
@@ -174,11 +135,6 @@ function curveWeight({ relief, taper, round }: Readonly<SpectrumParams>): number
 }
 
 function chamfer(params: Readonly<SpectrumParams>): number {
-	return (
-		0.32 *
-		params.stagger *
-		(1 - params.hollow) *
-		clamp(params.taper * 1.4, 0, 1) *
-		clamp(params.relief * 1.5, 0, 1)
-	);
+	const solid = 0.32 * params.stagger * (1 - params.hollow);
+	return solid * clamp(params.taper * 1.4, 0, 1) * clamp(params.relief * 1.5, 0, 1);
 }

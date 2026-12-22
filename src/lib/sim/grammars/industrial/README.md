@@ -86,7 +86,7 @@ const { opaque, glass, stats } = industrial.build(hall, { lod: 0 });
 | `industrial-truss.ts`        | Places belts, exoskeletons, roof rings, collars and crane gantries                              |
 | `industrial-tubes.ts`        | Round sections for turned pipes, stacks and pipe runs with tangent-continuous elbows            |
 
-Only `index.ts` is public. The grammar has its own mesh writer and shares descriptors and types in [`facade/`](../facade/).
+Only `index.ts` is public. Its mesh writer extends the shared `FacadeStream`; descriptors, types and the build contract also come from [`facade/`](../facade/).
 
 ## Rendering & Invariants
 

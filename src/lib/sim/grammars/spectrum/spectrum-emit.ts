@@ -37,14 +37,17 @@ export function emitVertices(
 	vertex = emitSmooth(buffers, vertex, lip + 1, lip + 1, lip + 2);
 	vertex = emitSmooth(buffers, vertex, lip + 2, lip + 1, lip + 2);
 	vertex = emitFlat(buffers, scope, vertex, lip + 2, shade, brightness, pose.cavity, SLOTS + 1);
-	writeCellMeta(buffers.cellMeta, start, vertex, context);
+	const fade = smoothstep(context.radius, 0.04, 0.28);
+	const mineral = Math.floor(context.mineral * MINERAL_COUNT);
+	const packed = Math.floor(context.drift * DRIFT_PACK_SCALE) + context.lining * LINING_PACK_SCALE;
+	fill(buffers.cellMeta, start, vertex, context.accent, fade, mineral, packed);
 	return vertex;
 }
 
 function emitFlat(
 	buffers: SpectrumBuffers,
 	scope: Scope,
-	vertex: number,
+	first: number,
 	ring: number,
 	shade: number,
 	brightness: number,
@@ -62,19 +65,19 @@ function emitFlat(
 	const z = (w[2] + nx * u[2] + ny * v[2]) * scale;
 	for (let slot = 0; slot < count; slot++) {
 		const point = ring * CONTOUR + 3 * slot;
-		const target = vertex * 3;
+		const target = (first + slot) * 3;
 		copyPoint(positions, target, contours, point);
 		normals[target] = x;
 		normals[target + 1] = y;
 		normals[target + 2] = z;
-		writeTone(toneMeta, vertex++, Number(frame), shade, brightness, cavity);
 	}
-	return vertex;
+	fill(toneMeta, first, first + count, Number(frame), shade, brightness, cavity);
+	return first + count;
 }
 
 function emitSmooth(
 	buffers: SpectrumBuffers,
-	vertex: number,
+	first: number,
 	ring: number,
 	low: number,
 	high: number
@@ -85,12 +88,12 @@ function emitSmooth(
 	const ambient = lining ? tones[1 + ring - low] : 1;
 	const brightness = (1 - 0.44 * shade) * ambient;
 	for (let edge = 0; edge < SLOTS; edge++) {
+		const vertex = first + 2 * edge;
 		writeStripVertex(buffers, vertex, ring, low, high, edge, edge);
 		writeStripVertex(buffers, vertex + 1, ring, low, high, (edge + 1) % SLOTS, edge);
-		writeTone(buffers.toneMeta, vertex++, 0, shade, brightness, 0);
-		writeTone(buffers.toneMeta, vertex++, 0, shade, brightness, 0);
 	}
-	return vertex;
+	fill(buffers.toneMeta, first, first + 2 * SLOTS, 0, shade, brightness, 0);
+	return first + 2 * SLOTS;
 }
 
 function writeStripVertex(
@@ -166,34 +169,21 @@ function toWorld(points: Float64Array, { origin, u, v, w }: Scope, end: number):
 		points[i + 2] = oz + x * uz + y * vz + depth * wz;
 	}
 }
-function writeTone(
-	target: Float32Array,
-	vertex: number,
-	frame: number,
-	shade: number,
-	brightness: number,
-	cavity: number
-): void {
-	const i = vertex * 4;
-	target[i] = frame;
-	target[i + 1] = shade;
-	target[i + 2] = brightness;
-	target[i + 3] = cavity;
-}
 
-function writeCellMeta(
+/** Writes one attribute of four channels to the vertices from `first` up to `end`. */
+function fill(
 	target: Float32Array,
 	first: number,
 	end: number,
-	context: CellContext
+	x: number,
+	y: number,
+	z: number,
+	w: number
 ): void {
-	const fade = smoothstep(context.radius, 0.04, 0.28);
-	const mineral = Math.floor(context.mineral * MINERAL_COUNT);
-	const packed = Math.floor(context.drift * DRIFT_PACK_SCALE) + context.lining * LINING_PACK_SCALE;
 	for (let i = 4 * first; i < 4 * end; i += 4) {
-		target[i] = context.accent;
-		target[i + 1] = fade;
-		target[i + 2] = mineral;
-		target[i + 3] = packed;
+		target[i] = x;
+		target[i + 1] = y;
+		target[i + 2] = z;
+		target[i + 3] = w;
 	}
 }

@@ -1,7 +1,6 @@
 /**
- * Neutral data contracts for the orthogonal 5-slot compositional recipe layer.
- * Sits strictly above `Envelope` (A1): recipes are JSON-safe data (A3) with zero `forbids`
- * so every combination of `typology`, `construction`, `detail`, `layer`, and `palette` resolves.
+ * Contracts of the 5-slot recipe layer above `Envelope` (A1). Recipes are JSON-safe data (A3) and
+ * every combination of the slots resolves.
  */
 
 import type { EnvelopeAttributes, EnvelopeValue } from '../../envelope/envelope-scope.ts';
@@ -22,7 +21,7 @@ export const DEFAULT_RECIPE_SLOTS: readonly RecipeSlot[] = Object.freeze([
 	'palette'
 ]);
 
-/** Inclusive numeric parameter range `[min, max]` sampled deterministically per seed (A6). */
+/** Inclusive parameter range sampled deterministically per seed (A6). */
 export type ParamRange = readonly [min: number, max: number];
 
 /** Authored recipe parameter: fixed JSON value or deterministic `[min, max]` range. */

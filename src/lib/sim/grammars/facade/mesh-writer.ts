@@ -7,8 +7,42 @@ import type { FacadeMeshBuffers, MaterialRole } from './facade-types.ts';
 /** Twice the minimum triangle area, tested on Float32 positions as the GPU sees them. */
 const MIN_CROSS_LENGTH = 1e-14;
 
+/** Growable vertex and index buffers behind the mesh writers of all facade grammars. */
+export class FacadeStream {
+	protected positions = new Float32Array();
+	protected normals = new Float32Array();
+	protected uvs = new Float32Array();
+	protected matMeta = new Float32Array();
+	protected indices = new Uint32Array();
+	protected vertexCount = 0;
+	protected indexCount = 0;
+
+	/** Exposes the used prefix of every buffer without copying. */
+	finish(): FacadeMeshBuffers {
+		const { vertexCount, indexCount } = this;
+		return {
+			positions: this.positions.subarray(0, vertexCount * 3),
+			normals: this.normals.subarray(0, vertexCount * 3),
+			uvs: this.uvs.subarray(0, vertexCount * 2),
+			matMeta: this.matMeta.subarray(0, vertexCount * 4),
+			indices: this.indices.subarray(0, indexCount),
+			vertexCount,
+			triangleCount: indexCount / 3
+		};
+	}
+
+	/** Moves all buffers to a new vertex capacity. A quad has 1.5 indices per vertex. */
+	protected grow(capacity: number): void {
+		this.positions = copyInto(new Float32Array(capacity * 3), this.positions);
+		this.normals = copyInto(new Float32Array(capacity * 3), this.normals);
+		this.uvs = copyInto(new Float32Array(capacity * 2), this.uvs);
+		this.matMeta = copyInto(new Float32Array(capacity * 4), this.matMeta);
+		this.indices = copyInto(new Uint32Array(capacity * 1.5), this.indices);
+	}
+}
+
 /** One growable stream per material pass; `drift`, `phase` and `visibility` fill `matMeta.yzw`. */
-export class MeshWriter {
+export class MeshWriter extends FacadeStream {
 	/** Per-vertex tint drift written to `matMeta.y`. */
 	drift = 0;
 	/** Per-vertex phase written to `matMeta.z`. */
@@ -16,25 +50,11 @@ export class MeshWriter {
 	/** Per-vertex visibility written to `matMeta.w`. */
 	visibility = 1;
 	private readonly point = new Vector3();
-	private positions: Float32Array;
-	private normals: Float32Array;
-	private uvs: Float32Array;
-	private matMeta: Float32Array;
-	private indices: Uint32Array;
-	private vertexCount = 0;
-	private indexCount = 0;
 
-	/**
-	 * Allocates the initial buffers; they double on demand.
-	 *
-	 * @param capacity - Initial vertex capacity, a positive integer.
-	 */
+	/** Reserves an initial number of vertices; the buffers double on demand. */
 	constructor(capacity = 8192) {
-		this.positions = new Float32Array(capacity * 3);
-		this.normals = new Float32Array(capacity * 3);
-		this.uvs = new Float32Array(capacity * 2);
-		this.matMeta = new Float32Array(capacity * 4);
-		this.indices = new Uint32Array(capacity * 2);
+		super();
+		this.grow(capacity);
 	}
 
 	/**
@@ -43,7 +63,7 @@ export class MeshWriter {
 	 * halves are dropped.
 	 */
 	face(frame: Matrix4, role: MaterialRole, corners: ArrayLike<number>): void {
-		if ((this.vertexCount + 4) * 3 > this.positions.length) this.reserve();
+		if ((this.vertexCount + 4) * 3 > this.positions.length) this.grow(this.uvs.length);
 		const start = this.vertexCount;
 		for (let corner = 0; corner < 12; corner += 3) {
 			this.vertex(frame, role, corners[corner], corners[corner + 1], corners[corner + 2]);
@@ -56,29 +76,12 @@ export class MeshWriter {
 
 	/** Overwrites the UVs of the last quad with a normalized facade cell for distant shading. */
 	cells(left: number, right: number, floor: number): void {
+		const { uvs } = this;
 		const i = this.vertexCount * 2 - 8;
-		this.uvs[i] = left;
-		this.uvs[i + 6] = left;
-		this.uvs[i + 2] = right;
-		this.uvs[i + 4] = right;
-		this.uvs[i + 1] = floor;
-		this.uvs[i + 3] = floor;
-		this.uvs[i + 5] = floor + 1;
-		this.uvs[i + 7] = floor + 1;
-	}
-
-	/** Exposes the used prefix of every buffer without copying. */
-	finish(): FacadeMeshBuffers {
-		const vertexCount = this.vertexCount;
-		return {
-			positions: this.positions.subarray(0, vertexCount * 3),
-			normals: this.normals.subarray(0, vertexCount * 3),
-			uvs: this.uvs.subarray(0, vertexCount * 2),
-			matMeta: this.matMeta.subarray(0, vertexCount * 4),
-			indices: this.indices.subarray(0, this.indexCount),
-			vertexCount,
-			triangleCount: this.indexCount / 3
-		};
+		uvs[i] = uvs[i + 6] = left;
+		uvs[i + 2] = uvs[i + 4] = right;
+		uvs[i + 1] = uvs[i + 3] = floor;
+		uvs[i + 5] = uvs[i + 7] = floor + 1;
 	}
 
 	private vertex(frame: Matrix4, role: MaterialRole, x: number, y: number, z: number): void {
@@ -127,18 +130,9 @@ export class MeshWriter {
 			this.normals[i + 2] = z;
 		}
 	}
-
-	private reserve(): void {
-		this.positions = grow(this.positions);
-		this.normals = grow(this.normals);
-		this.uvs = grow(this.uvs);
-		this.matMeta = grow(this.matMeta);
-		this.indices = grow(this.indices);
-	}
 }
 
-function grow<T extends Float32Array | Uint32Array>(data: T): T {
-	const result = new (data.constructor as new (size: number) => T)(data.length * 2);
-	result.set(data);
-	return result;
+function copyInto<T extends Float32Array | Uint32Array>(target: T, source: T): T {
+	target.set(source);
+	return target;
 }

@@ -13,9 +13,7 @@ import {
 
 const MAX_VERTICES = (2 * CURVED_STATIONS + 11) * SLOTS + 1;
 const MAX_INDICES = (6 * (CURVED_STATIONS + 3) + 3) * SLOTS;
-
 const TONE_COUNT = CURVED_STATIONS + 4;
-const CONTOUR_LENGTH = TONE_COUNT * SLOTS * 3 + 3;
 
 /**
  * Reserves geometry for the curved configuration of every cell.
@@ -26,14 +24,15 @@ export function createSpectrumBuffers(capacity: number): SpectrumBuffers {
 	if (!Number.isSafeInteger(capacity) || capacity < 0 || capacity * MAX_VERTICES > 0xffffffff) {
 		throw new RangeError('Spectrum capacity must fit in the Uint32 vertex address space');
 	}
+	const lengths = bufferLengths(capacity);
 	return {
-		positions: new Float32Array(capacity * MAX_VERTICES * 3),
-		normals: new Float32Array(capacity * MAX_VERTICES * 3),
-		toneMeta: new Float32Array(capacity * MAX_VERTICES * 4),
-		cellMeta: new Float32Array(capacity * MAX_VERTICES * 4),
-		indices: new Uint32Array(capacity * MAX_INDICES),
-		contours: new Float64Array(CONTOUR_LENGTH),
-		tones: new Float64Array(TONE_COUNT),
+		positions: new Float32Array(lengths.positions),
+		normals: new Float32Array(lengths.normals),
+		toneMeta: new Float32Array(lengths.toneMeta),
+		cellMeta: new Float32Array(lengths.cellMeta),
+		indices: new Uint32Array(lengths.indices),
+		contours: new Float64Array(lengths.contours),
+		tones: new Float64Array(lengths.tones),
 		pose: createCellPose()
 	};
 }
@@ -58,17 +57,21 @@ export function writeSpectrumGeometry(
 	return { vertexCount, indexCount };
 }
 
-function validateCapacity(buffers: SpectrumBuffers, cells: number): void {
+function bufferLengths(cells: number) {
 	const vertices = cells * MAX_VERTICES;
-	const required = {
+	return {
 		positions: vertices * 3,
 		normals: vertices * 3,
 		toneMeta: vertices * 4,
 		cellMeta: vertices * 4,
 		indices: cells * MAX_INDICES,
-		contours: CONTOUR_LENGTH,
+		contours: TONE_COUNT * SLOTS * 3 + 3,
 		tones: TONE_COUNT
 	};
+}
+
+function validateCapacity(buffers: SpectrumBuffers, cells: number): void {
+	const required = bufferLengths(cells);
 	for (const key of Object.keys(required) as (keyof typeof required)[]) {
 		if (buffers[key].length < required[key])
 			throw new RangeError(`Spectrum ${key} requires at least ${required[key]} elements`);
@@ -121,15 +124,12 @@ function triangle(
 	b: number,
 	c: number
 ): number {
-	const first = 3 * a;
-	const second = 3 * b;
-	const third = 3 * c;
-	const x = positions[second] - positions[first];
-	const y = positions[second + 1] - positions[first + 1];
-	const z = positions[second + 2] - positions[first + 2];
-	const u = positions[third] - positions[first];
-	const v = positions[third + 1] - positions[first + 1];
-	const w = positions[third + 2] - positions[first + 2];
+	const x = positions[3 * b] - positions[3 * a];
+	const y = positions[3 * b + 1] - positions[3 * a + 1];
+	const z = positions[3 * b + 2] - positions[3 * a + 2];
+	const u = positions[3 * c] - positions[3 * a];
+	const v = positions[3 * c + 1] - positions[3 * a + 1];
+	const w = positions[3 * c + 2] - positions[3 * a + 2];
 	if (y * w === z * v && z * u === x * w && x * v === y * u) return cursor;
 	indices[cursor] = a;
 	indices[cursor + 1] = b;
