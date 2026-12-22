@@ -24,6 +24,8 @@ const MID_RANGE = [90, 400] as const;
 const MAX_BUDGET = 1000;
 /** Menu entry shown while the design matches no preset. */
 const CUSTOM = 'custom';
+/** Preset menu of each panel. The root's only `onChange` slot belongs to the viewport's redraw. */
+const presetMenus = new WeakMap<GUI, GrammarControl>();
 
 /**
  * Adds one labeled control per grammar parameter to a folder.
@@ -45,17 +47,22 @@ export function addGrammarControls(
 		const descriptor = parameters[key];
 		if (!descriptor) throw new RangeError(`Unknown grammar parameter '${key}'`);
 		const controller = addControl(folder, descriptor, values, key).name(descriptor.label);
-		const report = () => onChange(key);
-		return finishKeys.includes(key)
-			? controller.onFinishChange(report)
-			: controller.onChange(report);
+		const showPreset = () => presetMenus.get(folder.root)?.updateDisplay();
+		if (finishKeys.includes(key)) {
+			return controller.onChange(showPreset).onFinishChange(() => onChange(key));
+		}
+		return controller.onChange(() => {
+			showPreset();
+			onChange(key);
+		});
 	};
 	return Object.fromEntries(keys.map((key) => [key, bind(key)]));
 }
 
 /**
  * Adds a `preset` menu that names the preset equal to `params`, or `custom` after any other edit.
- * It follows every panel edit through the root's `onChange`, and script edits through `refreshPanel()`.
+ * It follows every edit of an `addGrammarControls()` control in the same panel, also during the drag
+ * of a `finishKeys` control, and script edits through `refreshPanel()`.
  *
  * @param onSelect - Runs after a preset replaced `params` and the panel shows its values.
  */
@@ -77,7 +84,7 @@ export function addPresetMenu(
 		}
 	};
 	const controller = folder.add(menu, 'preset', [CUSTOM, ...names]);
-	folder.root.onChange(() => controller.updateDisplay());
+	presetMenus.set(folder.root, controller);
 	controller.onChange(() => {
 		refreshPanel(folder.root);
 		onSelect();

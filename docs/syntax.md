@@ -133,9 +133,11 @@ shell.setValues(spectrum.resolve(
 ));
 renderer.envelopeStyle.overrides.chroma = 0.8;
 renderer.envelopeStyle.overrides.chroma = null; // Restore each Envelope's chroma.
+// Without `floorHeight`, the recipes would keep the story height set by Spectrum.
+shell.setValues({ ...grammars.recipes.resolve('limestone-classic'), floorHeight: 3.2 });
 ```
 
-`spectrum.resolve()` accepts a preset name or a coordinate patch over `spectrum.defaults` and returns `floorHeight`, `params` and `rules`. `spectrum.parameters` describes the eleven controls. Edit coordinates through `resolve()`, because `floorHeight` follows `bayWidth` and the rules read a row offset derived from `stagger`. The `floorHeight` stays set when the Envelope switches to another grammar. Applying a recipe or Spectrum plan with `setValues()` also clears a `facade` set earlier. `roofs: true` adds Roof roots on closed quadrilateral caps. Custom rules can combine `{ part: 'spectrum' }` with discrete parts on the same Envelope.
+`spectrum.resolve()` accepts a preset name or a coordinate patch over `spectrum.defaults` and returns `floorHeight`, `params` and `rules`. `spectrum.parameters` describes the eleven controls. Edit coordinates through `resolve()`, because `floorHeight` follows `bayWidth` and the rules read a row offset derived from `stagger`. An Envelope keeps its previous `floorHeight` across a grammar switch unless the new plan sets one. Only Spectrum plans do (`floorHeight: bayWidth`), so that value persists after a switch to `historic`, `industrial` or `recipes` until you override it. Applying a recipe or Spectrum plan with `setValues()` also clears a `facade` set earlier. `roofs: true` adds Roof roots on closed quadrilateral caps. Custom rules can combine `{ part: 'spectrum' }` with discrete parts on the same Envelope.
 
 Use `renderer.envelopeStyle.overrides.chroma` (finite number in [0, 1] or `null`, default `null`) for live changes across all Spectrum draws. This skips CPU derivation and geometry uploads. Use `setValues()` to persist coordinates in scene JSON. The [Spectrum lab](../preview/lab/spectrum/spectrum-script.txt) demonstrates all nine presets and their morphs on five shapes.
 
