@@ -41,7 +41,7 @@ function resolve(input: BrutalistPresetName | Partial<BrutalistParams> = {}): Fa
 	);
 }
 
-/** Applies an override over authored parameters before meshing the Envelope. */
+/** Applies an override before meshing an orthogonal plan or a regular circular tier. */
 function build(envelope: Envelope, { lod = 0, params = {} }: FacadeBuildOptions = {}): FacadeMesh {
 	checkLod(lod);
 	validateBrutalist(params);

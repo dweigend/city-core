@@ -3,16 +3,11 @@
 import type { Envelope } from '../../envelope/envelope.ts';
 import { hashSeed } from '../../seeded-random.ts';
 import type { FacadeLod, FacadeMesh } from '../facade/facade-types.ts';
-import {
-	type FoldBounds,
-	foldBounds,
-	roundedPartyPlanes,
-	type WallFrame,
-	wallFrames
-} from './brutalist-frame.ts';
+import { type FoldBounds, foldBounds, type WallFrame, wallFrames } from './brutalist-frame.ts';
 import type { BrutalistParams } from './brutalist-params.ts';
 import { ARRIS, DOWN, PLINTH, patch, WALL } from './brutalist-patch.ts';
-import { BrutalistWriter, finishBrutalist, type SurfaceStyle } from './brutalist-writer.ts';
+import type { SurfaceStyle } from './brutalist-writer.ts';
+import { finishFold, foldSite } from './fold-roof.ts';
 import {
 	type FoldRing,
 	type FoldSite,
@@ -55,34 +50,23 @@ export function buildFold(
 	const frames = wallFrames(envelope);
 	const bounds = foldBounds(envelope, design);
 	const profile = profileAt(bounds);
-	const party = roundedPartyPlanes(frames);
-	const { datum, floorHeight, seed } = envelope;
-	const scale = Math.min(
-		1,
-		...frames.map(({ width, clearance }) => Math.min(width, clearance) / 4)
-	);
 	const limit = bayLimit(bounds, frames.length, lod);
 	const walls = frames.map((frame, i) =>
-		fitWall(frame, profile, limit, seed, design.cut === 1 && i === 0)
+		fitWall(frame, profile, limit, envelope.seed, design.cut === 1 && i === 0)
 	);
-	const streams = {
-		opaque: new BrutalistWriter(datum, floorHeight, frames.length * (lod === 2 ? 185 : 720), party),
-		glass: new BrutalistWriter(datum, floorHeight, lod === 2 ? 0 : frames.length * 96, party)
-	};
-	const site = { walls, streams, floor: floorHeight, datum: bounds.datum, scale };
+	const site = foldSite(
+		envelope,
+		walls,
+		frames.length * (lod === 2 ? 185 : 720),
+		lod === 2 ? 0 : frames.length * 96
+	);
 	const [body, openings] = buildBody({ site, bounds, profile, design }, lod);
 	profile.roof(site, body);
-	const visible = walls.filter(({ frame }) => !frame.party);
-	return finishBrutalist(
-		streams,
-		{
-			walls: visible.length,
-			bays: visible.reduce((count, { frame, pitch }) => count + Math.round(frame.width / pitch), 0),
-			floors: visible.length * Math.floor(bounds.height / floorHeight),
-			openings
-		},
-		lod
+	const bays = walls.reduce(
+		(count, { frame, pitch }) => count + (frame.party ? 0 : Math.round(frame.width / pitch)),
+		0
 	);
+	return finishFold(site, bounds, lod, bays, openings);
 }
 
 function bayLimit({ height, floor }: FoldBounds, walls: number, lod: FacadeLod): number {

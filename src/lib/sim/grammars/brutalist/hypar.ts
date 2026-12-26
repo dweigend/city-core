@@ -69,7 +69,7 @@ function coarseCourses(
 	const coarse = Array.from({ length: count }, (_, i) => {
 		const index = Math.floor((i * (peaks.length - 1)) / Math.max(1, count - 1));
 		// Keep alternating high and low turns when coarsening several orders.
-		return peaks[index - ((index - i) % 2)];
+		return peaks[Math.max(0, index - ((index - i) % 2))];
 	});
 	return gradient === 0 ? coarse : [turns[0], ...coarse];
 }

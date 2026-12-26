@@ -4,7 +4,7 @@ import type { Envelope } from '../../envelope/envelope.ts';
 import type { FacadeLod, FacadeMesh, FacadeStats } from '../facade/facade-types.ts';
 import { roundedPartyPlanes, wallFrames } from './brutalist-frame.ts';
 import type { BrutalistParams } from './brutalist-params.ts';
-import { BrutalistWriter, finishBrutalist } from './brutalist-writer.ts';
+import { brutalistStreams, finishBrutalist } from './brutalist-writer.ts';
 import { cornerReveal } from './monolith-corner.ts';
 import { planMonolith } from './monolith-layout.ts';
 import { monolithRoof } from './monolith-roof.ts';
@@ -28,15 +28,12 @@ export function buildMonolith(
 	const height = topY - bottomY;
 	const plan = planMonolith(frames, height, floorHeight, datum - bottomY, design, seed, lod);
 	const party = roundedPartyPlanes(frames);
-	const streams = {
-		opaque: new BrutalistWriter(
-			datum,
-			floorHeight,
-			160 + OPAQUE_PER_WALL[lod] * frames.length,
-			party
-		),
-		glass: new BrutalistWriter(datum, floorHeight, 16 + GLASS_PER_WALL[lod] * frames.length, party)
-	};
+	const streams = brutalistStreams(
+		envelope,
+		160 + OPAQUE_PER_WALL[lod] * frames.length,
+		16 + GLASS_PER_WALL[lod] * frames.length,
+		party
+	);
 	const footprintScale = Math.min(
 		1,
 		...frames.map(({ clearance, width }) => Math.min(clearance, width) / 2.5)

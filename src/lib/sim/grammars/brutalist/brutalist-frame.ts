@@ -27,6 +27,8 @@ export interface WallFrame {
 	/** Signed right-angle mitres; positive turns bound an outside corner. */
 	readonly startTurn: number;
 	readonly endTurn: number;
+	/** Center at the foundation and radius in meters of a periodic wall chart. */
+	readonly circle?: { readonly center: Vector3; readonly radius: number };
 }
 
 const ORTHOGONAL_EPSILON = 1e-8;
@@ -49,12 +51,37 @@ export function wallFrames(envelope: Envelope): WallFrame[] {
 
 /** Places a chart point; depth runs into the building. */
 export function wallPoint(frame: WallFrame, u: number, y: number, depth = 0, ao = 0): SurfacePoint {
-	const point = frame.origin
-		.clone()
-		.addScaledVector(frame.along, u)
-		.addScaledVector(frame.normal, -depth);
+	return { point: chartPoint(frame, u, y, depth, new Vector3()), u, ao };
+}
+
+/** Places a point into reusable storage with the supplied or chart-derived normal. */
+export function chartPoint(
+	frame: WallFrame,
+	u: number,
+	y: number,
+	depth: number,
+	point: Vector3,
+	normal?: Vector3
+): Vector3 {
+	if (frame.circle) {
+		point
+			.copy(normal ?? radialNormal(frame, u, point))
+			.multiplyScalar(frame.circle.radius - depth)
+			.add(frame.circle.center);
+	} else
+		point.copy(frame.origin).addScaledVector(frame.along, u).addScaledVector(frame.normal, -depth);
 	point.y += y;
-	return { point, u, ao };
+	return point;
+}
+
+/** Rotates the seam normal to a metric station of a periodic chart. */
+export function radialNormal(frame: WallFrame, u: number, into = new Vector3()): Vector3 {
+	if (!frame.circle) return into.copy(frame.normal);
+	const angle = u === frame.width ? 0 : u / frame.circle.radius;
+	return into
+		.copy(frame.normal)
+		.multiplyScalar(Math.cos(angle))
+		.addScaledVector(frame.along, Math.sin(angle));
 }
 
 /** Selects party planes that Float32 rounding can move outward. */

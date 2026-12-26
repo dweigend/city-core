@@ -25,10 +25,24 @@ export interface BrutalistStreams {
 	readonly glass: BrutalistWriter;
 }
 
+/** Reserves the opaque and glass buffers with the same authored floor chart. */
+export function brutalistStreams(
+	{ datum, floorHeight }: { readonly datum: number; readonly floorHeight: number },
+	opaque: number,
+	glass: number,
+	party: readonly WallFrame[] = []
+): BrutalistStreams {
+	return {
+		opaque: new BrutalistWriter(datum, floorHeight, opaque, party),
+		glass: new BrutalistWriter(datum, floorHeight, glass, party)
+	};
+}
+
 /** Exclusive limit for both per-stream and combined GPU vertex addressing. */
 export const VERTEX_LIMIT = 65535;
 
-const LIMITS = [
+/** Combined vertex and triangle limits for each facade LOD. */
+export const BRUTALIST_LIMITS = [
 	[60000, 48000],
 	[20000, 14000],
 	[3200, 1600]
@@ -44,7 +58,7 @@ export function finishBrutalist(
 	const glass = streams.glass.finish();
 	const vertices = opaque.vertexCount + glass.vertexCount;
 	const triangles = opaque.triangleCount + glass.triangleCount;
-	const [vertexCap, triangleCap] = LIMITS[lod];
+	const [vertexCap, triangleCap] = BRUTALIST_LIMITS[lod];
 	if (vertices >= VERTEX_LIMIT || vertices > vertexCap || triangles > triangleCap) {
 		throw new RangeError(
 			`Brutalist LOD ${lod} exceeds its combined mesh budget (${vertices} vertices, ${triangles} triangles)`

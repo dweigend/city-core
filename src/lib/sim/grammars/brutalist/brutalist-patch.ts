@@ -4,7 +4,13 @@ import { ShapeUtils } from 'three/src/extras/ShapeUtils.js';
 import { Vector2 } from 'three/src/math/Vector2.js';
 import { Vector3 } from 'three/src/math/Vector3.js';
 import { MaterialRole } from '../facade/facade-types.ts';
-import type { BrutalistWriter, SurfacePoint, SurfaceStyle } from './brutalist-writer.ts';
+import { radialNormal, type WallFrame, wallPoint } from './brutalist-frame.ts';
+import type {
+	BrutalistStreams,
+	BrutalistWriter,
+	SurfacePoint,
+	SurfaceStyle
+} from './brutalist-writer.ts';
 
 const STATION_EPSILON = 1e-8;
 
@@ -86,4 +92,64 @@ function stations(points: readonly Vector2[], start: number, end: number): numbe
 		if (t > STATION_EPSILON && t < 1 - STATION_EPSILON) between.push({ index, t });
 	}
 	return [start, ...between.sort((a, b) => a.t - b.t).map(({ index }) => index)];
+}
+
+/** Bridges a straight edge to a denser corresponding curve while preserving every station. */
+export function collar(
+	writer: BrutalistWriter,
+	from: SurfacePoint,
+	to: SurfacePoint,
+	edge: readonly SurfacePoint[]
+): void {
+	const mid = Math.floor(edge.length / 2);
+	writer.strip([from, to, edge[mid]], WALL);
+	for (let i = 1; i < edge.length; i++)
+		writer.strip([i <= mid ? from : to, edge[i], edge[i - 1]], WALL);
+}
+
+/** Connects two equally sampled bands with a shared first row and opposite winding. */
+export function pairedStencil(levels: number, stride: number): number[][] {
+	return Array.from({ length: 2 * levels }, (_, row) => {
+		const start = row === levels ? 0 : row * stride;
+		const end = (row + 1) * stride;
+		return Array.from({ length: stride - 1 }, (_, i) => {
+			const a = start + i;
+			const b = end + i;
+			return row < levels
+				? [
+						[a, a + 1, b + 1],
+						[a, b + 1, b]
+					]
+				: [
+						[a, b + 1, a + 1],
+						[a, b, b + 1]
+					];
+		}).flat();
+	}).flat();
+}
+
+/** Reverses the winding of an indexed patch with mirrored parameterization. */
+export function flipped(faces: readonly number[][]): number[][] {
+	return faces.map(([a, b, c]) => [a, c, b]);
+}
+
+/** Lines a sampled aperture with a curved seat and matching opaque rebate. */
+export function curvedSeat(
+	streams: BrutalistStreams,
+	{ frame, u, y, depth }: { frame: WallFrame; u: number; y: number; depth: number },
+	rim: readonly SurfacePoint[],
+	style: SurfaceStyle
+): void {
+	const inset = depth + Math.min(depth * 0.23, 0.18);
+	const pane = rim.map(({ u, point }) =>
+		wallPoint(frame, u, point.y - frame.origin.y, inset, 0.15)
+	);
+	pane.push(wallPoint(frame, u, y, inset, 0.15));
+	const faces = rim.map((_, i) => [i, (i + 1) % rim.length, rim.length]);
+	const normals = frame.circle ? pane.map(({ u }) => radialNormal(frame, u)) : undefined;
+	streams.glass.face(pane, faces, frame.normal, style, normals);
+	for (let i = 0; i < rim.length; i++) {
+		const j = (i + 1) % rim.length;
+		streams.opaque.ruled([rim[i], rim[j], pane[j], pane[i]], WALL);
+	}
 }
