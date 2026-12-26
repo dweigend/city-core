@@ -2,7 +2,7 @@
 
 import { type WallFrame, wallPoint } from './brutalist-frame.ts';
 import { ARRIS, patch, ROOF, UP, WALL } from './brutalist-patch.ts';
-import type { SurfacePoint } from './brutalist-writer.ts';
+import type { BrutalistWriter, SurfacePoint } from './brutalist-writer.ts';
 import { belt, type Course, type MonolithSite, outline, perimeter } from './monolith-walls.ts';
 
 type Footprint = readonly [left: number, right: number, near: number, far: number];
@@ -29,36 +29,41 @@ export function monolithRoof(site: MonolithSite, cores: number): void {
 		{ y: deck, inset: 0.54, inner: true }
 	);
 	for (let i = 1; i < courses.length; i++) belt(site, courses[i - 1], courses[i]);
-	buildDeck(site, courses[courses.length - 1], cores);
+	const last = courses[courses.length - 1];
+	roofDeck(site.streams.opaque, site.frames[0], outline(perimeter(site, last)), {
+		y: last.y,
+		margin: last.inset * site.footprintScale * 1.3,
+		heights: [3.75, 2.45].slice(0, cores)
+	});
 }
 
-function buildDeck(site: MonolithSite, course: Course, cores: number): void {
-	const frame = site.frames[0];
-	const { width, clearance } = frame;
-	const margin = course.inset * site.footprintScale * 1.3;
-	const span = width - 2 * margin;
-	const depth = clearance - 2 * margin;
+/** Closes a horizontal deck with sealed windowless cores in the first wall's clear span. */
+export function roofDeck(
+	opaque: BrutalistWriter,
+	frame: WallFrame,
+	rim: readonly SurfacePoint[],
+	{ y, margin, heights }: { y: number; margin: number; heights: readonly number[] }
+): void {
+	const span = frame.width - 2 * margin;
+	const depth = frame.clearance - 2 * margin;
 	const footprints: Footprint[] = [
 		[margin + span * 0.15, margin + span * 0.51, margin + depth * 0.15, margin + depth * 0.48],
 		[margin + span * 0.66, margin + span * 0.85, margin + depth * 0.61, margin + depth * 0.84]
 	];
-	const bases = footprints.slice(0, cores).map((footprint) => planRing(frame, footprint, course.y));
-	patch(site.streams.opaque, outline(perimeter(site, course)), bases, UP, ROOF);
-	for (const [i, base] of bases.entries()) {
-		const height = course.y + (i === 0 ? 3.75 : 2.45);
-		core(site, frame, footprints[i], base, height);
-	}
+	const bases = footprints.slice(0, heights.length).map((bounds) => planRing(frame, bounds, y));
+	patch(opaque, rim, bases, UP, ROOF);
+	for (const [i, base] of bases.entries()) core(opaque, frame, footprints[i], base, y + heights[i]);
 }
 
 function core(
-	site: MonolithSite,
+	opaque: BrutalistWriter,
 	frame: WallFrame,
 	bounds: Footprint,
 	base: SurfacePoint[],
 	y: number
 ): void {
-	const { opaque } = site.streams;
-	const upper = planRing(frame, bounds, y - CAP);
+	const bevel = Math.min(CAP, (frame.origin.y + y - base[0].point.y) * 0.5);
+	const upper = planRing(frame, bounds, y - bevel);
 	const [left, right, near, far] = bounds;
 	const inset = Math.min(CAP, (right - left) / 4, (far - near) / 4);
 	const cap = planRing(frame, [left + inset, right - inset, near + inset, far - inset], y);

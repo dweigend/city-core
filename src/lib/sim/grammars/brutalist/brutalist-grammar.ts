@@ -10,17 +10,17 @@ import type {
 	FacadeMesh,
 	FacadePlan
 } from '../facade/facade-types.ts';
+import { buildBrutalist } from './brutalist-build.ts';
 import type { BrutalistParams } from './brutalist-params.ts';
 import { BRUTALIST_PRESETS, type BrutalistPresetName } from './brutalist-presets.ts';
 import { BRUTALIST_SCHEMA, extractBrutalist, validateBrutalist } from './brutalist-schema.ts';
-import { buildMonolith } from './monolith.ts';
 
 const { parameters } = BRUTALIST_SCHEMA;
 const structural = (Object.keys(parameters) as (keyof BrutalistParams)[]).filter(
 	(key) => parameters[key].cadence !== 'uniform'
 );
 
-/** Brutalist parameters, plans, and the headless Monolith mesh builder. */
+/** Brutalist parameters, plans, and the headless Brutalist mesh builder. */
 export const brutalist = Object.freeze({
 	...BRUTALIST_SCHEMA,
 	presets: BRUTALIST_PRESETS,
@@ -46,10 +46,7 @@ function build(envelope: Envelope, { lod = 0, params = {} }: FacadeBuildOptions 
 	checkLod(lod);
 	validateBrutalist(params);
 	const design = extractBrutalist({ ...envelope.params, ...params });
-	if (design.system !== 'monolith') {
-		throw new RangeError(`Brutalist system '${design.system}' is unavailable in M3a`);
-	}
-	return buildMonolith(envelope, design, lod);
+	return buildBrutalist(envelope, design, lod);
 }
 
 /** Keys one LOD from the effective parameters, excluding live shading controls. */

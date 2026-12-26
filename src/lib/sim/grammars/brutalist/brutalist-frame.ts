@@ -1,8 +1,9 @@
-/** Validates the Monolith volume and defines the metric charts of its cyclic wall ring. */
+/** Validates an orthogonal Brutalist volume and defines the metric charts of its cyclic wall ring. */
 
 import { Vector3 } from 'three/src/math/Vector3.js';
 import type { Envelope } from '../../envelope/envelope.ts';
 import type { Scope } from '../../envelope/envelope-scope.ts';
+import type { BrutalistParams } from './brutalist-params.ts';
 import type { SurfacePoint } from './brutalist-writer.ts';
 
 /** Rectangular wall chart bounds in meters. */
@@ -89,6 +90,27 @@ export function pinPartyPoint(point: Vector3, party: readonly WallFrame[]): Vect
 	// One Float32 relative step leaves room for both components to round.
 	const inset = scale * 2 ** -23;
 	return new Vector3(point.x - normalX * inset, point.y, point.z - normalZ * inset);
+}
+
+/** Local facade elevations and the world-space storey grid translated to the foundation. */
+export interface FoldBounds {
+	readonly height: number;
+	readonly head: number;
+	readonly base: number;
+	readonly floor: number;
+	readonly datum: number;
+}
+
+/** Fits the transfer and crown start to the authored building and floor grid. */
+export function foldBounds(envelope: Envelope, design: BrutalistParams): FoldBounds {
+	const { bottomY, topY } = envelope.volume;
+	const height = topY - bottomY;
+	const floor = envelope.floorHeight;
+	const datum = envelope.datum - bottomY;
+	const head = Math.max(height * 0.55, height - design.crown);
+	const boundary = datum + floor * (1 + Math.floor(-datum / floor));
+	const base = Math.min(boundary < floor * 0.35 ? floor : boundary, head * 0.58);
+	return { height, head, base, floor, datum };
 }
 
 function frame(wall: Scope, previous: Scope, next: Scope, walls: readonly Scope[]): WallFrame {

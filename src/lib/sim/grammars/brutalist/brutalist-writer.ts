@@ -1,7 +1,7 @@
-/** Writes planar Brutalist faces into two indexed facade streams. */
+/** Writes planar and ruled Brutalist faces into two indexed facade streams. */
 
 import { Vector3 } from 'three/src/math/Vector3.js';
-import type { MaterialRole } from '../facade/facade-types.ts';
+import type { FacadeLod, FacadeMesh, FacadeStats, MaterialRole } from '../facade/facade-types.ts';
 import { FacadeStream } from '../facade/mesh-writer.ts';
 import { pinPartyPoint, type WallFrame } from './brutalist-frame.ts';
 
@@ -28,6 +28,31 @@ export interface BrutalistStreams {
 /** Exclusive limit for both per-stream and combined GPU vertex addressing. */
 export const VERTEX_LIMIT = 65535;
 
+const LIMITS = [
+	[60000, 48000],
+	[20000, 14000],
+	[3200, 1600]
+] as const;
+
+/** Checks the combined CPU streams against the LOD and GPU address limits. */
+export function finishBrutalist(
+	streams: BrutalistStreams,
+	stats: Omit<FacadeStats, 'vertices' | 'triangles'>,
+	lod: FacadeLod
+): FacadeMesh {
+	const opaque = streams.opaque.finish();
+	const glass = streams.glass.finish();
+	const vertices = opaque.vertexCount + glass.vertexCount;
+	const triangles = opaque.triangleCount + glass.triangleCount;
+	const [vertexCap, triangleCap] = LIMITS[lod];
+	if (vertices >= VERTEX_LIMIT || vertices > vertexCap || triangles > triangleCap) {
+		throw new RangeError(
+			`Brutalist LOD ${lod} exceeds its combined mesh budget (${vertices} vertices, ${triangles} triangles)`
+		);
+	}
+	return { opaque, glass, stats: { ...stats, vertices, triangles } };
+}
+
 const QUAD = [
 	[0, 1, 2],
 	[0, 2, 3]
@@ -51,6 +76,10 @@ const TRIANGLE = [[0, 1, 2]] as const;
 export class BrutalistWriter extends FacadeStream {
 	private readonly edge = new Vector3();
 	private readonly normal = new Vector3();
+	private readonly generators = Array.from({ length: 4 }, () => new Vector3());
+	private readonly cornerNormals = Array.from({ length: 4 }, () => new Vector3());
+	private readonly diagonal = new Vector3();
+	private readonly second = new Vector3();
 
 	/** Reserves room for the first faces and binds the vertical chart to the authored datum. */
 	constructor(
@@ -63,16 +92,17 @@ export class BrutalistWriter extends FacadeStream {
 		this.grow(capacity);
 	}
 
-	/** Emits an outward polygon already triangulated counterclockwise about its normal. */
+	/** Emits a counterclockwise polygon with a plane normal or one per corner. */
 	face(
 		points: readonly SurfacePoint[],
 		triangles: readonly (readonly number[])[],
 		normal: Vector3,
-		style: SurfaceStyle
+		style: SurfaceStyle,
+		corners?: readonly Vector3[]
 	): void {
 		const start = this.vertexCount;
 		this.reserve(start + points.length, this.indexCount + triangles.length * 3);
-		for (const point of points) this.vertex(point, normal, style);
+		for (let i = 0; i < points.length; i++) this.vertex(points[i], corners?.[i] ?? normal, style);
 		for (const [a, b, c] of triangles) {
 			this.indices[this.indexCount++] = start + a;
 			this.indices[this.indexCount++] = start + b;
@@ -94,9 +124,36 @@ export class BrutalistWriter extends FacadeStream {
 		this.face(contour, contour.length === 4 ? QUAD : TRIANGLE, this.normal, style);
 	}
 
+	/** Joins a bilinear patch with normals from its straight generators. */
+	ruled(
+		points: readonly [SurfacePoint, SurfacePoint, SurfacePoint, SurfacePoint],
+		style: SurfaceStyle
+	): void {
+		const [lowerLeft, lowerRight, upperRight, upperLeft] = points;
+		const [bottom, top, left, right] = this.generators;
+		const normals = this.cornerNormals;
+		bottom.subVectors(lowerRight.point, lowerLeft.point);
+		top.subVectors(upperRight.point, upperLeft.point);
+		left.subVectors(upperLeft.point, lowerLeft.point);
+		right.subVectors(upperRight.point, lowerRight.point);
+		normals[0].crossVectors(bottom, left).normalize();
+		normals[1].crossVectors(bottom, right).normalize();
+		normals[2].crossVectors(top, right).normalize();
+		normals[3].crossVectors(top, left).normalize();
+		this.diagonal.subVectors(upperRight.point, lowerLeft.point);
+		this.normal.crossVectors(bottom, this.diagonal);
+		this.second.crossVectors(this.diagonal, left);
+		if (normals.some((normal) => normal.dot(this.normal) <= 0 || normal.dot(this.second) <= 0)) {
+			this.strip([lowerLeft, lowerRight, upperRight], style);
+			this.strip([lowerLeft, upperRight, upperLeft], style);
+			return;
+		}
+		this.face(points, QUAD, normals[0], style, normals);
+	}
+
 	private reserve(vertices: number, indices: number): void {
 		if (vertices >= VERTEX_LIMIT)
-			throw new RangeError('Brutalist stream exceeds Uint16 vertex budget');
+			throw new RangeError('Brutalist stream exceeds the GPU 16-bit vertex budget');
 		if (vertices * 3 <= this.positions.length && indices <= this.indices.length) return;
 		this.grow(Math.max(vertices, Math.ceil(indices / 1.5), this.uvs.length));
 	}

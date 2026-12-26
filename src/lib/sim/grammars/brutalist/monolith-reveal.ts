@@ -19,7 +19,7 @@ const SPANDREL = { role: MaterialRole.spandrel } as const;
 export interface Seat {
 	readonly frame: WallFrame;
 	readonly streams: BrutalistStreams;
-	readonly plan: MonolithPlan;
+	readonly plan: Pick<MonolithPlan, 'floor' | 'datum'>;
 	readonly lod: FacadeLod;
 	readonly glass: SurfaceStyle;
 }
@@ -37,12 +37,13 @@ export function wallSeat(
 		streams,
 		plan,
 		lod,
-		glass: {
-			role: MaterialRole.glass,
-			pitch: frame.width / Math.max(1, wall.bays),
-			key: (wall.seed >>> 8) / 2 ** 24
-		}
+		glass: glazingStyle(frame.width / Math.max(1, wall.bays), wall.seed)
 	};
+}
+
+/** Encodes the metric glazing pitch and a stable lighting seed. */
+export function glazingStyle(pitch: number, seed: number): SurfaceStyle {
+	return { role: MaterialRole.glass, pitch, key: (seed >>> 8) / 2 ** 24 };
 }
 
 /** Expands one rectangle in its chart. */
@@ -62,6 +63,20 @@ export function rectangle(frame: WallFrame, rect: Rect, depth = 0, ao = 0): Surf
 		wallPoint(frame, rect.right, rect.low, depth, ao),
 		wallPoint(frame, rect.right, rect.high, depth, ao),
 		wallPoint(frame, rect.left, rect.high, depth, ao)
+	];
+}
+
+/** Six stations for a flat-topped arcade with clipped shoulders. */
+export function archSeat(frame: WallFrame, rect: Rect, depth: number, ao: number): SurfacePoint[] {
+	const { left, right, low, high } = rect;
+	const rise = Math.min((right - left) * 0.26, (high - low) * 0.27);
+	return [
+		wallPoint(frame, left, low, depth, ao),
+		wallPoint(frame, right, low, depth, ao),
+		wallPoint(frame, right, high - rise, depth, ao),
+		wallPoint(frame, right - rise, high, depth, ao),
+		wallPoint(frame, left + rise, high, depth, ao),
+		wallPoint(frame, left, high - rise, depth, ao)
 	];
 }
 
@@ -132,7 +147,7 @@ function connect(
 	}
 }
 
-function floorPanes(rect: Rect, { floor, datum }: MonolithPlan, bay: number): Rect[] {
+function floorPanes(rect: Rect, { floor, datum }: Seat['plan'], bay: number): Rect[] {
 	const { left, right, low, high } = expand(rect, -FRAME);
 	if (right - left < 0.1 || high - low < 0.2) return [];
 	const first = Math.floor((low - datum) / floor);
