@@ -16,7 +16,7 @@ import { buildOverhang } from './overhang.ts';
 import { buildPleat } from './pleat.ts';
 import { buildAcoustic } from './systems/acoustic.ts';
 import { buildCarved } from './systems/carved.ts';
-import { buildFoam, buildQuasicrystal } from './systems/cell-systems.ts';
+import { buildFoam, buildQuasicrystal, buildTrabecular } from './systems/cell-systems.ts';
 import { buildCobogo } from './systems/cobogo.ts';
 import { buildFabric } from './systems/fabric.ts';
 import { buildMetabolist } from './systems/metabolist.ts';
@@ -65,6 +65,8 @@ function buildSystem(tier: BrutalistTier, design: TierDesign, lod: FacadeLod): F
 			return buildQuasicrystal(tier, design, lod, drum);
 		case 'foam':
 			return buildFoam(tier, design, lod, drum);
+		case 'trabecular':
+			return buildTrabecular(tier, design, lod, drum);
 		case 'fabric':
 			return buildFabric(tier, design, lod, drum);
 		case 'acoustic':

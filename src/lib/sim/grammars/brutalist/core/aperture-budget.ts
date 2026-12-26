@@ -89,7 +89,7 @@ export function fitApertures<Field extends ApertureField>(
 		if (strict && !full) continue;
 		const plans = largestHoles(fields, cap).map((field) => {
 			const { depth, mullion } = field;
-			const grid = { depth, mullion, detail, floor, datum, stride };
+			const grid = { depth, mullion, detail, floor, datum, stride, mitred: true };
 			const panes = field.holes.map((hole) =>
 				aperturePane(hole, { ...grid, blind: field.blind(hole) })
 			);

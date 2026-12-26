@@ -1,4 +1,4 @@
-/** Sixteen Brutalist systems on editable building studies, with sampled and morphed designs. */
+/** Seventeen Brutalist systems on editable building studies, with sampled and morphed designs. */
 import { Envelope, EnvelopeSet, grammars, type BrutalistParams } from 'city-core';
 import { createCityTemplate } from 'city-template';
 import { addGrammarControls, addMeshView, addPresetMenu, refreshPanel } from 'grammar-panel';

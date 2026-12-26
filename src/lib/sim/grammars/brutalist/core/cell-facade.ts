@@ -3,7 +3,7 @@
 import type { Vector2 } from 'three/src/math/Vector2.js';
 import { hashSeed } from '../../../seeded-random.ts';
 import type { FacadeLod, FacadeMesh } from '../../facade/facade-types.ts';
-import { type ChartRect, type FoldBounds, foldBounds, type WallFrame } from '../brutalist-frame.ts';
+import { type FoldBounds, foldBounds, type WallFrame } from '../brutalist-frame.ts';
 import { voidSpan, wallFrames } from '../brutalist-ring.ts';
 import type { BrutalistTier, TierDesign } from '../brutalist-tier.ts';
 import { type DrumFrame, facetPoint } from '../drum-shell.ts';
@@ -13,8 +13,8 @@ import { glazingStyle } from '../monolith-reveal.ts';
 import type { PatternChart, WallPattern } from '../patterns/pattern-types.ts';
 import { type ApertureField, type FittedField, fitApertures } from './aperture-budget.ts';
 import { writeAperturePanel } from './aperture-panel.ts';
-import { castableHole, clipAxis } from './planar-holes.ts';
 import { buildPodium } from './podium.ts';
+import { clippedHoles } from './ring-clip.ts';
 
 /** Solid margins at the wall ends and at the base and crown, in meters. */
 const CORNER_MARGIN = 0.45;
@@ -135,18 +135,9 @@ function wallFacets(
 			left: Math.max(chart.left, from + edge),
 			right: Math.min(chart.right, u - edge)
 		};
-		const holes = rings
-			.map((ring) => clippedHole(ring, field))
-			.filter((hole) => hole !== undefined);
+		const holes = rings.flatMap((ring) => clippedHoles(ring, field));
 		return { wall, index, depth, holes, mullion, blind: (hole) => blind?.(hole, chart) ?? false };
 	});
-}
-
-/** Part of a convex aperture inside a field, unless it is too small to cast. */
-export function clippedHole(ring: readonly Vector2[], field: ChartRect): Vector2[] | undefined {
-	const { left, right, low, high } = field;
-	const sides = clipAxis(clipAxis(ring, 'x', left, 1), 'x', right, -1);
-	return castableHole(clipAxis(clipAxis(sides, 'y', low, 1), 'y', high, -1));
 }
 
 function writeFacet(

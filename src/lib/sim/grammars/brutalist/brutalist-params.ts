@@ -14,6 +14,7 @@ export const BRUTALIST_SYSTEMS = Object.freeze([
 	'origami',
 	'quasicrystal',
 	'foam',
+	'trabecular',
 	'solar',
 	'carved',
 	'ziggurat',
@@ -27,7 +28,18 @@ export const BRUTALIST_PATTERNS = Object.freeze([
 	'funnel',
 	'capsule',
 	'octagonal',
-	'a15'
+	'a15',
+	'chladni',
+	'moire',
+	'voronoi',
+	'karst',
+	'crystal',
+	'cairo',
+	'girih',
+	'truchet',
+	'weave',
+	'braid',
+	'meander'
 ] as const);
 
 /** Governing architectural system. */

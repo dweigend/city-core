@@ -85,6 +85,27 @@ function welder(tolerance: number): (point: Float32Array) => number {
 	};
 }
 
+/** Counts the connected parts of the concrete front in the plane `z`. */
+export function frontParts({ opaque }: FacadeMesh, z: number): number {
+	const { positions, indices } = opaque;
+	const weld = welder(0.00002);
+	const parts = new Map<number, number>();
+	const root = (id: number): number => {
+		const parent = parts.get(id) ?? id;
+		return parent === id ? id : root(parent);
+	};
+	for (let i = 0; i < indices.length; i += 3) {
+		const corners = [...indices.subarray(i, i + 3)].map((id) =>
+			positions.subarray(id * 3, id * 3 + 3)
+		);
+		if (corners.some((corner) => Math.abs(corner[2] - z) > 0.0001)) continue;
+		const [first, ...others] = corners.map(weld).map(root);
+		parts.set(first, first);
+		for (const other of others) parts.set(root(other), root(first));
+	}
+	return [...parts.keys()].filter((id) => root(id) === id).length;
+}
+
 /** Hashes every buffer of both streams. */
 export function meshHash(mesh: FacadeMesh): bigint[] {
 	return [mesh.opaque, mesh.glass].flatMap(({ positions, normals, uvs, matMeta, indices }) =>

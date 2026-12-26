@@ -1,6 +1,5 @@
 /** Triangulates planar wall and roof charts while retaining opening and course seam stations. */
 
-import { ShapeUtils } from 'three/src/extras/ShapeUtils.js';
 import { Vector2 } from 'three/src/math/Vector2.js';
 import { Vector3 } from 'three/src/math/Vector3.js';
 import { MaterialRole } from '../facade/facade-types.ts';
@@ -11,6 +10,7 @@ import type {
 	SurfacePoint,
 	SurfaceStyle
 } from './brutalist-writer.ts';
+import { panelTriangles } from './core/panel-triangles.ts';
 
 const STATION_EPSILON = 1e-8;
 
@@ -48,7 +48,7 @@ export function patch(
 	const points = [...rim, ...cuts.flat()];
 	const vertices = [...outer, ...holes.flat()];
 	const nearby = projectedStations(points);
-	const triangles = ShapeUtils.triangulateShape(rim, cuts).flatMap((face) =>
+	const triangles = panelTriangles(rim, cuts).flatMap((face) =>
 		stitch(face, points, vertices, nearby, weldTolerance)
 	);
 	writer.face(vertices, triangles, normal, style);

@@ -47,6 +47,7 @@ const APERTURES: Readonly<Record<TierDesign['system'], Aperture>> = {
 	origami: { shape: 'triangles', across: 0.66, up: 0.66, depth: 0.8 },
 	quasicrystal: { shape: 'triangles', across: 0.7, up: 0.7, depth: 0.8 },
 	foam: { shape: 'octagon', across: 0.72, up: 0.76, depth: 0.8 },
+	trabecular: { shape: 'octagon', across: 0.64, up: 0.84, depth: 0.7 },
 	solar: { shape: 'rectangle', across: 0.8, up: 0.64, depth: 1 },
 	carved: { shape: 'rectangle', across: 0.5, up: 0.6, depth: 0.6 },
 	ziggurat: { shape: 'rectangle', across: 0.7, up: 0.62, depth: 0.5 },

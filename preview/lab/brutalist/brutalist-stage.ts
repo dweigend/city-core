@@ -44,6 +44,7 @@ const sunAzimuth = {
 	origami: -55,
 	quasicrystal: -44,
 	foam: -36,
+	trabecular: -49,
 	solar: -28,
 	carved: -58,
 	ziggurat: -42,

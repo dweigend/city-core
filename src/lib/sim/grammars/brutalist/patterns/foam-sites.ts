@@ -13,11 +13,17 @@ export interface FoamField {
 	readonly field: ChartRect;
 }
 
-/** Share of its lattice cell in which a seeded site may lie. */
-const JITTER = 0.7;
-/** Spread of the site weights in squared bays, before the gradient grades it. */
-const WEIGHT_SPREAD = 0.4;
-const LLOYD_PASSES = 2;
+/** Disorder of seeded sites. */
+export interface FoamLaw {
+	/** Share of its lattice cell in which a seeded site may lie. */
+	readonly jitter: number;
+	/** Spread of the site weights in squared bays, before the gradient grades it. */
+	readonly spread: number;
+	/** Rounds that move every site to the center of its cell. */
+	readonly passes: number;
+}
+
+const FOAM: FoamLaw = { jitter: 0.7, spread: 0.4, passes: 2 };
 /** Bays repeated beyond the seam of a drum, enough for both passes and the final cells. */
 const SEAM_BAYS = 4;
 
@@ -42,16 +48,20 @@ const CRYSTAL_TURN = 0.39;
 const CRYSTAL_REACH = Math.sqrt(1.5);
 
 /**
- * Seeds one site per bay square and relaxes the sites twice toward the centers of their cells. A
- * positive `gradient` spreads the weights more toward the crown, a negative one toward the ground.
+ * Seeds one site per bay square and relaxes the sites toward the centers of their cells. A positive
+ * `gradient` spreads the weights more toward the crown, a negative one toward the ground.
  */
-export function relaxedFoam(chart: PatternChart, design: PatternDesign): FoamField {
+export function relaxedFoam(
+	chart: PatternChart,
+	design: PatternDesign,
+	law: FoamLaw = FOAM
+): FoamField {
 	const { width, periodic } = chart;
 	const wall = periodic ? { ...chart, left: 0, right: width } : chart;
 	const seam = periodic ? Math.min(SEAM_BAYS * design.bay, width) : 0;
 	const field = { ...wall, left: wall.left - seam, right: wall.right + seam };
-	let sites = seededSites(wall, design);
-	for (let pass = 0; pass < LLOYD_PASSES; pass++) {
+	let sites = seededSites(wall, design, law);
+	for (let pass = 0; pass < law.passes; pass++) {
 		const cells = powerCells(aroundSeam(sites, width, field), field, design.bay);
 		sites = sites.map(({ point, weight }, i) => ({
 			point: cells[i].length > 0 ? cellCentroid(cells[i]) : point,
@@ -63,7 +73,8 @@ export function relaxedFoam(chart: PatternChart, design: PatternDesign): FoamFie
 
 function seededSites(
 	{ left, right, low, high, seed }: PatternChart,
-	{ bay, gradient }: PatternDesign
+	{ bay, gradient }: PatternDesign,
+	{ jitter, spread: disorder }: FoamLaw
 ): PowerSite[] {
 	const columns = Math.max(1, Math.round((right - left) / bay));
 	const rows = Math.max(1, Math.round((high - low) / bay));
@@ -71,9 +82,9 @@ function seededSites(
 		const column = i % columns;
 		const row = Math.floor(i / columns);
 		const draw = rng(seed, `foam/${column}/${row}`);
-		const along = (column + 0.5 + JITTER * (draw() - 0.5)) / columns;
-		const rise = (row + 0.5 + JITTER * (draw() - 0.5)) / rows;
-		const spread = WEIGHT_SPREAD * bay ** 2 * (1 + gradient * (2 * rise - 1));
+		const along = (column + 0.5 + jitter * (draw() - 0.5)) / columns;
+		const rise = (row + 0.5 + jitter * (draw() - 0.5)) / rows;
+		const spread = disorder * bay ** 2 * (1 + gradient * (2 * rise - 1));
 		const point = new Vector2(left + along * (right - left), low + rise * (high - low));
 		return { point, weight: spread * (draw() - 0.5) };
 	});

@@ -3,6 +3,7 @@
 import { Vector2 } from 'three/src/math/Vector2.js';
 import type { FoldBounds } from './brutalist-frame.ts';
 import type { TierDesign } from './brutalist-tier.ts';
+import { simplifyPolyline } from './core/simplify-ring.ts';
 
 /** Metric section of a cantilever, or one half of a circular wall. */
 export interface StressField {
@@ -67,7 +68,12 @@ export function arcade(field: StressField, curb: number, flat: boolean, lod: num
 	return [new Vector2(inset, sill), new Vector2(width - inset, sill), ...top];
 }
 
-function direction({ width, head, radius }: StressField, x: number, y: number): number {
+/** Angle of the first principal family at a point of the wall, in radians from the horizontal. */
+export function stressDirection(
+	{ width, head, radius }: Pick<StressField, 'width' | 'head' | 'radius'>,
+	x: number,
+	y: number
+): number {
 	const arm = Math.max(0, head - y);
 	const half = width / 2;
 	const eta = Math.max(-1, Math.min(1, x / half - 1));
@@ -89,7 +95,7 @@ function ribbon(
 	step: number,
 	error: number
 ): Vector2[] {
-	const line = simplify(trace(field, seed, family, step), error);
+	const line = simplifyPolyline(trace(field, seed, family, step), error);
 	const edges = line.map((point, i) => {
 		const tangent = line[Math.min(i + 1, line.length - 1)].clone().sub(line[Math.max(i - 1, 0)]);
 		const altitude = Math.max(0, Math.min(1, (point.y - field.foot) / (field.head - field.foot)));
@@ -107,7 +113,7 @@ function ribbon(
  */
 // deviation: takes analytic angles directly and marches into the solid support past the clear section.
 function trace(field: StressField, seed: Vector2, family: number, step: number): Vector2[] {
-	const angle = direction(field, seed.x, seed.y) + family;
+	const angle = stressDirection(field, seed.x, seed.y) + family;
 	const backward = follow(field, seed, family, angle + Math.PI, step);
 	return [...backward.reverse(), seed, ...follow(field, seed, family, angle, step)];
 }
@@ -122,10 +128,10 @@ function follow(
 	const points: Vector2[] = [];
 	let { x, y } = seed;
 	for (let i = 0; i < 460; i++) {
-		const angle = align(direction(field, x, y) + family, tangent);
+		const angle = align(stressDirection(field, x, y) + family, tangent);
 		const midX = x + (step / 2) * Math.cos(angle);
 		const midY = y + (step / 2) * Math.sin(angle);
-		tangent = align(direction(field, midX, midY) + family, angle);
+		tangent = align(stressDirection(field, midX, midY) + family, angle);
 		x += step * Math.cos(tangent);
 		y += step * Math.sin(tangent);
 		points.push(new Vector2(x, y));
@@ -137,63 +143,4 @@ function follow(
 
 function align(angle: number, previous: number): number {
 	return Math.cos(angle - previous) < 0 ? angle + Math.PI : angle;
-}
-
-/* Copyright (c) 2017, Vladimir Agafonkin. All rights reserved.
- * Redistribution and use in source and binary forms, with or without modification, are
- * permitted provided that the following conditions are met:
- * 1. Redistributions of source code must retain the above copyright notice, this list
- *    of conditions and the following disclaimer.
- * 2. Redistributions in binary form must reproduce the above copyright notice, this list
- *    of conditions and the following disclaimer in the documentation and/or other materials
- *    provided with the distribution.
- *
- * THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY
- * EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF
- * MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL
- * THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
- * SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT
- * OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION)
- * HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR
- * TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE,
- * EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
- */
-
-/**
- * @source https://github.com/mourner/simplify-js/blob/master/simplify.js (Simplify.js, Vladimir Agafonkin, BSD-2-Clause)
- * Adapted from city-reference/geometry-simplify-polyline.ts.
- */
-// deviation: uses the Douglas–Peucker pass on metric Vector2 samples without a radial prepass.
-function simplify(points: readonly Vector2[], tolerance: number): Vector2[] {
-	const last = points.length - 1;
-	const keep = new Uint8Array(points.length);
-	const stack = [0, last];
-	keep[0] = keep[last] = 1;
-	while (stack.length) {
-		const end = stack.pop() ?? last;
-		const start = stack.pop() ?? 0;
-		const split = farthest(points, start, end, tolerance ** 2);
-		if (split < 0) continue;
-		keep[split] = 1;
-		stack.push(start, split, split, end);
-	}
-	return points.filter((_, i) => keep[i]);
-}
-
-function farthest(points: readonly Vector2[], start: number, end: number, limit: number): number {
-	const from = points[start];
-	const delta = points[end].clone().sub(from);
-	const square = delta.lengthSq();
-	const inverse = square === 0 ? 0 : 1 / square;
-	let split = -1;
-	for (let i = start + 1; i < end; i++) {
-		const { x, y } = points[i];
-		const along = ((x - from.x) * delta.x + (y - from.y) * delta.y) * inverse;
-		const t = Math.max(0, Math.min(1, along));
-		const distance = (x - from.x - t * delta.x) ** 2 + (y - from.y - t * delta.y) ** 2;
-		if (distance <= limit) continue;
-		limit = distance;
-		split = i;
-	}
-	return split;
 }

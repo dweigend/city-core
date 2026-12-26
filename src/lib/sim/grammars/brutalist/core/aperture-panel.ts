@@ -1,7 +1,6 @@
 /** Seats a perforated concrete panel against its recessed, floor-aligned glazing. */
 
-import { ShapeUtils } from 'three/src/extras/ShapeUtils.js';
-import { Vector2 } from 'three/src/math/Vector2.js';
+import type { Vector2 } from 'three/src/math/Vector2.js';
 import type { Vector3 } from 'three/src/math/Vector3.js';
 import { MaterialRole } from '../../facade/facade-types.ts';
 import { chartEdgeCuts } from '../brutalist-frame.ts';
@@ -13,6 +12,8 @@ import type {
 	SurfaceStyle
 } from '../brutalist-writer.ts';
 import { narrowGlazingCut } from '../monolith-reveal.ts';
+import { bevelSeat } from './bevel-seat.ts';
+import { paneTriangles } from './panel-triangles.ts';
 import { clipAxis } from './planar-holes.ts';
 
 const METAL = { role: MaterialRole.metal };
@@ -58,6 +59,8 @@ export interface GlazingGrid {
 	readonly mullion?: number;
 	/** Closes the aperture with a concrete back instead of glass. */
 	readonly blind?: boolean;
+	/** Chamfers rims that are not star-shaped by an even inset instead of leaving them sharp. */
+	readonly mitred?: boolean;
 }
 
 /** Shared depth and materials of the apertures in one panel. */
@@ -73,10 +76,9 @@ export interface PanelFinish {
 /** Plans the glass and opaque slab edges before committing to a mesh budget. */
 export function aperturePane(rim: Vector2[], grid: GlazingGrid): AperturePane {
 	const { depth, detail, floor, datum, stride, mullion = 1.65, blind = false } = grid;
-	const seat = detail === 0 ? bevelSeat(rim, Math.min(0.075, depth * 0.24)) : rim;
-	const faces = ShapeUtils.triangulateShape(seat.slice(), []).map((face) =>
-		face.map((id) => seat[id])
-	);
+	const arris = Math.min(0.075, depth * 0.24);
+	const seat = detail === 0 ? bevelSeat(rim, arris, grid.mitred ?? false) : rim;
+	const faces = paneTriangles(seat);
 	if (detail === 2 || blind) {
 		const tiles = faces.map((ring) => ({ ring, style: blind ? WALL : GLAZING_ROLES[0] }));
 		return { rim, seat, bevel: seat !== rim, tiles, cuts: seat.map(() => []) };
@@ -155,20 +157,6 @@ function revealNormal(from: SurfacePoint, next: SurfacePoint, back: SurfacePoint
 function fan(length: number): readonly (readonly number[])[] {
 	if (length === 4) return QUAD;
 	return Array.from({ length: length - 2 }, (_, i) => [0, i + 1, i + 2]);
-}
-
-function bevelSeat(ring: Vector2[], limit: number): Vector2[] {
-	const center = ring
-		.reduce((sum, point) => sum.add(point), new Vector2())
-		.divideScalar(ring.length);
-	const clearance = ring.reduce((minimum, a, i) => {
-		const edge = ring[(i + 1) % ring.length].clone().sub(a);
-		return Math.min(minimum, edge.cross(center.clone().sub(a)) / edge.length());
-	}, Infinity);
-	if (clearance < 0.04) return ring;
-	const radius = Math.max(...ring.map((point) => point.distanceTo(center)));
-	const fraction = Math.min(0.13, limit / radius);
-	return ring.map((point) => point.clone().lerp(center, fraction));
 }
 
 function gridLines(

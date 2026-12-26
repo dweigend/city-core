@@ -2,7 +2,7 @@
 
 import { expect, test } from 'bun:test';
 import { CityScene, Envelope, grammars, type VolumeInput } from '#lib';
-import { checkVolume, meshHash, tier, variant } from './brutalist-audit.ts';
+import { checkVolume, frontParts, meshHash, tier, variant } from './brutalist-audit.ts';
 
 const { brutalist } = grammars;
 const cylinder = { shape: 'cylinder', radius: 11, height: 23.8, segments: 48 } as const;
@@ -10,6 +10,9 @@ const { ring: circle } = new Envelope({ volume: cylinder }).volume.tiers[0];
 const attached = ['street', 'party', 'side', 'party'] as const;
 const courtyard = ['street', 'court', 'court', 'court', ...attached] as const;
 const partyVolume = tier('-5,5 5,5 5,-5 -5,-5', 0, 17, attached);
+const screens = 'chladni moire voronoi karst crystal cairo girih truchet weave braid meander'.split(
+	' '
+);
 /** Every volume beyond the single box and drum; party walls lie on the outer footprint. */
 const extended: readonly VolumeInput[] = [
 	{
@@ -43,7 +46,7 @@ test('every preset keeps its drum and attached walls within the three mesh budge
 	}
 });
 
-// Sixteen systems on eleven volumes need more than the default limit of 5 s.
+// Seventeen systems on eleven volumes need more than the default limit of 5 s.
 test('extended volumes stay closed, within budget and behind party planes', () => {
 	for (const volume of extended) {
 		for (const system of brutalist.parameters.system.options) {
@@ -124,6 +127,7 @@ test('foreign patterns build the own law of a system and cuts keep their meaning
 	expect(own).toEqual([
 		'cobogo/funnel',
 		'cobogo/capsule',
+		...screens.map((pattern) => `cobogo/${pattern}`),
 		'acoustic/root',
 		'quasicrystal/octagonal',
 		'foam/a15'
@@ -131,6 +135,23 @@ test('foreign patterns build the own law of a system and cuts keep their meaning
 	expect(variant('cobogo', { base: 'battered', cut: 0 }).glass.triangleCount).toBe(0);
 	expect(new Set([1, 2, 3].map((cut) => hash('carved', { cut }))).size).toBe(3);
 });
+
+// Eleven screens on three volumes can pass the default limit of 5 s on a busy machine.
+test('curated screens and grown pores keep closed walls with their concrete in one piece', () => {
+	const { cobogo, trabecular } = brutalist.presets;
+	for (const pattern of screens) {
+		const screen = { ...cobogo, pattern: pattern as 'moire', base: 'battered' } as const;
+		for (const volume of [partyVolume, cylinder, extended[2]]) checkVolume(volume, screen, true);
+		const [blind, open] = [0, 1].map((cut) => variant('cobogo', { ...screen, cut }));
+		expect(blind.glass.triangleCount).toBe(0);
+		expect(open.glass.triangleCount).toBeGreaterThan(0);
+		expect([blind, open].map((mesh) => frontParts(mesh, 7))).toEqual([1, 1]);
+	}
+	const bone = variant('trabecular', { ...trabecular, base: 'battered' });
+	expect(frontParts(bone, 7)).toBe(1);
+	// Four walls of 14 m by about 3.5 storeys between base and crown need a pore per two bay-storeys.
+	expect(bone.stats.openings).toBeGreaterThanOrEqual((4 * (13.1 / 3.6) * 3.5) / 2);
+}, 20_000);
 
 test('fractional integer controls and party-wall drums are rejected', () => {
 	for (const patch of [{ order: 1.5 }, { cores: 1.5 }, { cut: 0.5 }]) {

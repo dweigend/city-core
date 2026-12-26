@@ -77,5 +77,18 @@ export const SKIN_PLATES = {
 		cut: 0,
 		tone: 0.25,
 		glow: 0.2
+	},
+	trabecular: {
+		...MONOLITH,
+		system: 'trabecular',
+		depth: 0.8,
+		solid: 0.6,
+		gradient: 0.5,
+		base: 'piers',
+		crown: 1.8,
+		cut: 0,
+		finish: 'aggregate',
+		tone: 0.35,
+		glow: 0.15
 	}
 } as const satisfies Partial<Record<BrutalistParams['system'], BrutalistParams>>;

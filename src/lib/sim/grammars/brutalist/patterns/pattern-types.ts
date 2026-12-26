@@ -25,6 +25,6 @@ export type PatternDesign = Omit<BrutalistParams, 'base'>;
 
 /**
  * Apertures of one wall in chart meters: counterclockwise, simple, mutually disjoint and separated
- * by the ribs. Convex holes may leave the field, which clips them; every other hole must stay inside.
+ * by the ribs. The field clips every hole that leaves it.
  */
 export type WallPattern = (chart: PatternChart, design: PatternDesign) => Vector2[][];
