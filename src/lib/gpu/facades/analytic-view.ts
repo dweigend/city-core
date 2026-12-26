@@ -34,8 +34,12 @@ import { createBrutalistFinish } from './brutalist-finish.ts';
 
 /** Only the analytic pass sees this layer. */
 const ANALYTIC_LAYER = 2;
-/** Marched pixels per frame. The cap bounds the fill cost at every canvas size. */
-const PIXEL_CAP = 0.4e6;
+/** Marched pixels per frame per field. The cap bounds the fill cost at every canvas size. */
+const PIXEL_CAP: Readonly<Record<AnalyticField, number>> = {
+	fillet: 0.4e6,
+	menger: 0.4e6,
+	twist: 0.3e6
+};
 
 /** Owns the hull, its pass, the composite and the mesh shadow proxy of the active building. */
 export class AnalyticView {
@@ -105,7 +109,7 @@ export class AnalyticView {
 	render(renderer: WebGPURenderer, camera: Camera): void {
 		if (!this.hull.visible) return;
 		const { width, height } = renderer.getDrawingBufferSize(this.size);
-		const scale = Math.min(1, Math.sqrt(PIXEL_CAP / (width * height)));
+		const scale = Math.min(1, Math.sqrt(PIXEL_CAP[this.field] / (width * height)));
 		const lens = (camera as PerspectiveCamera).projectionMatrix.elements[5];
 		this.inputs.track(2 / (lens * height * scale), this.sunDirection());
 		this.pass.camera = camera;
