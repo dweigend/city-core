@@ -1,5 +1,6 @@
 /** Seats floor-owned glass between the rails of a recessed fold bay. */
 
+import { radialNormal, type WallFrame } from './brutalist-frame.ts';
 import { patch, WALL } from './brutalist-patch.ts';
 import type { BrutalistWriter, SurfacePoint } from './brutalist-writer.ts';
 import type { FoldSite, FoldWall } from './fold-wall.ts';
@@ -32,19 +33,26 @@ export function foldPane(site: FoldSite, wall: FoldWall, span: Span, arcade: boo
 		low: lowerLeft.point.y - frame.origin.y + sill,
 		high: upperLeft.point.y - frame.origin.y - sill
 	};
-	const { origin, normal } = frame;
-	const inset = ({ point }: SurfacePoint) =>
-		(origin.x - point.x) * normal.x + (origin.z - point.z) * normal.z;
-	const recess = span.reduce((max, [left, right]) => Math.max(max, inset(left), inset(right)), 0);
+	const recess = span
+		.flat()
+		.reduce((most, station) => Math.max(most, chartDepth(frame, station)), 0);
 	const depth = recess + Math.min(0.28, frame.clearance * 0.065);
 	const occlusion = cavity((rect.right - rect.left) * 0.4, depth);
 	const rim = arcade
 		? archSeat(frame, rect, depth, occlusion)
 		: rectangle(frame, rect, depth, occlusion);
 	paneReturns(site.streams.opaque, span, rim);
-	if (arcade) patch(site.streams.glass, rim, [], frame.normal, glass);
+	const facing = radialNormal(frame, (rect.left + rect.right) / 2);
+	if (arcade) patch(site.streams.glass, rim, [], facing, glass);
 	else glaze({ frame, streams: site.streams, plan: site, lod: 1, glass }, rect, depth, occlusion);
 	return true;
+}
+
+/** Depth of a station behind the wall plane or behind the circle of a drum. */
+function chartDepth({ origin, normal, circle }: WallFrame, { point }: SurfacePoint): number {
+	if (circle)
+		return circle.radius - Math.hypot(point.x - circle.center.x, point.z - circle.center.z);
+	return (origin.x - point.x) * normal.x + (origin.z - point.z) * normal.z;
 }
 
 function paneReturns(opaque: BrutalistWriter, span: Span, rim: readonly SurfacePoint[]): void {

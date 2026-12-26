@@ -1,0 +1,121 @@
+/** Folds the walls into vertical wells whose depths follow a number-theoretic diffuser sequence. */
+
+import type { FacadeLod, FacadeMesh } from '../../facade/facade-types.ts';
+import type { FoldBounds } from '../brutalist-frame.ts';
+import type { BrutalistTier, TierDesign } from '../brutalist-tier.ts';
+import type { DrumFrame } from '../drum-shell.ts';
+import { buildFold } from '../fold-body.ts';
+import type { FoldProfile } from '../fold-fit.ts';
+import { soffitCrown } from '../fold-roof.ts';
+import type { FoldStation } from '../fold-wall.ts';
+import { fitPrime, residueWells } from './residue-wells.ts';
+
+const CHAMFER = 0.075;
+/** Largest well depth as a share of the bay. */
+const BAY_DEPTH = 0.3;
+/** Pier width of a bay as a share of its span, before the authored solid share applies. */
+const PIER = 0.3;
+/** Wells at least this deep, as a share of the deepest one, carry storey windows. */
+const GLAZED = 0.8;
+/** Share of the depth that a full gradient takes away at one end of the wall. */
+const TAPER = 0.5;
+
+/** One bay of wells: the depth share of every slot and the metric layout around it. */
+interface WellBay {
+	readonly wells: readonly number[];
+	/** First well edge and well width in meters. */
+	readonly start: number;
+	readonly width: number;
+	/** Chamfer width in meters, and the same length as a share of the well depth. */
+	readonly chamfer: number;
+	readonly bevel: number;
+}
+
+/** Builds residue wells on straight walls or around a drum; `pattern: 'root'` takes primitive roots. */
+export function buildAcoustic(
+	tier: BrutalistTier,
+	design: TierDesign,
+	lod: FacadeLod,
+	drum?: DrumFrame
+): FacadeMesh {
+	return buildFold(tier, design, lod, (bounds) => acousticProfile(bounds, design, lod), drum);
+}
+
+function acousticProfile(bounds: FoldBounds, design: TierDesign, lod: FacadeLod): FoldProfile {
+	return {
+		bays: (width, limit) => Math.max(1, Math.min(limit, Math.round(width / design.bay))),
+		stations: (pitch, index, count) => {
+			const bay = wellBay(pitch, index, count, design);
+			return lod === 2 ? distantStations(bay) : wellStations(bay, lod === 0);
+		},
+		depth: ({ fold }, { frame, pitch, reach = Infinity }, y) =>
+			fold *
+			Math.min(wellDepth(pitch, design), frame.clearance * 0.29, reach) *
+			taper(y / bounds.height, design.gradient),
+		planar: true,
+		coarse: [],
+		roof: (site, body) => soffitCrown(site, body, bounds, design)
+	};
+}
+
+function wellDepth(pitch: number, { depth }: TierDesign): number {
+	return Math.min(depth, pitch * BAY_DEPTH);
+}
+
+/** Positive gradients calm the wall toward the crown, negative ones toward the ground. */
+function taper(rise: number, gradient: number): number {
+	return 1 - TAPER * Math.abs(gradient) * (gradient > 0 ? rise : 1 - rise);
+}
+
+/** Fits the period between two half piers; piers at the wall ends clear the wells around the corner. */
+function wellBay(pitch: number, index: number, count: number, design: TierDesign): WellBay {
+	const depth = wellDepth(pitch, design);
+	const pier = pitch * PIER * design.solid;
+	const wells = residueWells(fitPrime(pitch - pier), design.pattern === 'root');
+	const corner = Math.max(pier / 2, Math.min(depth + 0.2, pitch * (count === 1 ? 0.2 : 0.34)));
+	const start = index === 0 ? corner : pier / 2;
+	const end = pitch - (index === count - 1 ? corner : pier / 2);
+	const width = (end - start) / (wells.length - 1);
+	const chamfer = Math.min(CHAMFER, width * 0.2);
+	return { wells, start, width, chamfer, bevel: chamfer / depth };
+}
+
+/** Steps from well to well with paired stations, which stand on the same plumb line. */
+function wellStations(bay: WellBay, chamfered: boolean): FoldStation[] {
+	const { wells, start, width, chamfer, bevel } = bay;
+	return wells.flatMap((from, i) => {
+		const to = wells[i + 1] ?? 0;
+		if (from === to) return [];
+		const u = start + i * width;
+		const opening = to >= GLAZED;
+		if (!chamfered)
+			return [
+				{ u, fold: from },
+				{ u, fold: to, opening }
+			];
+		// The chamfer always breaks the shallower edge, the only convex one of a step.
+		const edge = Math.min(from, to) + Math.min(bevel, Math.abs(to - from) * 0.4);
+		if (to > from)
+			return [
+				{ u: u - chamfer, fold: from, arris: true },
+				{ u, fold: edge },
+				{ u, fold: to, opening }
+			];
+		return [
+			{ u, fold: from },
+			{ u, fold: edge, arris: true },
+			{ u: u + chamfer, fold: to, opening }
+		];
+	});
+}
+
+/** Joins the deepest wells into one splayed recess per bay. */
+function distantStations({ wells, start, width }: WellBay): FoldStation[] {
+	const deep = wells.map((_, i) => i).filter((i) => wells[i] >= GLAZED);
+	return [
+		{ u: start, fold: 0 },
+		{ u: start + (deep[0] - 1) * width, fold: 1, opening: true },
+		{ u: start + deep[deep.length - 1] * width, fold: 1 },
+		{ u: start + (wells.length - 1) * width, fold: 0 }
+	];
+}

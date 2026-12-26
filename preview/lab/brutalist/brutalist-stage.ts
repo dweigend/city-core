@@ -37,7 +37,11 @@ const sunAzimuth = {
 	hypar: -60,
 	continua: -47,
 	overhang: -33,
-	isostatic: -33
+	isostatic: -33,
+	cobogo: -38,
+	fabric: -52,
+	acoustic: -47,
+	origami: -55
 };
 
 /** Applies the light direction authored for the active architectural system. */

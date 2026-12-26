@@ -1,4 +1,4 @@
-/** Public headless grammar for six cast-concrete facade systems on any Envelope volume. */
+/** Public headless grammar for ten cast-concrete facade systems on any Envelope volume. */
 
 import type { Envelope } from '../../envelope/envelope.ts';
 import type { EnvelopeAttributes } from '../../envelope/envelope-scope.ts';

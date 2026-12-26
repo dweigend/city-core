@@ -70,10 +70,11 @@ export function courseBudget(
 	lod: FacadeLod,
 	{ cores, limits: [vertices, triangles] }: { readonly cores: number; readonly limits: MeshLimits },
 	edges: number,
-	crown = 5
+	crown = 5,
+	planar = lod === 2
 ): number {
-	// Distant courses are mostly planar quads, with a margin for split transitions.
-	const vertexCells = (vertices - 4 * edges - 44 * cores) / (lod === 2 ? 4.25 : 6);
+	// Distant and flat-faceted courses are mostly quads, with a margin for split transitions.
+	const vertexCells = (vertices - 4 * edges - 44 * cores) / (planar ? 4.25 : 6);
 	const triangleCells = (triangles - 4 * edges - 22 * cores) / 2;
 	return Math.floor(Math.min(vertexCells, triangleCells)) - crown * edges;
 }

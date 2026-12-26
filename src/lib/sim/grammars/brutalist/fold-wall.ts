@@ -23,6 +23,8 @@ export interface FoldWall {
 	readonly stations: readonly FoldStation[];
 	readonly pitch: number;
 	readonly glass: SurfaceStyle;
+	/** Depth in meters at which a full fold would meet the voids around a corner. */
+	readonly reach?: number;
 }
 
 /** A level course, optionally set back from the wall ring or raised along the parapet. */

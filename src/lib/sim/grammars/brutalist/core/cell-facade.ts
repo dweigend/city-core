@@ -25,8 +25,12 @@ const MAX_DISTANT_SECTORS = 32;
 /** Law of one perforated system. */
 export interface CellFacade {
 	readonly pattern: WallPattern;
+	/** The same law with fewer, larger cells, tried in order while the mesh budget is exceeded. */
+	readonly coarser?: readonly WallPattern[];
 	/** Selects apertures that end in a concrete back instead of glass; by default none. */
 	readonly blind?: (hole: readonly Vector2[], chart: PatternChart) => boolean;
+	/** Mullion spacing in meters; `Infinity` leaves the panes undivided. */
+	readonly mullion?: number;
 }
 
 /** One planar part of a wall: the whole straight wall, or one chord of a drum. */
@@ -47,10 +51,20 @@ export function buildCellFacade(
 	const frames = drum ? [drum] : wallFrames(tier);
 	const bounds = foldBounds(tier, design);
 	const walls = frames.map((frame) => cellWall(frame, design.bay, tier.seed, lod));
-	const facets = walls.flatMap((_, i) => wallFacets(walls, i, bounds, design, law, tier.seed, lod));
 	const bays = walls.reduce((sum, wall) => sum + bayCount(wall), 0);
-	const shell = { facets: facets.length, bays };
-	const { plans, vertices } = fitApertures(facets, bounds, shell, design.limits, lod);
+	const plan = (pattern: WallPattern, strict: boolean) => {
+		const rule = { ...law, pattern };
+		const facets = walls.flatMap((_, i) =>
+			wallFacets(walls, i, bounds, design, rule, tier.seed, lod)
+		);
+		const shell = { facets: facets.length, bays };
+		return fitApertures(facets, bounds, shell, design.limits, lod, strict);
+	};
+	const patterns = [law.pattern, ...(law.coarser ?? [])];
+	let fitted = plan(patterns[0], patterns.length > 1);
+	for (let i = 1; i < patterns.length && !fitted.complete; i++)
+		fitted = plan(patterns[i], i < patterns.length - 1);
+	const { plans, vertices } = fitted;
 	const site = foldSite(tier, walls, Math.ceil(vertices * 0.75), Math.ceil(vertices * 0.25));
 	const foot = foldRing(site, { y: bounds.base });
 	const top = foldRing(site, { y: bounds.head });
@@ -87,7 +101,7 @@ function wallFacets(
 	wall: number,
 	{ base, head, floor, datum }: FoldBounds,
 	design: TierDesign,
-	{ pattern, blind }: CellFacade,
+	{ pattern, blind, mullion }: CellFacade,
 	seed: number,
 	lod: FacadeLod
 ): Facet[] {
@@ -124,7 +138,7 @@ function wallFacets(
 		const holes = rings
 			.map((ring) => clippedHole(ring, field))
 			.filter((hole) => hole !== undefined);
-		return { wall, index, depth, holes, blind: (hole) => blind?.(hole, chart) ?? false };
+		return { wall, index, depth, holes, mullion, blind: (hole) => blind?.(hole, chart) ?? false };
 	});
 }
 

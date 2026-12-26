@@ -1,6 +1,6 @@
 # Brutalist
 
-`grammars.brutalist` builds six cast-concrete designs on any Envelope volume, from boxes and angled courts to setback towers, drums, pyramids and spheres. Geometry is derived headlessly from an Envelope's authored volume, floor height, design and seed. The same grammar works on a single Envelope and on prototypes in an EnvelopeSet.
+`grammars.brutalist` builds ten cast-concrete designs on any Envelope volume, from boxes and angled courts to setback towers, drums, pyramids and spheres. Geometry is derived headlessly from an Envelope's authored volume, floor height, design and seed. The same grammar works on a single Envelope and on prototypes in an EnvelopeSet.
 
 ## Usage
 
@@ -32,18 +32,22 @@ if (library instanceof Envelope) {
 
 ## Systems and presets
 
-The six reference presets select their namesake system and store a full design. All preset keys can be passed directly to `resolve()`.
+The ten reference presets select their namesake system and store a full design. All preset keys can be passed directly to `resolve()`.
 
-| Preset      | System                                                              | Built-in design                                      |
-| ----------- | ------------------------------------------------------------------- | ---------------------------------------------------- |
-| `monolith`  | Carved walls with deep chamfered apertures and a corner cut         | Battered plinth, smooth concrete, one roof core      |
-| `pleat`     | Vertical concrete ridges with curved valleys and a folded crown     | Arcade base, hammered concrete, six-storey order     |
-| `hypar`     | Mirrored doubly ruled panels, leaning supports and a zigzag parapet | Piers, board-marked concrete, wide bays              |
-| `continua`  | A nodal-field concrete curtain with recessed floor glazing          | Piers, cool smooth concrete, two-storey order        |
-| `overhang`  | Cantilevered courses with recessed terrace ribbons and cast coffers | Piers, board-marked concrete, one-storey order       |
-| `isostatic` | Two principal stress-line families form a perforated concrete shell | Arcade base, board-marked concrete, two-storey order |
+| Preset      | System                                                               | Built-in design                                      |
+| ----------- | -------------------------------------------------------------------- | ---------------------------------------------------- |
+| `monolith`  | Carved walls with deep chamfered apertures and a corner cut          | Battered plinth, smooth concrete, one roof core      |
+| `pleat`     | Vertical concrete ridges with curved valleys and a folded crown      | Arcade base, hammered concrete, six-storey order     |
+| `hypar`     | Mirrored doubly ruled panels, leaning supports and a zigzag parapet  | Piers, board-marked concrete, wide bays              |
+| `continua`  | A nodal-field concrete curtain with recessed floor glazing           | Piers, cool smooth concrete, two-storey order        |
+| `overhang`  | Cantilevered courses with recessed terrace ribbons and cast coffers  | Piers, board-marked concrete, one-storey order       |
+| `isostatic` | Two principal stress-line families form a perforated concrete shell  | Arcade base, board-marked concrete, two-storey order |
+| `cobogo`    | One cassette repeated two by two per bay and storey as a deep screen | Piers, smooth concrete, one-storey order             |
+| `fabric`    | Hydrostatic formwork pillows between tied storey windows             | Piers, woven formwork finish, one-storey order       |
+| `acoustic`  | Vertical wells whose depths follow a Schroeder diffuser sequence     | Piers, board-marked concrete, two-storey order       |
+| `origami`   | Upright Miura-ori with creases that zigzag at half storeys           | Piers, smooth concrete, one-storey order             |
 
-Three named studies per system vary its proportions, base, finish and glazing:
+Three named studies of each of the first six systems vary its proportions, base, finish and glazing:
 
 | System      | Studies                                                 |
 | ----------- | ------------------------------------------------------- |
@@ -56,7 +60,16 @@ Three named studies per system vary its proportions, base, finish and glazing:
 
 `lerp(a, b, t)` blends two complete designs. It clamps `t` to [0, 1], rounds `order`, `cores` and `cut`, and switches the menu parameters at `t = 0.5`. A non-finite `t` throws `RangeError`. `sample(seed)` returns the same design for the same unsigned 32-bit integer: a blend of two presets of one system with the surface of any preset. Adding or reordering presets changes what a seed returns, so store the sampled design rather than its seed.
 
-On drums, Monolith, Pleat, Hypar and Overhang use their corresponding circumferential relief and glazing profiles. Continua and Isostatic build their curtain and rib fields on the periodic chart. On tapered tiers each system keeps its signature: sparse deep slots (Monolith), continuous vertical ribs (Pleat), alternating ruled bays (Hypar), octagonal openings (Continua), projecting floor trays (Overhang) and triangulated bracing (Isostatic).
+On drums, Monolith, Pleat, Hypar and Overhang use their corresponding circumferential relief and glazing profiles. Continua, Isostatic and Cobogo build their curtain, rib and cassette fields on the periodic chart, and Fabric and Acoustic wrap their straight-wall relief around it. Origami buckles a drum into Yoshimura rings: inscribed polygons, alternately turned by half a pitch, whose downward-facing triangles hold the windows. On tapered tiers each system keeps its signature: sparse deep slots (Monolith), continuous vertical ribs (Pleat), alternating ruled bays (Hypar), octagonal openings (Continua), projecting floor trays (Overhang), triangulated bracing (Isostatic and Origami), square cassettes (Cobogo), octagonal pillow mouths (Fabric) and narrow slots (Acoustic).
+
+### Laws of the newer systems
+
+- **Cobogo:** `solid` insets the cassette until its open share is `1 - solid`. `pattern` selects a rectangle (`auto`), an octagon (`funnel`) or a storey-high stadium (`capsule`). `cut: 0` closes every cassette with a blind concrete back. Distant or very large walls join neighboring cassettes instead of dropping some.
+- **Fabric:** the pillow section is `y (H - y)(2H - y)` with its belly at 0.423 H, multiplied by `4x (1 - x)` across. The belly touches the wall plane and the ties lie at `depth`. `order` sets the pillow height, `solid` the width of the window slots.
+- **Acoustic:** well `n` has the depth `depth · s / max(s)` with `s = n² mod p`, or the powers of the smallest primitive root for `pattern: 'root'`. `p` is the largest of 5, 7 and 11 whose wells are at least 0.45 m wide in a regular bay. The deepest wells carry the windows; `gradient` calms the relief toward the crown or the ground.
+- **Origami:** crease rows follow half storeys of the `order`. Odd rows move along the wall by `0.35 · bay / 2 · |gradient|`, and the sign of `gradient` mirrors the lean. Flat valley strips keep the glass plumb. On drums, `depth` sets the number of polygon sides and `gradient` has no effect.
+
+A `pattern` that a system does not know builds its `auto` law.
 
 ## Parameters
 
@@ -64,7 +77,7 @@ Layout and geometry edits rebuild the affected facade mesh. Uniform edits update
 
 | Parameter  | Type or range                       | Default    | Cadence (A8) | Meaning                                                      |
 | ---------- | ----------------------------------- | ---------- | ------------ | ------------------------------------------------------------ |
-| `system`   | One of the six systems              | `monolith` | layout       | Architectural system                                         |
+| `system`   | One of the ten systems              | `monolith` | layout       | Architectural system                                         |
 | `bay`      | [3.2, 9.6] m                        | 3.6        | layout       | Target bay span                                              |
 | `order`    | Integer [1, 6]                      | 1          | layout       | Giant-order height in storeys                                |
 | `depth`    | [0.4, 2.4] m                        | 1.85       | geometry     | Nominal reveal depth                                         |
@@ -73,10 +86,10 @@ Layout and geometry edits rebuild the affected facade mesh. Uniform edits update
 | `base`     | `battered`, `piers`, `arcade`       | `battered` | layout       | Ground-storey construction                                   |
 | `crown`    | [1.2, 6] m                          | 1.2        | layout       | Crown height                                                 |
 | `cores`    | Integer 0, 1 or 2                   | 1          | layout       | Number of windowless roof cores                              |
-| `cut`      | Integer [0, 3]                      | 1          | layout       | Architectural cuts; the six systems read any count as on     |
-| `latitude` | [−60, 60]°                          | 52         | geometry     | Site latitude; no effect on the six systems                  |
-| `azimuth`  | [0, 360]°                           | 0          | geometry     | Lot rotation against the site; no effect on the six systems  |
-| `pattern`  | `auto`, `root`, `funnel`, `capsule` | `auto`     | layout       | Aperture pattern; the six systems always build their own law |
+| `cut`      | Integer [0, 3]                      | 1          | layout       | Architectural cuts; Cobogo is blind at 0; others read on/off |
+| `latitude` | [−60, 60]°                          | 52         | geometry     | Site latitude; no effect yet                                 |
+| `azimuth`  | [0, 360]°                           | 0          | geometry     | Lot rotation against the site; no effect yet                 |
+| `pattern`  | `auto`, `root`, `funnel`, `capsule` | `auto`     | layout       | Aperture pattern of Cobogo and Acoustic; others ignore it    |
 | `finish`   | One of six finishes, below          | `smooth`   | uniform      | Cast-concrete texture                                        |
 | `tone`     | [0, 1]                              | 0.35       | uniform      | Concrete tint from cool gray to warm buff                    |
 | `glow`     | [0, 0.3]                            | 0.1        | uniform      | Fraction of lit storeys, or mixed rooms                      |
@@ -88,7 +101,7 @@ Fractional values for `order`, `cores` and `cut` throw `RangeError`. Monolith's 
 
 ## Volumes and rendering
 
-Every Envelope volume builds in all six systems at every LOD. The one limit is the LOD 2 budget, which a non-circular ring exceeds at about 400 walls; `build()` then throws `RangeError`.
+Every Envelope volume builds in all ten systems at every LOD. The one limit is the LOD 2 budget, which a non-circular ring exceeds at about 400 walls; `build()` then throws `RangeError`.
 
 | Volume                                      | Result                                                                                                           |
 | ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
@@ -107,61 +120,75 @@ Every Envelope volume builds in all six systems at every LOD. The one limit is t
 
 ## Module map
 
-| File                        | Responsibility                                                          |
-| --------------------------- | ----------------------------------------------------------------------- |
-| `index.ts`                  | Public grammar and input types                                          |
-| `brutalist-grammar.ts`      | Public plans, parameter extraction, geometry keys and build entry point |
-| `brutalist-params.ts`       | Authored design types and units                                         |
-| `brutalist-schema.ts`       | Parameter descriptions, A8 cadences, validation and interpolation       |
-| `brutalist-presets.ts`      | Six reference plates and the frozen preset table                        |
-| `brutalist-studies.ts`      | Three named designs per system                                          |
-| `brutalist-sample.ts`       | Deterministic design sampling                                           |
-| `brutalist-build.ts`        | System dispatch per tier, LOD fallback and stream merging               |
-| `brutalist-tier.ts`         | Tier contacts, ground and crown rules, budget shares                    |
-| `brutalist-frame.ts`        | Straight or circular metric charts, party planes and floor bounds       |
-| `brutalist-ring.ts`         | Wall charts of a ring, corner mitres and clearances                     |
-| `brutalist-profile.ts`      | Tapered, conical and spherical tiers; plain shells for oversized ones   |
-| `profile-rows.ts`           | Floor-aligned courses of a tapered tier                                 |
-| `profile-sections.ts`       | Mitred horizontal sections with ribs and ruled bays                     |
-| `profile-cells.ts`          | Apertures of each system on sloped cells                                |
-| `brutalist-patch.ts`        | Planar triangulation preserving opening and course seams                |
-| `brutalist-writer.ts`       | Indexed stream writer and geometry limits                               |
-| `monolith.ts`               | Assembly of the three Monolith relief profiles                          |
-| `monolith-layout.ts`        | Proportioned apertures, base and corner-room layout                     |
-| `monolith-walls.ts`         | Ground courses, perforated walls and perimeter stations                 |
-| `monolith-reveal.ts`        | Chamfers, concrete reveals and floor glazing                            |
-| `monolith-corner.ts`        | Connected two-face corner opening                                       |
-| `monolith-roof.ts`          | Parapet, roof deck and integrated core openings                         |
-| `core-footprint.ts`         | Placement of service cores inside any roof outline                      |
-| `pleat.ts`                  | Pleated ridges, curved valleys and hollow crown                         |
-| `hypar.ts`                  | Mirrored ruled fields, piers and zigzag parapet                         |
-| `fold-body.ts`              | Fold layout, ground courses, wall assembly and roof connection          |
-| `fold-wall.ts`              | Closed fold profiles, optionally leaning along the wall                 |
-| `fold-pane.ts`              | Recessed storey glass between the rails of a fold bay                   |
-| `fold-roof.ts`              | Ground and crown closure for folded and level shells                    |
-| `continua.ts`               | Nodal-field curtain, floor glazing and supporting shell                 |
-| `continua-field.ts`         | Primitive nodal field and its derivatives                               |
-| `overhang.ts`               | Mitred cantilever shell, terrace ribbons and coffers                    |
-| `overhang-courses.ts`       | Harmonic cantilever profiles and fold budget                            |
-| `isostatic.ts`              | Grounded rib shell and per-LOD perforation detail                       |
-| `isostatic-field.ts`        | Principal-line tracing, offsets and simplification                      |
-| `core/planar-holes.ts`      | Chart clipping and closed apertures between solid ribbons               |
-| `core/aperture-panel.ts`    | Perforated concrete panels with floor-aligned glass or a blind back     |
-| `core/aperture-budget.ts`   | Aperture costs, glazing detail and hole caps per LOD                    |
-| `core/convex-cell.ts`       | Half-plane clip, inset, area and centroid of convex cells               |
-| `core/cell-facade.ts`       | Closed shell of any `WallPattern`, on straight walls and drums          |
-| `core/podium.ts`            | Grounded base storey of cell and step shells                            |
-| `core/step-lattice.ts`      | Bay and storey lattice with the step limit of each bay                  |
-| `core/step-map.ts`          | Inward steps, corner joins, support check and merged rectangles         |
-| `core/step-chart.ts`        | Shared stations of stepped walls and party edges                        |
-| `core/step-fronts.ts`       | Merged fronts and floor-owned windows of a step map                     |
-| `core/step-shell.ts`        | Closed shell of a step map: terraces, soffits, cheeks and crown         |
-| `patterns/pattern-types.ts` | Contract between aperture patterns and the cell facade                  |
-| `drum-shell.ts`             | Periodic chart validation and drum caps                                 |
-| `drum.ts`                   | Circumferential relief and glazing                                      |
+| File                         | Responsibility                                                          |
+| ---------------------------- | ----------------------------------------------------------------------- |
+| `index.ts`                   | Public grammar and input types                                          |
+| `brutalist-grammar.ts`       | Public plans, parameter extraction, geometry keys and build entry point |
+| `brutalist-params.ts`        | Authored design types and units                                         |
+| `brutalist-schema.ts`        | Parameter descriptions, A8 cadences, validation and interpolation       |
+| `brutalist-presets.ts`       | Reference plates and the frozen preset table                            |
+| `brutalist-studies.ts`       | Named designs of the first six systems                                  |
+| `brutalist-sample.ts`        | Deterministic design sampling                                           |
+| `brutalist-build.ts`         | System dispatch per tier, LOD fallback and stream merging               |
+| `brutalist-tier.ts`          | Tier contacts, ground and crown rules, budget shares                    |
+| `brutalist-frame.ts`         | Straight or circular metric charts, party planes and floor bounds       |
+| `brutalist-ring.ts`          | Wall charts of a ring, corner mitres and clearances                     |
+| `brutalist-profile.ts`       | Tapered, conical and spherical tiers; plain shells for oversized ones   |
+| `profile-rows.ts`            | Floor-aligned courses of a tapered tier                                 |
+| `profile-sections.ts`        | Mitred horizontal sections with ribs and ruled bays                     |
+| `profile-cells.ts`           | Apertures of each system on sloped cells                                |
+| `brutalist-patch.ts`         | Planar triangulation preserving opening and course seams                |
+| `brutalist-writer.ts`        | Indexed stream writer and geometry limits                               |
+| `monolith.ts`                | Assembly of the three Monolith relief profiles                          |
+| `monolith-layout.ts`         | Proportioned apertures, base and corner-room layout                     |
+| `monolith-walls.ts`          | Ground courses, perforated walls and perimeter stations                 |
+| `monolith-reveal.ts`         | Chamfers, concrete reveals and floor glazing                            |
+| `monolith-corner.ts`         | Connected two-face corner opening                                       |
+| `monolith-roof.ts`           | Parapet, roof deck and integrated core openings                         |
+| `core-footprint.ts`          | Placement of service cores inside any roof outline                      |
+| `pleat.ts`                   | Pleated ridges, curved valleys and hollow crown                         |
+| `hypar.ts`                   | Mirrored ruled fields, piers and zigzag parapet                         |
+| `fold-body.ts`               | Ground courses, wall assembly and roof connection of fold shells        |
+| `fold-fit.ts`                | Bays, stations and storeys of a fold shell within its mesh budget       |
+| `fold-wall.ts`               | Closed fold profiles, optionally leaning along the wall                 |
+| `fold-pane.ts`               | Recessed storey glass between the rails of a fold bay                   |
+| `fold-roof.ts`               | Ground and crown closure for folded and level shells                    |
+| `continua.ts`                | Nodal-field curtain, floor glazing and supporting shell                 |
+| `continua-field.ts`          | Primitive nodal field and its derivatives                               |
+| `overhang.ts`                | Mitred cantilever shell, terrace ribbons and coffers                    |
+| `overhang-courses.ts`        | Harmonic cantilever profiles and fold budget                            |
+| `isostatic.ts`               | Grounded rib shell and per-LOD perforation detail                       |
+| `isostatic-field.ts`         | Principal-line tracing, offsets and simplification                      |
+| `core/planar-holes.ts`       | Chart clipping and closed apertures between solid ribbons               |
+| `core/aperture-panel.ts`     | Perforated concrete panels with floor-aligned glass or a blind back     |
+| `core/aperture-budget.ts`    | Aperture costs, glazing detail and hole caps per LOD                    |
+| `core/convex-cell.ts`        | Half-plane clip, inset, area and centroid of convex cells               |
+| `core/cell-facade.ts`        | Closed shell of any `WallPattern`, on straight walls and drums          |
+| `core/podium.ts`             | Grounded base storey of cell and step shells                            |
+| `core/step-lattice.ts`       | Bay and storey lattice with the step limit of each bay                  |
+| `core/step-map.ts`           | Inward steps, corner joins, support check and merged rectangles         |
+| `core/step-chart.ts`         | Shared stations of stepped walls and party edges                        |
+| `core/step-fronts.ts`        | Merged fronts and floor-owned windows of a step map                     |
+| `core/step-shell.ts`         | Closed shell of a step map: terraces, soffits, cheeks and crown         |
+| `patterns/pattern-types.ts`  | Contract between aperture patterns and the cell facade                  |
+| `patterns/cassette.ts`       | Cobogo cassettes: rectangle, octagon and stadium                        |
+| `systems/cobogo.ts`          | Cassette screen and its joined modules per LOD                          |
+| `systems/fabric.ts`          | Pillow and slot layout, ties, podium and crown                          |
+| `systems/fabric-membrane.ts` | Closed-form hydrostatic pillow and its slopes                           |
+| `systems/fabric-rows.ts`     | Pillow, window and sample rows within the mesh budget                   |
+| `systems/fabric-wall.ts`     | Smooth pillow grids with analytic normals and window slots              |
+| `systems/acoustic.ts`        | Chamfered diffuser wells and their windows                              |
+| `systems/residue-wells.ts`   | Quadratic residue and primitive root depth sequences                    |
+| `systems/origami.ts`         | Miura-ori walls with flat valley strips                                 |
+| `systems/origami-drum.ts`    | Yoshimura rings of an inscribed polygon                                 |
+| `systems/origami-facet.ts`   | Floor-aligned window in one leaning triangle                            |
+| `drum-shell.ts`              | Periodic chart validation and drum caps                                 |
+| `drum.ts`                    | Circumferential relief and glazing                                      |
 
 ## Sources
 
 - `continua-field.ts` ports the primitive nodal field from Gandy et al. through `city-reference/surface-sample-primitive-nodal-field.ts`. [Gandy et al.](https://doi.org/10.1016/S0009-2614(00)01418-4)
 - `isostatic-field.ts` uses Airy stress and isostatic line tracing from the continuum mechanics references. [Continuum Mechanics for Engineers, §7.6.1](https://ocw.camins.upc.edu/repositori/ocw/materials/250952/2025/Continuum_Mechanics_for_Engineers_Second_Edition.pdf#page=368), [Applied Mechanics of Solids, §5.2](https://solidmechanics.org/Text/Chapter5_2/Chapter5_2.htm)
 - `isostatic-field.ts` also adapts Vladimir Agafonkin's Simplify.js under BSD-2-Clause. [Simplify.js source](https://github.com/mourner/simplify-js/blob/master/simplify.js)
+- `systems/residue-wells.ts` adapts `city-reference/surface-residue-diffuser.ts` after Schroeder. [Schroeder 1979](https://doi.org/10.1121/1.382601), [Schroeder 1980](https://doi.org/10.1063/1.2913787)
+- `systems/origami.ts` adapts `city-reference/geometry-fold-miura-ori.ts` after Schenk and Guest. [Schenk and Guest 2013](https://doi.org/10.1073/pnas.1217998110)

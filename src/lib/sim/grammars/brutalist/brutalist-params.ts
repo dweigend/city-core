@@ -1,13 +1,17 @@
 /** Authored architectural parameters of the Brutalist facade grammar. */
 
-/** The six governing architectural systems, in menu order. */
+/** The governing architectural systems, in menu order. */
 export const BRUTALIST_SYSTEMS = Object.freeze([
 	'monolith',
 	'pleat',
 	'hypar',
 	'continua',
 	'overhang',
-	'isostatic'
+	'isostatic',
+	'cobogo',
+	'fabric',
+	'acoustic',
+	'origami'
 ] as const);
 
 /** Aperture patterns, in menu order; `auto` is the system's own law. */

@@ -40,7 +40,11 @@ const APERTURES: Readonly<Record<TierDesign['system'], Aperture>> = {
 	hypar: { shape: 'rectangle', across: 0.74, up: 0.84, depth: 0.5 },
 	continua: { shape: 'octagon', across: 0.86, up: 0.92, depth: 0.65 },
 	overhang: { shape: 'rectangle', across: 0.92, up: 0.92, depth: 0.2 },
-	isostatic: { shape: 'triangles', across: 0.76, up: 0.76, depth: 0.55 }
+	isostatic: { shape: 'triangles', across: 0.76, up: 0.76, depth: 0.55 },
+	cobogo: { shape: 'rectangle', across: 0.68, up: 0.68, depth: 1 },
+	fabric: { shape: 'octagon', across: 0.8, up: 0.86, depth: 0.7 },
+	acoustic: { shape: 'rectangle', across: 0.44, up: 0.92, depth: 1 },
+	origami: { shape: 'triangles', across: 0.66, up: 0.66, depth: 0.8 }
 };
 const MIN_CELL = 0.7;
 const MIN_REVEAL = 0.12;

@@ -5,7 +5,12 @@ import { type FoldBounds, roundedPartyPlanes } from './brutalist-frame.ts';
 import { ARRIS, DOWN, PLINTH, patch, WALL } from './brutalist-patch.ts';
 import { ringClearance } from './brutalist-ring.ts';
 import { type BrutalistTier, hasRecessedFoot, type TierDesign } from './brutalist-tier.ts';
-import { brutalistStreams, finishBrutalist, type SurfaceStyle } from './brutalist-writer.ts';
+import {
+	brutalistStreams,
+	finishBrutalist,
+	type SurfacePoint,
+	type SurfaceStyle
+} from './brutalist-writer.ts';
 import { type DrumFrame, drumCaps } from './drum-shell.ts';
 import {
 	type FoldCourse,
@@ -134,6 +139,44 @@ export function closeCurtain(
 		patch(site.streams.opaque, outline(ground.flat()), [], DOWN, PLINTH);
 		levelCrown(site, top, bounds, 0, [4.65, 3.4].slice(0, cores), covered);
 	}
+}
+
+/** Largest height in meters of the soffit that closes the recesses below the crown. */
+const SOFFIT_RISE = 0.3;
+
+/** Returns every recess of a relief to the wall plane, below the crown. */
+export function soffitRing(site: FoldSite, body: FoldRing, { head, height }: FoldBounds): FoldRing {
+	const y = head + Math.min(SOFFIT_RISE, (height - head) * 0.25);
+	const rim = foldRing(site, { y });
+	foldBand(site, [body, rim]);
+	return rim;
+}
+
+/** Closes a relief on straight walls with its soffit, a level crown and the roof cores. */
+export function soffitCrown(
+	site: FoldSite,
+	body: FoldRing,
+	bounds: FoldBounds,
+	{ cores, covered }: TierDesign
+): void {
+	const heights = [4.1, 3.2].slice(0, cores).map((rise) => Math.min(rise, bounds.height * 0.5));
+	levelCrown(site, soffitRing(site, body, bounds), bounds, 0, heights, covered);
+}
+
+/** Closes the ground, soffit and crown of a relief around a drum. */
+export function soffitDrum(
+	site: FoldSite,
+	bounds: FoldBounds,
+	[ground]: FoldRing,
+	body: FoldRing,
+	design: TierDesign,
+	drum: DrumFrame
+): void {
+	const [rim] = soffitRing(site, body, bounds);
+	// Fins stand on paired stations, which meet on the circle.
+	const single = (row: readonly SurfacePoint[]) =>
+		row.filter(({ point }, i) => i === 0 || !point.equals(row[i - 1].point));
+	drumCaps(site.streams.opaque, drum, bounds, single(ground), single(rim), 0, design);
 }
 
 /** Scales the center crease for a distant perforated curtain silhouette. */

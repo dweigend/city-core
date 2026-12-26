@@ -58,14 +58,8 @@ test('every preset keeps its drum and attached walls within the three mesh budge
 	}
 });
 
-test('extended volumes build closed shells within budget and party planes in every system', () => {
-	for (const volume of extended) {
-		for (const system of brutalist.parameters.system.options) {
-			const preset = brutalist.presets[system as keyof typeof brutalist.presets];
-			checkVolume(volume, preset, true);
-		}
-	}
-});
+// Ten systems on eleven volumes need more than the default limit of 5 s.
+test('extended volumes stay closed, within budget and behind party planes', checkExtended, 40_000);
 
 test('a saved isostatic facade restores byte-identical inputs and mesh buffers', () => {
 	const scene = new CityScene({ seed: 387 });
@@ -123,6 +117,15 @@ test('fractional integer controls and party-wall drums are rejected', () => {
 	const attached = new Envelope({ volume: { ring, topY, bottomY, edgeRoles }, ...plan });
 	expect(() => brutalist.build(attached)).toThrow(/drum cannot have a party wall/);
 });
+
+function checkExtended(): void {
+	for (const volume of extended) {
+		for (const system of brutalist.parameters.system.options) {
+			const preset = brutalist.presets[system as keyof typeof brutalist.presets];
+			checkVolume(volume, preset, true);
+		}
+	}
+}
 
 function checkVolume(
 	volume: VolumeInput,

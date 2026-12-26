@@ -14,6 +14,11 @@ import { buildIsostatic } from './isostatic.ts';
 import { buildMonolith } from './monolith.ts';
 import { buildOverhang } from './overhang.ts';
 import { buildPleat } from './pleat.ts';
+import { buildAcoustic } from './systems/acoustic.ts';
+import { buildCobogo } from './systems/cobogo.ts';
+import { buildFabric } from './systems/fabric.ts';
+import { buildOrigami } from './systems/origami.ts';
+import { buildOrigamiDrum } from './systems/origami-drum.ts';
 
 /** Builds closed concrete tiers at the requested detail within one combined budget. */
 export function buildBrutalist(
@@ -44,18 +49,35 @@ function buildTier({ tier, design }: TierPlan, lod: FacadeLod): FacadeMesh {
 
 function buildSystem(tier: BrutalistTier, design: TierDesign, lod: FacadeLod): FacadeMesh {
 	const drum = drumFrame(tier);
-	if (design.system === 'isostatic') return buildIsostatic(tier, design, lod, drum);
-	if (design.system === 'continua') return buildContinua(tier, design, lod, drum);
-	if (drum) return buildDrum(tier, drum, design, lod);
 	switch (design.system) {
-		case 'monolith':
-			return buildMonolith(tier, design, lod);
+		case 'isostatic':
+			return buildIsostatic(tier, design, lod, drum);
+		case 'continua':
+			return buildContinua(tier, design, lod, drum);
+		case 'cobogo':
+			return buildCobogo(tier, design, lod, drum);
+		case 'fabric':
+			return buildFabric(tier, design, lod, drum);
+		case 'acoustic':
+			return buildAcoustic(tier, design, lod, drum);
+		case 'origami':
+			return drum ? buildOrigamiDrum(tier, drum, design, lod) : buildOrigami(tier, design, lod);
+		default:
+			return drum ? buildDrum(tier, drum, design, lod) : buildWalls(tier, design, lod);
+	}
+}
+
+/** Builds the straight-walled systems that share the circumferential profiles of `buildDrum`. */
+function buildWalls(tier: BrutalistTier, design: TierDesign, lod: FacadeLod): FacadeMesh {
+	switch (design.system) {
 		case 'pleat':
 			return buildPleat(tier, design, lod);
 		case 'hypar':
 			return buildHypar(tier, design, lod);
 		case 'overhang':
 			return buildOverhang(tier, design, lod);
+		default:
+			return buildMonolith(tier, design, lod);
 	}
 }
 

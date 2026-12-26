@@ -33,6 +33,8 @@ export interface ApertureField {
 	readonly depth: number;
 	/** Whether a hole ends in a concrete back instead of glass. */
 	readonly blind: (hole: readonly Vector2[]) => boolean;
+	/** Mullion spacing in meters; `Infinity` leaves the panes undivided. */
+	readonly mullion?: number;
 }
 
 /** Panes planned for the holes that fit the budget. */
@@ -59,19 +61,35 @@ export function apertureCost(
 	};
 }
 
-/** Plans panes at the richest glazing that fits, dropping the smallest holes before any module changes. */
+/** Fields with their planned panes and the vertex estimate of the whole shell. */
+export interface FittedApertures<Field> {
+	readonly plans: readonly (Field & FittedField)[];
+	readonly vertices: number;
+	/** Whether every hole kept the full detail of its LOD. */
+	readonly complete: boolean;
+}
+
+/**
+ * Plans panes at the richest glazing that fits, dropping the smallest holes before any module changes.
+ * With `strict` it only tries fits that keep every hole at full detail.
+ */
 export function fitApertures<Field extends ApertureField>(
 	fields: readonly Field[],
 	{ floor, datum }: FoldBounds,
 	shell: { readonly facets: number; readonly bays: number },
 	[vertexCap, triangleCap]: MeshLimits,
-	lod: FacadeLod
-): { plans: (Field & FittedField)[]; vertices: number } {
+	lod: FacadeLod,
+	strict = false
+): FittedApertures<Field> {
+	const count = fields.reduce((sum, { holes }) => sum + holes.length, 0);
 	const ground = shell.bays * GROUND_BAY[lod];
-	let fitted: { plans: (Field & FittedField)[]; vertices: number } = { plans: [], vertices: 0 };
+	let fitted: FittedApertures<Field> = { plans: [], vertices: 0, complete: false };
 	for (const [detail, stride, cap] of FITS[lod]) {
+		const full = detail === lod && count <= cap;
+		if (strict && !full) continue;
 		const plans = largestHoles(fields, cap).map((field) => {
-			const grid = { depth: field.depth, detail, floor, datum, stride };
+			const { depth, mullion } = field;
+			const grid = { depth, mullion, detail, floor, datum, stride };
 			const panes = field.holes.map((hole) =>
 				aperturePane(hole, { ...grid, blind: field.blind(hole) })
 			);
@@ -81,8 +99,9 @@ export function fitApertures<Field extends ApertureField>(
 		const cost = apertureCost(panes, lod > 0);
 		const vertices = 200 + 38 * shell.facets + ground + cost.vertices;
 		const triangles = 180 + 23 * shell.facets + ground + cost.triangles;
-		fitted = { plans, vertices };
-		if (vertices <= vertexCap && triangles <= triangleCap) break;
+		const fits = vertices <= vertexCap && triangles <= triangleCap;
+		fitted = { plans, vertices, complete: fits && full };
+		if (fits) break;
 	}
 	return fitted;
 }

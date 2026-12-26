@@ -54,7 +54,7 @@ export interface GlazingGrid {
 	readonly datum: number;
 	/** Storeys and mullion bays per glazing cut. */
 	readonly stride: number;
-	/** Mullion spacing, 1.65 unless a facade aligns it to its bays. */
+	/** Mullion spacing, 1.65 unless a facade aligns it to its bays; `Infinity` omits mullions. */
 	readonly mullion?: number;
 	/** Closes the aperture with a concrete back instead of glass. */
 	readonly blind?: boolean;
@@ -91,7 +91,8 @@ export function aperturePane(rim: Vector2[], grid: GlazingGrid): AperturePane {
 	const courses = faces.flatMap((face) => cutTiles(face, 'y', rows));
 	// Avoid thin triangles where a mullion would nearly coincide with a slab cut.
 	const points = courses.flatMap(({ ring }) => ring);
-	const columns = detail === 0 ? gridLines(points, 'x', 0, mullion * stride, 0.065) : [];
+	const mullioned = detail === 0 && Number.isFinite(mullion);
+	const columns = mullioned ? gridLines(points, 'x', 0, mullion * stride, 0.065) : [];
 	const tiles = courses.flatMap(({ ring, solid }) =>
 		cutTiles(ring, 'x', columns).map(({ ring, solid: mullion }) => ({
 			ring,

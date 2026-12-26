@@ -24,7 +24,7 @@ const monolith = {
 	glass: 'opaque'
 } as const satisfies BrutalistParams;
 
-/** Reference plates selected in the Avant-Garde experiment, keyed by their system. */
+/** One reference plate per system, keyed by its name. */
 const REFERENCE_PLATES = {
 	monolith,
 	pleat: {
@@ -99,10 +99,60 @@ const REFERENCE_PLATES = {
 		finish: 'board',
 		tone: 0.4,
 		glow: 0.2
+	},
+	cobogo: {
+		...monolith,
+		system: 'cobogo',
+		depth: 0.9,
+		solid: 0.55,
+		gradient: 0,
+		base: 'piers',
+		crown: 1.8,
+		tone: 0.5,
+		glow: 0.2
+	},
+	fabric: {
+		...monolith,
+		system: 'fabric',
+		depth: 0.6,
+		solid: 0.7,
+		gradient: 0,
+		base: 'piers',
+		crown: 1.8,
+		cut: 0,
+		finish: 'weave',
+		tone: 0.25,
+		glow: 0.15
+	},
+	acoustic: {
+		...monolith,
+		system: 'acoustic',
+		bay: 4.2,
+		order: 2,
+		depth: 1.2,
+		solid: 0.6,
+		base: 'piers',
+		crown: 2.4,
+		cut: 0,
+		finish: 'board',
+		tone: 0.45,
+		glow: 0.15
+	},
+	origami: {
+		...monolith,
+		system: 'origami',
+		depth: 0.9,
+		solid: 0.6,
+		gradient: 0.7,
+		base: 'piers',
+		crown: 2,
+		cut: 0,
+		tone: 0.3,
+		glow: 0.15
 	}
 } satisfies Record<BrutalistSystem, BrutalistParams>;
 
-/** Complete frozen designs: the six reference plates, then the named studies. */
+/** Complete frozen designs: the reference plates, then the named studies. */
 export const BRUTALIST_PRESETS = freezePresets({ ...REFERENCE_PLATES, ...BRUTALIST_STUDIES });
 
 /** Name of a built-in Brutalist preset. */

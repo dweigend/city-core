@@ -1,0 +1,127 @@
+/**
+ * Folds the walls as an upright Miura-ori whose creases zigzag from half storey to half storey.
+ *
+ * Adapted from `city-reference/geometry-fold-miura-ori.ts` after Schenk and Guest 2013, PNAS 110(9),
+ * 3276–3281, equations 1–4 (https://doi.org/10.1073/pnas.1217998110). Vertex (column, row) lies at
+ * `(column · halfPitch + (row mod 2) · shear, row · rise, (column mod 2) · depth)`. Every valley crease
+ * widens into a flat strip for the glass; both sides of a crease keep the same shear, so all facets
+ * stay flat parallelograms.
+ */
+
+import type { FacadeLod, FacadeMesh } from '../../facade/facade-types.ts';
+import type { FoldBounds } from '../brutalist-frame.ts';
+import type { BrutalistTier, TierDesign } from '../brutalist-tier.ts';
+import { buildFold } from '../fold-body.ts';
+import type { FoldProfile } from '../fold-fit.ts';
+import { soffitCrown } from '../fold-roof.ts';
+import type { FoldStation } from '../fold-wall.ts';
+
+/** Shear of a full gradient as a share of the column step. */
+const SHEAR = 0.35;
+/** Half width in meters of the blunted ridges. */
+const ARRIS_HALF = 0.075;
+/** Both jambs of a pane, and the pane recess with a concrete web at a corner, in meters. */
+const JAMBS = 0.12;
+const PANE_WEB = 0.4;
+/** Largest fold depth as a share of the bay. */
+const BAY_DEPTH = 0.3;
+/** Reduction steps that keep the authored crease rows. */
+const KEPT_DETAIL = 3;
+/** Rows that a distant wall keeps. */
+const DISTANT_ROWS = 3;
+
+/** Crease row: its elevation in meters and its offset as a share of the shear. */
+interface Crease {
+	readonly y: number;
+	readonly lean: 0 | 1;
+}
+
+/** Builds the folded walls; the sign of `gradient` mirrors the lean of the zigzag. */
+export function buildOrigami(tier: BrutalistTier, design: TierDesign, lod: FacadeLod): FacadeMesh {
+	return buildFold(tier, design, lod, (bounds, detail) =>
+		origamiProfile(bounds, design, lod, detail)
+	);
+}
+
+function origamiProfile(
+	bounds: FoldBounds,
+	design: TierDesign,
+	lod: FacadeLod,
+	detail: number
+): FoldProfile {
+	const creases = creaseRows(bounds, rowRise(bounds, design, detail), lod);
+	const rows = creases.slice(1, -1).map(({ y }) => y);
+	return {
+		bays: (width, limit) => Math.max(1, Math.min(limit, Math.round(width / design.bay))),
+		stations: (pitch, index, count) => columnStations(pitch, index, count, design),
+		depth: ({ fold }, { frame, pitch, reach = Infinity }) =>
+			fold * Math.min(foldDepth(pitch, design), frame.clearance * 0.29, reach),
+		shear: (_, { pitch }, y) =>
+			Math.sign(design.gradient) * shift(pitch, design) * leanAt(creases, y),
+		lean: (pitch) => shift(pitch, design),
+		planar: true,
+		turns: rows,
+		coarse: rows,
+		roof: (site, body) => soffitCrown(site, body, bounds, design)
+	};
+}
+
+function foldDepth(pitch: number, { depth }: TierDesign): number {
+	return Math.min(depth, pitch * BAY_DEPTH);
+}
+
+/** Offset in meters of the odd rows along the wall; joined bays keep the authored one. */
+function shift(pitch: number, { bay, gradient }: TierDesign): number {
+	return (SHEAR * Math.min(pitch, bay) * Math.abs(gradient)) / 2;
+}
+
+/** Rows follow half storeys of the order; only a strongly reduced wall joins them. */
+function rowRise({ floor }: FoldBounds, { order }: TierDesign, detail: number): number {
+	return (order * floor * Math.ceil(detail / KEPT_DETAIL)) / 2;
+}
+
+/** Rows from the transfer up, with plumb hems below the first and above the last one. */
+function creaseRows({ base, head }: FoldBounds, rise: number, lod: FacadeLod): Crease[] {
+	const rows = Math.max(0, Math.floor((head - base) / rise - 0.4));
+	// An odd stride keeps the zigzag alternating.
+	const thinned = lod === 2 ? Math.ceil(rows / DISTANT_ROWS) : 1;
+	const stride = thinned + (thinned % 2 === 0 ? 1 : 0);
+	const inner = Array.from({ length: Math.floor(rows / stride) }, (_, i): Crease => {
+		return { y: base + (i + 1) * stride * rise, lean: i % 2 === 0 ? 1 : 0 };
+	});
+	return [{ y: base, lean: 0 }, ...inner, { y: head, lean: 0 }];
+}
+
+/** Interpolates the offset between two rows, which keeps the facets flat. */
+function leanAt(creases: readonly Crease[], y: number): number {
+	const i = creases.findIndex((crease) => crease.y > y);
+	if (i <= 0) return 0;
+	const from = creases[i - 1];
+	const to = creases[i];
+	return from.lean + ((to.lean - from.lean) * (y - from.y)) / (to.y - from.y);
+}
+
+/** Ridge, flat valley strip and next ridge; bays at the wall ends leave room for the corner. */
+function columnStations(
+	pitch: number,
+	index: number,
+	count: number,
+	design: TierDesign
+): FoldStation[] {
+	const shear = shift(pitch, design);
+	const glass = Math.max(0.2, pitch * (1 - design.solid) * 0.42);
+	const strip = Math.min(pitch * 0.62, shear + JAMBS + glass);
+	const edge = (corner: boolean) => (corner ? shear + ARRIS_HALF : ARRIS_HALF);
+	const left = edge(index === 0);
+	const right = pitch - edge(index === count - 1);
+	const middle = (pitch - strip) / 2;
+	const room = Math.min(foldDepth(pitch, design) + PANE_WEB + shear, pitch - strip - 0.4);
+	const offset = Math.max(0, room - middle);
+	const valley = middle + (Number(index === 0) - Number(index === count - 1)) * offset;
+	return [
+		{ u: left, fold: 0 },
+		{ u: valley, fold: 1, opening: true },
+		{ u: valley + strip, fold: 1 },
+		{ u: right, fold: 0, arris: true }
+	];
+}

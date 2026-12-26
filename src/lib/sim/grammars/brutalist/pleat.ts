@@ -4,7 +4,8 @@ import type { FacadeLod, FacadeMesh } from '../facade/facade-types.ts';
 import type { FoldBounds } from './brutalist-frame.ts';
 import { ARRIS } from './brutalist-patch.ts';
 import type { BrutalistTier, TierDesign } from './brutalist-tier.ts';
-import { buildFold, type FoldProfile } from './fold-body.ts';
+import { buildFold } from './fold-body.ts';
+import type { FoldProfile } from './fold-fit.ts';
 import { type CrownCourse, foldRoof, hollowCrown } from './fold-roof.ts';
 import type { FoldStation } from './fold-wall.ts';
 
