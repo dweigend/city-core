@@ -149,13 +149,13 @@ test('curated screens and grown pores keep closed walls with their concrete in o
 	expect(frontParts(bone, 7)).toBe(1);
 	expect(slabCrossings(bone)).toBe(0);
 	const drum = new Envelope({
-		name: 'p56',
+		name: 'p0',
 		volume: cylinder,
-		datum: -1.343,
-		floorHeight: 3.564,
-		...brutalist.resolve({ ...trabecular, bay: 4.412, depth: 2.002, solid: 0.766 })
+		datum: 0.145,
+		floorHeight: 3.333,
+		...brutalist.resolve({ ...trabecular, bay: 3.607, depth: 1.097, solid: 0.565 })
 	});
-	expect(slabCrossings(brutalist.build(drum), -1.343, 3.564)).toBe(0);
+	expect(slabCrossings(brutalist.build(drum), 0.145, 3.333)).toBe(0);
 	// Four walls of 14 m by about 3.5 storeys between base and crown need a pore per two bay-storeys.
 	expect(bone.stats.openings).toBeGreaterThanOrEqual((4 * (13.1 / 3.6) * 3.5) / 2);
 }, 20_000);
