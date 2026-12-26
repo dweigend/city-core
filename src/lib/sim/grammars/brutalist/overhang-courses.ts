@@ -1,8 +1,9 @@
-/** Derives the shared harmonic cantilever and terrace section in meters. */
+/** Fits the shared fold budget and samples the harmonic cantilever section in meters. */
 
 import type { FacadeLod } from '../facade/facade-types.ts';
 import type { FoldBounds } from './brutalist-frame.ts';
 import type { BrutalistParams } from './brutalist-params.ts';
+import { BRUTALIST_LIMITS } from './brutalist-writer.ts';
 
 /** Sampled slab or ribbon course. The zero elevation is the envelope foundation. */
 export interface TrayCourse {
@@ -14,18 +15,20 @@ export interface TrayCourse {
 	readonly soffit?: boolean;
 }
 
-/** Fits harmonic setbacks and keeps the sign of the authored rise on all three LODs. */
+/** Fits harmonic setbacks and keeps the sign of the authored rise on all three LODs.
+ * Circular shells omit the counts because they fit their azimuth samples separately. */
 export function trayCourses(
 	{ base, head, floor }: FoldBounds,
 	design: BrutalistParams,
 	lod: FacadeLod,
-	clearance: number
+	clearance: number,
+	edges = 0,
+	bays = 0
 ): TrayCourse[] {
 	const span = head - base;
 	const count = Math.max(1, Math.min(24, Math.floor(span / (floor * design.order) + 1e-8)));
 	const reach = Math.min(design.depth * 2.5, clearance * 0.18) * Math.abs(design.gradient);
 	const setbacks = harmonic(count, reach, design.gradient > 0);
-	const step = Math.max(1, Math.ceil(count / (lod === 2 ? 5 : count)));
 	const start = setbacks[0];
 	const recess = Math.min(clearance * 0.075, 0.62, design.depth * 0.46);
 	const solid = design.base === 'battered';
@@ -36,16 +39,38 @@ export function trayCourses(
 			{ y: base * 0.78, inset: start, recess, ribbon: true }
 		);
 	rows.push({ y: base, inset: start });
-	for (let i = 0; i < count; i += step) {
-		const next = Math.min(count, i + step);
+	// Six vertices for a split ruled face, and nine quads for a cast coffer.
+	const coffer = lod === 0 ? 8 * Number(design.gradient > 0) : 0;
+	const courses = (lod === 0 ? 5 : 3) + Number(reach > 0);
+	const cost = edges * (courses + coffer) + (lod === 2 ? 0 : 5 * bays);
+	const plinth = (rows.length - 1) * edges + (rows.length > 2 ? 5 * bays : 0);
+	const capacity = courseBudget(lod, edges, design.cores) - plinth;
+	const groups = Math.max(1, Math.floor(capacity / Math.max(1, cost)));
+	const step = lod === 2 ? Math.ceil(count / 5) : 1;
+	const end =
+		groups < Math.ceil(count / step)
+			? (group: number) => Math.round((group * count) / groups)
+			: (group: number) => Math.min(count, group * step);
+	for (let i = 0, group = 1; i < count; group++) {
+		const next = end(group);
 		const low = base + (span * i) / count;
 		const high = base + (span * next) / count;
 		const terrace = design.cut && i > 0 ? recess * 0.8 : 0;
 		const inset = setbacks[next];
 		if (reach > 0) rows.push({ y: low, inset, soffit: design.gradient > 0 });
 		rows.push(...tray(low, high, inset, recess, terrace, lod));
+		i = next;
 	}
 	return rows;
+}
+
+/** Remaining wall cell capacity after the crown, ground, roof deck and service cores. */
+export function courseBudget(lod: FacadeLod, edges: number, cores: number, crown = 5): number {
+	const [vertices, triangles] = BRUTALIST_LIMITS[lod];
+	// Distant courses are mostly planar quads, with a margin for split transitions.
+	const vertexCells = (vertices - 4 * edges - 44 * cores) / (lod === 2 ? 4.25 : 6);
+	const triangleCells = (triangles - 4 * edges - 22 * cores) / 2;
+	return Math.floor(Math.min(vertexCells, triangleCells)) - crown * edges;
 }
 
 function harmonic(count: number, reach: number, reverse: boolean): number[] {

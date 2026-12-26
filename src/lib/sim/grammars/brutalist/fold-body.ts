@@ -8,16 +8,11 @@ import type { BrutalistParams } from './brutalist-params.ts';
 import { ARRIS, DOWN, PLINTH, patch, WALL } from './brutalist-patch.ts';
 import type { SurfaceStyle } from './brutalist-writer.ts';
 import { finishFold, foldSite } from './fold-roof.ts';
-import {
-	type FoldRing,
-	type FoldSite,
-	type FoldStation,
-	type FoldWall,
-	foldBand,
-	foldRing
-} from './fold-wall.ts';
+import type { FoldStation, FoldWall } from './fold-wall.ts';
+import { type FoldRing, type FoldSite, foldBand, foldRing } from './fold-wall.ts';
 import { glazingStyle } from './monolith-reveal.ts';
 import { outline } from './monolith-walls.ts';
+import { courseBudget } from './overhang-courses.ts';
 
 /** Sampling rules of one architectural system at a chosen LOD. */
 export interface FoldProfile {
@@ -38,6 +33,7 @@ interface Body {
 	readonly bounds: FoldBounds;
 	readonly profile: FoldProfile;
 	readonly design: BrutalistParams;
+	readonly detail: number;
 }
 
 /** Fits the bays along each exposed wall, then builds and closes the fold shell. */
@@ -45,53 +41,70 @@ export function buildFold(
 	envelope: Envelope,
 	design: BrutalistParams,
 	lod: FacadeLod,
-	profileAt: (bounds: FoldBounds) => FoldProfile
+	profileAt: (bounds: FoldBounds, detail: number) => FoldProfile
 ): FacadeMesh {
 	const frames = wallFrames(envelope);
 	const bounds = foldBounds(envelope, design);
-	const profile = profileAt(bounds);
-	const limit = bayLimit(bounds, frames.length, lod);
-	const walls = frames.map((frame, i) =>
-		fitWall(frame, profile, limit, envelope.seed, design.cut === 1 && i === 0)
-	);
-	const site = foldSite(
-		envelope,
-		walls,
-		frames.length * (lod === 2 ? 185 : 720),
-		lod === 2 ? 0 : frames.length * 96
-	);
-	const [body, openings] = buildBody({ site, bounds, profile, design }, lod);
+	const spread = 500 / Math.max(4, frames.length);
+	const heightInFloors = Math.min(24, bounds.height / bounds.floor);
+	const limit = lod === 2 ? 2 : Math.max(2, Math.min(16, Math.floor(spread / heightInFloors)));
+	let detail = 0;
+	let profile: FoldProfile;
+	let walls: FoldWall[];
+	do {
+		detail++;
+		profile = profileAt(bounds, detail);
+		const bayCap = Math.ceil(limit / detail);
+		walls = frames.map((frame, i) =>
+			fitWall(frame, profile, bayCap, envelope.seed, design.cut === 1 && i === 0)
+		);
+	} while (detail < 24 && !fitsFold(walls, profile, bounds, design.cores, lod, detail));
+	const reserve = frames.length * (lod === 2 ? 185 : 720);
+	const site = foldSite(envelope, walls, reserve, lod === 2 ? 0 : frames.length * 96);
+	const [body, openings] = buildBody({ site, bounds, profile, design, detail }, lod);
 	profile.roof(site, body);
-	const bays = walls.reduce(
-		(count, { frame, pitch }) => count + (frame.party ? 0 : Math.round(frame.width / pitch)),
+	const exposed = walls.filter(({ frame }) => !frame.party);
+	const bays = exposed.reduce(
+		(count, { frame, pitch }) => count + Math.round(frame.width / pitch),
 		0
 	);
 	return finishFold(site, bounds, lod, bays, openings);
 }
 
-function bayLimit({ height, floor }: FoldBounds, walls: number, lod: FacadeLod): number {
-	if (lod === 2) return 2;
-	const spread = 500 / Math.max(4, walls);
-	return Math.max(2, Math.min(16, Math.floor(spread / Math.min(24, height / floor))));
+function fitsFold(
+	walls: FoldWall[],
+	profile: FoldProfile,
+	bounds: FoldBounds,
+	cores: number,
+	lod: FacadeLod,
+	detail: number
+): boolean {
+	const edges = walls.reduce((sum, { stations }) => sum + stations.length - 1, 0);
+	const budget = courseBudget(lod, edges, cores, lod === 0 ? 9 : 6);
+	if (lod === 2) return (3 + profile.coarse.length) * edges <= budget;
+	const { base, head, datum, floor } = bounds;
+	const levels = Math.ceil((head - datum) / floor) - Math.floor((base - datum) / floor + 1e-8);
+	const floors = Math.ceil(levels / storeyStep(levels, detail));
+	const openings = walls
+		.flatMap(({ stations }) => stations)
+		.filter(({ opening }) => opening).length;
+	const bands = 4 + floors * (profile.curved ? 3 : 2) + (profile.turns?.length ?? 0);
+	return bands * edges + (floors + 1) * 4 * openings <= budget;
 }
 
-function fitWall(
-	frame: WallFrame,
-	profile: FoldProfile,
-	limit: number,
-	seed: number,
-	cut: boolean
-): FoldWall {
-	const count = frame.party ? 0 : profile.bays(frame.width, limit);
+function storeyStep(levels: number, detail: number): number {
+	return detail * Math.max(1, Math.ceil(levels / 24));
+}
+
+function fitWall(frame: WallFrame, rule: FoldProfile, cap: number, seed: number, cut: boolean) {
+	const count = frame.party ? 0 : rule.bays(frame.width, cap);
 	const pitch = frame.width / Math.max(1, count);
 	const stations: FoldStation[] = [{ u: 0, fold: 0 }];
 	for (let i = 0; i < count; i++) {
-		const bay = profile.stations(pitch, i).map((station) => ({
-			...station,
-			u: i * pitch + station.u,
-			opening: station.opening && !(cut && i === count - 1)
-		}));
-		stations.push(...bay);
+		for (const station of rule.stations(pitch, i)) {
+			const opening = station.opening && !(cut && i === count - 1);
+			stations.push({ ...station, u: i * pitch + station.u, opening });
+		}
 	}
 	stations.push({ u: frame.width, fold: 0 });
 	const glass = glazingStyle(pitch, hashSeed(seed, 'fold-wall', frame.key));
@@ -99,10 +112,9 @@ function fitWall(
 }
 
 function buildBody(body: Body, lod: FacadeLod): [FoldRing, number] {
-	const { site, bounds, profile, design } = body;
-	const { base, head } = bounds;
-	const battered = design.base === 'battered';
-	const ground = foldRing(site, { y: 0, inset: battered ? 0 : 0.075 });
+	const { site, profile, design } = body;
+	const { base, head } = body.bounds;
+	const ground = foldRing(site, { y: 0, inset: design.base === 'battered' ? 0 : 0.075 });
 	patch(site.streams.opaque, outline(ground.flat()), [], DOWN, PLINTH);
 	const transfer = bodyRing(body, base);
 	if (lod === 2) {
@@ -117,8 +129,8 @@ function buildBody(body: Body, lod: FacadeLod): [FoldRing, number] {
 }
 
 function buildBase(body: Body, ground: FoldRing, transfer: FoldRing, glaze: boolean): number {
-	const { site, design, bounds } = body;
-	const { base, datum, floor } = bounds;
+	const { site, design } = body;
+	const { base, datum, floor } = body.bounds;
 	if (design.base === 'battered') {
 		const shoulder = foldRing(site, { y: base * 0.74, inset: 0.46 });
 		foldBand(site, [ground, shoulder], PLINTH);
@@ -143,7 +155,7 @@ function storeys(body: Body, transfer: FoldRing): [FoldRing, number] {
 	const { design } = body;
 	const first = Math.floor((base - datum) / floor + 1e-8);
 	const last = Math.ceil((head - datum) / floor);
-	const step = Math.max(1, Math.ceil((last - first) / 24));
+	const step = storeyStep(last - first, body.detail);
 	const margin = Math.min(0.185, floor * 0.12);
 	let y = base;
 	let tail = transfer;

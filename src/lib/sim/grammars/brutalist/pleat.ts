@@ -12,12 +12,8 @@ import type { FoldStation } from './fold-wall.ts';
 const CHAMFER = 0.075;
 
 /** Builds pleated curtain walls and a deeply undercut crown in one of three profiles. */
-export function buildPleat(
-	envelope: Envelope,
-	design: BrutalistParams,
-	lod: FacadeLod
-): FacadeMesh {
-	return buildFold(envelope, design, lod, (bounds) => pleatProfile(bounds, design, lod));
+export function buildPleat(input: Envelope, design: BrutalistParams, lod: FacadeLod): FacadeMesh {
+	return buildFold(input, design, lod, (bounds) => pleatProfile(bounds, design, lod));
 }
 
 function pleatProfile(bounds: FoldBounds, design: BrutalistParams, lod: FacadeLod): FoldProfile {

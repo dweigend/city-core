@@ -20,9 +20,10 @@ export type DrumFrame = WallFrame & Required<Pick<WallFrame, 'circle'>>;
 /** Recognizes a vertical round tier; other volumes proceed to orthogonal validation. */
 export function drumFrame(envelope: Envelope): DrumFrame | undefined {
 	const { tiers } = envelope.volume;
+	if (tiers.length !== 1) return;
 	const [{ ring, bottomY, profile, openTop }] = tiers;
 	const segments = ring.length;
-	if (tiers.length !== 1 || profile || openTop || segments < MIN_SEGMENTS) return;
+	if (profile || openTop || segments < MIN_SEGMENTS) return;
 	const walls = envelope.roots.filter(({ label }) => label === 'Wall');
 	if (
 		walls.length !== segments ||

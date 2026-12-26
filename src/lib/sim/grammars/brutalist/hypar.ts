@@ -12,20 +12,16 @@ import type { FoldStation } from './fold-wall.ts';
 const CHAMFER = 0.075;
 
 /** Builds paired ruled bays with the same exposed wall reflectance at LOD 0 and 1. */
-export function buildHypar(
-	envelope: Envelope,
-	design: BrutalistParams,
-	lod: FacadeLod
-): FacadeMesh {
-	return buildFold(envelope, design, lod, (bounds) => hyparProfile(bounds, design, lod));
+export function buildHypar(input: Envelope, plan: BrutalistParams, lod: FacadeLod): FacadeMesh {
+	return buildFold(input, plan, lod, (bounds, detail) => hyparProfile(bounds, plan, lod, detail));
 }
 
-function hyparProfile(bounds: FoldBounds, design: BrutalistParams, lod: FacadeLod): FoldProfile {
+function hyparProfile(bounds: FoldBounds, plan: BrutalistParams, lod: FacadeLod, detail: number) {
 	const { base, head, height, floor } = bounds;
 	const span = head - base;
-	const period = floor * design.order;
+	const period = floor * plan.order;
 	const count = Math.max(1, Math.round(span / period));
-	const orders = Math.min(24, count);
+	const orders = Math.ceil(Math.min(24, count) / detail);
 	const regular = count === orders ? period : span / orders;
 	const ends = Array.from({ length: orders }, (_, i) =>
 		i === orders - 1 ? head : base + (i + 1) * regular
@@ -33,21 +29,21 @@ function hyparProfile(bounds: FoldBounds, design: BrutalistParams, lod: FacadeLo
 	const turns = ends.flatMap((end, i) => [(end + (ends[i - 1] ?? base)) / 2, end]).slice(0, -1);
 	return {
 		bays: (width, limit) =>
-			2 * Math.max(1, Math.min(Math.floor(limit / 2), Math.round(width / (2 * design.bay)))),
-		stations: (pitch, i) => hyparStations(pitch, design.solid, i, lod),
+			2 * Math.max(1, Math.min(Math.floor(limit / 2), Math.round(width / (2 * plan.bay)))),
+		stations: (pitch, i) => hyparStations(pitch, plan.solid, i, lod),
 		depth: ({ fold }, { frame, pitch }, y) => {
-			const range = Math.min(design.depth, frame.clearance * 0.19, pitch * 0.24);
+			const range = Math.min(plan.depth, frame.clearance * 0.19, pitch * 0.24);
 			const turn = orderTurn(base, ends, Math.max(y, base));
-			const slope = turn + design.gradient * (1 - Math.abs(turn));
+			const slope = turn + plan.gradient * (1 - Math.abs(turn));
 			return Math.min(0.09, range * 0.31) + range * (1 - fold * slope);
 		},
-		turns: design.gradient === 0 ? ends.slice(0, -1) : turns,
-		coarse: coarseCourses(ends.slice(0, -1), turns, design.gradient),
+		turns: plan.gradient === 0 ? ends.slice(0, -1) : turns,
+		coarse: coarseCourses(ends.slice(0, -1), turns, plan.gradient),
 		roof: (site, body) => {
-			const cores = [4.1, 3.2].slice(0, design.cores).map((rise) => Math.min(rise, height * 0.5));
+			const cores = [4.1, 3.2].slice(0, plan.cores).map((rise) => Math.min(rise, height * 0.5));
 			foldRoof(site, body, hyparCrown(bounds, lod, site.scale), cores);
 		}
-	};
+	} satisfies FoldProfile;
 }
 
 function orderTurn(base: number, ends: readonly number[], y: number): number {
@@ -58,11 +54,7 @@ function orderTurn(base: number, ends: readonly number[], y: number): number {
 	return sign * (1 - (2 * (y - start)) / (ends[i] - start));
 }
 
-function coarseCourses(
-	peaks: readonly number[],
-	turns: readonly number[],
-	gradient: number
-): readonly number[] {
+function coarseCourses(peaks: number[], turns: number[], gradient: number) {
 	const points = gradient === 0 ? peaks : turns;
 	if (points.length <= 6) return points;
 	const count = Math.min(5, peaks.length);

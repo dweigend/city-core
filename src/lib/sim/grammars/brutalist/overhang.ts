@@ -14,23 +14,20 @@ import { outline } from './monolith-walls.ts';
 import { type TrayCourse, trayCourses } from './overhang-courses.ts';
 
 /** Builds the orthogonal variant with fixed service shafts and an all-around slab edge. */
-export function buildOverhang(
-	envelope: Envelope,
-	design: BrutalistParams,
-	lod: FacadeLod
-): FacadeMesh {
-	const frames = wallFrames(envelope);
-	const bounds = foldBounds(envelope, design);
+export function buildOverhang(input: Envelope, plan: BrutalistParams, lod: FacadeLod): FacadeMesh {
+	const frames = wallFrames(input);
+	const bounds = foldBounds(input, plan);
 	const clearance = Math.min(...frames.map((frame) => Math.min(frame.width, frame.clearance)));
-	const rows = trayCourses(bounds, design, lod, clearance);
 	const side = frames.findIndex(({ party }) => !party);
-	const walls = frames.map((frame, i) => trayWall(frame, design, envelope.seed, lod, i - side));
+	const walls = frames.map((frame, i) => trayWall(frame, plan, input.seed, lod, i - side));
+	const edges = walls.reduce((sum, { stations }) => sum + stations.length - 1, 0);
+	const bays = walls.flatMap(({ stations }) => stations).filter(({ opening }) => opening).length;
+	const rows = trayCourses(bounds, plan, lod, clearance, edges, bays);
 	const courses = walls.length * rows.length;
-	const site = foldSite(envelope, walls, courses * 38, lod === 2 ? 0 : courses * 8);
+	const site = foldSite(input, walls, courses * 38, lod === 2 ? 0 : courses * 8);
 	const [rim, openings] = trayBody(site, rows, lod, bounds.base);
 	const inset = rows[rows.length - 1].inset / site.scale;
-	levelCrown(site, rim, bounds, inset, [3.65, 3.05].slice(0, design.cores));
-	const bays = walls.flatMap(({ stations }) => stations).filter(({ opening }) => opening).length;
+	levelCrown(site, rim, bounds, inset, [3.65, 3.05].slice(0, plan.cores));
 	return finishFold(site, bounds, lod, bays, openings);
 }
 
@@ -78,10 +75,8 @@ function trayBody(site: FoldSite, rows: readonly TrayCourse[], lod: FacadeLod, b
 	return [rim, openings] as const;
 }
 
-function trayRing(
-	{ walls }: FoldSite,
-	{ y, inset, recess = 0, terrace = 0 }: TrayCourse
-): FoldRing {
+function trayRing({ walls }: FoldSite, course: TrayCourse): FoldRing {
+	const { y, inset, recess = 0, terrace = 0 } = course;
 	const offset = inset + recess * 0.42;
 	return walls.map(({ frame, stations }, i) => {
 		const before = walls[(i + walls.length - 1) % walls.length].frame.party;
