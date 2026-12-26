@@ -34,6 +34,7 @@ export interface FacadeKind {
 const FACADES: Readonly<Record<string, FacadeKind>> = Object.freeze({
 	brutalist: {
 		grammar: grammars.brutalist,
+		instancedParams: (params) => ({ ...grammars.brutalist.extract(params) }),
 		shadowProxy: 'lod2',
 		createShading: (instanced, context) => new BrutalistShading(instanced, context)
 	},

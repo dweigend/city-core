@@ -12,6 +12,8 @@ const FACADE_ATTRIBUTES = [
 ] as const;
 /** Headroom factor when storage grows, so small edits do not reallocate. */
 const GROWTH = 1.5;
+/** Leave 0xffff free for primitive restart. */
+const MAX_16_BIT_VERTICES = 0xffff;
 
 /** Opaque or glass stream of one facade draw. Structure edits upload only the used prefix. */
 export class FacadeStream {
@@ -93,14 +95,14 @@ function reserve(
 	const capacity = geometry.getAttribute('position')?.count ?? 0;
 	if (index && vertices <= capacity && indices <= index.count) return index;
 	if (index) geometry.dispose();
-	const vertexCount = Math.max(1, vertices, Math.ceil(capacity * GROWTH));
+	const limit = vertices <= MAX_16_BIT_VERTICES ? MAX_16_BIT_VERTICES : Infinity;
+	const vertexCount = Math.max(1, vertices, Math.min(limit, Math.ceil(capacity * GROWTH)));
 	const indexCount = Math.max(3, indices, Math.ceil((index?.count ?? 0) * GROWTH));
 	for (const [name, , size] of FACADE_ATTRIBUTES) {
 		const storage = new Float32Array(vertexCount * size);
 		geometry.setAttribute(name, new THREE.BufferAttribute(storage, size));
 	}
-	// Leave 0xffff free for primitive restart. A larger batch promotes once on growth.
-	const IndexArray = vertexCount <= 0xffff ? Uint16Array : Uint32Array;
+	const IndexArray = vertices <= MAX_16_BIT_VERTICES ? Uint16Array : Uint32Array;
 	const next = new THREE.BufferAttribute(new IndexArray(indexCount), 1);
 	geometry.setIndex(next);
 	return next;

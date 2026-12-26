@@ -44,3 +44,5 @@ Each lab folder holds its `+page.svelte`, an editable `*-script.txt` and any lab
 The five grammar labs carry the names of their `grammars.<name>` namespace and share one panel layout: `Scene` holds shape, preset and seed, `Design` the grammar parameters, `View` (closed) the draw switches. Labels, ranges and menus come from `grammar.parameters`. Mesh grammars (`brutalist`, `historic`, `industrial`) add LOD tiers to `View`, rule grammars (`spectrum`, `recipes`) add mass and depth.
 
 In the Brutalist lab, select `Scene → Volume → campus-100` to place four fixed prototype designs around cross avenues. `Scene → Seed` updates the placement layout. `View → Camera` offers **Campus Overview** and **Campus Street**. Select a single volume or the party-wall row to edit individual design coordinates.
+
+`/lab/brutalist` attaches a lab-local four-tap shadow filter for monograph contact shadows.

@@ -89,7 +89,7 @@ export class CityRenderer {
 		this.dirty = true;
 	}
 
-	/** Sets the sun pose for the next render. Omitted pose fields use the stage defaults. */
+	/** Sets the sun pose for the next render. Omitted pose fields use the renderer's standard pose defaults. */
 	setSun(pose: SunSpec): void {
 		this.requireActive();
 		this.shadowWindow.setSun(pose);

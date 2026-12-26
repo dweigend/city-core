@@ -20,7 +20,7 @@ export interface SunSpec {
 	readonly azimuth?: number;
 	/** Angle above the horizon, in [-π/2, π/2]. */
 	readonly elevation?: number;
-	/** Positive light-to-target distance used when fitting the shadow camera. */
+	/** Requested light-to-target distance. The shadow fit can move the light farther away. */
 	readonly distance?: number;
 	/** Initial target height. The window recenters the light and target together when fitted. */
 	readonly targetY?: number;
@@ -128,6 +128,10 @@ export function validateSun(sun: SunSpec): void {
 	checkNumber('sun.elevation', sun.elevation, -Math.PI / 2, Math.PI / 2);
 	checkPositive('sun.distance', sun.distance);
 	checkNumber('sun.targetY', sun.targetY);
+	if (!sun.position) return;
+	const [x, y, z] = sun.position;
+	const squareDistance = x ** 2 + (y - (sun.targetY ?? 0)) ** 2 + z ** 2;
+	checkPositive('sun.position distance from target', squareDistance);
 }
 
 function validateStage(stage: StageSpec): void {
@@ -183,16 +187,13 @@ function checkLight(name: string, light?: SunSpec & HemiColors): void {
 function checkObject(name: string, value: unknown): void {
 	if (!isPlainRecord(value)) throw new RangeError(`${name} must be a plain object`);
 }
-
 function checkNumber(name: string, value?: number, min = -Infinity, max = Infinity): void {
 	if (value !== undefined) validateNumber(`stage.${name}`, value, { type: 'number', min, max });
 }
-
 function checkPositive(name: string, value?: number): void {
 	if (value !== undefined && (!Number.isFinite(value) || value <= 0))
 		throw new RangeError(`stage.${name} must be finite and positive`);
 }
-
 function checkColor(name: string, value?: number): void {
 	if (value !== undefined && (!Number.isInteger(value) || value < 0 || value > 0xffffff))
 		throw new RangeError(`stage.${name} must be an RGB integer in [0, 0xffffff]`);

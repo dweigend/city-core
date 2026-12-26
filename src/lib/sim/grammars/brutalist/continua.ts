@@ -37,13 +37,8 @@ export function buildContinua(
 ): FacadeMesh {
 	const frames = drum ? [drum] : wallFrames(envelope);
 	const bounds = foldBounds(envelope, design);
-	const { walls, bays, orders, resolution, reserve } = curtainPlan(
-		frames,
-		bounds,
-		design,
-		lod,
-		envelope.seed
-	);
+	const plan = curtainPlan(frames, bounds, design, lod, envelope.seed);
+	const { walls, bays, orders, resolution, reserve } = plan;
 	const glass = lod === 2 ? 0 : bays * orders * resolution[1] * 8;
 	const site = foldSite(envelope, walls, reserve, glass);
 	const top = foldRing(site, { y: bounds.head });
@@ -117,12 +112,8 @@ function curtainWall(
 	}));
 	if (!circle) stations.push({ u: width, fold: 0, opening: false });
 	if (!circle) stations.unshift({ u: 0, fold: 0, opening: false });
-	return {
-		frame,
-		stations,
-		pitch,
-		glass: glazingStyle(pitch, hashSeed(seed, 'continua', frame.key))
-	};
+	const glass = glazingStyle(pitch, hashSeed(seed, 'continua', frame.key));
+	return { frame, stations, pitch, glass };
 }
 
 function fieldHeight(base: number, head: number): number {
@@ -131,7 +122,7 @@ function fieldHeight(base: number, head: number): number {
 
 function field(
 	site: FoldSite,
-	{ base, head }: FoldBounds,
+	{ base, head, floor }: FoldBounds,
 	design: BrutalistParams,
 	orders: number,
 	grid: SaddleGrid
@@ -139,7 +130,7 @@ function field(
 	const span = fieldHeight(base, head);
 	const bottom = (head + base - span) / 2;
 	const rise = span / orders;
-	const slope = (-0.5 * design.gradient) / (head - base);
+	const slope = (-0.5 * design.gradient) / Math.max(floor, head - base);
 	for (let order = 0; order < orders; order++) {
 		const first = order === 0;
 		const last = order === orders - 1;
@@ -182,7 +173,16 @@ function fieldOrder(
 		// Adjacent tiles share the full phase boundary; only the outer edges meet flat concrete.
 		const border = [first, !frame.circle && i === end - 1, last, !frame.circle && i === 2];
 		edges.forEach((edge, j) => {
-			if (border[j]) curtainCollar(opaque, frame, [outer[j], outer[(j + 1) % 4]], edge);
+			if (!border[j]) return;
+			// A straight horizontal collar uses the section normal, with no vertical field slope.
+			const contour =
+				frame.circle || j % 2
+					? edge
+					: edge.map(({ normal, ...sample }) => ({
+							...sample,
+							normal: normal.clone().setY(0).normalize()
+						}));
+			curtainCollar(opaque, frame, [outer[j], outer[(j + 1) % 4]], contour);
 		});
 		curvedSeat(site.streams, tile, rim, glass);
 	}

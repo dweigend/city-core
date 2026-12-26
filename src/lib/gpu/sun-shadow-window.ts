@@ -1,5 +1,4 @@
 /** Places the sun's shadow window over the casters, or near the camera once they outgrow it. */
-
 import {
 	Box3,
 	type Camera,
@@ -117,8 +116,8 @@ export class SunShadowWindow {
 
 	/** Half edge of the square around all casters as the sun sees them. */
 	private lightExtent(): number {
-		if (this.casters.isEmpty()) return 0;
 		const { min, max } = this.lightBox.copy(this.casters).applyMatrix4(this.worldToLight);
+		if (this.lightBox.isEmpty()) return 0;
 		return Math.max(max.x - min.x, max.y - min.y) / 2;
 	}
 
@@ -144,22 +143,25 @@ export class SunShadowWindow {
 		this.center.y = Math.round(this.center.y / texel) * texel;
 		this.center.applyMatrix4(this.lightToWorld);
 	}
-
 	private get texelSize(): number {
 		return (this.extent * 2) / this.sun.shadow.mapSize.x;
 	}
 
 	private place(): void {
-		const { sun, center, extent } = this;
-		const distance = this.distance ?? Math.max(55, extent * 1.6);
+		const { sun, center, extent, direction, lightBox } = this;
+		const centerDepth = center.dot(direction);
+		const front = lightBox.isEmpty() ? 0 : lightBox.max.z - centerDepth;
+		const back = lightBox.isEmpty() ? 0 : centerDepth - lightBox.min.z;
+		// Leave a meter between the closest caster and the minimum near plane at one meter.
+		const distance = Math.max(this.distance ?? Math.max(55, extent * 1.6), front + 2);
 		sun.target.position.copy(center);
 		sun.target.updateMatrixWorld();
-		sun.position.copy(center).addScaledVector(this.direction, distance);
+		sun.position.copy(center).addScaledVector(direction, distance);
 		const { camera } = sun.shadow;
 		camera.left = camera.bottom = -extent;
 		camera.right = camera.top = extent;
-		camera.near = Math.max(1, distance - extent * 2.2);
-		camera.far = distance + extent * 2.4;
+		camera.near = Math.max(1, distance - Math.max(extent * 2.2, front + 1));
+		camera.far = distance + Math.max(extent * 2.4, back + 1);
 		camera.updateProjectionMatrix();
 		sun.shadow.normalBias = this.normalBias ?? this.texelSize * normalBiasTexels;
 		this.receiver.sync(sun);

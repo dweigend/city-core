@@ -1,9 +1,10 @@
 # Grammars
 
-Facade grammar sets above [`envelope/`](../envelope/README.md) (A1). A grammar resolves authored inputs for an `Envelope`. `recipes` and `spectrum` return Envelope rules, `historic` and `industrial` build indexed facade meshes. All four share the contract in `facade-types.ts` and the validation in `facade-schema.ts`. Historic builds from `envelope.roots` using `Surface` and `MeshWriter`. Industrial reads `envelope.volume.tiers` directly and writes through `IndustrialMeshWriter`. Both writers extend `FacadeStream`. The Envelope layer is style-independent.
+Facade grammar sets above [`envelope/`](../envelope/README.md) (A1). A grammar resolves authored inputs for an `Envelope`. `recipes` and `spectrum` return Envelope rules. `brutalist`, `historic` and `industrial` build indexed facade meshes. All five share the contract in `facade-types.ts` and the validation in `facade-schema.ts`. Historic builds from `envelope.roots` using `Surface` and `MeshWriter`. Industrial reads `envelope.volume.tiers` and writes through `IndustrialMeshWriter`. Brutalist fits six cast-concrete systems to extruded volumes and drums using `BrutalistWriter`. All three writers extend `FacadeStream`. The Envelope layer is style-independent.
 
 | Grammar                              | Kind                          | Live uniforms               | Lab                                                      |
 | ------------------------------------ | ----------------------------- | --------------------------- | -------------------------------------------------------- |
+| [`brutalist`](brutalist/README.md)   | Mesh, continuous coordinates  | `cladding`, `palette`, seed | [`/lab/brutalist`](../../../../preview/lab/brutalist/)   |
 | [`historic`](historic/README.md)     | Mesh, continuous coordinates  | `warmth`                    | [`/lab/historic`](../../../../preview/lab/historic/)     |
 | [`industrial`](industrial/README.md) | Mesh, discrete menus          | `cladding`, `palette`, seed | [`/lab/industrial`](../../../../preview/lab/industrial/) |
 | [`spectrum`](spectrum/README.md)     | Rules, continuous coordinates | `chroma`                    | [`/lab/spectrum`](../../../../preview/lab/spectrum/)     |
@@ -43,6 +44,7 @@ Every grammar satisfies `GrammarDefinition`: `name`, `defaults`, `parameters`, `
 
 | Grammar      | Adds                                                                                                    |
 | ------------ | ------------------------------------------------------------------------------------------------------- |
+| `brutalist`  | `extract`, `geometryKey(params, lod)`, `build(envelope, { lod, params }) -> FacadeMesh`                 |
 | `historic`   | `extract`, `lerp`, `build(envelope, { lod, params }) -> FacadeMesh`                                     |
 | `industrial` | `extract`, `sample(roll)`, `geometryKey(params, lod)`, `build(envelope, { lod, params }) -> FacadeMesh` |
 | `spectrum`   | `extract`, `lerp`, `sphereRings(radius, bayWidth)`                                                      |
