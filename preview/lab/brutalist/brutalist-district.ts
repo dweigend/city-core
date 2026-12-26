@@ -1,9 +1,9 @@
-/** Authored Monolith volumes and shared party walls for the Brutalist lab. */
+/** Authored Brutalist volumes and shared party walls for the Brutalist lab. */
 
 import { type BrutalistParams, Envelope, grammars, type VolumeInput } from '#lib';
 
 /** Building studies offered by the Volume menu. */
-export const volumeNames = ['block', 'tower', 'l-form', 'street-row'] as const;
+export const volumeNames = ['block', 'tower', 'l-form', 'cylinder', 'street-row'] as const;
 
 /** A single building or a party-wall study. */
 export type StudyVolume = (typeof volumeNames)[number];
@@ -11,6 +11,7 @@ export type StudyVolume = (typeof volumeNames)[number];
 const singles = {
 	block: { width: 24, depth: 17, height: 20.4 },
 	tower: { width: 14, depth: 14, height: 41 },
+	cylinder: { shape: 'cylinder', radius: 11, height: 23.8, segments: 48 },
 	'l-form': {
 		ring: [
 			[-15, 12],
@@ -25,7 +26,7 @@ const singles = {
 	}
 } as const satisfies Record<Exclude<StudyVolume, 'street-row'>, VolumeInput>;
 
-/** Creates the chosen study with 3.4 m storeys and the active Monolith design. */
+/** Creates the chosen study with 3.4 m storeys and the active design. */
 export function buildBrutalistStudy(volume: StudyVolume, params: BrutalistParams): Envelope[] {
 	const plan = grammars.brutalist.resolve(params);
 	if (volume !== 'street-row') {

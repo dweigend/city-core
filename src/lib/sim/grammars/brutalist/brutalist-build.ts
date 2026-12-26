@@ -6,6 +6,7 @@ import { buildContinua } from './continua.ts';
 import { buildDrum } from './drum.ts';
 import { drumFrame } from './drum-shell.ts';
 import { buildHypar } from './hypar.ts';
+import { buildIsostatic } from './isostatic.ts';
 import { buildMonolith } from './monolith.ts';
 import { buildOverhang } from './overhang.ts';
 import { buildPleat } from './pleat.ts';
@@ -16,9 +17,8 @@ export function buildBrutalist(
 	design: BrutalistParams,
 	lod: FacadeLod
 ): FacadeMesh {
-	if (design.system === 'isostatic')
-		throw new RangeError("Brutalist system 'isostatic' is unavailable");
 	const drum = drumFrame(envelope);
+	if (design.system === 'isostatic') return buildIsostatic(envelope, design, lod, drum);
 	if (design.system === 'continua') return buildContinua(envelope, design, lod, drum);
 	if (drum) return buildDrum(envelope, drum, design, lod);
 	switch (design.system) {

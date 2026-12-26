@@ -1,4 +1,4 @@
-<!-- Mounts the editable Monolith study and releases the shared playground on navigation. -->
+<!-- Mounts the editable Brutalist studies and releases the shared playground on navigation. -->
 <script lang="ts">
 	import { mountPlaygroundShell } from '../../playground-shell.ts';
 	import * as district from './brutalist-district.ts';

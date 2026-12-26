@@ -1,4 +1,4 @@
-/** Lights and frames the Monolith in the shared viewport and owns its diagnostic materials. */
+/** Lights and frames the Brutalist studies in the shared viewport and owns its diagnostic materials. */
 
 import type { GUI } from 'three/addons/libs/lil-gui.module.min.js';
 import {
@@ -23,11 +23,24 @@ import {
 	PlaneGeometry,
 	SphereGeometry
 } from 'three/webgpu';
-import type { CityRenderer, StageSpec, Vec3 } from '#lib';
+import type { BrutalistParams, CityRenderer, StageSpec, Vec3 } from '#lib';
 import type { CityTemplate } from '../../viewport-template.ts';
 import type { StudyVolume } from './brutalist-district.ts';
 
 const degrees = Math.PI / 180;
+const sunAzimuth = {
+	monolith: -17,
+	pleat: -40,
+	hypar: -60,
+	continua: -47,
+	overhang: -33,
+	isostatic: -33
+};
+
+/** Applies the light direction authored for the active architectural system. */
+export function lightBrutalist(renderer: CityRenderer, system: BrutalistParams['system']): void {
+	renderer.setSun({ ...monographStage.sun, azimuth: sunAzimuth[system] * degrees });
+}
 
 /** Stationary warm sun, cool upper fill and a warmer upward bounce. */
 export const monographStage = {
@@ -76,6 +89,7 @@ const volumePoses: Partial<Record<StudyVolume, Partial<Record<CameraName, Pose>>
 		Hero: { eye: [36, 16, 44], target: [0, 9.5, 0], fov: 35 },
 		'Close-up 10 m': { eye: [-4, 8.3, 19], target: [-10, 8.3, 11], fov: 37 }
 	},
+	cylinder: { Hero: { eye: [32, 7, 46], target: [0, 11.6, 0], fov: 36 } },
 	'street-row': {
 		Hero: blockPoses['Street-Row'],
 		Aerial: { eye: [28, 28, 55], target: [0, 8, 0], fov: 36 },
@@ -97,7 +111,7 @@ export function frameBrutalist(
 	controls.update();
 }
 
-/** Attaches the forecourt, sky and local View control. Returns their disposer. */
+/** Attaches the forecourt, sky and View mode control. Returns their disposer. */
 export function mountBrutalistStage(renderer: CityRenderer, gui: GUI): () => void {
 	const scene = renderer.threeScene;
 	// A conservative filter closes sub-texel gaps where a reveal meets its sill.
@@ -114,9 +128,9 @@ export function mountBrutalistStage(renderer: CityRenderer, gui: GUI): () => voi
 	const silhouette = new MeshBasicNodeMaterial({ color: 0, toneMapped: false });
 	scene.add(court, sky);
 	const materials = { standard: null, clay, silhouette };
-	const state: { View: keyof typeof materials } = { View: 'standard' };
+	const state: { Mode: keyof typeof materials } = { Mode: 'standard' };
 	gui
-		.add(state, 'View', ['standard', 'clay', 'silhouette'])
+		.add(state, 'Mode', ['standard', 'clay', 'silhouette'])
 		.onChange((view: keyof typeof materials) => {
 			const cutout = view === 'silhouette';
 			scene.overrideMaterial = materials[view];

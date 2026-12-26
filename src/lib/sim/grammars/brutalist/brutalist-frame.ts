@@ -1,5 +1,6 @@
 /** Validates an orthogonal Brutalist volume and defines the metric charts of its cyclic wall ring. */
 
+import type { Vector2 } from 'three/src/math/Vector2.js';
 import { Vector3 } from 'three/src/math/Vector3.js';
 import type { Envelope } from '../../envelope/envelope.ts';
 import type { Scope } from '../../envelope/envelope-scope.ts';
@@ -138,6 +139,37 @@ export function foldBounds(envelope: Envelope, design: BrutalistParams): FoldBou
 	const boundary = datum + floor * (1 + Math.floor(-datum / floor));
 	const base = Math.min(boundary < floor * 0.35 ? floor : boundary, head * 0.58);
 	return { height, head, base, floor, datum };
+}
+
+/** Splits a reveal seam at the same floor and mullion stations as its glass. */
+export function chartEdgeCuts(
+	from: Vector2,
+	to: Vector2,
+	rows: readonly { at: number }[],
+	columns: readonly { at: number }[]
+): Vector2[] {
+	const edge = [from, ...gridCrossings(from, to, 'y', rows), to];
+	return edge.slice(1).flatMap((end, i) => {
+		const crossings = gridCrossings(edge[i], end, 'x', columns);
+		return i === edge.length - 2 ? crossings : [...crossings, end];
+	});
+}
+
+function gridCrossings(
+	from: Vector2,
+	to: Vector2,
+	axis: 'x' | 'y',
+	lines: readonly { at: number }[]
+): Vector2[] {
+	const delta = to[axis] - from[axis];
+	const result = lines.flatMap(({ at }) => {
+		const t = (at - from[axis]) / delta;
+		if (!(t > 0 && t < 1)) return [];
+		const point = from.clone().lerp(to, t);
+		point[axis] = at;
+		return [point];
+	});
+	return delta < 0 ? result.reverse() : result;
 }
 
 function frame(wall: Scope, previous: Scope, next: Scope, walls: readonly Scope[]): WallFrame {

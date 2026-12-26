@@ -19,7 +19,7 @@ const monolith = {
 	glow: 0.1
 } as const satisfies BrutalistParams;
 
-/** Built-in preset coordinates, including systems staged for M4. */
+/** Built-in preset coordinates for the six architectural systems. */
 export const BRUTALIST_PRESETS = freezePresets({
 	monolith,
 	pleat: {

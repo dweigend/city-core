@@ -1,4 +1,5 @@
 /** Validates the periodic drum chart and closes its cast base and parapet. */
+import type { Vector2 } from 'three/src/math/Vector2.js';
 import { Vector3 } from 'three/src/math/Vector3.js';
 import type { Envelope } from '../../envelope/envelope.ts';
 import { type FoldBounds, radialNormal, type WallFrame, wallPoint } from './brutalist-frame.ts';
@@ -25,11 +26,7 @@ export function drumFrame(envelope: Envelope): DrumFrame | undefined {
 	const segments = ring.length;
 	if (profile || openTop || segments < MIN_SEGMENTS) return;
 	const walls = envelope.roots.filter(({ label }) => label === 'Wall');
-	if (
-		walls.length !== segments ||
-		walls.some(({ w, context }) => context.edgeRole === 'party' || Math.abs(w[1]) >= 1e-8)
-	)
-		return;
+	if (walls.length !== segments || walls.some(({ w }) => Math.abs(w[1]) >= 1e-8)) return;
 	const x = ring.reduce((sum, point) => sum + point[0], 0) / segments;
 	const z = ring.reduce((sum, point) => sum + point[1], 0) / segments;
 	const center = new Vector3(x, bottomY, z);
@@ -37,6 +34,9 @@ export function drumFrame(envelope: Envelope): DrumFrame | undefined {
 	const radius = origin.distanceTo(center);
 	if (!ring.every((point, i) => regularArc(point, ring[(i + 1) % segments], center, radius)))
 		return;
+	if (walls.some(({ context }) => context.edgeRole === 'party')) {
+		throw new RangeError('Brutalist circular drum cannot have a party wall');
+	}
 	const normal = origin.clone().sub(center).divideScalar(radius);
 	return {
 		key: walls[0].context.wallKey,
@@ -129,4 +129,25 @@ export function drumBand(
 		const corners = [normals[i - 1], normals[i], normals[i], normals[i - 1]];
 		writer.face([low[i - 1], low[i], high[i], high[i - 1]], QUAD, corners[0], style, corners);
 	}
+}
+
+/** Projects a wall chart onto one planar chord, keeping the ring stations coincident. */
+export function facetPoint(frame: WallFrame, left: number, right: number, offset: number) {
+	if (!frame.circle)
+		return ({ x, y }: Vector2, depth: number): SurfacePoint =>
+			wallPoint(frame, x, y, depth, depth ? 0.14 : 0);
+	const from = radialNormal(frame, left);
+	const to = radialNormal(frame, right);
+	const { center, radius } = frame.circle;
+	const inverse = 1 / (right - left);
+	return ({ x, y }: Vector2, depth: number): SurfacePoint => {
+		const u = x + offset;
+		const point = from
+			.clone()
+			.lerp(to, (u - left) * inverse)
+			.multiplyScalar(radius - depth)
+			.add(center);
+		point.y += y;
+		return { point, u, ao: depth ? 0.14 : 0 };
+	};
 }

@@ -33,7 +33,8 @@ export function patch(
 	outer: readonly SurfacePoint[],
 	holes: readonly (readonly SurfacePoint[])[],
 	normal: Vector3,
-	style: SurfaceStyle
+	style: SurfaceStyle,
+	weldTolerance = 0
 ): void {
 	const origin = outer[0].point;
 	const tangent =
@@ -46,8 +47,9 @@ export function patch(
 	const cuts = holes.map((hole) => hole.map(project));
 	const points = [...rim, ...cuts.flat()];
 	const vertices = [...outer, ...holes.flat()];
+	const nearby = projectedStations(points);
 	const triangles = ShapeUtils.triangulateShape(rim, cuts).flatMap((face) =>
-		stitch(face, points, vertices)
+		stitch(face, points, vertices, nearby, weldTolerance)
 	);
 	writer.face(vertices, triangles, normal, style);
 }
@@ -55,15 +57,20 @@ export function patch(
 function stitch(
 	face: readonly number[],
 	points: readonly Vector2[],
-	vertices: SurfacePoint[]
+	vertices: SurfacePoint[],
+	nearby: Nearby,
+	weldTolerance: number
 ): number[][] {
 	const [a, b, c] = face;
 	const ab = points[b].clone().sub(points[a]);
 	const ac = points[c].clone().sub(points[a]);
 	const area = ab.cross(ac);
-	if (Math.abs(area) < STATION_EPSILON) return [];
+	const span = Math.max(ab.length(), ac.length(), points[b].distanceTo(points[c]));
+	if (Math.abs(area) < Math.max(STATION_EPSILON, weldTolerance * span)) return [];
 	const oriented = area > 0 ? [a, b, c] : [a, c, b];
-	const path = oriented.flatMap((id, i) => stations(points, id, oriented[(i + 1) % 3]));
+	const path = oriented.flatMap((id, i) =>
+		stations(points, id, oriented[(i + 1) % 3], nearby, weldTolerance)
+	);
 	if (path.length === 3) return [oriented];
 	// Earcut can skip collinear stations when bridging aligned holes. Split both sides at the same points.
 	const first = vertices[a];
@@ -78,20 +85,58 @@ function stitch(
 	return path.map((index, i) => [index, path[(i + 1) % path.length], center]);
 }
 
-function stations(points: readonly Vector2[], start: number, end: number): number[] {
+function stations(
+	points: readonly Vector2[],
+	start: number,
+	end: number,
+	nearby: Nearby,
+	weldTolerance: number
+): number[] {
 	const origin = points[start];
 	const dx = points[end].x - origin.x;
 	const dy = points[end].y - origin.y;
 	const square = dx * dx + dy * dy;
+	const tolerance = Math.max(STATION_EPSILON, weldTolerance * Math.sqrt(square));
 	const between: { index: number; t: number }[] = [];
-	for (let index = 0; index < points.length; index++) {
+	for (const index of nearby(origin, points[end], weldTolerance)) {
 		const x = points[index].x - origin.x;
 		const y = points[index].y - origin.y;
-		if (Math.abs(x * dy - y * dx) > STATION_EPSILON) continue;
+		if (Math.abs(x * dy - y * dx) > tolerance) continue;
 		const t = (x * dx + y * dy) / square;
 		if (t > STATION_EPSILON && t < 1 - STATION_EPSILON) between.push({ index, t });
 	}
 	return [start, ...between.sort((a, b) => a.t - b.t).map(({ index }) => index)];
+}
+
+type Nearby = (start: Vector2, end: Vector2, tolerance: number) => readonly number[];
+function projectedStations(points: readonly Vector2[]): Nearby {
+	const byAxis = (axis: 'x' | 'y') =>
+		points.map((_, i) => i).sort((a, b) => points[a][axis] - points[b][axis]);
+	const indices = { x: byAxis('x'), y: byAxis('y') };
+	return (start, end, tolerance) => {
+		const axis = Math.abs(start.x - end.x) > Math.abs(start.y - end.y) ? 'x' : 'y';
+		const ordered = indices[axis];
+		const low = Math.min(start[axis], end[axis]) - tolerance - STATION_EPSILON;
+		const high = Math.max(start[axis], end[axis]) + tolerance + STATION_EPSILON;
+		const lower = firstAtLeast(ordered, points, axis, low);
+		return ordered.slice(lower, firstAtLeast(ordered, points, axis, high));
+	};
+}
+
+function firstAtLeast(
+	ids: readonly number[],
+	points: readonly Vector2[],
+	axis: 'x' | 'y',
+	value: number
+): number {
+	let start = 0;
+	let end = ids.length;
+	while (start < end) {
+		const middle = (start + end) >>> 1;
+		if (points[ids[middle]][axis] < value) start = middle + 1;
+		else end = middle;
+	}
+	return start;
 }
 
 /** Bridges a straight edge to a denser corresponding curve while preserving every station. */

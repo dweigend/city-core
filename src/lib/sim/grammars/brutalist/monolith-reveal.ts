@@ -1,5 +1,6 @@
 /** Builds chamfered apertures, projective concrete reveals and floor-owned glazing. */
 
+import type { Vector2 } from 'three/src/math/Vector2.js';
 import { type FacadeLod, MaterialRole } from '../facade/facade-types.ts';
 import { type ChartRect as Rect, type WallFrame, wallPoint } from './brutalist-frame.ts';
 import { ARRIS, patch, WALL } from './brutalist-patch.ts';
@@ -169,4 +170,19 @@ function floorPanes(rect: Rect, { floor, datum }: Seat['plan'], bay: number): Re
 			right: i === count - 1 ? right : left + (i + 1) * pitch - FRAME / 2
 		}))
 	);
+}
+
+/** Detects a floor slice that would weld two corners of a glazing triangle. */
+export function narrowGlazingCut(face: readonly Vector2[], y: number): boolean {
+	let left = Infinity;
+	let right = -Infinity;
+	for (let i = 0; i < 3; i++) {
+		const start = face[i];
+		const end = face[(i + 1) % 3];
+		if (start.y < y === end.y < y) continue;
+		const x = start.x + ((end.x - start.x) * (y - start.y)) / (end.y - start.y);
+		left = Math.min(left, x);
+		right = Math.max(right, x);
+	}
+	return right >= left && right - left < 0.00004;
 }

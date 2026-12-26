@@ -142,9 +142,15 @@ function soffitIrradiance(): Node<'vec3'> {
 function fluteNormal(slope: Node<'float'>): Node<'vec3'> {
 	const up = cameraViewMatrix.mul(vec4(0, 1, 0, 0)).xyz;
 	const tangent = varying(cross(up, normalViewGeometry), 'brutalistFluteTangent');
-	const strength = slope.sub(128 / 255).mul(0.38);
 	const plane = varying(normalView, 'brutalistPlaneNormal');
-	return plane.add(tangent.mul(strength)).normalize();
+	return Fn(() => {
+		const normal = plane.toVar();
+		If(isRole(MaterialRole.wall), () => {
+			const strength = slope.sub(128 / 255).mul(0.38);
+			normal.addAssign(tangent.mul(strength));
+		});
+		return normal.normalize();
+	})();
 }
 
 function mergedGlazing(glow: Node<'float'>): Node<'vec3'> {

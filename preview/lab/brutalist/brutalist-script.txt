@@ -1,22 +1,32 @@
-/** Brutalist · Monolith on four volumes, with live finishes and five camera studies. */
-import { grammars, type Envelope } from 'city-core';
+/** Six Brutalist systems across five volumes, with live designs and camera studies. */
+import { grammars, type BrutalistParams, type Envelope } from 'city-core';
 import { createCityTemplate } from 'city-template';
-import { addGrammarControls } from 'grammar-panel';
+import { addGrammarControls, addPresetMenu } from 'grammar-panel';
 import { buildBrutalistStudy, volumeNames, type StudyVolume } from 'brutalist-district';
-import { cameraNames, frameBrutalist, monographStage, mountBrutalistStage, type CameraName } from 'brutalist-stage';
+import { cameraNames, frameBrutalist, lightBrutalist, monographStage, mountBrutalistStage, type CameraName } from 'brutalist-stage';
 
 const { brutalist } = grammars;
-const viewport = await createCityTemplate({ title: 'Brutalist', renderOnDemand: true, stage: monographStage });
+const viewport = await createCityTemplate({
+	title: 'Brutalist', antialias: true, renderOnDemand: true, stage: monographStage
+});
 const { scene, renderer, gui } = viewport;
 renderer.autoUpdateShadows = false;
-const params = { ...brutalist.presets.monolith };
-const state: { Volume: StudyVolume; Camera: CameraName } = { Volume: 'block', Camera: 'Hero' };
-const releaseStage = mountBrutalistStage(renderer, gui);
+const params: BrutalistParams = { ...brutalist.presets.monolith };
+const state: { Volume: StudyVolume; Camera: CameraName; Seed: number } = {
+	Volume: 'block', Camera: 'Hero', Seed: scene.seed
+};
+const scenePanel = gui.addFolder('Scene');
+const designPanel = gui.addFolder('Design');
+const viewPanel = gui.addFolder('View').close();
 let buildings: Envelope[] = [];
+let sunSystem = params.system;
 
 /** Applies the active design through the authored Envelope coordinates. */
 function applyDesign(): void {
 	for (const building of buildings) building.setValues({ params });
+	if (params.system === sunSystem) return;
+	sunSystem = params.system;
+	lightBrutalist(renderer, sunSystem);
 }
 
 /** Replaces the authored volumes, then selects their active camera pose. */
@@ -33,11 +43,12 @@ function frame(): void {
 	frameBrutalist(viewport, state.Volume, state.Camera);
 }
 
-gui.add(state, 'Volume', [...volumeNames]).onChange(selectVolume);
-gui.add(state, 'Camera', [...cameraNames]).onChange(frame);
-addGrammarControls(gui.addFolder('Design'), brutalist.parameters, params, applyDesign, {
-	keys: Object.keys(brutalist.parameters).filter((key) => key !== 'system')
-});
+scenePanel.add(state, 'Volume', [...volumeNames]).onChange(selectVolume);
+addPresetMenu(scenePanel, brutalist.presets, params, applyDesign);
+scenePanel.add(state, 'Seed', 0, 999, 1).onChange((seed: number) => scene.setValues({ seed }));
+addGrammarControls(designPanel, brutalist.parameters, params, applyDesign);
+viewPanel.add(state, 'Camera', [...cameraNames]).onChange(frame);
+const releaseStage = mountBrutalistStage(renderer, viewPanel);
 selectVolume();
 
 /** Releases the study stage and viewport when the editable scene is replaced. */
