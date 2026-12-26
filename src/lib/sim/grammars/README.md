@@ -4,7 +4,7 @@ Facade grammar sets above [`envelope/`](../envelope/README.md) (A1). A grammar r
 
 | Grammar                              | Kind                          | Live uniforms               | Lab                                                      |
 | ------------------------------------ | ----------------------------- | --------------------------- | -------------------------------------------------------- |
-| [`brutalist`](brutalist/README.md)   | Mesh, continuous coordinates  | `cladding`, `palette`, seed | [`/lab/brutalist`](../../../../preview/lab/brutalist/)   |
+| [`brutalist`](brutalist/README.md)   | Mesh, continuous coordinates  | `finish`, `tone`, `glow`    | [`/lab/brutalist`](../../../../preview/lab/brutalist/)   |
 | [`historic`](historic/README.md)     | Mesh, continuous coordinates  | `warmth`                    | [`/lab/historic`](../../../../preview/lab/historic/)     |
 | [`industrial`](industrial/README.md) | Mesh, discrete menus          | `cladding`, `palette`, seed | [`/lab/industrial`](../../../../preview/lab/industrial/) |
 | [`spectrum`](spectrum/README.md)     | Rules, continuous coordinates | `chroma`                    | [`/lab/spectrum`](../../../../preview/lab/spectrum/)     |
