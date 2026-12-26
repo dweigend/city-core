@@ -139,7 +139,29 @@ Every Envelope volume builds in all seventeen systems at every LOD. The one limi
 - The architectural `cut` of Monolith needs a right-angled outside corner.
 - Each LOD returns indexed opaque and glazing streams with world-space positions in meters and storey-relative glazing UVs. Brutalist instances merge the two streams per prototype and LOD. Placement `tone` gives each copy its own concrete tint.
 - The renderer's Brutalist style uses a LOD-2 geometry shadow proxy for placements outside LOD 0, so a drum or L-court retains its footprint in shadow. LOD 0 casts with its detailed geometry.
-- The [Brutalist lab](../../../../../preview/lab/brutalist/brutalist-script.txt) includes nine single volumes, a party-wall row and `campus-100`. Its Scene folder rolls designs with `sample()` and morphs toward a preset with `lerp()`. The campus uses four fixed prototypes with a seeded placement plan and offers overview and street cameras.
+- The [Brutalist lab](../../../../../preview/lab/brutalist/brutalist-script.txt) includes nine single volumes, a party-wall row and `campus-100`. Its Scene folder rolls designs with `sample()` and morphs toward a preset with `lerp()`, and its View folder switches to the analytic view. The campus uses four fixed prototypes with a seeded placement plan and offers overview and street cameras.
+
+## Analytic view
+
+`renderer.envelopeStyle.view = 'analytic'` replaces the mesh of one free-standing box building with a relief that the GPU marches per pixel. It is off by default (`'mesh'`) and is a renderer setting only: `view` and `analyticField` are no grammar parameters and never enter `toJSON()` (A5, A7). `build()` returns the same mesh in both views.
+
+```ts
+renderer.envelopeStyle.view = 'analytic';
+renderer.envelopeStyle.analyticField = 'twist';
+renderer.render(scene, camera);
+renderer.envelopeStyle.analyticFallback; // null, or why the mesh is still drawn.
+```
+
+| `analyticField` | Relief                                                            | Pixel cap |
+| --------------- | ----------------------------------------------------------------- | --------- |
+| `fillet`        | Rounded openings with set-back slab bands (default)               | 0.40 MP   |
+| `menger`        | Three sponge levels on the storey grid, always one storey high    | 0.40 MP   |
+| `twist`         | Filleted storeys that stay level and turn inside the authored box | 0.30 MP   |
+
+- The relief reads the authored bays, orders, depth, solid share, base, crown and surface parameters. It has its own form, so `system`, `pattern`, `cut` and `cores` have no effect. `menger` also ignores `bay`, `order` and `gradient`. For `twist`, the sign of `gradient` sets the direction of the turn.
+- The first supported Envelope in scene order is drawn. It needs the Brutalist facade, a single upright axis-aligned box without party walls, room for one storey and one bay, and a perspective camera. Members of an `EnvelopeSet` keep their mesh. Every other case draws the mesh, and `analyticFallback` names the reason after the next render.
+- The marched pass renders at most the listed number of pixels and is upsampled with its depth, so silhouettes look coarser than the mesh. A coarse shell casts the shadow.
+- Each field is its own program, compiled on its first frame. Changing the field or returning to `'mesh'` releases it.
 
 ## Module map
 
@@ -147,7 +169,7 @@ Every Envelope volume builds in all seventeen systems at every LOD. The one limi
 - [Core](core/) owns tier budgets, metric frames, indexed mesh streams, profiles, folds, drums, apertures, glazing and stepped shells. The [analytic specification](core/analytic-spec.ts) derives the optional view's inputs headlessly.
 - [Systems](systems/) assembles the seventeen architectural designs. The seven [skin plates](systems/brutalist-skin-plates.ts) complete the reference presets.
 - [Patterns](patterns/) supplies tilings, fields and cell generators to the perforated systems.
-- The [analytic view](../../../gpu/facades/analytic/index.ts) owns the GPU implementation of fillet, Menger and twist relief.
+- In the renderer, `src/lib/gpu/facades/brutalist-{material,finish,glass,distant}.ts` shade the mesh, and the [analytic view](../../../gpu/facades/analytic/index.ts) owns the fillet, Menger and twist relief.
 
 ## Sources
 

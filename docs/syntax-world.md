@@ -116,6 +116,8 @@ Neither style changes scene JSON or rebuilds geometry.
 
 `renderer.envelopeStyle` controls `visible` (true), `palette` (live TSL `uniformArray` finishes and metric surface patterns), `depth` (`'leaves'` or non-negative integer depth cut), `mass` (true), `parts` (true), `wireframe` (false), `axes` (false), `overrides` and the `EnvelopeSet` camera tiers `lod`. Palette color/roughness/pattern edits and visibility switches upload zero vertex buffers (A8). Invalid values throw `RangeError`.
 
+Its `view` is `'mesh'` (default) or `'analytic'`. The analytic view marches the first supported Brutalist box in the scene per pixel, with `analyticField` `'fillet'` (default), `'menger'` or `'twist'`, in a pass of at most 0.4 megapixels (`'twist'` 0.3). It needs a perspective camera and a single upright box without party walls outside of an `EnvelopeSet`. Otherwise the mesh is drawn and the read-only `analyticFallback` gives the reason, updated by each render. These settings belong to the renderer and never enter scene JSON.
+
 `init()` and `dispose()` are async. `renderer.backend` returns `'webgpu' | 'webgl2' | null`. Live terrain appearance uniforms (`renderer.terrainStyle.contours`, `renderer.terrainStyle.wireframe`) update without rebuilding CPU terrain snapshots.
 
 `renderer.gridStyle` controls the grid draw with a boolean `visible` switch, overall `opacity` and one opacity per edge class. Every opacity must be a finite number in [0, 1]. Opacity changes update uniforms. Invalid visibility or opacity throws `RangeError`.

@@ -1,6 +1,6 @@
 # Grammars
 
-Facade grammar sets above [`envelope/`](../envelope/README.md) (A1). A grammar resolves authored inputs for an `Envelope`. `recipes` and `spectrum` return Envelope rules. `brutalist`, `historic` and `industrial` build indexed facade meshes. All five share the contract in `facade-types.ts` and the validation in `facade-schema.ts`. Historic builds from `envelope.roots` using `Surface` and `MeshWriter`. Industrial reads `envelope.volume.tiers` and writes through `IndustrialMeshWriter`. Brutalist fits six cast-concrete systems to every Envelope volume, including stepped tiers, angled rings, drums, pyramids and spheres, using `BrutalistWriter`. All three writers extend `FacadeStream`. The Envelope layer is style-independent.
+Facade grammar sets above [`envelope/`](../envelope/README.md) (A1). A grammar resolves authored inputs for an `Envelope`. `recipes` and `spectrum` return Envelope rules. `brutalist`, `historic` and `industrial` build indexed facade meshes. All five share the contract in `facade-types.ts` and the validation in `facade-schema.ts`. Historic builds from `envelope.roots` using `Surface` and `MeshWriter`. Industrial reads `envelope.volume.tiers` and writes through `IndustrialMeshWriter`. Brutalist fits seventeen cast-concrete systems to every Envelope volume, including stepped tiers, angled rings, drums, pyramids and spheres, using `BrutalistWriter`. All three writers extend `FacadeStream`. The Envelope layer is style-independent.
 
 | Grammar                              | Kind                          | Live uniforms                     | Lab                                                      |
 | ------------------------------------ | ----------------------------- | --------------------------------- | -------------------------------------------------------- |
@@ -36,6 +36,7 @@ const { opaque, glass, stats } = grammars.historic.build(house, { lod: 0 });
 | `facade/`     | `facade-schema.ts`                                        | Descriptor constructors, `coordinateFunctions`, `validateCoordinates`, `resolveFacade`, `facadeBuilder`              |
 | `facade/`     | `facade-appearance.ts`                                    | Shared cladding identifiers and facade appearance contract                                                           |
 | `facade/`     | `surface-frame.ts`, `mesh-writer.ts`, `corner-profile.ts` | Metric local wall frame (A9), growable indexed writer with unit normals, corner-mitred profile sweeps                |
+| `brutalist/`  | `core/`, `systems/`, `patterns/`                          | Shared geometry and budgets, one design per system, aperture patterns of the perforated systems                      |
 | `<name>/`     | see the README of each grammar                            | Rules, geometry and presets of one grammar                                                                           |
 
 ## Grammar Contract
@@ -61,6 +62,7 @@ renderer.envelopeStyle.palette = grammars.recipes.pick('timber-screen', options)
 - **Switching:** every plan carries `facade`, `params` and `rules`, so `setValues(plan)` replaces the previous grammar of the same Envelope. Mesh grammars return empty `rules`. Only `spectrum` prescribes a `floorHeight`; it stays set after a switch. Edit Spectrum through `resolve()`, because `floorHeight` and the row offset follow its parameters.
 - **A3:** a plan holds Envelope inputs only. `Envelope.toJSON()` stores them and omits empty `rules`.
 - **A6/A8:** grammar params never carry a seed. Historic uses the default geometry `seedCadence` and hashes `envelope.seed` with stable scope and bay keys. Industrial declares `seedCadence: 'uniform'` and uses the derived seed for shader detail only.
+- **Renderer views:** `renderer.envelopeStyle.view = 'analytic'` marches one Brutalist box instead of drawing its mesh. It is no grammar parameter and changes neither plans, `build()` nor scene JSON. See the [Brutalist README](brutalist/README.md#analytic-view).
 - **Mesh reuse:** renderers rebuild a LOD when its geometry key changes. The key defaults to the seed and every non-uniform parameter. `geometryKey` narrows it, so `detailLevel` steps within one tier keep the industrial meshes.
 - **Shared overlays:** `EnvelopeSet` params reach every prototype. A `bayWidth` shared by historic and industrial prototypes has to stay within [2.2, 4.5].
 - **Party walls:** in mesh grammars, root walls with `edgeRole: 'party'` stay blank, without openings, balconies or quoins past the wall plane.

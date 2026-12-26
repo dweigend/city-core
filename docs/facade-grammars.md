@@ -10,9 +10,11 @@ Five facade grammars live in [`src/lib/sim/grammars/`](../src/lib/sim/grammars/R
 - **[`grammars.spectrum`](../src/lib/sim/grammars/spectrum/README.md)** is a continuous cell field with eleven coordinates, drawn from `spectrum` parts with live `chroma`. Lab: `/lab/spectrum`.
 - **[`grammars.historic`](../src/lib/sim/grammars/historic/README.md)** meshes historicist facades with 14 presets and party walls at LOD 0/1/2. Lab: `/lab/historic`.
 - **[`grammars.industrial`](../src/lib/sim/grammars/industrial/README.md)** meshes industrial facades from the volume tiers at LOD 0/1/2. Lab: `/lab/industrial`.
-- **[`grammars.brutalist`](../src/lib/sim/grammars/brutalist/README.md)** builds six cast-concrete systems on orthogonal sites and circular drums. It exposes authored finish, tone and glow uniforms, and uses three mesh LODs. Lab: `/lab/brutalist`.
+- **[`grammars.brutalist`](../src/lib/sim/grammars/brutalist/README.md)** builds seventeen cast-concrete systems on every Envelope volume at LOD 0/1/2, with 35 presets, `lerp` and `sample`. Eleven curated patterns extend the `cobogo` screen. Six finishes, `tone`, `glow` and `glass` are live uniforms. Lab: `/lab/brutalist`.
 
 All five satisfy `GrammarDefinition`, and the mesh grammars add the `FacadeGrammar` contract. `FacadeDraw` draws one Envelope and `EnvelopeSetDraw` instances an `EnvelopeSet` per prototype and LOD. The Brutalist facade kind selects `shadowProxy: 'lod2'` in the renderer's static facade dispatch. The headless grammar and `StageSpec` are independent of that draw policy.
+
+`renderer.envelopeStyle.view = 'analytic'` is an optional second view of one Brutalist box: `facades/analytic/` marches a `fillet`, `menger` or `twist` relief per pixel. `core/analytic-spec.ts` derives its inputs headlessly from the authored Envelope. The view stays out of the grammar parameters and scene JSON (A5, A7), and unsupported buildings keep their mesh.
 
 Known architectural debt:
 
@@ -30,7 +32,10 @@ src/lib/
 │   │   └── parts/              # Closed geometric part vocabulary & CPU geometry (panel|box|opening|band|sweep|void)
 │   └── grammars/               # Architecture styles / grammar sets (A1: depend only downward on envelope/)
 │       ├── index.ts            # Curated `grammars` namespace and public types
-│       ├── brutalist/         # Cast-concrete mesh grammar
+│       ├── brutalist/          # Cast-concrete mesh grammar
+│       │   ├── core/           # Budgets, frames, meshing, glazing and the analytic specification
+│       │   ├── systems/        # Seventeen architectural systems
+│       │   └── patterns/       # Tilings, fields and cells of the perforated systems
 │       ├── facade/             # Shared contract, schema validation and mesh tools
 │       ├── historic/           # Historicist mesh grammar
 │       ├── industrial/         # Industrial mesh grammar
@@ -38,6 +43,7 @@ src/lib/
 │       ├── spectrum/           # Continuous parametric cell set
 │       └── <future-style>/     # e.g. postmodern/, timber/ — uniform file layout
 └── gpu/
+    ├── facades/                # Grammar materials, with analytic/ for the optional marched Brutalist view
     └── envelope/               # Overlay lifecycle, per-building palette/style, mass core
         └── parts/              # One draw module per geometric part (static dispatch, zero set awareness)
 ```

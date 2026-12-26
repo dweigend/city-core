@@ -224,9 +224,32 @@ library.setValues({ params: { ...library.params, finish: 'board', tone: 0.65 } }
 const preview = brutalist.build(library, { lod: 1 });
 ```
 
-`grammars.brutalist` has six systems and presets (`monolith`, `pleat`, `hypar`, `continua`, `overhang`, `isostatic`). `resolve()` takes a preset or a partial design over the Monolith defaults and returns `{ facade: 'brutalist', params, rules: {} }`. `build()` derives indexed opaque and glass streams at LOD 0, 1 or 2. Use a single closed vertical tier with an orthogonal plan or a regular circular plan of at least 25 segments. Orthogonal party walls stay blank. A circular party wall, an unsupported volume or a fractional `order`, `cores` or `cut` raises `RangeError`.
+`resolve()` takes a preset or a partial design over the Monolith defaults and returns `{ facade: 'brutalist', params, rules: {} }`. `build()` derives indexed opaque and glass streams at LOD 0, 1 or 2. The seventeen systems share their names with their reference presets:
 
-Use `setValues({ params })` to persist concrete `finish`, `tone` and floor `glow` in scene JSON and update shader uniforms without rebuilding geometry. Other design parameters rebuild an affected mesh. Placement `tone` gives each copy of an `EnvelopeSet` prototype a concrete tint. The [Brutalist lab](../preview/lab/brutalist/brutalist-script.txt) includes single forms, a party-wall row and `campus-100` with 100 instances of four prototypes. The [Brutalist README](../src/lib/sim/grammars/brutalist/README.md) lists the full parameter and volume contracts.
+- **Walls and folds:** `monolith`, `pleat`, `hypar`, `overhang`, `origami`, `fabric`, `acoustic`
+- **Screens and cells:** `continua`, `isostatic`, `cobogo`, `quasicrystal`, `foam`, `trabecular`
+- **Bodies and climate:** `solar`, `carved`, `ziggurat`, `metabolist`
+
+Eighteen named studies such as `organ-tower` bring the total to 35 presets. Every Envelope volume works: boxes, angled rings and courts, `tiers`, drums, prisms, pyramids, cones and spheres. Party walls stay blank. A party wall on a drum and fractional `order`, `cores` or `cut` throw `RangeError`.
+
+```ts
+const { presets } = brutalist;
+library.setValues(brutalist.resolve(brutalist.lerp(presets.pleat, presets['organ-tower'], 0.4)));
+library.setValues(brutalist.resolve(brutalist.sample(7))); // Same seed, same design.
+library.setValues(brutalist.resolve({ ...presets.cobogo, pattern: 'girih', cut: 1 })); // cut: 0 closes the screen.
+library.setValues({ params: { ...library.params, finish: 'weathering', glass: 'mixed' } }); // Uniforms only.
+```
+
+`cobogo` accepts eleven curated `pattern` values: `chladni`, `moire`, `voronoi`, `karst`, `crystal`, `cairo`, `girih`, `truchet`, `weave`, `braid` and `meander`. Its own cassettes also come as `funnel` and `capsule`. `acoustic` knows `root`, `quasicrystal` knows `octagonal` and `foam` knows `a15`. Any other pairing builds the system's `auto` law.
+
+`finish` (`smooth`, `board`, `hammered`, `weave`, `aggregate`, `weathering`), `tone`, `glow` and `glass` (`opaque`, `mixed`) persist in scene JSON and update shader uniforms without rebuilding geometry. All other parameters rebuild the affected mesh. Placement `tone` gives each copy of an `EnvelopeSet` prototype a concrete tint.
+
+```ts
+renderer.envelopeStyle.view = 'analytic'; // Default 'mesh'.
+renderer.envelopeStyle.analyticField = 'menger'; // Or 'fillet' (default) and 'twist'.
+```
+
+The analytic view marches one free-standing box building per pixel instead of drawing its mesh. It is a renderer setting and never part of `params` or scene JSON. Unsupported buildings keep their mesh, and `renderer.envelopeStyle.analyticFallback` gives the reason. The [Brutalist lab](../preview/lab/brutalist/brutalist-script.txt) shows nine single volumes, a party-wall row and `campus-100` with 100 instances of four prototypes. The [Brutalist README](../src/lib/sim/grammars/brutalist/README.md) lists every parameter, volume and view contract.
 
 ### Instanced envelope sets
 
