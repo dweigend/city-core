@@ -27,19 +27,21 @@ export interface FabricSpread {
 	readonly slots: number;
 }
 
-/** Pillow samples and storeys per window, from the richest fit down, per LOD. */
+/** Pillow samples and storey stride between glazed floors, from the richest fit down, per LOD. */
 const FITS = [
 	[
 		[8, 1],
 		[6, 1],
 		[4, 1],
-		[4, 2],
-		[3, 3]
+		[3, 1],
+		[2, 1],
+		[2, 2],
+		[2, 3]
 	],
 	[
 		[4, 1],
 		[3, 1],
-		[3, 2],
+		[2, 1],
 		[2, 2],
 		[2, 4],
 		[2, 6]
@@ -99,13 +101,13 @@ function pillowCourses({ base, head, floor, datum }: FoldBounds, order: number):
 	return seams.map((low, i) => ({ low, high: seams[i + 1] ?? head }));
 }
 
-function windowCourses({ base, head, floor, datum }: FoldBounds, storeys: number): Course[] {
+function windowCourses({ base, head, floor, datum }: FoldBounds, stride: number): Course[] {
 	const margin = Math.min(0.185, floor * 0.12);
 	const windows: Course[] = [];
-	for (let level = Math.floor((base - datum) / floor + 1e-8); ; level += storeys) {
+	for (let level = Math.floor((base - datum) / floor + 1e-8); ; level += stride) {
 		const low = Math.max(base, datum + level * floor) + margin;
 		if (low >= head - margin) return windows;
-		const high = Math.min(head, datum + (level + storeys) * floor) - margin;
+		const high = Math.min(head, datum + (level + 1) * floor) - margin;
 		if (high - low >= Math.min(0.6, floor * 0.36)) windows.push({ low, high });
 	}
 }
