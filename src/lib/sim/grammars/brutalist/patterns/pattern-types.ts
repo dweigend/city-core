@@ -2,8 +2,8 @@
 
 import type { Vector2 } from 'three/src/math/Vector2.js';
 import type { FacadeLod } from '../../facade/facade-types.ts';
-import type { ChartRect } from '../brutalist-frame.ts';
 import type { BrutalistParams } from '../brutalist-params.ts';
+import type { ChartRect } from '../core/brutalist-frame.ts';
 
 /** Clear field of one wall in wall meters: x along the wall, y up from the tier foundation. */
 export interface PatternChart extends ChartRect {

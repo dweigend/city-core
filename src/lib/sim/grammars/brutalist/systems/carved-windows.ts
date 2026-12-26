@@ -2,12 +2,12 @@
 
 import { Vector2 } from 'three/src/math/Vector2.js';
 import { hashSeed } from '../../../seeded-random.ts';
-import type { ChartRect, FoldBounds } from '../brutalist-frame.ts';
-import { voidSpan } from '../brutalist-ring.ts';
-import type { TierDesign } from '../brutalist-tier.ts';
+import type { ChartRect, FoldBounds } from '../core/brutalist-frame.ts';
+import { voidSpan } from '../core/brutalist-ring.ts';
+import type { TierDesign } from '../core/brutalist-tier.ts';
 import { insetCell, signedArea } from '../core/convex-cell.ts';
-import { castableHole, clipAxis } from '../core/planar-holes.ts';
-import type { FoldWall } from '../fold-wall.ts';
+import type { FoldWall } from '../core/fold-site.ts';
+import { clippedHole, clipRect } from '../core/ring-clip.ts';
 
 /** Sill and lintel as shares of a storey. */
 const SILL = 0.26;
@@ -51,7 +51,7 @@ export function wallWindows(
 			const middle = (bay + 0.5) * pitch;
 			const left = Math.max(start, middle - half);
 			const rect = { left, right: Math.min(end, middle + half), low, high };
-			const clear = mouths.every((mouth) => signedArea(clipped(mouth, rect, WEB)) < 1e-6);
+			const clear = mouths.every((mouth) => signedArea(clipRect(mouth, rect, WEB)) < 1e-6);
 			return clear && rect.right - left >= MIN_WIDTH ? corners(rect) : [];
 		}).filter((ring) => ring.length > 0)
 	);
@@ -63,14 +63,8 @@ export function cutWindows(face: readonly Vector2[], bounds: FoldBounds): Vector
 	if (inner.length === 0) return [];
 	const [left, right] = [Math.min, Math.max].map((pick) => pick(...inner.map(({ x }) => x)));
 	return storeys(bounds)
-		.map(({ low, high }) => castableHole(clipped(inner, { left, right, low, high }, 0)))
+		.map(({ low, high }) => clippedHole(inner, { left, right, low, high }))
 		.filter((ring) => ring !== undefined);
-}
-
-function clipped(ring: readonly Vector2[], rect: ChartRect, margin: number): Vector2[] {
-	const { left, right, low, high } = rect;
-	const sides = clipAxis(clipAxis(ring, 'x', left - margin, 1), 'x', right + margin, -1);
-	return clipAxis(clipAxis(sides, 'y', low - margin, 1), 'y', high + margin, -1);
 }
 
 function corners({ left, right, low, high }: ChartRect): Vector2[] {

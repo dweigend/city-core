@@ -2,7 +2,7 @@
 
 import type { Vector2 } from 'three/src/math/Vector2.js';
 import { hashSeed } from '../../../seeded-random.ts';
-import type { BrutalistTier } from '../brutalist-tier.ts';
+import type { BrutalistTier } from '../core/brutalist-tier.ts';
 import type { PatternChart, WallPattern } from './pattern-types.ts';
 
 /**

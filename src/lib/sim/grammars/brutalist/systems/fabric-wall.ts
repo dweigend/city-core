@@ -1,11 +1,10 @@
 /** Writes one fabric-formed wall: smooth pillows and the glazed slots between them. */
 
 import { Vector3 } from 'three/src/math/Vector3.js';
-import { radialNormal } from '../brutalist-frame.ts';
-import { UP, WALL } from '../brutalist-patch.ts';
-import type { SurfacePoint } from '../brutalist-writer.ts';
-import { foldPane } from '../fold-pane.ts';
-import type { FoldRing, FoldSite, FoldWall } from '../fold-wall.ts';
+import { radialNormal, type SurfacePoint } from '../core/brutalist-frame.ts';
+import { UP, WALL } from '../core/brutalist-patch.ts';
+import { foldPane } from '../core/fold-pane.ts';
+import type { FoldRing, FoldSite, FoldWall } from '../core/fold-site.ts';
 import { bulgeSlope } from './fabric-membrane.ts';
 import type { Course, FabricRows } from './fabric-rows.ts';
 

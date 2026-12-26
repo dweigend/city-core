@@ -34,30 +34,6 @@ export function planarHoles(perimeter: Vector2[], ribbons: readonly Vector2[][])
 	return collectHoles(boundary);
 }
 
-/** Clips a chart polygon at one horizontal or vertical station. */
-export function clipAxis(
-	ring: readonly Vector2[],
-	axis: 'x' | 'y',
-	station: number,
-	direction: number
-): Vector2[] {
-	const result: Vector2[] = [];
-	let before = ring[ring.length - 1];
-	if (!before) return result;
-	for (const point of ring) {
-		const from = (before[axis] - station) * direction;
-		const to = (point[axis] - station) * direction;
-		if (from * to < 0) {
-			const cut = before.clone().lerp(point, from / (from - to));
-			cut[axis] = station;
-			result.push(cut);
-		}
-		if (to >= 0) result.push(point);
-		before = point;
-	}
-	return result;
-}
-
 /** Removes needless stations and drops a counterclockwise hole that is too small or thin to cast. */
 export function castableHole(loop: Vector2[]): Vector2[] | undefined {
 	const clean = removeShortEdges(loop);

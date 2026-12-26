@@ -1,7 +1,7 @@
 /** Cuts a wall field into the power cells (Laguerre cells) of weighted planar sites. */
 
 import { Vector2 } from 'three/src/math/Vector2.js';
-import type { ChartRect } from '../brutalist-frame.ts';
+import type { ChartRect } from '../core/brutalist-frame.ts';
 import { clipHalfPlane } from '../core/convex-cell.ts';
 
 /** Site of one cell in wall meters. */

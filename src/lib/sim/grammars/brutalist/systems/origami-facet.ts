@@ -1,9 +1,10 @@
 /** Seats a floor-aligned window in one flat triangle of a buckled drum. */
 
 import { Vector2 } from 'three/src/math/Vector2.js';
-import type { BrutalistStreams, SurfacePoint, SurfaceStyle } from '../brutalist-writer.ts';
 import { aperturePane, type PanelPoint, writeAperturePanel } from '../core/aperture-panel.ts';
-import type { DrumFrame } from '../drum-shell.ts';
+import type { SurfacePoint } from '../core/brutalist-frame.ts';
+import type { BrutalistStreams, SurfaceStyle } from '../core/brutalist-writer.ts';
+import type { DrumFrame } from '../core/drum-shell.ts';
 
 /** Horizontal recess of the glass in meters. */
 const RECESS = 0.32;

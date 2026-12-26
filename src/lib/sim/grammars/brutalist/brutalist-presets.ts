@@ -2,8 +2,8 @@
 
 import { freezePresets } from '../facade/facade-schema.ts';
 import { type BrutalistParams, type BrutalistSystem, MONOLITH } from './brutalist-params.ts';
-import { SKIN_PLATES } from './brutalist-skin-plates.ts';
 import { BRUTALIST_STUDIES } from './brutalist-studies.ts';
+import { SKIN_PLATES } from './systems/brutalist-skin-plates.ts';
 
 /** One reference plate per system, keyed by its name. */
 const REFERENCE_PLATES = {

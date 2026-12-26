@@ -3,9 +3,9 @@
 import { Plane } from 'three/src/math/Plane.js';
 import type { Vector3 } from 'three/src/math/Vector3.js';
 import { rng } from '../../../seeded-random.ts';
-import { type FoldBounds, type WallFrame, wallPoint } from '../brutalist-frame.ts';
-import { UP } from '../brutalist-patch.ts';
-import type { TierDesign } from '../brutalist-tier.ts';
+import { type FoldBounds, type WallFrame, wallPoint } from '../core/brutalist-frame.ts';
+import { UP } from '../core/brutalist-patch.ts';
+import type { TierDesign } from '../core/brutalist-tier.ts';
 import { type ConvexSolid, convexSolid } from '../core/convex-solid.ts';
 
 /** Share of a wall and of the free depth behind it that one void may take, below one half. */

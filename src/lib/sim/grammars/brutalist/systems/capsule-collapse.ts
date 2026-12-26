@@ -11,7 +11,7 @@ export const VOID = 4;
 const ANY = FLUSH | POD | VOID;
 
 /** Bays and storey groups of one wall. */
-export interface CapsuleField {
+interface CapsuleField {
 	readonly bays: number;
 	readonly rows: number;
 	/** Stable wall key (A6). */

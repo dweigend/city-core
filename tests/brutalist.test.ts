@@ -4,7 +4,7 @@ import { expect, test } from 'bun:test';
 import { OrthographicCamera, Scene } from 'three/webgpu';
 import { type AnalyticField, CityScene, Envelope, grammars, type VolumeInput } from '#lib';
 import { EnvelopeUniforms } from '#lib/gpu/envelope-style.ts';
-import { AnalyticHero } from '#lib/gpu/facades/analytic-hero.ts';
+import { AnalyticHero } from '#lib/gpu/facades/analytic/index.ts';
 import { ANALYTIC_FIELDS, analyticSpec } from '#lib/sim/grammars/brutalist/core/analytic-spec.ts';
 import {
 	checkVolume,

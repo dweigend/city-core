@@ -143,111 +143,16 @@ Every Envelope volume builds in all seventeen systems at every LOD. The one limi
 
 ## Module map
 
-| File                           | Responsibility                                                          |
-| ------------------------------ | ----------------------------------------------------------------------- |
-| `index.ts`                     | Public grammar and input types                                          |
-| `brutalist-grammar.ts`         | Public plans, parameter extraction, geometry keys and build entry point |
-| `brutalist-params.ts`          | Authored design types, units and the Monolith plate                     |
-| `brutalist-schema.ts`          | Parameter descriptions, A8 cadences, validation and interpolation       |
-| `brutalist-skin-plates.ts`     | Reference plates of the perforated, cast and folded skins               |
-| `brutalist-presets.ts`         | Reference plates and the frozen preset table                            |
-| `brutalist-studies.ts`         | Named designs of the first six systems                                  |
-| `brutalist-sample.ts`          | Deterministic design sampling                                           |
-| `brutalist-build.ts`           | System dispatch per tier, LOD fallback and stream merging               |
-| `brutalist-tier.ts`            | Tier contacts, ground and crown rules, budget shares                    |
-| `brutalist-frame.ts`           | Straight or circular metric charts, party planes and floor bounds       |
-| `brutalist-ring.ts`            | Wall charts of a ring, corner mitres and clearances                     |
-| `brutalist-profile.ts`         | Tapered, conical and spherical tiers; plain shells for oversized ones   |
-| `profile-rows.ts`              | Floor-aligned courses of a tapered tier                                 |
-| `profile-sections.ts`          | Mitred horizontal sections with ribs and ruled bays                     |
-| `profile-cells.ts`             | Apertures of each system on sloped cells                                |
-| `brutalist-patch.ts`           | Planar triangulation preserving opening and course seams                |
-| `brutalist-writer.ts`          | Indexed stream writer and geometry limits                               |
-| `monolith.ts`                  | Assembly of the three Monolith relief profiles                          |
-| `monolith-layout.ts`           | Proportioned apertures, base and corner-room layout                     |
-| `monolith-walls.ts`            | Ground courses, perforated walls and perimeter stations                 |
-| `monolith-reveal.ts`           | Chamfers, concrete reveals and floor glazing                            |
-| `monolith-corner.ts`           | Connected two-face corner opening                                       |
-| `monolith-roof.ts`             | Parapet, roof deck and integrated core openings                         |
-| `core-footprint.ts`            | Placement of service cores inside any roof outline                      |
-| `pleat.ts`                     | Pleated ridges, curved valleys and hollow crown                         |
-| `hypar.ts`                     | Mirrored ruled fields, piers and zigzag parapet                         |
-| `fold-body.ts`                 | Ground courses, wall assembly and roof connection of fold shells        |
-| `fold-fit.ts`                  | Bays, stations and storeys of a fold shell within its mesh budget       |
-| `fold-wall.ts`                 | Closed fold profiles, optionally leaning along the wall                 |
-| `fold-pane.ts`                 | Recessed storey glass between the rails of a fold bay                   |
-| `fold-roof.ts`                 | Ground and crown closure for folded and level shells                    |
-| `continua.ts`                  | Nodal-field curtain, floor glazing and supporting shell                 |
-| `continua-field.ts`            | Primitive nodal field and its derivatives                               |
-| `overhang.ts`                  | Mitred cantilever shell, terrace ribbons and coffers                    |
-| `overhang-courses.ts`          | Harmonic cantilever profiles and fold budget                            |
-| `isostatic.ts`                 | Grounded rib shell and per-LOD perforation detail                       |
-| `isostatic-field.ts`           | Principal stress directions, line tracing and offsets                   |
-| `core/planar-holes.ts`         | Chart clipping and closed apertures between solid ribbons               |
-| `core/aperture-panel.ts`       | Perforated concrete panels with floor-aligned glass or a blind back     |
-| `core/aperture-budget.ts`      | Aperture costs, glazing detail and hole caps per LOD                    |
-| `core/carved-contour.ts`       | Contour of a face around the mouths of voids                            |
-| `core/convex-solid.ts`         | Convex polyhedra clipped by planes                                      |
-| `core/convex-cell.ts`          | Half-plane clip, inset, area and centroid of convex cells               |
-| `core/cell-facade.ts`          | Closed shell of any `WallPattern`, on straight walls and drums          |
-| `core/bevel-seat.ts`           | Chamfer seats and even insets of aperture rings                         |
-| `core/ring-clip.ts`            | Clips aperture rings, also into several parts                           |
-| `core/ring-clearance.ts`       | Crossing and rib tests of aperture rings                                |
-| `core/simplify-ring.ts`        | Metric simplification of lines and disjoint rings                       |
-| `core/panel-triangles.ts`      | Checked triangulation of panels and panes                               |
-| `core/disjoint-set.ts`         | Connected parts of a raster                                             |
-| `core/recent-values.ts`        | Bounded store of costly solves                                          |
-| `core/podium.ts`               | Grounded base storey of cell and step shells                            |
-| `core/step-lattice.ts`         | Bay and storey lattice with the step limit of each bay                  |
-| `core/step-map.ts`             | Inward steps, corner joins, support check and merged rectangles         |
-| `core/step-chart.ts`           | Shared stations of stepped walls and party edges                        |
-| `core/step-fronts.ts`          | Merged fronts and floor-owned windows of a step map                     |
-| `core/step-shell.ts`           | Closed shell of a step map: terraces, soffits, cheeks and crown         |
-| `patterns/pattern-types.ts`    | Contract between aperture patterns and the cell facade                  |
-| `patterns/cassette.ts`         | Cobogo cassettes: rectangle, octagon and stadium                        |
-| `patterns/multigrid.ts`        | Penrose and Ammann–Beenker rhombs with stable keys                      |
-| `patterns/power-cells.ts`      | Power cells of weighted sites with a neighbor index                     |
-| `patterns/foam-sites.ts`       | Relaxed sites and the section of the A15 crystal                        |
-| `systems/cobogo.ts`            | Cassette screen and its joined modules per LOD                          |
-| `patterns/ribbed-cells.ts`     | Rib width of convex cells for a target concrete share                   |
-| `patterns/shared-plans.ts`     | One plan for equal walls of a tier                                      |
-| `patterns/gray-scott.ts`       | Reaction–diffusion solver on a stress-aligned stencil                   |
-| `patterns/bone-field.ts`       | Raster, start spots and stress axes of a trabecular wall                |
-| `patterns/trabecular-pores.ts` | Pores of the solved field and the foam fallback                         |
-| `patterns/contour-rings.ts`    | Marching squares over at most 96 × 96 samples                           |
-| `patterns/field-holes.ts`      | Apertures of a raster with bound or removed islands                     |
-| `patterns/registry.ts`         | Names, merges and tolerances of the curated patterns                    |
-| `patterns/module-lattice.ts`   | Repeats, clips and insets aperture modules                              |
-| `patterns/mineral-cells.ts`    | `voronoi`, `karst` and `crystal`                                        |
-| `patterns/fields.ts`           | `chladni`, `moire` and `braid`                                          |
-| `patterns/tilings.ts`          | `cairo`, `girih` and `weave`                                            |
-| `patterns/strands.ts`          | `truchet` and `meander`                                                 |
-| `systems/cell-systems.ts`      | Wall laws of Quasicrystal, Foam and Trabecular                          |
-| `systems/fabric.ts`            | Pillow and slot layout, ties, podium and crown                          |
-| `systems/fabric-membrane.ts`   | Closed-form hydrostatic pillow and its slopes                           |
-| `systems/fabric-rows.ts`       | Pillow, window and sample rows within the mesh budget                   |
-| `systems/fabric-wall.ts`       | Smooth pillow grids with analytic normals and window slots              |
-| `systems/acoustic.ts`          | Chamfered diffuser wells and their windows                              |
-| `systems/residue-wells.ts`     | Quadratic residue and primitive root depth sequences                    |
-| `systems/origami.ts`           | Miura-ori walls with flat valley strips                                 |
-| `systems/origami-drum.ts`      | Yoshimura rings of an inscribed polygon                                 |
-| `systems/origami-facet.ts`     | Floor-aligned window in one leaning triangle                            |
-| `systems/solar.ts`             | Hoods, fins and terraces of every wall                                  |
-| `systems/solar-rays.ts`        | Solstice suns and the shading proportions of a wall                     |
-| `systems/carved.ts`            | Shell of the body around its voids                                      |
-| `systems/carved-voids.ts`      | Disjoint zones and planes of the oblique voids                          |
-| `systems/carved-windows.ts`    | Floor-owned windows beside mouths and in upright cuts                   |
-| `systems/ziggurat.ts`          | Step law of the rewritten trays                                         |
-| `systems/tray-rewrite.ts`      | Bay-ring rewrite, buttresses and moment estimate                        |
-| `systems/metabolist.ts`        | Step and window law of the capsule states                               |
-| `systems/capsule-collapse.ts`  | Arc-consistent collapse to flush, pod and void                          |
-| `drum-shell.ts`                | Periodic chart validation and drum caps                                 |
-| `drum.ts`                      | Circumferential relief and glazing                                      |
+- The root exposes the grammar, coordinates, schema, presets, studies and sampling. [Dispatch](brutalist-build.ts) selects a system for each tier and retries at lower detail if needed.
+- [Core](core/) owns tier budgets, metric frames, indexed mesh streams, profiles, folds, drums, apertures, glazing and stepped shells. The [analytic specification](core/analytic-spec.ts) derives the optional view's inputs headlessly.
+- [Systems](systems/) assembles the seventeen architectural designs. The seven [skin plates](systems/brutalist-skin-plates.ts) complete the reference presets.
+- [Patterns](patterns/) supplies tilings, fields and cell generators to the perforated systems.
+- The [analytic view](../../../gpu/facades/analytic/index.ts) owns the GPU implementation of fillet, Menger and twist relief.
 
 ## Sources
 
-- `continua-field.ts` ports the primitive nodal field from Gandy et al. through `city-reference/surface-sample-primitive-nodal-field.ts`. [Gandy et al.](https://doi.org/10.1016/S0009-2614(00)01418-4)
-- `isostatic-field.ts` uses Airy stress and isostatic line tracing from the continuum mechanics references. [Continuum Mechanics for Engineers, §7.6.1](https://ocw.camins.upc.edu/repositori/ocw/materials/250952/2025/Continuum_Mechanics_for_Engineers_Second_Edition.pdf#page=368), [Applied Mechanics of Solids, §5.2](https://solidmechanics.org/Text/Chapter5_2/Chapter5_2.htm)
+- `systems/continua-field.ts` ports the primitive nodal field from Gandy et al. through `city-reference/surface-sample-primitive-nodal-field.ts`. [Gandy et al.](https://doi.org/10.1016/S0009-2614(00)01418-4)
+- `systems/isostatic-field.ts` uses Airy stress and isostatic line tracing from the continuum mechanics references. [Continuum Mechanics for Engineers, §7.6.1](https://ocw.camins.upc.edu/repositori/ocw/materials/250952/2025/Continuum_Mechanics_for_Engineers_Second_Edition.pdf#page=368), [Applied Mechanics of Solids, §5.2](https://solidmechanics.org/Text/Chapter5_2/Chapter5_2.htm)
 - `core/simplify-ring.ts` adapts Vladimir Agafonkin's Simplify.js under BSD-2-Clause. [Simplify.js source](https://github.com/mourner/simplify-js/blob/master/simplify.js)
 - `systems/residue-wells.ts` adapts `city-reference/surface-residue-diffuser.ts` after Schroeder. [Schroeder 1979](https://doi.org/10.1121/1.382601), [Schroeder 1980](https://doi.org/10.1063/1.2913787)
 - `systems/origami.ts` adapts `city-reference/geometry-fold-miura-ori.ts` after Schenk and Guest. [Schenk and Guest 2013](https://doi.org/10.1073/pnas.1217998110)

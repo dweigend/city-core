@@ -2,22 +2,16 @@
 
 import { hashSeed } from '../../../seeded-random.ts';
 import type { FacadeLod, FacadeMesh } from '../../facade/facade-types.ts';
-import { type FoldBounds, foldBounds, type WallFrame } from '../brutalist-frame.ts';
-import { PLINTH, WALL } from '../brutalist-patch.ts';
-import { ringClearance, wallFrames } from '../brutalist-ring.ts';
-import { type BrutalistTier, hasRecessedFoot, type TierDesign } from '../brutalist-tier.ts';
+import { type FoldBounds, foldBounds, type WallFrame } from '../core/brutalist-frame.ts';
+import { PLINTH, WALL } from '../core/brutalist-patch.ts';
+import { ringClearance, wallFrames } from '../core/brutalist-ring.ts';
+import { type BrutalistTier, hasRecessedFoot, type TierDesign } from '../core/brutalist-tier.ts';
+import type { DrumFrame } from '../core/drum-shell.ts';
+import { closeCurtain, finishFold, foldSite, soffitRing } from '../core/fold-roof.ts';
+import type { FoldRing, FoldSite, FoldStation, FoldWall } from '../core/fold-site.ts';
+import { foldBand, foldRing } from '../core/fold-wall.ts';
+import { glazingStyle } from '../core/glazing-seat.ts';
 import { buildPodium } from '../core/podium.ts';
-import type { DrumFrame } from '../drum-shell.ts';
-import { closeCurtain, finishFold, foldSite, soffitRing } from '../fold-roof.ts';
-import {
-	type FoldRing,
-	type FoldSite,
-	type FoldStation,
-	type FoldWall,
-	foldBand,
-	foldRing
-} from '../fold-wall.ts';
-import { glazingStyle } from '../monolith-reveal.ts';
 import { crossSection, hydrostaticSection, MEAN_BULGE } from './fabric-membrane.ts';
 import { type FabricRows, fabricRows } from './fabric-rows.ts';
 import { writeFabricWall } from './fabric-wall.ts';

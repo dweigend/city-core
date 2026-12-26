@@ -3,15 +3,10 @@
 import type { Vector2 } from 'three/src/math/Vector2.js';
 import type { Vector3 } from 'three/src/math/Vector3.js';
 import { MaterialRole } from '../../facade/facade-types.ts';
-import { chartEdgeCuts } from '../brutalist-frame.ts';
-import { ARRIS, patch, WALL } from '../brutalist-patch.ts';
-import type {
-	BrutalistStreams,
-	BrutalistWriter,
-	SurfacePoint,
-	SurfaceStyle
-} from '../brutalist-writer.ts';
 import { bevelSeat } from './bevel-seat.ts';
+import { chartEdgeCuts, type SurfacePoint } from './brutalist-frame.ts';
+import { ARRIS, patch, WALL } from './brutalist-patch.ts';
+import type { BrutalistStreams, BrutalistWriter, SurfaceStyle } from './brutalist-writer.ts';
 import { cutTiles, mullionColumns, slabRows } from './glazing-grid.ts';
 import { paneTriangles } from './panel-triangles.ts';
 
@@ -41,7 +36,7 @@ export interface AperturePane {
 }
 
 /** Seat of one aperture and the storey and mullion grid of its glass, in meters. */
-export interface GlazingGrid {
+interface GlazingGrid {
 	readonly depth: number;
 	/** 0 cuts chamfers, slabs and mullions, 1 slabs only, 2 a plain pane. */
 	readonly detail: number;
@@ -58,7 +53,7 @@ export interface GlazingGrid {
 }
 
 /** Shared depth and materials of the apertures in one panel. */
-export interface PanelFinish {
+interface PanelFinish {
 	readonly depth: number;
 	readonly glass: SurfaceStyle;
 	/** Front face; plain concrete keeps the distant shader from drawing bays over the apertures. */

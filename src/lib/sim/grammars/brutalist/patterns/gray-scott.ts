@@ -1,7 +1,7 @@
 /** Grows spots with the Gray–Scott reaction–diffusion model along a stress field. */
 
 /** Raster of a wall whose diffusion follows one axis per cell. */
-export interface DiffusionField {
+interface DiffusionField {
 	readonly columns: number;
 	readonly rows: number;
 	/** Whether the first column follows the last one, as on a drum. */

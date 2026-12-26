@@ -6,7 +6,7 @@
  */
 
 import { Vector3 } from 'three/src/math/Vector3.js';
-import type { WallFrame } from '../brutalist-frame.ts';
+import type { WallFrame } from '../core/brutalist-frame.ts';
 
 const DEGREES = Math.PI / 180;
 const YEAR_DAYS = 365;
@@ -19,7 +19,7 @@ const GRAZING = 0.04;
 const MAX_LEAN = 0.6;
 
 /** Noon sun of both solstices in world space: +X east, +Y up, +Z south. */
-export interface SolarSite {
+interface SolarSite {
 	readonly summer: Vector3;
 	readonly winter: Vector3;
 	/** Rotation of the lot about the vertical axis in radians, as in `rotateY`. */
@@ -27,7 +27,7 @@ export interface SolarSite {
 }
 
 /** Shading proportions of one wall, all per meter. */
-export interface WallSun {
+interface WallSun {
 	/** Hood depth per meter of window height, zero on a wall that needs no shade. */
 	readonly hood: number;
 	/** Offset of the fins along the wall per meter of depth, against the rays. */
@@ -65,7 +65,7 @@ export function wallSun({ normal, along }: WallFrame, { summer, winter, turn }: 
  * @param day - Day of the year, 1 on January 1.
  * @param hour - Apparent solar time; 12 is noon.
  */
-export function sunDirection(latitude: number, day: number, hour: number): Vector3 {
+function sunDirection(latitude: number, day: number, hour: number): Vector3 {
 	const tilt = declination((2 * Math.PI * (day - 1)) / YEAR_DAYS);
 	const hourAngle = (Math.PI / 12) * (hour - 12);
 	const meridian = Math.cos(tilt) * Math.cos(hourAngle);

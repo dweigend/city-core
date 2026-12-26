@@ -1,9 +1,9 @@
 /** Steps the body back upward, or widens it upward on buttresses, by rewriting its bay ring. */
 
 import type { FacadeLod, FacadeMesh } from '../../facade/facade-types.ts';
-import { foldBounds } from '../brutalist-frame.ts';
-import { wallFrames } from '../brutalist-ring.ts';
-import type { BrutalistTier, TierDesign } from '../brutalist-tier.ts';
+import { foldBounds } from '../core/brutalist-frame.ts';
+import { wallFrames } from '../core/brutalist-ring.ts';
+import type { BrutalistTier, TierDesign } from '../core/brutalist-tier.ts';
 import { stepLattice, stepUnit } from '../core/step-lattice.ts';
 import { solveSteps } from '../core/step-map.ts';
 import { buildStepShell } from '../core/step-shell.ts';

@@ -1,9 +1,9 @@
 /** Screens the walls with repeated cassettes or a curated pattern in front of floor-aligned glass. */
 
 import type { FacadeLod, FacadeMesh } from '../../facade/facade-types.ts';
-import type { BrutalistTier, TierDesign } from '../brutalist-tier.ts';
+import type { BrutalistTier, TierDesign } from '../core/brutalist-tier.ts';
 import { buildCellFacade } from '../core/cell-facade.ts';
-import type { DrumFrame } from '../drum-shell.ts';
+import type { DrumFrame } from '../core/drum-shell.ts';
 import { cassettePattern } from '../patterns/cassette.ts';
 import { curatedPatterns } from '../patterns/registry.ts';
 import { sharedPlans } from '../patterns/shared-plans.ts';

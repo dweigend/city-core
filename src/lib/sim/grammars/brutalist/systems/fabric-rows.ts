@@ -1,8 +1,8 @@
 /** Fits pillow samples, storey windows and pillow rows of a fabric-formed wall to the mesh budget. */
 
 import type { FacadeLod } from '../../facade/facade-types.ts';
-import type { FoldBounds } from '../brutalist-frame.ts';
-import type { TierDesign } from '../brutalist-tier.ts';
+import type { FoldBounds } from '../core/brutalist-frame.ts';
+import type { TierDesign } from '../core/brutalist-tier.ts';
 
 /** Elevation range in meters. */
 export interface Course {
@@ -22,7 +22,7 @@ export interface FabricRows {
 }
 
 /** Number of pillows and window slots around the whole tier. */
-export interface FabricSpread {
+interface FabricSpread {
 	readonly pillows: number;
 	readonly slots: number;
 }

@@ -1,11 +1,10 @@
 /** Cuts a recessed glazing polygon along floor slab bands and vertical mullion lines. */
 
 import type { Vector2 } from 'three/src/math/Vector2.js';
-import { narrowGlazingCut } from '../monolith-reveal.ts';
-import { clipAxis } from './planar-holes.ts';
+import { clipAxis } from './ring-clip.ts';
 
 /** Horizontal slab or vertical mullion cut line in chart meters. */
-export interface GridLine {
+interface GridLine {
 	readonly at: number;
 	readonly solidAbove: boolean;
 }
@@ -123,4 +122,19 @@ function furthestEdge(candidates: readonly number[], values: readonly number[]):
 		}
 	}
 	return best;
+}
+
+/** Detects a floor slice that would weld two corners of a glazing triangle. */
+function narrowGlazingCut(face: readonly Vector2[], y: number): boolean {
+	let left = Infinity;
+	let right = -Infinity;
+	for (let i = 0; i < 3; i++) {
+		const start = face[i];
+		const end = face[(i + 1) % 3];
+		if (start.y < y === end.y < y) continue;
+		const x = start.x + ((end.x - start.x) * (y - start.y)) / (end.y - start.y);
+		left = Math.min(left, x);
+		right = Math.max(right, x);
+	}
+	return right >= left && right - left < 0.00004;
 }

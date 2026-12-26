@@ -5,17 +5,21 @@
 
 import { hashSeed } from '../../../seeded-random.ts';
 import type { FacadeLod, FacadeMesh } from '../../facade/facade-types.ts';
-import { type FoldBounds, foldBounds, wallPoint } from '../brutalist-frame.ts';
-import { DOWN, PLINTH, UP, WALL } from '../brutalist-patch.ts';
-import { type BrutalistTier, hasRecessedFoot, type TierDesign } from '../brutalist-tier.ts';
+import {
+	type FoldBounds,
+	foldBounds,
+	type SurfacePoint,
+	wallPoint
+} from '../core/brutalist-frame.ts';
+import { DOWN, PLINTH, UP, WALL } from '../core/brutalist-patch.ts';
+import { type BrutalistTier, hasRecessedFoot, type TierDesign } from '../core/brutalist-tier.ts';
 import {
 	type BrutalistStreams,
 	brutalistStreams,
-	finishBrutalist,
-	type SurfacePoint
-} from '../brutalist-writer.ts';
-import { type DrumFrame, drumBand, drumCaps } from '../drum-shell.ts';
-import { glazingStyle } from '../monolith-reveal.ts';
+	finishBrutalist
+} from '../core/brutalist-writer.ts';
+import { type DrumFrame, drumBand, drumCaps } from '../core/drum-shell.ts';
+import { glazingStyle } from '../core/glazing-seat.ts';
 import { type FacetGlazing, writeFacetWindow } from './origami-facet.ts';
 
 /** Smallest number of polygon corners. */
@@ -69,15 +73,7 @@ export function buildOrigamiDrum(
 		datum: bounds.datum
 	};
 	for (let i = 1; i < rings.length; i++) ringFacets(streams, lattice, i, glazing);
-	const top = rings.length - 1;
-	const crown = circleRow(lattice, bounds.head);
-	for (let j = 0; j < facets; j++) {
-		const [left, right] = facetEdge(lattice, j, top);
-		const corners = [left, right].map((station) => corner(lattice, station, rings[top]));
-		const upper = [right, left].map((station) => corner(lattice, station, bounds.head));
-		streams.opaque.strip([...corners, ...upper], WALL);
-		ledge(streams, lattice, left, bounds.head, false);
-	}
+	const crown = drumCrown(streams, lattice, bounds.head);
 	drumCaps(streams.opaque, frame, bounds, ground, crown, 0, design);
 	const floors = Math.floor(bounds.height / bounds.floor);
 	return finishBrutalist(streams, { walls: 1, bays, floors, openings: windows });
@@ -185,4 +181,19 @@ function drumPlinth(
 	for (let j = 0; j < lattice.facets; j++)
 		ledge(streams, lattice, facetEdge(lattice, j, 0)[0], height, true);
 	return ground;
+}
+
+/** Connects the final Yoshimura ring to the circular parapet. */
+function drumCrown(streams: BrutalistStreams, lattice: Lattice, head: number): SurfacePoint[] {
+	const { rings, facets } = lattice;
+	const top = rings.length - 1;
+	const crown = circleRow(lattice, head);
+	for (let j = 0; j < facets; j++) {
+		const [left, right] = facetEdge(lattice, j, top);
+		const corners = [left, right].map((station) => corner(lattice, station, rings[top]));
+		const upper = [right, left].map((station) => corner(lattice, station, head));
+		streams.opaque.strip([...corners, ...upper], WALL);
+		ledge(streams, lattice, left, head, false);
+	}
+	return crown;
 }

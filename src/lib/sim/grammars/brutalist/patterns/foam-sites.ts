@@ -2,13 +2,13 @@
 
 import { Vector2 } from 'three/src/math/Vector2.js';
 import { rng } from '../../../seeded-random.ts';
-import type { ChartRect } from '../brutalist-frame.ts';
+import type { ChartRect } from '../core/brutalist-frame.ts';
 import { cellCentroid } from '../core/convex-cell.ts';
 import type { PatternChart, PatternDesign } from './pattern-types.ts';
 import { type PowerSite, powerCells } from './power-cells.ts';
 
 /** Sites and the part of the wall chart that their cells fill. */
-export interface FoamField {
+interface FoamField {
 	readonly sites: readonly PowerSite[];
 	readonly field: ChartRect;
 }

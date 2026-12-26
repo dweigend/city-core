@@ -4,20 +4,26 @@ import { Vector2 } from 'three/src/math/Vector2.js';
 import { Vector3 } from 'three/src/math/Vector3.js';
 import { hashSeed } from '../../../seeded-random.ts';
 import type { FacadeLod, FacadeMesh } from '../../facade/facade-types.ts';
-import { type FoldBounds, foldBounds, type WallFrame, wallPoint } from '../brutalist-frame.ts';
-import { DOWN, PLINTH, patch, UP, WALL } from '../brutalist-patch.ts';
-import { wallFrames } from '../brutalist-ring.ts';
-import type { BrutalistTier, TierDesign } from '../brutalist-tier.ts';
-import type { SurfacePoint } from '../brutalist-writer.ts';
 import { aperturePane, writeAperturePanel } from '../core/aperture-panel.ts';
+import {
+	type FoldBounds,
+	foldBounds,
+	type SurfacePoint,
+	type WallFrame,
+	wallPoint
+} from '../core/brutalist-frame.ts';
+import { DOWN, PLINTH, patch, UP, WALL } from '../core/brutalist-patch.ts';
+import { wallFrames } from '../core/brutalist-ring.ts';
+import type { BrutalistTier, TierDesign } from '../core/brutalist-tier.ts';
+import { outline } from '../core/brutalist-writer.ts';
 import { carveContour } from '../core/carved-contour.ts';
+import { facetPoint } from '../core/drum-shell.ts';
+import { finishFold, foldSite } from '../core/fold-roof.ts';
+import { type FoldSite, type FoldWall, flatStations } from '../core/fold-site.ts';
+import { foldRing } from '../core/fold-wall.ts';
+import { glazingStyle } from '../core/glazing-seat.ts';
 import { buildPodium } from '../core/podium.ts';
-import { facetPoint } from '../drum-shell.ts';
-import { finishFold, foldSite } from '../fold-roof.ts';
-import { type FoldSite, type FoldWall, foldRing } from '../fold-wall.ts';
-import { glazingStyle } from '../monolith-reveal.ts';
-import { roofDeck } from '../monolith-roof.ts';
-import { outline } from '../monolith-walls.ts';
+import { roofDeck } from '../core/roof-deck.ts';
 import { type CarvedVoid, carvedVoids } from './carved-voids.ts';
 import { cutWindows, wallWindows } from './carved-windows.ts';
 
@@ -63,10 +69,7 @@ export function buildCarved(tier: BrutalistTier, design: TierDesign, lod: Facade
 function carvedWall(frame: WallFrame, bay: number, seed: number): FoldWall {
 	const bays = frame.party ? 1 : Math.max(1, Math.round(frame.width / bay));
 	const pitch = frame.width / bays;
-	const stations = Array.from({ length: bays + 1 }, (_, i) => ({
-		u: i === bays ? frame.width : i * pitch,
-		fold: 0
-	}));
+	const stations = flatStations(frame.width, bays, pitch);
 	return {
 		frame,
 		stations,
@@ -95,6 +98,10 @@ function innerFaces({ walls, bounds }: CarvedSite, item: CarvedVoid): Vector3[][
 }
 
 /** Faces of the voids that lie in one plane, with stations along a direction of it. */
+function faceStations(ring: readonly Vector3[], origin: Vector3, along: Vector3): SurfacePoint[] {
+	return ring.map((point) => ({ point, u: point.clone().sub(origin).dot(along) }));
+}
+
 function mouthsIn(
 	voids: readonly CarvedVoid[],
 	{ origin, normal, along }: FacePlane & Pick<WallFrame, 'along'>
@@ -103,7 +110,7 @@ function mouthsIn(
 		solid.faces
 			.map((face) => face.map((id) => solid.points[id]))
 			.filter((ring) => lies(ring, { origin, normal }))
-			.map((ring) => ring.map((point) => ({ point, u: point.clone().sub(origin).dot(along) })))
+			.map((ring) => faceStations(ring, origin, along))
 	);
 }
 
@@ -132,7 +139,7 @@ function cutFace(site: CarvedSite, ring: readonly Vector3[]): number {
 	const normal = edge.cross(ring[2].clone().sub(ring[0])).normalize();
 	const along = new Vector3().crossVectors(UP, normal).normalize();
 	const origin = ring[0].clone().setY(walls[0].frame.origin.y);
-	const outer = ring.map((point) => ({ point, u: point.clone().sub(origin).dot(along) }));
+	const outer = faceStations(ring, origin, along);
 	if (lod === 2 || Math.abs(normal.y) > ON_PLANE) {
 		patch(site.streams.opaque, outer, [], normal, WALL);
 		return 0;

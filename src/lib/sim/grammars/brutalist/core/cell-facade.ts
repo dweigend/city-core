@@ -3,16 +3,17 @@
 import type { Vector2 } from 'three/src/math/Vector2.js';
 import { hashSeed } from '../../../seeded-random.ts';
 import type { FacadeLod, FacadeMesh } from '../../facade/facade-types.ts';
-import { type FoldBounds, foldBounds, type WallFrame } from '../brutalist-frame.ts';
-import { voidSpan, wallFrames } from '../brutalist-ring.ts';
-import type { BrutalistTier, TierDesign } from '../brutalist-tier.ts';
-import { type DrumFrame, facetPoint } from '../drum-shell.ts';
-import { closeCurtain, curtainPlinth, finishFold, foldSite } from '../fold-roof.ts';
-import { type FoldRing, type FoldSite, type FoldWall, foldRing } from '../fold-wall.ts';
-import { glazingStyle } from '../monolith-reveal.ts';
 import type { PatternChart, WallPattern } from '../patterns/pattern-types.ts';
 import { type ApertureField, type FittedField, fitApertures } from './aperture-budget.ts';
 import { writeAperturePanel } from './aperture-panel.ts';
+import { type FoldBounds, foldBounds, type WallFrame } from './brutalist-frame.ts';
+import { voidSpan, wallFrames } from './brutalist-ring.ts';
+import type { BrutalistTier, TierDesign } from './brutalist-tier.ts';
+import { type DrumFrame, facetPoint } from './drum-shell.ts';
+import { closeCurtain, curtainPlinth, finishFold, foldSite } from './fold-roof.ts';
+import type { FoldRing, FoldSite, FoldWall } from './fold-site.ts';
+import { foldRing } from './fold-wall.ts';
+import { glazingStyle } from './glazing-seat.ts';
 import { buildPodium } from './podium.ts';
 import { clippedHoles } from './ring-clip.ts';
 
@@ -23,7 +24,7 @@ const MIN_SECTORS = 12;
 const MAX_DISTANT_SECTORS = 32;
 
 /** Law of one perforated system. */
-export interface CellFacade {
+interface CellFacade {
 	readonly pattern: WallPattern;
 	/** The same law with fewer, larger cells, tried in order while the mesh budget is exceeded. */
 	readonly coarser?: readonly WallPattern[];
@@ -99,7 +100,7 @@ function bayCount({ frame, pitch }: FoldWall): number {
 function wallFacets(
 	walls: readonly FoldWall[],
 	wall: number,
-	{ base, head, floor, datum }: FoldBounds,
+	bounds: FoldBounds,
 	design: TierDesign,
 	{ pattern, blind, mullion }: CellFacade,
 	seed: number,
@@ -109,21 +110,7 @@ function wallFacets(
 	const { width, clearance, party } = frame;
 	const periodic = frame.circle !== undefined;
 	const depth = Math.min(design.depth, clearance * 0.18, width * 0.19);
-	const frames = walls.map((item) => item.frame);
-	const [first, last] = periodic ? [0, width] : voidSpan(frames, wall, depth);
-	const margin = periodic ? 0 : CORNER_MARGIN;
-	const chart: PatternChart = {
-		width,
-		periodic,
-		floor,
-		datum,
-		lod,
-		left: Math.max(margin, first),
-		right: Math.min(width - margin, last),
-		low: base + COURSE_MARGIN,
-		high: head - COURSE_MARGIN,
-		seed: wallSeed(seed, frame)
-	};
+	const chart = patternChart(walls, wall, bounds, depth, seed, lod);
 	const open = !party && chart.right > chart.left && chart.high > chart.low;
 	const rings = open ? pattern(chart, design) : [];
 	return stations.slice(1).map(({ u }, index) => {
@@ -153,4 +140,32 @@ function writeFacet(
 	const outer = [low[index], low[index + 1], high[index + 1], high[index]];
 	const point = facetPoint(frame, stations[index].u, stations[index + 1].u, 0);
 	writeAperturePanel(streams, outer, panes, point, { depth, glass }, lod === 2);
+}
+
+function patternChart(
+	walls: readonly FoldWall[],
+	wall: number,
+	{ base, head, floor, datum }: FoldBounds,
+	depth: number,
+	seed: number,
+	lod: FacadeLod
+): PatternChart {
+	const { frame } = walls[wall];
+	const { width } = frame;
+	const periodic = frame.circle !== undefined;
+	const frames = walls.map((item) => item.frame);
+	const [first, last] = periodic ? [0, width] : voidSpan(frames, wall, depth);
+	const margin = periodic ? 0 : CORNER_MARGIN;
+	return {
+		width,
+		periodic,
+		floor,
+		datum,
+		lod,
+		left: Math.max(margin, first),
+		right: Math.min(width - margin, last),
+		low: base + COURSE_MARGIN,
+		high: head - COURSE_MARGIN,
+		seed: wallSeed(seed, frame)
+	};
 }

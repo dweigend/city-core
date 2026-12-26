@@ -2,10 +2,10 @@
 
 import { Vector2 } from 'three/src/math/Vector2.js';
 import { rng } from '../../../seeded-random.ts';
-import type { ChartRect } from '../brutalist-frame.ts';
+import type { ChartRect } from '../core/brutalist-frame.ts';
 
 /** One tile in wall meters. */
-export interface Rhomb {
+interface Rhomb {
 	/** Grid address and both line families, which stay the same when the field grows (A6). */
 	readonly key: string;
 	/** Four counterclockwise corners. */

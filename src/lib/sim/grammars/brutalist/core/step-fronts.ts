@@ -2,14 +2,14 @@
 
 import { Vector2 } from 'three/src/math/Vector2.js';
 import type { FacadeLod } from '../../facade/facade-types.ts';
-import { type ChartRect, setbackFrame } from '../brutalist-frame.ts';
-import { WALL } from '../brutalist-patch.ts';
-import { voidSpan } from '../brutalist-ring.ts';
-import type { SurfacePoint } from '../brutalist-writer.ts';
-import { facetPoint } from '../drum-shell.ts';
-import type { FoldSite } from '../fold-wall.ts';
 import { aperturePane, type PanelPoint, writeAperturePanel } from './aperture-panel.ts';
-import { type StepRow, stepPoint } from './step-chart.ts';
+import { type ChartRect, type SurfacePoint, setbackFrame } from './brutalist-frame.ts';
+import { patch, WALL } from './brutalist-patch.ts';
+import { voidSpan } from './brutalist-ring.ts';
+import { outline } from './brutalist-writer.ts';
+import { facetPoint } from './drum-shell.ts';
+import type { FoldSite } from './fold-site.ts';
+import { partyEdge, type StepRow, stepPoint } from './step-chart.ts';
 import type { StepCell } from './step-lattice.ts';
 import { type StepMap, type StepRectangle, stepRectangles } from './step-map.ts';
 
@@ -150,4 +150,26 @@ function border(map: StepMap, index: number, area: StepRectangle, step: number):
 		...across.map((i) => at(right - i, top)),
 		...up.map((i) => at(area.bay, top - i))
 	];
+}
+
+/** Fills a party wall in one plane; its outline follows the steps of both neighbors. */
+export function partyFace({ map, site, courses }: StepSite, index: number): number {
+	const { frame } = map.walls[index];
+	const last = map.rows.length;
+	const edges = map.rows.map((steps, row) => {
+		const bottom = partyEdge(map, index, steps, row ? steps : courses[0], map.levels[row]);
+		const top = row + 1 === last ? courses[last + 1] : steps;
+		return { bottom, top: partyEdge(map, index, steps, top, map.levels[row + 1]) };
+	});
+	const right = edges.flatMap(({ bottom, top }, row) => [
+		...(row ? bottom.slice(-1) : bottom),
+		...(row + 1 === last ? top.toReversed() : top.slice(-1))
+	]);
+	const left = edges.flatMap(({ bottom, top }, row) => [
+		...(row ? bottom.slice(0, 1) : []),
+		...(row + 1 === last ? [] : top.slice(0, 1))
+	]);
+	const outer = outline([...right, ...left.toReversed()]);
+	patch(site.streams.opaque, outer, [], frame.normal, WALL);
+	return 0;
 }

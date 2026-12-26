@@ -1,18 +1,16 @@
 /** Folds the walls into vertical wells whose depths follow a number-theoretic diffuser sequence. */
 
 import type { FacadeLod, FacadeMesh } from '../../facade/facade-types.ts';
-import type { FoldBounds } from '../brutalist-frame.ts';
-import type { BrutalistTier, TierDesign } from '../brutalist-tier.ts';
-import type { DrumFrame } from '../drum-shell.ts';
-import { buildFold } from '../fold-body.ts';
-import type { FoldProfile } from '../fold-fit.ts';
-import { soffitCrown } from '../fold-roof.ts';
-import type { FoldStation } from '../fold-wall.ts';
+import type { FoldBounds } from '../core/brutalist-frame.ts';
+import type { BrutalistTier, TierDesign } from '../core/brutalist-tier.ts';
+import type { DrumFrame } from '../core/drum-shell.ts';
+import { buildFold } from '../core/fold-body.ts';
+import { type FoldProfile, foldBays, foldDepth } from '../core/fold-fit.ts';
+import { soffitCrown } from '../core/fold-roof.ts';
+import type { FoldStation } from '../core/fold-site.ts';
 import { fitPrime, residueWells } from './residue-wells.ts';
 
 const CHAMFER = 0.075;
-/** Largest well depth as a share of the bay. */
-const BAY_DEPTH = 0.3;
 /** Pier width of a bay as a share of its span, before the authored solid share applies. */
 const PIER = 0.3;
 /** Wells at least this deep, as a share of the deepest one, carry storey windows. */
@@ -43,23 +41,19 @@ export function buildAcoustic(
 
 function acousticProfile(bounds: FoldBounds, design: TierDesign, lod: FacadeLod): FoldProfile {
 	return {
-		bays: (width, limit) => Math.max(1, Math.min(limit, Math.round(width / design.bay))),
+		bays: foldBays(design),
 		stations: (pitch, index, count) => {
 			const bay = wellBay(pitch, index, count, design);
 			return lod === 2 ? distantStations(bay) : wellStations(bay, lod === 0);
 		},
 		depth: ({ fold }, { frame, pitch, reach = Infinity }, y) =>
 			fold *
-			Math.min(wellDepth(pitch, design), frame.clearance * 0.29, reach) *
+			Math.min(foldDepth(pitch, design), frame.clearance * 0.29, reach) *
 			taper(y / bounds.height, design.gradient),
 		planar: true,
 		coarse: [],
 		roof: (site, body) => soffitCrown(site, body, bounds, design)
 	};
-}
-
-function wellDepth(pitch: number, { depth }: TierDesign): number {
-	return Math.min(depth, pitch * BAY_DEPTH);
 }
 
 /** Positive gradients calm the wall toward the crown, negative ones toward the ground. */
@@ -69,7 +63,7 @@ function taper(rise: number, gradient: number): number {
 
 /** Fits the period between two half piers; piers at the wall ends clear the wells around the corner. */
 function wellBay(pitch: number, index: number, count: number, design: TierDesign): WellBay {
-	const depth = wellDepth(pitch, design);
+	const depth = foldDepth(pitch, design);
 	const pier = pitch * PIER * design.solid;
 	const wells = residueWells(fitPrime(pitch - pier), design.pattern === 'root');
 	const corner = Math.max(pier / 2, Math.min(depth + 0.2, pitch * (count === 1 ? 0.2 : 0.34)));

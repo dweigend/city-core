@@ -9,12 +9,12 @@
  */
 
 import type { FacadeLod, FacadeMesh } from '../../facade/facade-types.ts';
-import type { FoldBounds } from '../brutalist-frame.ts';
-import type { BrutalistTier, TierDesign } from '../brutalist-tier.ts';
-import { buildFold } from '../fold-body.ts';
-import type { FoldProfile } from '../fold-fit.ts';
-import { soffitCrown } from '../fold-roof.ts';
-import type { FoldStation } from '../fold-wall.ts';
+import type { FoldBounds } from '../core/brutalist-frame.ts';
+import type { BrutalistTier, TierDesign } from '../core/brutalist-tier.ts';
+import { buildFold } from '../core/fold-body.ts';
+import { type FoldProfile, foldBays, foldDepth } from '../core/fold-fit.ts';
+import { soffitCrown } from '../core/fold-roof.ts';
+import type { FoldStation } from '../core/fold-site.ts';
 
 /** Shear of a full gradient as a share of the column step. */
 const SHEAR = 0.35;
@@ -23,8 +23,6 @@ const ARRIS_HALF = 0.075;
 /** Both jambs of a pane, and the pane recess with a concrete web at a corner, in meters. */
 const JAMBS = 0.12;
 const PANE_WEB = 0.4;
-/** Largest fold depth as a share of the bay. */
-const BAY_DEPTH = 0.3;
 /** Reduction steps that keep the authored crease rows. */
 const KEPT_DETAIL = 3;
 /** Rows that a distant wall keeps. */
@@ -52,7 +50,7 @@ function origamiProfile(
 	const creases = creaseRows(bounds, rowRise(bounds, design, detail), lod);
 	const rows = creases.slice(1, -1).map(({ y }) => y);
 	return {
-		bays: (width, limit) => Math.max(1, Math.min(limit, Math.round(width / design.bay))),
+		bays: foldBays(design),
 		stations: (pitch, index, count) => columnStations(pitch, index, count, design),
 		depth: ({ fold }, { frame, pitch, reach = Infinity }) =>
 			fold * Math.min(foldDepth(pitch, design), frame.clearance * 0.29, reach),
@@ -64,10 +62,6 @@ function origamiProfile(
 		coarse: rows,
 		roof: (site, body) => soffitCrown(site, body, bounds, design)
 	};
-}
-
-function foldDepth(pitch: number, { depth }: TierDesign): number {
-	return Math.min(depth, pitch * BAY_DEPTH);
 }
 
 /** Offset in meters of the odd rows along the wall; joined bays keep the authored one. */

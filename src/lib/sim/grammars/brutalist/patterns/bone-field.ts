@@ -1,10 +1,10 @@
 /** Solves a stress-aligned reaction on a wall, whose dense spots become the pores of a bone. */
 
 import { rng } from '../../../seeded-random.ts';
-import { stressDirection } from '../isostatic-field.ts';
 import { MAX_SAMPLES } from './contour-rings.ts';
 import { growSpots } from './gray-scott.ts';
 import type { PatternChart } from './pattern-types.ts';
+import { stressDirection } from './stress-direction.ts';
 
 /** Wall field without its LOD, because all LODs share one solution. */
 export type BoneChart = Omit<PatternChart, 'lod'>;

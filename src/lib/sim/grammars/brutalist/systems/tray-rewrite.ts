@@ -9,7 +9,7 @@ const BUTTRESS_RHYTHM = 3;
 const SAFETY = 1.55;
 
 /** Inward steps of the whole bay ring in one storey group. */
-export type TrayWord = readonly number[];
+type TrayWord = readonly number[];
 
 /**
  * Rewrites the flush ring `count - 1` times: `a'[i] = P(a[i - 1], a[i], a[i + 1])` recedes a bay by

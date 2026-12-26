@@ -27,7 +27,7 @@ export function ringsApart(a: readonly Vector2[], b: readonly Vector2[], gap: nu
 }
 
 /** Axis-aligned box around some points. */
-export type RingExtent = readonly [left: number, right: number, low: number, high: number];
+type RingExtent = readonly [left: number, right: number, low: number, high: number];
 
 /** Smallest box around all points. */
 export function ringExtent(points: readonly Vector2[]): RingExtent {

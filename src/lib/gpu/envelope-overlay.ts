@@ -13,7 +13,7 @@ import { EnvelopeSetDraw } from './envelope-set-draw.ts';
 import { EnvelopeUniforms } from './envelope-style.ts';
 import { createPanelMaterial } from './envelope-view-geometry.ts';
 import { FacadeDraw } from './facade-draw.ts';
-import { AnalyticHero } from './facades/analytic-hero.ts';
+import { AnalyticHero } from './facades/analytic/index.ts';
 import type { FacadeShadingContext } from './facades/facade-shading.ts';
 
 /**

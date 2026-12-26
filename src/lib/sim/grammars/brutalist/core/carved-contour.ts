@@ -1,13 +1,13 @@
 /** Subtracts the mouths of voids from the contour of a planar face. */
 
 import type { Vector3 } from 'three/src/math/Vector3.js';
-import type { SurfacePoint } from '../brutalist-writer.ts';
+import type { SurfacePoint } from './brutalist-frame.ts';
 
 /** Points closer than this, in meters, are one station. */
 const WELD = 1e-6;
 
 /** Face that remains around its mouths. */
-export interface CarvedContour {
+interface CarvedContour {
 	readonly outer: SurfacePoint[];
 	/** Mouths that do not touch the contour. */
 	readonly holes: SurfacePoint[][];

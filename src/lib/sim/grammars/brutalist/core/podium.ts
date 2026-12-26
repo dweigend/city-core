@@ -2,15 +2,15 @@
 
 import { Vector2 } from 'three/src/math/Vector2.js';
 import type { FacadeLod } from '../../facade/facade-types.ts';
-import { type ChartRect, type FoldBounds, setbackFrame } from '../brutalist-frame.ts';
-import { ARRIS, PLINTH, patch, WALL } from '../brutalist-patch.ts';
-import { voidSpan } from '../brutalist-ring.ts';
-import { hasRecessedFoot, type TierDesign } from '../brutalist-tier.ts';
-import type { SurfaceStyle } from '../brutalist-writer.ts';
-import { facetPoint } from '../drum-shell.ts';
-import { type FoldRing, type FoldSite, foldRing } from '../fold-wall.ts';
-import { outline } from '../monolith-walls.ts';
 import { aperturePane, writeAperturePanel } from './aperture-panel.ts';
+import { type ChartRect, type FoldBounds, setbackFrame } from './brutalist-frame.ts';
+import { ARRIS, PLINTH, patch, WALL } from './brutalist-patch.ts';
+import { voidSpan } from './brutalist-ring.ts';
+import { hasRecessedFoot, type TierDesign } from './brutalist-tier.ts';
+import { outline, type SurfaceStyle } from './brutalist-writer.ts';
+import { facetPoint } from './drum-shell.ts';
+import type { FoldRing, FoldSite } from './fold-site.ts';
+import { foldRing } from './fold-wall.ts';
 
 /** Largest depth of the ground storey glass in meters. */
 const GLASS_DEPTH = 0.45;
@@ -20,7 +20,7 @@ const MIN_OPENING = 0.8;
 const ARCH_STEPS = [10, 6, 0] as const;
 
 /** Upper edge and setback of the base storey. */
-export interface PodiumSeat {
+interface PodiumSeat {
 	/** Border shared with the shell above; a party wall may carry extra stations. */
 	readonly top: FoldRing;
 	/** Setback of the whole storey in meters. */

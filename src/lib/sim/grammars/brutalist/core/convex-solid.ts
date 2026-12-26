@@ -47,7 +47,7 @@ export function convexSolid(
 }
 
 /** Keeps the part of a solid behind a plane, or returns undefined when none remains. */
-export function clipPolyhedron(solid: ConvexSolid, plane: Plane): ConvexSolid | undefined {
+function clipPolyhedron(solid: ConvexSolid, plane: Plane): ConvexSolid | undefined {
 	const distances = solid.points.map((point) => {
 		const distance = plane.distanceToPoint(point);
 		return Math.abs(distance) <= PLANE_TOLERANCE ? 0 : distance;

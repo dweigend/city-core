@@ -1,8 +1,7 @@
 /** Places the shared stations of a step map, so that every face of its shell meets the next one. */
 
-import { wallPoint } from '../brutalist-frame.ts';
-import { mitre } from '../brutalist-ring.ts';
-import type { SurfacePoint } from '../brutalist-writer.ts';
+import { type SurfacePoint, wallPoint } from './brutalist-frame.ts';
+import { mitre } from './brutalist-ring.ts';
 import type { StepMap } from './step-map.ts';
 
 /** Steps of all bays on one storey, or of the uniform base or crown. */

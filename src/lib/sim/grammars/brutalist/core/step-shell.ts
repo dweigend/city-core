@@ -2,17 +2,17 @@
 
 import { hashSeed } from '../../../seeded-random.ts';
 import type { FacadeLod, FacadeMesh } from '../../facade/facade-types.ts';
-import { type FoldBounds, foldBounds } from '../brutalist-frame.ts';
-import { DOWN, PLINTH, patch, ROOF, UP, WALL } from '../brutalist-patch.ts';
-import type { BrutalistTier, TierDesign } from '../brutalist-tier.ts';
-import type { SurfacePoint } from '../brutalist-writer.ts';
-import { finishFold, foldSite, levelCrown } from '../fold-roof.ts';
-import { type FoldWall, foldRing } from '../fold-wall.ts';
-import { glazingStyle } from '../monolith-reveal.ts';
-import { outline } from '../monolith-walls.ts';
+import { type FoldBounds, foldBounds, type SurfacePoint } from './brutalist-frame.ts';
+import { DOWN, PLINTH, patch, ROOF, UP, WALL } from './brutalist-patch.ts';
+import type { BrutalistTier, TierDesign } from './brutalist-tier.ts';
+import { outline } from './brutalist-writer.ts';
+import { finishFold, foldSite, levelCrown } from './fold-roof.ts';
+import { type FoldWall, flatStations } from './fold-site.ts';
+import { foldRing } from './fold-wall.ts';
+import { glazingStyle } from './glazing-seat.ts';
 import { buildPodium, joinRings } from './podium.ts';
-import { partyEdge, stepCourses, stepPoint, stepsAlong, uniformRing } from './step-chart.ts';
-import { type StepSeat, type StepSite, stepFronts } from './step-fronts.ts';
+import { stepCourses, stepPoint, stepsAlong, uniformRing } from './step-chart.ts';
+import { partyFace, type StepSeat, type StepSite, stepFronts } from './step-fronts.ts';
 import type { StepWall } from './step-lattice.ts';
 import { coarseSteps, type StepMap } from './step-map.ts';
 
@@ -34,7 +34,7 @@ const CHEEK_AO = 0.1;
 const CORES = [3.65, 3.05] as const;
 
 /** A solved step map and the glazed share of its bays. */
-export interface StepShell extends Pick<StepSite, 'map' | 'opening'> {
+interface StepShell extends Pick<StepSite, 'map' | 'opening'> {
 	/** Window seat of a wall; by default shallow and square. */
 	readonly seat?: (wall: StepWall) => StepSeat;
 }
@@ -83,12 +83,7 @@ function assemble(
 	const top = uniformRing(map, foot, first, bounds.base);
 	const { ground, openings } = buildPodium(site, bounds, design, lod, { top, inset });
 	patch(site.streams.opaque, outline(ground.flat()), [], DOWN, PLINTH);
-	const windows = map.walls.map((wall, i) => {
-		if (wall.frame.party) return partyFace(build, i);
-		ledges(build, i);
-		cheeks(build, i);
-		return stepFronts(build, i);
-	});
+	const windows = map.walls.map((_, i) => writeStepWall(build, i));
 	closeCrown(build, bounds, design);
 	const bays = map.walls.reduce((sum, { frame, bays }) => sum + (frame.party ? 0 : bays), 0);
 	return finishFold(
@@ -99,6 +94,13 @@ function assemble(
 	);
 }
 
+function writeStepWall(build: StepSite, i: number): number {
+	if (build.map.walls[i].frame.party) return partyFace(build, i);
+	ledges(build, i);
+	cheeks(build, i);
+	return stepFronts(build, i);
+}
+
 /** Shallow, square seats of equal depth on all walls. */
 function plainSeat({ walls }: StepMap, design: TierDesign): () => StepSeat {
 	const clearance = Math.min(...walls.map(({ frame }) => frame.clearance));
@@ -107,10 +109,7 @@ function plainSeat({ walls }: StepMap, design: TierDesign): () => StepSeat {
 }
 
 function stepWall({ frame, bays, pitch }: StepWall, seed: number): FoldWall {
-	const stations = Array.from({ length: bays + 1 }, (_, i) => ({
-		u: i === bays ? frame.width : i * pitch,
-		fold: 0
-	}));
+	const stations = flatStations(frame.width, bays, pitch);
 	return { frame, stations, pitch, glass: glazingStyle(pitch, hashSeed(seed, 'step', frame.key)) };
 }
 
@@ -164,28 +163,6 @@ function cheek(
 	const normal = frame.along.clone().multiplyScalar(Math.sign(right - left));
 	const outer = [...edge(row, left, right), ...edge(row + 1, right, left)];
 	patch(site.streams.opaque, outer, [], normal, WALL);
-}
-
-/** Fills a party wall in one plane; its outline follows the steps of both neighbors. */
-function partyFace({ map, site, courses }: StepSite, index: number): number {
-	const { frame } = map.walls[index];
-	const last = map.rows.length;
-	const edges = map.rows.map((steps, row) => {
-		const bottom = partyEdge(map, index, steps, row ? steps : courses[0], map.levels[row]);
-		const top = row + 1 === last ? courses[last + 1] : steps;
-		return { bottom, top: partyEdge(map, index, steps, top, map.levels[row + 1]) };
-	});
-	const right = edges.flatMap(({ bottom, top }, row) => [
-		...(row ? bottom.slice(-1) : bottom),
-		...(row + 1 === last ? top.toReversed() : top.slice(-1))
-	]);
-	const left = edges.flatMap(({ bottom, top }, row) => [
-		...(row ? bottom.slice(0, 1) : []),
-		...(row + 1 === last ? [] : top.slice(0, 1))
-	]);
-	const outer = outline([...right, ...left.toReversed()]);
-	patch(site.streams.opaque, outer, [], frame.normal, WALL);
-	return 0;
 }
 
 /** Joins the uniform crown ring to a parapet, or to a level cap below another tier. */

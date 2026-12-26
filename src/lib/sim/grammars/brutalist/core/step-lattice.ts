@@ -1,7 +1,7 @@
 /** Lays a bay and storey lattice over the walls of a tier and bounds the inward step of each bay. */
 
-import type { FoldBounds, WallFrame } from '../brutalist-frame.ts';
-import { cornerSlope, type Turn } from '../brutalist-ring.ts';
+import type { FoldBounds, Turn, WallFrame } from './brutalist-frame.ts';
+import { cornerSlope } from './brutalist-ring.ts';
 
 /** One wall of the lattice; party walls hold a single bay that never steps. */
 export interface StepWall {

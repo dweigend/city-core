@@ -2,9 +2,9 @@
 
 import type { Vector2 } from 'three/src/math/Vector2.js';
 import type { FacadeLod } from '../../facade/facade-types.ts';
-import type { FoldBounds } from '../brutalist-frame.ts';
-import type { MeshLimits } from '../brutalist-writer.ts';
 import { type AperturePane, aperturePane } from './aperture-panel.ts';
+import type { FoldBounds } from './brutalist-frame.ts';
+import type { MeshLimits } from './brutalist-tier.ts';
 import { signedArea } from './convex-cell.ts';
 
 /** Glazing detail, storeys per slab cut and the hole cap, from the richest fit down, per LOD. */
@@ -62,7 +62,7 @@ export function apertureCost(
 }
 
 /** Fields with their planned panes and the vertex estimate of the whole shell. */
-export interface FittedApertures<Field> {
+interface FittedApertures<Field> {
 	readonly plans: readonly (Field & FittedField)[];
 	readonly vertices: number;
 	/** Whether every hole kept the full detail of its LOD. */

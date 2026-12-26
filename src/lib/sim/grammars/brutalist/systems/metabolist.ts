@@ -1,9 +1,9 @@
 /** Plugs capsules into a flush frame and leaves loggias between them. */
 
 import type { FacadeLod, FacadeMesh } from '../../facade/facade-types.ts';
-import { foldBounds } from '../brutalist-frame.ts';
-import { wallFrames } from '../brutalist-ring.ts';
-import type { BrutalistTier, TierDesign } from '../brutalist-tier.ts';
+import { foldBounds } from '../core/brutalist-frame.ts';
+import { wallFrames } from '../core/brutalist-ring.ts';
+import type { BrutalistTier, TierDesign } from '../core/brutalist-tier.ts';
 import { type StepCell, type StepWall, stepLattice, stepUnit } from '../core/step-lattice.ts';
 import { solveSteps } from '../core/step-map.ts';
 import { buildStepShell } from '../core/step-shell.ts';

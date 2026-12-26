@@ -1,8 +1,8 @@
 /** Clips simple aperture rings to a rectangular field, also where a cut splits them. */
 
 import type { Vector2 } from 'three/src/math/Vector2.js';
-import type { ChartRect } from '../brutalist-frame.ts';
-import { castableHole, clipAxis } from './planar-holes.ts';
+import type { ChartRect } from './brutalist-frame.ts';
+import { castableHole } from './planar-holes.ts';
 
 type Axis = 'x' | 'y';
 
@@ -16,9 +16,7 @@ interface Chain {
 
 /** Part of a convex aperture inside a field, unless it is too small to cast. */
 export function clippedHole(ring: readonly Vector2[], field: ChartRect): Vector2[] | undefined {
-	const { left, right, low, high } = field;
-	const sides = clipAxis(clipAxis(ring, 'x', left, 1), 'x', right, -1);
-	return castableHole(clipAxis(clipAxis(sides, 'y', low, 1), 'y', high, -1));
+	return castableHole(clipRect(ring, field));
 }
 
 /** Castable parts of any simple counterclockwise aperture inside a field. */
@@ -108,4 +106,35 @@ function joinChains(chains: readonly Chain[], next: Map<number, number>): Vector
 		if (ring.length > 2) rings.push(ring);
 	}
 	return rings;
+}
+
+/** Clips a chart polygon at one horizontal or vertical station. */
+export function clipAxis(
+	ring: readonly Vector2[],
+	axis: 'x' | 'y',
+	station: number,
+	direction: number
+): Vector2[] {
+	const result: Vector2[] = [];
+	let before = ring[ring.length - 1];
+	if (!before) return result;
+	for (const point of ring) {
+		const from = (before[axis] - station) * direction;
+		const to = (point[axis] - station) * direction;
+		if (from * to < 0) {
+			const cut = before.clone().lerp(point, from / (from - to));
+			cut[axis] = station;
+			result.push(cut);
+		}
+		if (to >= 0) result.push(point);
+		before = point;
+	}
+	return result;
+}
+
+/** Clips to the field plus a margin in meters, retaining even sub-castable fragments. */
+export function clipRect(ring: readonly Vector2[], rect: ChartRect, margin = 0): Vector2[] {
+	const { left, right, low, high } = rect;
+	const sides = clipAxis(clipAxis(ring, 'x', left - margin, 1), 'x', right + margin, -1);
+	return clipAxis(clipAxis(sides, 'y', low - margin, 1), 'y', high + margin, -1);
 }

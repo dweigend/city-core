@@ -2,9 +2,9 @@
 
 import { rng } from '../../../seeded-random.ts';
 import type { FacadeLod, FacadeMesh } from '../../facade/facade-types.ts';
-import type { BrutalistTier, TierDesign } from '../brutalist-tier.ts';
+import type { BrutalistTier, TierDesign } from '../core/brutalist-tier.ts';
 import { buildCellFacade } from '../core/cell-facade.ts';
-import type { DrumFrame } from '../drum-shell.ts';
+import type { DrumFrame } from '../core/drum-shell.ts';
 import { crystalFoam, relaxedFoam } from '../patterns/foam-sites.ts';
 import { multigridRhombs } from '../patterns/multigrid.ts';
 import type { WallPattern } from '../patterns/pattern-types.ts';
