@@ -1,12 +1,11 @@
 /** Builds the grounded rib-cage shell and fits its perforation detail to each LOD budget. */
 import type { Vector2 } from 'three/src/math/Vector2.js';
-import type { Envelope } from '../../envelope/envelope.ts';
 import { hashSeed } from '../../seeded-random.ts';
 import type { FacadeLod, FacadeMesh } from '../facade/facade-types.ts';
-import { type FoldBounds, foldBounds, type WallFrame, wallFrames } from './brutalist-frame.ts';
-import type { BrutalistParams } from './brutalist-params.ts';
-import { PLINTH } from './brutalist-patch.ts';
-import { BRUTALIST_LIMITS } from './brutalist-writer.ts';
+import { type FoldBounds, foldBounds, type WallFrame } from './brutalist-frame.ts';
+import { PLINTH, WALL } from './brutalist-patch.ts';
+import { wallFrames } from './brutalist-ring.ts';
+import type { BrutalistTier, TierDesign } from './brutalist-tier.ts';
 import { type DrumFrame, facetPoint } from './drum-shell.ts';
 import { closeCurtain, finishFold, foldSite } from './fold-roof.ts';
 import { type FoldWall, foldBand, foldRing } from './fold-wall.ts';
@@ -48,26 +47,26 @@ const SETTINGS = [
 	[[2, 4]]
 ] as const;
 // Keep the middle tier distinct when LOD 0 already falls back to simplified contours.
-const MID_VERTEX_TARGET = 16500;
+const MID_VERTEX_SHARE = 0.825;
 
 /** Builds the straight or circular isostatic envelope, including its recessed arcade. */
 export function buildIsostatic(
-	envelope: Envelope,
-	design: BrutalistParams,
+	tier: BrutalistTier,
+	design: TierDesign,
 	lod: FacadeLod,
 	drum?: DrumFrame
 ): FacadeMesh {
-	const frames = drum ? [drum] : wallFrames(envelope);
-	const bounds = foldBounds(envelope, design);
+	const frames = drum ? [drum] : wallFrames(tier);
+	const bounds = foldBounds(tier, design);
 	const curb = Math.min(0.16, bounds.base * 0.21);
-	const { charts, vertices } = fitCharts(frames, bounds, design, curb, lod, envelope.seed);
+	const { charts, vertices } = fitCharts(frames, bounds, design, curb, lod, tier.seed);
 	const opaqueReserve = Math.ceil(vertices * 0.62);
 	const glassReserve = lod === 2 ? 0 : Math.ceil(vertices * 0.24);
-	const site = foldSite(envelope, charts, opaqueReserve, glassReserve);
+	const site = foldSite(tier, charts, opaqueReserve, glassReserve);
 	const ground = foldRing(site, { y: 0, inset: design.base === 'battered' ? 0.12 : 0 });
 	const foot = foldRing(site, { y: curb });
 	const top = foldRing(site, { y: bounds.head });
-	foldBand(site, [ground, foot], PLINTH);
+	foldBand(site, [ground, foot], design.base === 'flush' ? WALL : PLINTH);
 	for (const [i, chart] of charts.entries()) {
 		for (const [j, panel] of chart.panels.entries()) {
 			const outer = [foot[i][j], foot[i][j + 1], top[i][j + 1], top[i][j]];
@@ -75,22 +74,22 @@ export function buildIsostatic(
 			writeStressPanel(site.streams, outer, panel.panes, project, chart, lod === 2);
 		}
 	}
-	closeCurtain(site, bounds, ground, top, design.cores, drum);
+	closeCurtain(site, bounds, ground, top, design, drum);
 	const panels = charts.flatMap((chart) => chart.panels);
 	const openings = panels.reduce((sum, panel) => sum + panel.panes.length, 0);
-	return finishFold(site, bounds, lod, panels.length, openings);
+	return finishFold(site, bounds, panels.length, openings);
 }
 
 function fitCharts(
 	frames: readonly WallFrame[],
 	bounds: FoldBounds,
-	design: BrutalistParams,
+	design: TierDesign,
 	curb: number,
 	lod: FacadeLod,
 	seed: number
 ): { charts: Chart[]; vertices: number } {
-	const [verticesLimit, triangleCap] = BRUTALIST_LIMITS[lod];
-	const vertexCap = lod === 1 ? MID_VERTEX_TARGET : verticesLimit;
+	const [verticesLimit, triangleCap] = design.limits;
+	const vertexCap = lod === 1 ? verticesLimit * MID_VERTEX_SHARE : verticesLimit;
 	const cost = (charts: Chart[]) => {
 		const panels = charts.flatMap((chart) => chart.panels);
 		const panes = panels.flatMap((panel) => panel.panes);
@@ -122,7 +121,7 @@ function fitCharts(
 function planCharts(
 	frames: readonly WallFrame[],
 	bounds: FoldBounds,
-	design: BrutalistParams,
+	design: TierDesign,
 	curb: number,
 	options: Options,
 	seed: number
@@ -139,7 +138,7 @@ function planCharts(
 function chart(
 	frame: WallFrame,
 	bounds: FoldBounds,
-	design: BrutalistParams,
+	design: TierDesign,
 	curb: number,
 	options: Options
 ): Omit<Chart, 'glass'> {
@@ -176,7 +175,7 @@ function chart(
 
 function apertures(
 	field: StressField,
-	design: BrutalistParams,
+	design: TierDesign,
 	ribbons: readonly Vector2[][],
 	curb: number,
 	left: number,
@@ -193,7 +192,7 @@ function apertures(
 					.sort((a, b) => b.length - a.length)
 					.slice(0, 1)
 			: stressOpenings(view, ribbons);
-	if (design.base === 'battered') return holes;
+	if (design.base === 'battered' || design.base === 'flush') return holes;
 	const arch = clip(arcade(field, curb, design.base === 'piers', detail));
 	if (arch.length >= 3) holes.push(arch);
 	return holes;

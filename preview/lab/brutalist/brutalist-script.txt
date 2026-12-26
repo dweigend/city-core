@@ -1,9 +1,10 @@
-/** Six Brutalist systems, editable building studies and a 100-building campus. */
+/** Six Brutalist systems on editable building studies, with sampled and morphed designs. */
 import { Envelope, EnvelopeSet, grammars, type BrutalistParams } from 'city-core';
 import { createCityTemplate } from 'city-template';
-import { addGrammarControls, addMeshView, addPresetMenu } from 'grammar-panel';
-import { buildBrutalistCampus, buildBrutalistStudy, campusPlacements, volumeNames, type StudyVolume } from 'brutalist-district';
+import { addGrammarControls, addMeshView, addPresetMenu, refreshPanel } from 'grammar-panel';
+import { buildBrutalistCampus, buildBrutalistStudy, campusPlacements } from 'brutalist-district';
 import { campusCameras, cameraNames, frameBrutalist, lightBrutalist, monographStage, mountBrutalistStage, type CameraName } from 'brutalist-stage';
+import { volumeNames, type StudyVolume } from 'brutalist-volumes';
 
 const { brutalist } = grammars;
 const viewport = await createCityTemplate({
@@ -15,6 +16,8 @@ const params: BrutalistParams = { ...brutalist.presets.monolith };
 const state: { Volume: StudyVolume; Camera: CameraName; Seed: number } = {
 	Volume: 'block', Camera: 'Hero', Seed: scene.seed
 };
+const morph: { Target: keyof typeof brutalist.presets; Morph: number } = { Target: 'organ-tower', Morph: 0 };
+let origin: BrutalistParams = { ...params };
 const scenePanel = gui.addFolder('Scene');
 const designPanel = gui.addFolder('Design');
 // Keep detailed concrete on the nearest lots and simplified shells on the far avenue.
@@ -30,6 +33,29 @@ function applyDesign(): void {
 	light();
 }
 
+/** Restarts the morph from a design that a preset, a slider or a sample has just set. */
+function setDesign(): void {
+	origin = { ...params };
+	morph.Morph = 0;
+	refreshPanel(gui);
+	applyDesign();
+}
+
+/** Rolls the next seed and takes over its complete design. */
+function sample(): void {
+	state.Seed = (state.Seed + 1) % 1000;
+	setSeed(state.Seed);
+	Object.assign(params, brutalist.sample(state.Seed));
+	setDesign();
+}
+
+/** Blends the authored design toward the target preset. */
+function blend(): void {
+	Object.assign(params, brutalist.lerp(origin, brutalist.presets[morph.Target], morph.Morph));
+	refreshPanel(gui);
+	applyDesign();
+}
+
 /** Replaces the authored volumes, then selects their active camera pose. */
 function selectVolume(): void {
 	const campus = state.Volume === 'campus-100';
@@ -41,7 +67,7 @@ function selectVolume(): void {
 	buildings = next;
 	stage.setCampus(campus);
 	designPanel.show(!campus);
-	presetControl?.show(!campus);
+	for (const control of designControls) control?.show(!campus);
 	const views = campus ? campusCameras : cameraNames;
 	if (!views.some((name) => name === state.Camera)) state.Camera = views[0];
 	cameraControl = cameraControl.options([...views]).onChange(frame);
@@ -72,10 +98,15 @@ function frame(): void {
 }
 
 scenePanel.add(state, 'Volume', [...volumeNames]).onChange(selectVolume);
-addPresetMenu(scenePanel, brutalist.presets, params, applyDesign);
-const presetControl = scenePanel.controllers.find((control) => control.property === 'preset');
+addPresetMenu(scenePanel, brutalist.presets, params, setDesign);
+const designControls = [
+	scenePanel.controllers.find((control) => control.property === 'preset'),
+	scenePanel.add({ sample }, 'sample').name('Sample'),
+	scenePanel.add(morph, 'Target', Object.keys(brutalist.presets)).name('Morph target').onChange(blend),
+	scenePanel.add(morph, 'Morph', 0, 1, 0.01).name('Morph t').onChange(blend)
+];
 scenePanel.add(state, 'Seed', 0, 999, 1).onChange(setSeed);
-addGrammarControls(designPanel, brutalist.parameters, params, applyDesign);
+addGrammarControls(designPanel, brutalist.parameters, params, setDesign);
 let cameraControl = viewPanel.add(state, 'Camera', [...cameraNames]).onChange(frame);
 const stage = mountBrutalistStage(renderer, viewPanel);
 selectVolume();

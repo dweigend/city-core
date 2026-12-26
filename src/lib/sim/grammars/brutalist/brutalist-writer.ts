@@ -1,7 +1,7 @@
 /** Writes planar and ruled Brutalist faces into two indexed facade streams. */
 
 import { Vector3 } from 'three/src/math/Vector3.js';
-import type { FacadeLod, FacadeMesh, FacadeStats, MaterialRole } from '../facade/facade-types.ts';
+import type { FacadeMesh, FacadeStats, MaterialRole } from '../facade/facade-types.ts';
 import { FacadeStream } from '../facade/mesh-writer.ts';
 import { pinPartyPoint, type WallFrame } from './brutalist-frame.ts';
 
@@ -38,32 +38,25 @@ export function brutalistStreams(
 	};
 }
 
-/** Exclusive limit for both per-stream and combined GPU vertex addressing. */
-export const VERTEX_LIMIT = 65535;
+/** Largest vertex and triangle count of a mesh, summed over both streams. */
+export type MeshLimits = readonly [vertices: number, triangles: number];
 
-/** Combined vertex and triangle limits for each facade LOD. */
-export const BRUTALIST_LIMITS = [
+/** Combined limits for each facade LOD; all of them stay below 16-bit GPU vertex addressing. */
+export const BRUTALIST_LIMITS: readonly MeshLimits[] = [
 	[60000, 48000],
 	[20000, 14000],
 	[3200, 1600]
-] as const;
+];
 
-/** Checks the combined CPU streams against the LOD and GPU address limits. */
+/** Exposes both streams with their combined counts. */
 export function finishBrutalist(
 	streams: BrutalistStreams,
-	stats: Omit<FacadeStats, 'vertices' | 'triangles'>,
-	lod: FacadeLod
+	stats: Omit<FacadeStats, 'vertices' | 'triangles'>
 ): FacadeMesh {
 	const opaque = streams.opaque.finish();
 	const glass = streams.glass.finish();
 	const vertices = opaque.vertexCount + glass.vertexCount;
 	const triangles = opaque.triangleCount + glass.triangleCount;
-	const [vertexCap, triangleCap] = BRUTALIST_LIMITS[lod];
-	if (vertices >= VERTEX_LIMIT || vertices > vertexCap || triangles > triangleCap) {
-		throw new RangeError(
-			`Brutalist LOD ${lod} exceeds its combined mesh budget (${vertices} vertices, ${triangles} triangles)`
-		);
-	}
 	return { opaque, glass, stats: { ...stats, vertices, triangles } };
 }
 
@@ -166,8 +159,6 @@ export class BrutalistWriter extends FacadeStream {
 	}
 
 	private reserve(vertices: number, indices: number): void {
-		if (vertices >= VERTEX_LIMIT)
-			throw new RangeError('Brutalist stream exceeds the GPU 16-bit vertex budget');
 		if (vertices * 3 <= this.positions.length && indices <= this.indices.length) return;
 		this.grow(Math.max(vertices, Math.ceil(indices / 1.5), this.uvs.length));
 	}

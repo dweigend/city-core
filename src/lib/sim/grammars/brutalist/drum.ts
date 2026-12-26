@@ -1,12 +1,12 @@
 /** Builds circumferential relief and glazing profiles on the validated circular chart. */
 
-import type { Envelope } from '../../envelope/envelope.ts';
 import { hashSeed } from '../../seeded-random.ts';
 import { type FacadeLod, type FacadeMesh, MaterialRole } from '../facade/facade-types.ts';
 import { type FoldBounds, foldBounds, wallPoint } from './brutalist-frame.ts';
-import type { BrutalistParams } from './brutalist-params.ts';
 import { PLINTH, WALL } from './brutalist-patch.ts';
+import { type BrutalistTier, hasRecessedFoot, type TierDesign } from './brutalist-tier.ts';
 import {
+	BRUTALIST_LIMITS,
 	type BrutalistStreams,
 	brutalistStreams,
 	finishBrutalist,
@@ -27,48 +27,42 @@ type DrumProfile = ReturnType<typeof drumProfile>;
 
 /** Builds one cylindrical variant; Continua shares the chart with its analytic saddle builder. */
 export function buildDrum(
-	envelope: Envelope,
+	tier: BrutalistTier,
 	frame: DrumFrame,
-	design: BrutalistParams,
+	design: TierDesign,
 	lod: FacadeLod
 ): FacadeMesh {
-	const bounds = foldBounds(envelope, design);
+	const bounds = foldBounds(tier, design);
 	const profile = drumProfile(frame, bounds, design, lod);
 	const { rows, pitch, knots } = profile;
 	const bays = Math.round(frame.width / pitch);
 	const size = bays * knots.length * (rows.length + 4) * 4;
-	const streams = brutalistStreams(envelope, size, lod === 2 ? 0 : Math.ceil(size / 3));
+	const streams = brutalistStreams(tier, size, lod === 2 ? 0 : Math.ceil(size / 3));
+	const plinth = design.base === 'flush' ? WALL : PLINTH;
 	const start = drumRow(profile, rows[0]);
-	const glass = glazingStyle(pitch, hashSeed(envelope.seed, 'drum', frame.key));
+	const glass = glazingStyle(pitch, hashSeed(tier.seed, 'drum', frame.key));
 	let last = start;
 	let openings = 0;
 	for (const section of rows.slice(1)) {
 		const row = drumRow(profile, section);
 		if (section.ribbon || section.relief || design.system === 'overhang')
 			openings += drumCourse(streams, profile, last, row, section.ribbon ? glass : undefined);
-		else drumBand(streams.opaque, frame, last, row, section.y <= bounds.base ? PLINTH : WALL);
+		else drumBand(streams.opaque, frame, last, row, section.y <= bounds.base ? plinth : WALL);
 		last = row;
 	}
-	drumCaps(streams.opaque, frame, bounds, start, last, rows[rows.length - 1].inset, design.cores);
-	return finishBrutalist(
-		streams,
-		{ walls: 1, bays, floors: Math.floor(bounds.height / bounds.floor), openings },
-		lod
-	);
+	drumCaps(streams.opaque, frame, bounds, start, last, rows[rows.length - 1].inset, design);
+	const floors = Math.floor(bounds.height / bounds.floor);
+	return finishBrutalist(streams, { walls: 1, bays, floors, openings });
 }
 
-function drumProfile(
-	frame: DrumFrame,
-	bounds: FoldBounds,
-	design: BrutalistParams,
-	lod: FacadeLod
-) {
+function drumProfile(frame: DrumFrame, bounds: FoldBounds, design: TierDesign, lod: FacadeLod) {
 	const rows: readonly Section[] =
 		design.system === 'overhang'
 			? trayCourses(bounds, design, lod, frame.circle.radius)
 			: drumSections(bounds, design, lod);
 	const knots = azimuths(design, lod);
-	const maxSpans = Math.floor([5400, 2600, 550][lod] / (rows.length + 5));
+	const share = design.limits[0] / BRUTALIST_LIMITS[lod][0];
+	const maxSpans = Math.floor(([5400, 2600, 550][lod] * share) / (rows.length + 5));
 	const bays = Math.max(
 		4,
 		Math.min(Math.floor(maxSpans / knots.length), Math.round(frame.width / design.bay))
@@ -79,12 +73,14 @@ function drumProfile(
 
 function drumSections(
 	{ base, head, floor, datum }: FoldBounds,
-	design: BrutalistParams,
+	design: TierDesign,
 	lod: FacadeLod
 ): Section[] {
+	const grounded = hasRecessedFoot(design.base);
+	const foot = grounded ? 0.05 : 0;
 	const rows: Section[] = [
-		{ y: 0, inset: design.base === 'battered' ? 0 : 0.13 },
-		{ y: base * 0.3, inset: design.base === 'battered' ? 0.25 : 0.05 }
+		{ y: 0, inset: grounded ? 0.13 : 0 },
+		{ y: base * 0.3, inset: design.base === 'battered' ? 0.25 : foot }
 	];
 	if (lod === 2)
 		return [
@@ -92,7 +88,7 @@ function drumSections(
 			{ y: base, inset: 0, relief: 0.75 },
 			{ y: head, inset: 0, relief: 0.75, ribbon: true }
 		];
-	if (design.base !== 'battered') rows.push({ y: base * 0.82, inset: 0.05, ribbon: true });
+	if (design.base !== 'battered') rows.push({ y: base * 0.82, inset: foot, ribbon: true });
 	rows.push({ y: base, inset: 0, relief: 0.28 });
 	const first = Math.floor((base - datum) / floor) + 1;
 	const last = Math.ceil((head - datum) / floor);
@@ -110,7 +106,7 @@ function drumSections(
 	return rows;
 }
 
-function azimuths({ system, solid }: BrutalistParams, lod: FacadeLod): readonly number[] {
+function azimuths({ system, solid }: TierDesign, lod: FacadeLod): readonly number[] {
 	const jamb = 0.12 + solid * 0.16;
 	if (lod === 2) return system === 'overhang' ? [0, 0.33, 0.67] : [0, jamb, 0.5, 1 - jamb];
 	return lod === 1

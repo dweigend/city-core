@@ -1,10 +1,9 @@
 /** Plumb concrete ridges, parabolic wind-moment valleys and a hollow Fisac crown. */
 
-import type { Envelope } from '../../envelope/envelope.ts';
 import type { FacadeLod, FacadeMesh } from '../facade/facade-types.ts';
 import type { FoldBounds } from './brutalist-frame.ts';
-import type { BrutalistParams } from './brutalist-params.ts';
 import { ARRIS } from './brutalist-patch.ts';
+import type { BrutalistTier, TierDesign } from './brutalist-tier.ts';
 import { buildFold, type FoldProfile } from './fold-body.ts';
 import { type CrownCourse, foldRoof, hollowCrown } from './fold-roof.ts';
 import type { FoldStation } from './fold-wall.ts';
@@ -12,11 +11,11 @@ import type { FoldStation } from './fold-wall.ts';
 const CHAMFER = 0.075;
 
 /** Builds pleated curtain walls and a deeply undercut crown in one of three profiles. */
-export function buildPleat(input: Envelope, design: BrutalistParams, lod: FacadeLod): FacadeMesh {
+export function buildPleat(input: BrutalistTier, design: TierDesign, lod: FacadeLod): FacadeMesh {
 	return buildFold(input, design, lod, (bounds) => pleatProfile(bounds, design, lod));
 }
 
-function pleatProfile(bounds: FoldBounds, design: BrutalistParams, lod: FacadeLod): FoldProfile {
+function pleatProfile(bounds: FoldBounds, design: TierDesign, lod: FacadeLod): FoldProfile {
 	const { base, head, height } = bounds;
 	return {
 		bays: (width, limit) => Math.min(limit, Math.max(1, Math.round(width / design.bay))),
@@ -32,7 +31,7 @@ function pleatProfile(bounds: FoldBounds, design: BrutalistParams, lod: FacadeLo
 		curved: lod === 0,
 		coarse: [base + (head - base) * 0.47],
 		roof: (site, body) => {
-			const profile = pleatCrown(bounds, lod, site.scale);
+			const profile = pleatCrown(bounds, lod, site.scale, design.covered);
 			const cores = [6.4, 5.1].slice(0, design.cores).map((rise) => Math.min(rise, height * 0.5));
 			foldRoof(site, body, profile, cores);
 		}
@@ -52,7 +51,12 @@ function pleatStations(pitch: number, solid: number, lod: FacadeLod): FoldStatio
 	return stations;
 }
 
-function pleatCrown({ height, head }: FoldBounds, lod: FacadeLod, scale: number): CrownCourse[] {
+function pleatCrown(
+	{ height, head }: FoldBounds,
+	lod: FacadeLod,
+	scale: number,
+	covered: boolean
+): CrownCourse[] {
 	const rise = height - head;
 	const lip = Math.min(CHAMFER, rise * 0.04);
 	const waist = { y: head + rise * 0.33, inset: 0.72 };
@@ -72,5 +76,6 @@ function pleatCrown({ height, head }: FoldBounds, lod: FacadeLod, scale: number)
 					{ y: height - lip, inset: 0 }
 				]
 			: [waist, fascia];
+	if (covered) return [...scores, cap];
 	return [...scores, cap, ...hollowCrown(cap, height - rise * 0.26, 0.54, lip)];
 }

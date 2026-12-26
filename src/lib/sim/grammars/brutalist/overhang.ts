@@ -1,11 +1,11 @@
 /** Assembles a grounded, mitred cantilever shell with terrace ribbons and cast coffers. */
 
-import type { Envelope } from '../../envelope/envelope.ts';
 import { hashSeed } from '../../seeded-random.ts';
 import type { FacadeLod, FacadeMesh } from '../facade/facade-types.ts';
-import { foldBounds, type WallFrame, wallFrames, wallPoint } from './brutalist-frame.ts';
-import type { BrutalistParams } from './brutalist-params.ts';
+import { foldBounds, type WallFrame, wallPoint } from './brutalist-frame.ts';
 import { ARRIS, DOWN, PLINTH, patch, WALL } from './brutalist-patch.ts';
+import { mitre, ringClearance, wallFrames } from './brutalist-ring.ts';
+import type { BrutalistTier, TierDesign } from './brutalist-tier.ts';
 import type { BrutalistWriter, SurfacePoint } from './brutalist-writer.ts';
 import { finishFold, foldSite, levelCrown } from './fold-roof.ts';
 import { type FoldRing, type FoldSite, type FoldWall, foldBand } from './fold-wall.ts';
@@ -13,11 +13,11 @@ import { glazingStyle } from './monolith-reveal.ts';
 import { outline } from './monolith-walls.ts';
 import { type TrayCourse, trayCourses } from './overhang-courses.ts';
 
-/** Builds the orthogonal variant with fixed service shafts and an all-around slab edge. */
-export function buildOverhang(input: Envelope, plan: BrutalistParams, lod: FacadeLod): FacadeMesh {
+/** Builds the straight-walled variant with fixed service shafts and an all-around slab edge. */
+export function buildOverhang(input: BrutalistTier, plan: TierDesign, lod: FacadeLod): FacadeMesh {
 	const frames = wallFrames(input);
 	const bounds = foldBounds(input, plan);
-	const clearance = Math.min(...frames.map((frame) => Math.min(frame.width, frame.clearance)));
+	const clearance = ringClearance(frames);
 	const side = frames.findIndex(({ party }) => !party);
 	const walls = frames.map((frame, i) => trayWall(frame, plan, input.seed, lod, i - side));
 	const edges = walls.reduce((sum, { stations }) => sum + stations.length - 1, 0);
@@ -25,15 +25,15 @@ export function buildOverhang(input: Envelope, plan: BrutalistParams, lod: Facad
 	const rows = trayCourses(bounds, plan, lod, clearance, edges, bays);
 	const courses = walls.length * rows.length;
 	const site = foldSite(input, walls, courses * 38, lod === 2 ? 0 : courses * 8);
-	const [rim, openings] = trayBody(site, rows, lod, bounds.base);
+	const [rim, openings] = trayBody(site, rows, lod, plan.base === 'flush' ? 0 : bounds.base);
 	const inset = rows[rows.length - 1].inset / site.scale;
-	levelCrown(site, rim, bounds, inset, [3.65, 3.05].slice(0, plan.cores));
-	return finishFold(site, bounds, lod, bays, openings);
+	levelCrown(site, rim, bounds, inset, [3.65, 3.05].slice(0, plan.cores), plan.covered);
+	return finishFold(site, bounds, bays, openings);
 }
 
 function trayWall(
 	frame: WallFrame,
-	design: BrutalistParams,
+	design: TierDesign,
 	seed: number,
 	lod: FacadeLod,
 	rank: number
@@ -83,8 +83,10 @@ function trayRing({ walls }: FoldSite, course: TrayCourse): FoldRing {
 		const after = walls[(i + 1) % walls.length].frame.party;
 		const left = frame.party || before ? 0 : offset;
 		const right = frame.party || after ? 0 : offset;
-		const start = wallPoint(frame, frame.startTurn * left, y, left);
-		const end = wallPoint(frame, frame.width - frame.endTurn * right, y, right);
+		const first = mitre(frame.start, left, left);
+		const last = mitre(frame.end, right, right);
+		const start = wallPoint(frame, first.back, y, first.depth);
+		const end = wallPoint(frame, frame.width - last.back, y, last.depth);
 		if (frame.party) return [start, end];
 		const middle = stations.slice(1, -1).map(({ u, fold }) => {
 			const cut = i === 0 && u > frame.width / 2 ? terrace : 0;

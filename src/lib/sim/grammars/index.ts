@@ -6,7 +6,13 @@ import { industrial } from './industrial/index.ts';
 import { recipes } from './recipes/index.ts';
 import { spectrum } from './spectrum/index.ts';
 
-export type { BrutalistParams, BrutalistPresetName } from './brutalist/index.ts';
+export type {
+	BrutalistFinish,
+	BrutalistGlass,
+	BrutalistParams,
+	BrutalistPresetName,
+	BrutalistSystem
+} from './brutalist/index.ts';
 export * from './facade/index.ts';
 export type { HistoricParams, HistoricPresetName } from './historic/index.ts';
 export type { IndustrialParams, IndustrialPresetName } from './industrial/index.ts';

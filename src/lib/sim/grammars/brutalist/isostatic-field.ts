@@ -2,7 +2,7 @@
 
 import { Vector2 } from 'three/src/math/Vector2.js';
 import type { FoldBounds } from './brutalist-frame.ts';
-import type { BrutalistParams } from './brutalist-params.ts';
+import type { TierDesign } from './brutalist-tier.ts';
 
 /** Metric section of a cantilever, or one half of a circular wall. */
 export interface StressField {
@@ -19,7 +19,7 @@ export interface StressField {
 export function stressField(
 	width: number,
 	bounds: FoldBounds,
-	{ depth, solid, gradient }: BrutalistParams,
+	{ depth, solid, gradient }: TierDesign,
 	radius?: number
 ): StressField {
 	const foot = Math.min(bounds.base * 1.24, bounds.head * 0.62);

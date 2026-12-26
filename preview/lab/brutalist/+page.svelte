@@ -4,13 +4,18 @@
 	import * as district from './brutalist-district.ts';
 	import script from './brutalist-script.txt?raw';
 	import * as stage from './brutalist-stage.ts';
+	import * as volumes from './brutalist-volumes.ts';
 
 	const title = 'Brutalist · City Core';
 	const options = {
 		title,
 		script,
 		filename: 'brutalist.ts',
-		extraModules: { 'brutalist-district': district, 'brutalist-stage': stage }
+		extraModules: {
+			'brutalist-district': district,
+			'brutalist-stage': stage,
+			'brutalist-volumes': volumes
+		}
 	};
 </script>
 

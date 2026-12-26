@@ -2,6 +2,7 @@
 
 import { type WallFrame, wallPoint } from './brutalist-frame.ts';
 import { ARRIS, patch, WALL } from './brutalist-patch.ts';
+import { mitre } from './brutalist-ring.ts';
 import type {
 	BrutalistStreams,
 	BrutalistWriter,
@@ -55,13 +56,15 @@ export function foldRing({ walls, scale }: FoldSite, course: FoldCourse): FoldRi
 		const { frame, stations } = wall;
 		const last = walls[(i + walls.length - 1) % walls.length];
 		const next = walls[(i + 1) % walls.length];
-		const left = frame.startTurn * offset(last);
-		const right = frame.width - frame.endTurn * offset(next);
+		const start = mitre(frame.start, offset(wall), offset(last));
+		const end = mitre(frame.end, offset(wall), offset(next));
+		const right = frame.width - end.back;
 		return stations.map((station, j) => {
-			const corner = j === 0 || j === stations.length - 1;
-			const detail = corner || frame.party ? 0 : (course.relief?.(station, wall) ?? 0);
-			const rise = corner || frame.party ? 0 : (course.rise?.(station) ?? 0);
-			const u = left + (station.u / frame.width) * (right - left);
+			if (j === 0) return wallPoint(frame, start.back, course.y, start.depth);
+			if (j === stations.length - 1) return wallPoint(frame, right, course.y, end.depth);
+			const detail = frame.party ? 0 : (course.relief?.(station, wall) ?? 0);
+			const rise = frame.party ? 0 : (course.rise?.(station) ?? 0);
+			const u = start.back + (station.u / frame.width) * (right - start.back);
 			return wallPoint(frame, u, course.y + rise, offset(wall) + detail);
 		});
 	});

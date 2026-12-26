@@ -1,4 +1,4 @@
-/** Brutalist concrete, with retained finish data and live tone, finish and glow (A8). */
+/** Brutalist concrete, with retained finish data and live tone, finish, glow and glass (A8). */
 
 import {
 	attribute,
@@ -7,6 +7,7 @@ import {
 	cross,
 	Fn,
 	float,
+	fwidth,
 	If,
 	mix,
 	normalView,
@@ -21,17 +22,16 @@ import {
 	vec3,
 	vec4
 } from 'three/tsl';
-import { BackSide, type Material, MeshLambertNodeMaterial, type Node } from 'three/webgpu';
+import { BackSide, type Material, MeshLambertNodeMaterial, type Node, Vector3 } from 'three/webgpu';
 import type { EnvelopeAttributes } from '../../sim/envelope/envelope-scope.ts';
 import { grammars, MaterialRole } from '../../sim/grammars/index.ts';
 import { createBrutalistDistant } from './brutalist-distant.ts';
+import { BRUTALIST_FINISHES, createBrutalistFinish, finishScale } from './brutalist-finish.ts';
 import {
-	BRUTALIST_FINISHES,
-	createBrutalistFinish,
-	FORM_SPAN,
-	PANEL_SPAN
-} from './brutalist-finish.ts';
-import { brutalistGlassColor, createBrutalistGlass } from './brutalist-glass.ts';
+	brutalistGlassColor,
+	createBrutalistGlass,
+	type GlazingUniforms
+} from './brutalist-glass.ts';
 import {
 	type FacadeShading,
 	type FacadeShadingContext,
@@ -50,8 +50,10 @@ export class BrutalistShading implements FacadeShading {
 	readonly distant?: MeshLambertNodeMaterial;
 	private readonly map = createBrutalistFinish();
 	private readonly finish = uniform(0);
+	/** Horizontal and vertical repeats per meter and the albedo contrast of the finish. */
+	private readonly scale = uniform(new Vector3(...finishScale('smooth')));
 	private readonly tone = uniform(0.35);
-	private readonly glow = uniform(0.1);
+	private readonly glazing = { glow: uniform(0.1), glass: uniform(0) };
 	private readonly solid = uniform(0.72);
 	private disposed = false;
 
@@ -59,19 +61,25 @@ export class BrutalistShading implements FacadeShading {
 	constructor(instanced: boolean, context?: FacadeShadingContext) {
 		const mineral = concreteColor(this.tone, instanced);
 		this.opaque = this.concrete(mineral, instanced, context);
-		this.glass = instanced ? this.opaque : createBrutalistGlass(this.glow);
+		this.glass = instanced ? this.opaque : createBrutalistGlass(this.glazing);
 		if (instanced) {
-			this.opaque.emissiveNode = mergedGlazing(this.glow);
-			this.distant = createBrutalistDistant(mineral, this.solid, context);
+			this.opaque.emissiveNode = mergedGlazing(this.glazing);
+			this.distant = createBrutalistDistant(
+				mineral,
+				{ solid: this.solid, glass: this.glazing.glass },
+				context
+			);
 		}
 	}
 
 	/** Reads validated authored params and writes uniforms without touching geometry. */
 	setValues(params: EnvelopeAttributes): void {
-		const { finish, tone, glow, solid } = grammars.brutalist.extract(params);
+		const { finish, tone, glow, glass, solid } = grammars.brutalist.extract(params);
 		this.finish.value = BRUTALIST_FINISHES.indexOf(finish);
+		this.scale.value.set(...finishScale(finish));
 		this.tone.value = tone;
-		this.glow.value = glow;
+		this.glazing.glow.value = glow;
+		this.glazing.glass.value = glass === 'mixed' ? 1 : 0;
 		this.solid.value = solid;
 	}
 
@@ -95,13 +103,13 @@ export class BrutalistShading implements FacadeShading {
 			name: instanced ? 'brutalist-merged' : 'brutalist-concrete',
 			shadowSide: BackSide
 		});
-		const chart = varying(finishChart(this.finish), 'brutalistFinishUV');
+		const chart = varying(finishChart(this.scale), 'brutalistFinishUV');
 		const sample = texture(this.map, chart).depth(this.finish);
 		material.colorNode = Fn(({ material }) => {
 			if ('isShadowPassMaterial' in material && material.isShadowPassMaterial) return vec3(0);
 			const finish = sample.r
 				.sub(128 / 255)
-				.mul(0.08)
+				.mul(this.scale.z)
 				.add(1);
 			const albedo = instanced ? isRole(MaterialRole.glass).select(float(0), finish) : finish;
 			return mineral.mul(albedo);
@@ -114,10 +122,9 @@ export class BrutalistShading implements FacadeShading {
 	}
 }
 
-function finishChart(finish: Node<'float'>): Node<'vec2'> {
-	const width = finish.equal(2).select(float(FORM_SPAN), float(PANEL_SPAN));
-	const height = finish.equal(1).select(positionGeometry.y.div(FORM_SPAN), uv().y);
-	return vec2(uv().x.div(width), height);
+function finishChart(scale: Node<'vec3'>): Node<'vec2'> {
+	const height = scale.y.greaterThan(0).select(positionGeometry.y.mul(scale.y), uv().y);
+	return vec2(uv().x.mul(scale.x), height);
 }
 
 function concreteColor(authored: Node<'float'>, instanced: boolean): Node<'vec3'> {
@@ -153,10 +160,12 @@ function fluteNormal(slope: Node<'float'>): Node<'vec3'> {
 	})();
 }
 
-function mergedGlazing(glow: Node<'float'>): Node<'vec3'> {
+function mergedGlazing(uniforms: GlazingUniforms): Node<'vec3'> {
 	return Fn(() => {
+		// WGSL allows derivatives only in uniform control flow, so they precede the role branch.
+		const pixel = fwidth(uv()).toVar();
 		const pane = vec3(0).toVar();
-		If(isRole(MaterialRole.glass), () => void pane.assign(brutalistGlassColor(glow)));
+		If(isRole(MaterialRole.glass), () => void pane.assign(brutalistGlassColor(uniforms, pixel)));
 		return pane;
 	})();
 }

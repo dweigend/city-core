@@ -1,14 +1,14 @@
 # Grammars
 
-Facade grammar sets above [`envelope/`](../envelope/README.md) (A1). A grammar resolves authored inputs for an `Envelope`. `recipes` and `spectrum` return Envelope rules. `brutalist`, `historic` and `industrial` build indexed facade meshes. All five share the contract in `facade-types.ts` and the validation in `facade-schema.ts`. Historic builds from `envelope.roots` using `Surface` and `MeshWriter`. Industrial reads `envelope.volume.tiers` and writes through `IndustrialMeshWriter`. Brutalist fits six cast-concrete systems to extruded volumes and drums using `BrutalistWriter`. All three writers extend `FacadeStream`. The Envelope layer is style-independent.
+Facade grammar sets above [`envelope/`](../envelope/README.md) (A1). A grammar resolves authored inputs for an `Envelope`. `recipes` and `spectrum` return Envelope rules. `brutalist`, `historic` and `industrial` build indexed facade meshes. All five share the contract in `facade-types.ts` and the validation in `facade-schema.ts`. Historic builds from `envelope.roots` using `Surface` and `MeshWriter`. Industrial reads `envelope.volume.tiers` and writes through `IndustrialMeshWriter`. Brutalist fits six cast-concrete systems to every Envelope volume, including stepped tiers, angled rings, drums, pyramids and spheres, using `BrutalistWriter`. All three writers extend `FacadeStream`. The Envelope layer is style-independent.
 
-| Grammar                              | Kind                          | Live uniforms               | Lab                                                      |
-| ------------------------------------ | ----------------------------- | --------------------------- | -------------------------------------------------------- |
-| [`brutalist`](brutalist/README.md)   | Mesh, continuous coordinates  | `finish`, `tone`, `glow`    | [`/lab/brutalist`](../../../../preview/lab/brutalist/)   |
-| [`historic`](historic/README.md)     | Mesh, continuous coordinates  | `warmth`                    | [`/lab/historic`](../../../../preview/lab/historic/)     |
-| [`industrial`](industrial/README.md) | Mesh, discrete menus          | `cladding`, `palette`, seed | [`/lab/industrial`](../../../../preview/lab/industrial/) |
-| [`spectrum`](spectrum/README.md)     | Rules, continuous coordinates | `chroma`                    | [`/lab/spectrum`](../../../../preview/lab/spectrum/)     |
-| [`recipes`](recipes/README.md)       | Rules, five discrete slots    | `palette`                   | [`/lab/recipes`](../../../../preview/lab/recipes/)       |
+| Grammar                              | Kind                          | Live uniforms                     | Lab                                                      |
+| ------------------------------------ | ----------------------------- | --------------------------------- | -------------------------------------------------------- |
+| [`brutalist`](brutalist/README.md)   | Mesh, continuous coordinates  | `finish`, `tone`, `glow`, `glass` | [`/lab/brutalist`](../../../../preview/lab/brutalist/)   |
+| [`historic`](historic/README.md)     | Mesh, continuous coordinates  | `warmth`                          | [`/lab/historic`](../../../../preview/lab/historic/)     |
+| [`industrial`](industrial/README.md) | Mesh, discrete menus          | `cladding`, `palette`, seed       | [`/lab/industrial`](../../../../preview/lab/industrial/) |
+| [`spectrum`](spectrum/README.md)     | Rules, continuous coordinates | `chroma`                          | [`/lab/spectrum`](../../../../preview/lab/spectrum/)     |
+| [`recipes`](recipes/README.md)       | Rules, five discrete slots    | `palette`                         | [`/lab/recipes`](../../../../preview/lab/recipes/)       |
 
 Every grammar README has the same six sections: summary, usage, parameters, presets, module map and rendering invariants.
 
@@ -42,13 +42,13 @@ const { opaque, glass, stats } = grammars.historic.build(house, { lod: 0 });
 
 Every grammar satisfies `GrammarDefinition`: `name`, `defaults`, `parameters`, `presets`, `validate(patch)` and `resolve(presetOrPatch)`. `parameters` is the only source of labels, ranges, steps, `choice` options and cadence (`layout | geometry | uniform`).
 
-| Grammar      | Adds                                                                                                    |
-| ------------ | ------------------------------------------------------------------------------------------------------- |
-| `brutalist`  | `extract`, `geometryKey(params, lod)`, `build(envelope, { lod, params }) -> FacadeMesh`                 |
-| `historic`   | `extract`, `lerp`, `build(envelope, { lod, params }) -> FacadeMesh`                                     |
-| `industrial` | `extract`, `sample(roll)`, `geometryKey(params, lod)`, `build(envelope, { lod, params }) -> FacadeMesh` |
-| `spectrum`   | `extract`, `lerp`, `sphereRings(radius, bayWidth)`                                                      |
-| `recipes`    | `library`, `pick(input, options) -> { seed, picked, tags, palette }`, `resolve` options                 |
+| Grammar      | Adds                                                                                                                     |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------ |
+| `brutalist`  | `extract`, `lerp(a, b, t)`, `sample(seed)`, `geometryKey(params, lod)`, `build(envelope, { lod, params }) -> FacadeMesh` |
+| `historic`   | `extract`, `lerp`, `build(envelope, { lod, params }) -> FacadeMesh`                                                      |
+| `industrial` | `extract`, `sample(roll)`, `geometryKey(params, lod)`, `build(envelope, { lod, params }) -> FacadeMesh`                  |
+| `spectrum`   | `extract`, `lerp`, `sphereRings(radius, bayWidth)`                                                                       |
+| `recipes`    | `library`, `pick(input, options) -> { seed, picked, tags, palette }`, `resolve` options                                  |
 
 `recipes.resolve(input, options)` and `recipes.pick(input, options)` take the same `{ seed, tags, library, overrides, rules, palette }`. A slot accepts a recipe name, a tag or `'auto'`. Its `parameters` list the recipe names of the built-in catalog.
 

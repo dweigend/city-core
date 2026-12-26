@@ -3,7 +3,7 @@
 import { hashSeed } from '../../seeded-random.ts';
 import type { FacadeLod } from '../facade/facade-types.ts';
 import type { ChartRect as Rect, WallFrame } from './brutalist-frame.ts';
-import type { BrutalistParams } from './brutalist-params.ts';
+import type { TierDesign } from './brutalist-tier.ts';
 import { cornerRoom } from './monolith-corner.ts';
 
 /** One carved void and its nominal throat depth in meters. */
@@ -54,7 +54,7 @@ export function planMonolith(
 	height: number,
 	floor: number,
 	datum: number,
-	design: BrutalistParams,
+	design: TierDesign,
 	seed: number,
 	lod: FacadeLod
 ): MonolithPlan {
@@ -95,7 +95,7 @@ function bodyOpenings(
 	frame: WallFrame,
 	bays: number,
 	floors: Floors,
-	design: BrutalistParams,
+	design: TierDesign,
 	seed: number
 ): Opening[] {
 	const width = right - left;
@@ -180,7 +180,7 @@ function tallest(openings: readonly Opening[]): Opening[] {
 function baseOpenings(
 	frame: WallFrame,
 	shoulder: number,
-	base: BrutalistParams['base'],
+	base: TierDesign['base'],
 	lod: FacadeLod
 ): Opening[] {
 	if (base === 'battered' || shoulder < 0.65 || frame.width < 5 || frame.clearance < 0.25)

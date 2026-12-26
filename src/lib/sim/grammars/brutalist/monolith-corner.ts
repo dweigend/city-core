@@ -2,13 +2,14 @@
 
 import type { FacadeLod } from '../facade/facade-types.ts';
 import { type ChartRect as Rect, type WallFrame, wallPoint } from './brutalist-frame.ts';
-import type { BrutalistParams } from './brutalist-params.ts';
 import { ARRIS, WALL } from './brutalist-patch.ts';
+import type { TierDesign } from './brutalist-tier.ts';
 import type { BrutalistStreams, SurfacePoint, SurfaceStyle } from './brutalist-writer.ts';
 import type { Corner, Floors, MonolithPlan } from './monolith-layout.ts';
 import { CHAMFER, cavity, expand, glaze, project, REBATE, wallSeat } from './monolith-reveal.ts';
 
 const GOLDEN_RATIO = (1 + Math.sqrt(5)) / 2;
+const RIGHT_ANGLE = 1e-6;
 
 type Pair = readonly [WallFrame, WallFrame];
 type Span = { readonly base: readonly SurfacePoint[]; readonly head: readonly SurfacePoint[] };
@@ -82,17 +83,18 @@ function connect(
 	opaque.strip([head[0], base[0], sill[0], soffit[0]], style);
 	opaque.strip([base[2], head[2], soffit[2], sill[2]], style);
 }
-/** Selects a public convex corner and reserves a floor-aligned room across its two walls. */
+/** Selects a public right-angled outside corner and reserves a floor-aligned room across its two walls. */
 export function cornerRoom(
 	frames: readonly WallFrame[],
-	design: BrutalistParams,
+	design: TierDesign,
 	floors: Floors
 ): Corner | undefined {
 	if (!design.cut || floors.count < 2) return;
 	const index = frames.findIndex((wall, i) => {
 		const next = frames[(i + 1) % frames.length];
 		return (
-			wall.endTurn > 0 &&
+			wall.end.sin > 0 &&
+			Math.abs(wall.end.cos) < RIGHT_ANGLE &&
 			!wall.party &&
 			!next.party &&
 			Math.min(wall.width, next.width) >= 8 &&

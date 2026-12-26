@@ -1,7 +1,8 @@
-/** Complete architectural reference plates selected in the Avant-Garde experiment. */
+/** Curated designs: one reference plate per architectural system and named studies of each. */
 
 import { freezePresets } from '../facade/facade-schema.ts';
-import type { BrutalistParams } from './brutalist-params.ts';
+import type { BrutalistParams, BrutalistSystem } from './brutalist-params.ts';
+import { BRUTALIST_STUDIES } from './brutalist-studies.ts';
 
 const monolith = {
 	system: 'monolith',
@@ -16,11 +17,12 @@ const monolith = {
 	cut: 1,
 	finish: 'smooth',
 	tone: 0.35,
-	glow: 0.1
+	glow: 0.1,
+	glass: 'opaque'
 } as const satisfies BrutalistParams;
 
-/** Built-in preset coordinates for the six architectural systems. */
-export const BRUTALIST_PRESETS = freezePresets({
+/** Reference plates selected in the Avant-Garde experiment, keyed by their system. */
+const REFERENCE_PLATES = {
 	monolith,
 	pleat: {
 		...monolith,
@@ -95,7 +97,10 @@ export const BRUTALIST_PRESETS = freezePresets({
 		tone: 0.4,
 		glow: 0.2
 	}
-} satisfies Record<BrutalistParams['system'], BrutalistParams>);
+} satisfies Record<BrutalistSystem, BrutalistParams>;
+
+/** Complete frozen designs: the six reference plates, then the named studies. */
+export const BRUTALIST_PRESETS = freezePresets({ ...REFERENCE_PLATES, ...BRUTALIST_STUDIES });
 
 /** Name of a built-in Brutalist preset. */
 export type BrutalistPresetName = keyof typeof BRUTALIST_PRESETS;

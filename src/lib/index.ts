@@ -36,8 +36,11 @@ export type { CitySceneJSON, CitySceneOptions } from './sim/city-scene.ts';
 export { CityScene } from './sim/city-scene.ts';
 export * from './sim/envelope/index.ts';
 export {
+	type BrutalistFinish,
+	type BrutalistGlass,
 	type BrutalistParams,
 	type BrutalistPresetName,
+	type BrutalistSystem,
 	type CladdingKind,
 	type CoordinateGrammar,
 	type FacadeAppearance,

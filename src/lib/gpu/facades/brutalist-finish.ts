@@ -6,27 +6,78 @@ import {
 	LinearMipmapLinearFilter,
 	RepeatWrapping
 } from 'three/webgpu';
+import type { BrutalistFinish } from '../../sim/grammars/index.ts';
 import { rng } from '../../sim/seeded-random.ts';
+import * as swatches from './brutalist-swatches.ts';
 
 const SIZE = 256;
+/** Eight flutes, eight board courses, four woven strands or 24 pebbles, in meters. */
+const FORM_SPAN = 0.96;
+/** Horizontal repeat of rain streaks, in meters. */
+const STREAK_SPAN = 3.84;
+
+/** One texture layer and how it covers a wall. */
+interface FinishLayer {
+	readonly albedo: swatches.Swatch;
+	/** Lateral relief slope; flat when omitted. */
+	readonly slope?: swatches.Swatch;
+	/** Horizontal repeat in meters. */
+	readonly width: number;
+	/** Vertical repeat in meters; one storey when omitted. */
+	readonly height?: number;
+	/** Relative albedo change at full signal. */
+	readonly contrast: number;
+}
+
+const LAYERS = {
+	smooth: { albedo: swatches.smooth, width: swatches.PANEL_SPAN, contrast: 0.08 },
+	board: {
+		albedo: swatches.boards,
+		width: swatches.PANEL_SPAN,
+		height: FORM_SPAN,
+		contrast: 0.08
+	},
+	hammered: {
+		albedo: swatches.hammered,
+		slope: swatches.fluteSlope,
+		width: FORM_SPAN,
+		contrast: 0.08
+	},
+	weave: {
+		albedo: swatches.weave,
+		slope: swatches.weaveSlope,
+		width: FORM_SPAN,
+		height: FORM_SPAN,
+		contrast: 0.2
+	},
+	aggregate: {
+		albedo: swatches.aggregate,
+		slope: swatches.aggregateSlope,
+		width: FORM_SPAN,
+		height: FORM_SPAN,
+		contrast: 0.42
+	},
+	weathering: { albedo: swatches.weathering, width: STREAK_SPAN, contrast: 0.36 }
+} as const satisfies Record<BrutalistFinish, FinishLayer>;
 
 /** Layer order for the live finish uniform (A8). */
-export const BRUTALIST_FINISHES = ['smooth', 'board', 'hammered'] as const;
+export const BRUTALIST_FINISHES = Object.keys(LAYERS) as readonly BrutalistFinish[];
 
-/** Horizontal repeat of flat panels, in meters. */
-export const PANEL_SPAN = 0.9;
-/** Eight hammered flutes or eight board courses, in meters. */
-export const FORM_SPAN = 0.96;
+/** Uniform values of one finish: repeats per meter across and up (0 = per storey), contrast. */
+export function finishScale(finish: BrutalistFinish): readonly [number, number, number] {
+	const { width, height, contrast }: FinishLayer = LAYERS[finish];
+	return [1 / width, height ? 1 / height : 0, contrast];
+}
+
+let texels: Uint8Array | undefined;
 
 /**
- * Creates three 256² swatches. R encodes centered albedo, G encodes centered lateral slope.
- * Owns no GPU resources beyond the returned texture, which the shading must dispose.
+ * Creates one 256² swatch per finish. R encodes centered albedo, G encodes centered lateral slope.
+ * Textures share their CPU texels. The shading must dispose the returned texture.
  */
 export function createBrutalistFinish(): DataArrayTexture {
-	const data = new Uint8Array(SIZE * SIZE * 4 * BRUTALIST_FINISHES.length);
-	for (const [layer, swatch] of [smooth, boards, hammered].entries())
-		fillLayer(data, layer, swatch);
-	const map = new DataArrayTexture(data, SIZE, SIZE, BRUTALIST_FINISHES.length);
+	texels ??= paintLayers();
+	const map = new DataArrayTexture(texels, SIZE, SIZE, BRUTALIST_FINISHES.length);
 	map.wrapS = map.wrapT = RepeatWrapping;
 	map.magFilter = LinearFilter;
 	map.minFilter = LinearMipmapLinearFilter;
@@ -35,49 +86,34 @@ export function createBrutalistFinish(): DataArrayTexture {
 	return map;
 }
 
-type Swatch = (u: number, v: number) => number;
+function paintLayers(): Uint8Array {
+	const data = new Uint8Array(SIZE * SIZE * 4 * BRUTALIST_FINISHES.length);
+	for (const [layer, finish] of BRUTALIST_FINISHES.entries())
+		fillLayer(data, layer, LAYERS[finish]);
+	return data;
+}
 
-function fillLayer(data: Uint8Array, layer: number, swatch: Swatch): void {
+function fillLayer(data: Uint8Array, layer: number, { albedo, slope }: FinishLayer): void {
 	const field = new Float32Array(SIZE * SIZE);
 	const noise = rng(629);
 	let sum = 0;
 	for (let i = 0; i < field.length; i++) {
-		const u = ((i % SIZE) + 0.5) / SIZE;
-		const v = (Math.floor(i / SIZE) + 0.5) / SIZE;
-		field[i] = swatch(u, v) + (noise() - 0.5) * 0.19;
+		field[i] = albedo(...texelCenter(i)) + (noise() - 0.5) * 0.19;
 		sum += field[i];
 	}
 	const mean = sum / field.length;
 	for (let i = 0; i < field.length; i++) {
-		const u = ((i % SIZE) + 0.5) / SIZE;
 		const at = (layer * field.length + i) * 4;
 		data[at] = encode(field[i] - mean);
-		data[at + 1] = layer === 2 ? encode(((8 * u) % 1) * 2 - 1) : 128;
+		data[at + 1] = encode(slope?.(...texelCenter(i)) ?? 0);
 		data[at + 3] = 255;
 	}
 }
 
+function texelCenter(i: number): [number, number] {
+	return [((i % SIZE) + 0.5) / SIZE, (Math.floor(i / SIZE) + 0.5) / SIZE];
+}
+
 function encode(signal: number): number {
 	return 128 + Math.round(127 * Math.max(-1, Math.min(1, signal)));
-}
-
-function smooth(u: number, v: number): number {
-	const seam = Math.min(u, 1 - u, Math.abs(v * 2 - Math.round(v * 2)) * 1.8);
-	const tie = Math.hypot((u - 0.5) * PANEL_SPAN, (Math.abs(((v * 2) % 1) - 0.5) - 0.28) * 1.7);
-	return -Math.max(mark(seam * PANEL_SPAN, 0.008) * 0.72, mark(tie, 0.018) * 0.88);
-}
-
-function boards(u: number, v: number): number {
-	const course = v * 8;
-	const seam = Math.abs(course - Math.round(course)) * 0.12;
-	const grain = Math.sin(u * Math.PI * 4 + Math.floor(course) * 2.4) * 0.13;
-	return ((Math.floor(course) % 3) - 1) * 0.2 + grain - mark(seam, 0.004) * 0.59;
-}
-
-function hammered(u: number): number {
-	return (Math.abs(((u * 8) % 1) - 0.5) * 2 - 0.5) * 0.95;
-}
-
-function mark(distance: number, width: number): number {
-	return Math.max(0, 1 - distance / width);
 }

@@ -1,4 +1,4 @@
-/** Public headless grammar for six straight and circular cast-concrete facade systems. */
+/** Public headless grammar for six cast-concrete facade systems on any Envelope volume. */
 
 import type { Envelope } from '../../envelope/envelope.ts';
 import type { EnvelopeAttributes } from '../../envelope/envelope-scope.ts';
@@ -13,7 +13,13 @@ import type {
 import { buildBrutalist } from './brutalist-build.ts';
 import type { BrutalistParams } from './brutalist-params.ts';
 import { BRUTALIST_PRESETS, type BrutalistPresetName } from './brutalist-presets.ts';
-import { BRUTALIST_SCHEMA, extractBrutalist, validateBrutalist } from './brutalist-schema.ts';
+import { sampleBrutalist } from './brutalist-sample.ts';
+import {
+	BRUTALIST_SCHEMA,
+	extractBrutalist,
+	lerpBrutalist,
+	validateBrutalist
+} from './brutalist-schema.ts';
 
 const { parameters } = BRUTALIST_SCHEMA;
 const structural = (Object.keys(parameters) as (keyof BrutalistParams)[]).filter(
@@ -26,6 +32,10 @@ export const brutalist = Object.freeze({
 	presets: BRUTALIST_PRESETS,
 	validate: validateBrutalist,
 	extract: extractBrutalist,
+	/** Interpolates two designs into a valid one; `t` is clamped to [0, 1]. */
+	lerp: lerpBrutalist,
+	/** Rolls a complete design from an unsigned 32-bit integer. */
+	sample: sampleBrutalist,
 	resolve,
 	build,
 	geometryKey
@@ -41,7 +51,7 @@ function resolve(input: BrutalistPresetName | Partial<BrutalistParams> = {}): Fa
 	);
 }
 
-/** Applies an override before meshing an orthogonal plan or a regular circular tier. */
+/** Applies an override before meshing every tier of the volume. */
 function build(envelope: Envelope, { lod = 0, params = {} }: FacadeBuildOptions = {}): FacadeMesh {
 	checkLod(lod);
 	validateBrutalist(params);

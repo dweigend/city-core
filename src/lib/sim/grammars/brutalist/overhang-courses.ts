@@ -2,8 +2,8 @@
 
 import type { FacadeLod } from '../facade/facade-types.ts';
 import type { FoldBounds } from './brutalist-frame.ts';
-import type { BrutalistParams } from './brutalist-params.ts';
-import { BRUTALIST_LIMITS } from './brutalist-writer.ts';
+import { hasRecessedFoot, type TierDesign } from './brutalist-tier.ts';
+import type { MeshLimits } from './brutalist-writer.ts';
 
 /** Sampled slab or ribbon course. The zero elevation is the envelope foundation. */
 export interface TrayCourse {
@@ -19,7 +19,7 @@ export interface TrayCourse {
  * Circular shells omit the counts because they fit their azimuth samples separately. */
 export function trayCourses(
 	{ base, head, floor }: FoldBounds,
-	design: BrutalistParams,
+	design: TierDesign,
 	lod: FacadeLod,
 	clearance: number,
 	edges = 0,
@@ -32,7 +32,8 @@ export function trayCourses(
 	const start = setbacks[0];
 	const recess = Math.min(clearance * 0.075, 0.62, design.depth * 0.46);
 	const solid = design.base === 'battered';
-	const rows: TrayCourse[] = [{ y: 0, inset: start + (solid ? 0 : recess * 0.2) }];
+	const foot = recess * 0.2 * Number(hasRecessedFoot(design.base));
+	const rows: TrayCourse[] = [{ y: 0, inset: start + foot }];
 	if (lod < 2 && !solid)
 		rows.push(
 			{ y: base * 0.14, inset: start, recess },
@@ -44,7 +45,7 @@ export function trayCourses(
 	const courses = (lod === 0 ? 5 : 3) + Number(reach > 0);
 	const cost = edges * (courses + coffer) + (lod === 2 ? 0 : 5 * bays);
 	const plinth = (rows.length - 1) * edges + (rows.length > 2 ? 5 * bays : 0);
-	const capacity = courseBudget(lod, edges, design.cores) - plinth;
+	const capacity = courseBudget(lod, design, edges) - plinth;
 	const groups = Math.max(1, Math.floor(capacity / Math.max(1, cost)));
 	const step = lod === 2 ? Math.ceil(count / 5) : 1;
 	const end =
@@ -65,8 +66,12 @@ export function trayCourses(
 }
 
 /** Remaining wall cell capacity after the crown, ground, roof deck and service cores. */
-export function courseBudget(lod: FacadeLod, edges: number, cores: number, crown = 5): number {
-	const [vertices, triangles] = BRUTALIST_LIMITS[lod];
+export function courseBudget(
+	lod: FacadeLod,
+	{ cores, limits: [vertices, triangles] }: { readonly cores: number; readonly limits: MeshLimits },
+	edges: number,
+	crown = 5
+): number {
 	// Distant courses are mostly planar quads, with a margin for split transitions.
 	const vertexCells = (vertices - 4 * edges - 44 * cores) / (lod === 2 ? 4.25 : 6);
 	const triangleCells = (triangles - 4 * edges - 22 * cores) / 2;

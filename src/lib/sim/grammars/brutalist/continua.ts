@@ -1,11 +1,10 @@
 /** Builds the nodal-field curtain, its floor-owned glazing and the closed load-bearing shell. */
-import type { Envelope } from '../../envelope/envelope.ts';
 import { hashSeed } from '../../seeded-random.ts';
 import type { FacadeLod, FacadeMesh } from '../facade/facade-types.ts';
-import { type FoldBounds, foldBounds, type WallFrame, wallFrames } from './brutalist-frame.ts';
-import type { BrutalistParams } from './brutalist-params.ts';
+import { type FoldBounds, foldBounds, type WallFrame } from './brutalist-frame.ts';
 import { curvedSeat, WALL } from './brutalist-patch.ts';
-import { BRUTALIST_LIMITS } from './brutalist-writer.ts';
+import { wallFrames } from './brutalist-ring.ts';
+import type { BrutalistTier, TierDesign } from './brutalist-tier.ts';
 import { type Saddle, type SaddleGrid, saddleGrid, saddleTile } from './continua-field.ts';
 import { curtainCollar, type DrumFrame } from './drum-shell.ts';
 import { closeCurtain, curtainPlinth, distantCurtain, finishFold, foldSite } from './fold-roof.ts';
@@ -30,33 +29,33 @@ const MIN_GRID = GRIDS[4];
 
 /** Builds either straight wall fields or the periodic cylindrical curtain. */
 export function buildContinua(
-	envelope: Envelope,
-	design: BrutalistParams,
+	tier: BrutalistTier,
+	design: TierDesign,
 	lod: FacadeLod,
 	drum?: DrumFrame
 ): FacadeMesh {
-	const frames = drum ? [drum] : wallFrames(envelope);
-	const bounds = foldBounds(envelope, design);
-	const plan = curtainPlan(frames, bounds, design, lod, envelope.seed);
+	const frames = drum ? [drum] : wallFrames(tier);
+	const bounds = foldBounds(tier, design);
+	const plan = curtainPlan(frames, bounds, design, lod, tier.seed);
 	const { walls, bays, orders, resolution, reserve } = plan;
 	const glass = lod === 2 ? 0 : bays * orders * resolution[1] * 8;
-	const site = foldSite(envelope, walls, reserve, glass);
+	const site = foldSite(tier, walls, reserve, glass);
 	const top = foldRing(site, { y: bounds.head });
 	const [ground, baseOpenings] = curtainPlinth(site, bounds, design.base, lod);
 	if (lod === 2) distantCurtain(site, bounds, design.depth, top);
 	else field(site, bounds, design, orders, saddleGrid(...resolution));
-	closeCurtain(site, bounds, ground, top, design.cores, drum);
-	return finishFold(site, bounds, lod, bays, lod === 2 ? 0 : baseOpenings + bays * orders);
+	closeCurtain(site, bounds, ground, top, design, drum);
+	return finishFold(site, bounds, bays, lod === 2 ? 0 : baseOpenings + bays * orders);
 }
 
 function curtainPlan(
 	frames: WallFrame[],
 	{ base, head, floor }: FoldBounds,
-	design: BrutalistParams,
+	design: TierDesign,
 	lod: FacadeLod,
 	seed: number
 ) {
-	const [vertexCap, triangleCap] = BRUTALIST_LIMITS[lod];
+	const [vertexCap, triangleCap] = design.limits;
 	const limit = Math.max(1, Math.min(24, Math.floor(triangleCap / (200 * frames.length))));
 	const walls = frames.map((frame) => curtainWall(frame, design, limit, seed, lod));
 	const bays = walls.reduce(
@@ -95,7 +94,7 @@ function triangles([levels, angles]: GridSize): number {
 
 function curtainWall(
 	frame: WallFrame,
-	{ depth, bay }: BrutalistParams,
+	{ depth, bay }: TierDesign,
 	limit: number,
 	seed: number,
 	lod: FacadeLod
@@ -104,11 +103,13 @@ function curtainWall(
 	const pier = circle ? 0 : Math.min(width * 0.23, Math.max(1.4, depth + 0.45));
 	const bays = Math.max(circle ? 12 : 1, Math.min(limit, Math.round((width - 2 * pier) / bay)));
 	const count = circle && lod === 2 ? 32 : bays;
+	// Plinth glass in the last pier would run through the neighboring wall at an acute corner.
+	const endsOpen = frame.end.cos > -0.01;
 	const pitch = (width - 2 * pier) / count;
 	const stations = Array.from({ length: party ? 0 : count + 1 }, (_, i) => ({
 		u: i === count ? width - pier : pier + i * pitch,
 		fold: i % 2,
-		opening: true
+		opening: i < count || endsOpen
 	}));
 	if (!circle) stations.push({ u: width, fold: 0, opening: false });
 	if (!circle) stations.unshift({ u: 0, fold: 0, opening: false });
@@ -123,7 +124,7 @@ function fieldHeight(base: number, head: number): number {
 function field(
 	site: FoldSite,
 	{ base, head, floor }: FoldBounds,
-	design: BrutalistParams,
+	design: TierDesign,
 	orders: number,
 	grid: SaddleGrid
 ): void {

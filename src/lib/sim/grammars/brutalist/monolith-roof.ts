@@ -2,15 +2,15 @@
 
 import { type WallFrame, wallPoint } from './brutalist-frame.ts';
 import { ARRIS, patch, ROOF, UP, WALL } from './brutalist-patch.ts';
+import type { TierDesign } from './brutalist-tier.ts';
 import type { BrutalistWriter, SurfacePoint } from './brutalist-writer.ts';
+import { coreFootprints, type Footprint } from './core-footprint.ts';
 import { belt, type Course, type MonolithSite, outline, perimeter } from './monolith-walls.ts';
-
-type Footprint = readonly [left: number, right: number, near: number, far: number];
 
 const CAP = 0.08;
 
-/** Closes the crown with a recessed deck, chamfered coping and attached roof cores. */
-export function monolithRoof(site: MonolithSite, cores: number): void {
+/** Closes the crown with a coping, recessed deck and roof cores, or level below another tier. */
+export function monolithRoof(site: MonolithSite, { cores, covered }: TierDesign): void {
 	const { height, crown } = site.plan;
 	const scale = Math.min(1, (height - crown) / 1.2);
 	const deck = height - 0.87 * scale;
@@ -21,13 +21,13 @@ export function monolithRoof(site: MonolithSite, cores: number): void {
 			{ y: crown + 0.115 * scale, inset: 0.055, style: ARRIS },
 			{ y: crown + 0.14 * scale, inset: 0 }
 		);
-	courses.push(
-		{ y: height - CAP * scale, inset: 0 },
-		{ y: height, inset: CAP, style: ARRIS },
+	courses.push({ y: height - CAP * scale, inset: 0 }, { y: height, inset: CAP, style: ARRIS });
+	const parapet: Course[] = [
 		{ y: height, inset: 0.46, inner: true, style: ARRIS },
 		{ y: height - CAP * scale, inset: 0.54, inner: true, style: ARRIS },
 		{ y: deck, inset: 0.54, inner: true }
-	);
+	];
+	if (!covered) courses.push(...parapet);
 	for (let i = 1; i < courses.length; i++) belt(site, courses[i - 1], courses[i]);
 	const last = courses[courses.length - 1];
 	roofDeck(site.streams.opaque, site.frames[0], outline(perimeter(site, last)), {
@@ -37,20 +37,15 @@ export function monolithRoof(site: MonolithSite, cores: number): void {
 	});
 }
 
-/** Closes a horizontal deck with sealed windowless cores in the first wall's clear span. */
+/** Closes a horizontal deck and seals the windowless cores that fit inside its rim. */
 export function roofDeck(
 	opaque: BrutalistWriter,
 	frame: WallFrame,
 	rim: readonly SurfacePoint[],
 	{ y, margin, heights }: { y: number; margin: number; heights: readonly number[] }
 ): void {
-	const span = frame.width - 2 * margin;
-	const depth = frame.clearance - 2 * margin;
-	const footprints: Footprint[] = [
-		[margin + span * 0.15, margin + span * 0.51, margin + depth * 0.15, margin + depth * 0.48],
-		[margin + span * 0.66, margin + span * 0.85, margin + depth * 0.61, margin + depth * 0.84]
-	];
-	const bases = footprints.slice(0, heights.length).map((bounds) => planRing(frame, bounds, y));
+	const footprints = coreFootprints(frame, rim, margin, heights.length);
+	const bases = footprints.map((bounds) => planRing(frame, bounds, y));
 	patch(opaque, rim, bases, UP, ROOF);
 	for (const [i, base] of bases.entries()) core(opaque, frame, footprints[i], base, y + heights[i]);
 }

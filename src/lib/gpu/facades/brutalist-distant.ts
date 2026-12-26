@@ -8,10 +8,16 @@ import { periodicCover } from './facade-surface.ts';
 
 type Scalar = Node<'float'>;
 
-/** Creates the LOD 2 material; its albedo and solid share update through live A8 uniforms. */
+/** Live uniforms that shape the unresolved windows; `glass` is 0 opaque or 1 mixed. */
+interface DistantUniforms {
+	readonly solid: Scalar;
+	readonly glass: Scalar;
+}
+
+/** Creates the LOD 2 material; its albedo, solid share and glazing update through live A8 uniforms. */
 export function createBrutalistDistant(
 	mineral: Node<'vec3'>,
-	solid: Scalar,
+	{ solid, glass }: DistantUniforms,
 	context?: FacadeShadingContext
 ): MeshLambertNodeMaterial {
 	const material = new MeshLambertNodeMaterial({ name: 'brutalist-distant', shadowSide: BackSide });
@@ -20,8 +26,11 @@ export function createBrutalistDistant(
 	material.colorNode = Fn(({ material }) => {
 		if ('isShadowPassMaterial' in material && material.isShadowPassMaterial) return vec3(0);
 		const coverage = bayCoverage(solid);
-		const toned = mineral.mul(mix(float(1), float(0.34), coverage));
-		return isRole(MaterialRole.glass).select(vec3(0.037, 0.046, 0.055), toned);
+		const toned = mineral.mul(mix(float(1), mix(0.34, 0.52, glass), coverage));
+		return isRole(MaterialRole.glass).select(
+			mix(vec3(0.037, 0.046, 0.055), vec3(0.13, 0.155, 0.18), glass),
+			toned
+		);
 	})();
 	return material;
 }

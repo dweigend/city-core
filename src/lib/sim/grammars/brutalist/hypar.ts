@@ -1,10 +1,9 @@
 /** Mirrored doubly ruled fields, leaning piers and a zigzag parapet. */
 
-import type { Envelope } from '../../envelope/envelope.ts';
 import type { FacadeLod, FacadeMesh } from '../facade/facade-types.ts';
 import type { FoldBounds } from './brutalist-frame.ts';
-import type { BrutalistParams } from './brutalist-params.ts';
 import { ARRIS } from './brutalist-patch.ts';
+import type { BrutalistTier, TierDesign } from './brutalist-tier.ts';
 import { buildFold, type FoldProfile } from './fold-body.ts';
 import { type CrownCourse, foldRoof, hollowCrown } from './fold-roof.ts';
 import type { FoldStation } from './fold-wall.ts';
@@ -12,11 +11,11 @@ import type { FoldStation } from './fold-wall.ts';
 const CHAMFER = 0.075;
 
 /** Builds paired ruled bays with the same exposed wall reflectance at LOD 0 and 1. */
-export function buildHypar(input: Envelope, plan: BrutalistParams, lod: FacadeLod): FacadeMesh {
+export function buildHypar(input: BrutalistTier, plan: TierDesign, lod: FacadeLod): FacadeMesh {
 	return buildFold(input, plan, lod, (bounds, detail) => hyparProfile(bounds, plan, lod, detail));
 }
 
-function hyparProfile(bounds: FoldBounds, plan: BrutalistParams, lod: FacadeLod, detail: number) {
+function hyparProfile(bounds: FoldBounds, plan: TierDesign, lod: FacadeLod, detail: number) {
 	const { base, head, height, floor } = bounds;
 	const span = head - base;
 	const period = floor * plan.order;
@@ -40,7 +39,7 @@ function hyparProfile(bounds: FoldBounds, plan: BrutalistParams, lod: FacadeLod,
 		coarse: coarseCourses(ends.slice(0, -1), turns, plan.gradient),
 		roof: (site, body) => {
 			const cores = [4.1, 3.2].slice(0, plan.cores).map((rise) => Math.min(rise, height * 0.5));
-			foldRoof(site, body, hyparCrown(bounds, lod, site.scale), cores);
+			foldRoof(site, body, hyparCrown(bounds, lod, site.scale, plan.covered), cores);
 		}
 	} satisfies FoldProfile;
 }
@@ -73,7 +72,7 @@ function hyparStations(
 	pitch: number,
 	index: number,
 	count: number,
-	{ depth, solid }: BrutalistParams,
+	{ depth, solid }: TierDesign,
 	lod: FacadeLod
 ): FoldStation[] {
 	const sign = index % 2 === 0 ? 1 : -1;
@@ -96,11 +95,24 @@ function hyparStations(
 	];
 }
 
-function hyparCrown({ height, head }: FoldBounds, lod: FacadeLod, scale: number): CrownCourse[] {
+function hyparCrown(
+	{ height, head }: FoldBounds,
+	lod: FacadeLod,
+	scale: number,
+	covered: boolean
+): CrownCourse[] {
 	const span = height - head;
 	const chamfer = Math.min(CHAMFER, span * 0.045);
 	const rise = ({ fold }: FoldStation) => (fold - 1) * Math.min(span * 0.18, 0.36);
 	const relief = ({ fold }: FoldStation) => (1 - fold) * 0.21 * scale;
+	if (covered) {
+		const lip = { y: height - chamfer, inset: 0.15 - chamfer };
+		return [
+			{ y: head + span * 0.19, relief, inset: 0.075 },
+			lip,
+			{ y: height, inset: 0.15, style: ARRIS }
+		];
+	}
 	const cap = { y: height, rise, relief, inset: 0.15, style: ARRIS };
 	const courses: CrownCourse[] = [{ y: head + span * 0.19, relief, inset: 0.075 }];
 	if (lod === 0) courses.push({ y: height - chamfer, rise, relief, inset: 0.15 - chamfer });

@@ -1,10 +1,9 @@
-/** Validates an orthogonal Brutalist volume and defines the metric charts of its cyclic wall ring. */
+/** Defines the metric charts of straight and circular Brutalist walls and their floor bounds. */
 
 import type { Vector2 } from 'three/src/math/Vector2.js';
 import { Vector3 } from 'three/src/math/Vector3.js';
-import type { Envelope } from '../../envelope/envelope.ts';
-import type { Scope } from '../../envelope/envelope-scope.ts';
-import type { BrutalistParams } from './brutalist-params.ts';
+import type { Turn } from './brutalist-ring.ts';
+import type { BrutalistTier, TierDesign } from './brutalist-tier.ts';
 import type { SurfacePoint } from './brutalist-writer.ts';
 
 /** Rectangular wall chart bounds in meters. */
@@ -21,33 +20,17 @@ export interface WallFrame {
 	readonly origin: Vector3;
 	readonly along: Vector3;
 	readonly normal: Vector3;
-	/** Wall length and conservative interior clearance in meters. */
+	/** Wall length and free depth to the opposing walls in meters. */
 	readonly width: number;
+	readonly reach: number;
+	/** Conservative depth for reveals in meters, reduced beside acute corners. */
 	readonly clearance: number;
 	readonly party: boolean;
-	/** Signed right-angle mitres; positive turns bound an outside corner. */
-	readonly startTurn: number;
-	readonly endTurn: number;
+	/** Exterior turns into the previous and next wall. */
+	readonly start: Turn;
+	readonly end: Turn;
 	/** Center at the foundation and radius in meters of a periodic wall chart. */
 	readonly circle?: { readonly center: Vector3; readonly radius: number };
-}
-
-const ORTHOGONAL_EPSILON = 1e-8;
-
-/** Reads one orthogonal, unprofiled, vertical wall ring or throws RangeError before meshing. */
-export function wallFrames(envelope: Envelope): WallFrame[] {
-	const { tiers } = envelope.volume;
-	const tier = tiers[0];
-	if (tiers.length !== 1 || tier.profile || tier.openTop) {
-		throw new RangeError('Brutalist volume must have one vertical, unprofiled tier');
-	}
-	const walls = envelope.roots.filter(({ label }) => label === 'Wall');
-	if (walls.length !== tier.ring.length || walls.length < 4) {
-		throw new RangeError('Brutalist volume requires a closed orthogonal wall ring');
-	}
-	return walls.map((wall, i) =>
-		frame(wall, walls[(i + walls.length - 1) % walls.length], walls[(i + 1) % walls.length], walls)
-	);
 }
 
 /** Places a chart point; depth runs into the building. */
@@ -129,12 +112,12 @@ export interface FoldBounds {
 	readonly datum: number;
 }
 
-/** Fits the transfer and crown start to the authored building and floor grid. */
-export function foldBounds(envelope: Envelope, design: BrutalistParams): FoldBounds {
-	const { bottomY, topY } = envelope.volume;
+/** Fits the transfer and crown start to one tier and the building's floor grid. */
+export function foldBounds(tier: BrutalistTier, design: TierDesign): FoldBounds {
+	const { bottomY, topY } = tier.volume;
 	const height = topY - bottomY;
-	const floor = envelope.floorHeight;
-	const datum = envelope.datum - bottomY;
+	const floor = tier.floorHeight;
+	const datum = tier.datum - bottomY;
 	const head = Math.max(height * 0.55, height - design.crown);
 	const boundary = datum + floor * (1 + Math.floor(-datum / floor));
 	const base = Math.min(boundary < floor * 0.35 ? floor : boundary, head * 0.58);
@@ -170,31 +153,4 @@ function gridCrossings(
 		return [point];
 	});
 	return delta < 0 ? result.reverse() : result;
-}
-
-function frame(wall: Scope, previous: Scope, next: Scope, walls: readonly Scope[]): WallFrame {
-	const origin = new Vector3(...wall.origin);
-	const along = new Vector3(...wall.u);
-	const normal = new Vector3(...wall.w);
-	const before = along.dot(new Vector3(...previous.w));
-	const after = along.dot(new Vector3(...next.w));
-	const nextAlong = along.x * next.u[0] + along.z * next.u[2];
-	if (Math.abs(normal.y) > ORTHOGONAL_EPSILON || Math.abs(nextAlong) > ORTHOGONAL_EPSILON) {
-		throw new RangeError('Brutalist volume requires vertical walls and right-angle corners');
-	}
-	const clearance = walls.reduce((nearest, { origin: [x, , z] }) => {
-		const depth = (origin.x - x) * normal.x + (origin.z - z) * normal.z;
-		return depth > ORTHOGONAL_EPSILON ? Math.min(nearest, depth) : nearest;
-	}, Infinity);
-	return {
-		key: wall.context.wallKey,
-		origin,
-		along,
-		normal,
-		width: wall.size[0],
-		clearance,
-		party: wall.context.edgeRole === 'party',
-		startTurn: -Math.sign(before),
-		endTurn: Math.sign(after)
-	};
 }

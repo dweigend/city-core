@@ -1,9 +1,10 @@
 /** Validates the periodic drum chart and closes its cast base and parapet. */
 import type { Vector2 } from 'three/src/math/Vector2.js';
 import { Vector3 } from 'three/src/math/Vector3.js';
-import type { Envelope } from '../../envelope/envelope.ts';
 import { type FoldBounds, radialNormal, type WallFrame, wallPoint } from './brutalist-frame.ts';
 import { ARRIS, DOWN, PLINTH, patch, WALL } from './brutalist-patch.ts';
+import { STRAIGHT } from './brutalist-ring.ts';
+import type { BrutalistTier, TierDesign } from './brutalist-tier.ts';
 import type { BrutalistWriter, SurfacePoint, SurfaceStyle } from './brutalist-writer.ts';
 import { roofDeck } from './monolith-roof.ts';
 
@@ -18,14 +19,11 @@ const QUAD = [
 /** A single circular chart in arc-length meters with a seam at the first authored station. */
 export type DrumFrame = WallFrame & Required<Pick<WallFrame, 'circle'>>;
 
-/** Recognizes a vertical round tier; other volumes proceed to orthogonal validation. */
-export function drumFrame(envelope: Envelope): DrumFrame | undefined {
-	const { tiers } = envelope.volume;
-	if (tiers.length !== 1) return;
-	const [{ ring, bottomY, profile, openTop }] = tiers;
+/** Recognizes a vertical round tier; other tiers proceed to straight walls. */
+export function drumFrame({ volume, walls }: BrutalistTier): DrumFrame | undefined {
+	const { ring, bottomY, profile, openTop } = volume;
 	const segments = ring.length;
 	if (profile || openTop || segments < MIN_SEGMENTS) return;
-	const walls = envelope.roots.filter(({ label }) => label === 'Wall');
 	if (walls.length !== segments || walls.some(({ w }) => Math.abs(w[1]) >= 1e-8)) return;
 	const x = ring.reduce((sum, point) => sum + point[0], 0) / segments;
 	const z = ring.reduce((sum, point) => sum + point[1], 0) / segments;
@@ -44,11 +42,12 @@ export function drumFrame(envelope: Envelope): DrumFrame | undefined {
 		normal,
 		along: new Vector3(normal.z, 0, -normal.x),
 		width: 2 * Math.PI * radius,
+		reach: radius,
 		clearance: radius,
 		circle: { center, radius },
 		party: false,
-		startTurn: 0,
-		endTurn: 0
+		start: STRAIGHT,
+		end: STRAIGHT
 	};
 }
 
@@ -69,7 +68,7 @@ function regularArc(
 	);
 }
 
-/** Closes the ground and the top of a periodic wall, including the inner coping and service cores. */
+/** Closes the ground and the top of a periodic wall, with a parapet and cores unless covered. */
 export function drumCaps(
 	writer: BrutalistWriter,
 	frame: DrumFrame,
@@ -77,7 +76,7 @@ export function drumCaps(
 	ground: readonly SurfacePoint[],
 	body: readonly SurfacePoint[],
 	inset: number,
-	cores: number
+	{ cores, covered }: Pick<TierDesign, 'cores' | 'covered'>
 ): void {
 	const { center, radius } = frame.circle;
 	const lip = Math.min(0.075, (height - head) * 0.1, radius * 0.025);
@@ -85,10 +84,9 @@ export function drumCaps(
 	const deck = height - Math.min(0.64, (height - head) * 0.55);
 	const rows = [
 		[height - lip, inset],
-		[height, inset + lip],
-		[height, inset + wall],
-		[deck, inset + wall + lip]
+		[height, inset + lip]
 	];
+	if (!covered) rows.push([height, inset + wall], [deck, inset + wall + lip]);
 	let last = body;
 	for (const [y, depth] of rows) {
 		const row = body.map(({ u }) => wallPoint(frame, u, y, depth));
@@ -103,9 +101,9 @@ export function drumCaps(
 		.addScaledVector(frame.normal, half);
 	roofDeck(
 		writer,
-		{ ...frame, origin, circle: undefined, width: 2 * half, clearance: 2 * half },
+		{ ...frame, origin, circle: undefined, width: 2 * half, reach: 2 * half },
 		last.slice(0, -1),
-		{ y: deck, margin: 0, heights: [3.65, 3.05].slice(0, cores) }
+		{ y: covered ? height : deck, margin: 0, heights: [3.65, 3.05].slice(0, cores) }
 	);
 }
 

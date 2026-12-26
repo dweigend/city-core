@@ -1,10 +1,10 @@
 /** Closes the ground and crown of folded and level concrete shells. */
 
-import type { Envelope } from '../../envelope/envelope.ts';
 import type { FacadeLod, FacadeMesh } from '../facade/facade-types.ts';
 import { type FoldBounds, roundedPartyPlanes } from './brutalist-frame.ts';
-import type { BrutalistParams } from './brutalist-params.ts';
 import { ARRIS, DOWN, PLINTH, patch, WALL } from './brutalist-patch.ts';
+import { ringClearance } from './brutalist-ring.ts';
+import { type BrutalistTier, hasRecessedFoot, type TierDesign } from './brutalist-tier.ts';
 import { brutalistStreams, finishBrutalist, type SurfaceStyle } from './brutalist-writer.ts';
 import { type DrumFrame, drumCaps } from './drum-shell.ts';
 import {
@@ -20,30 +20,28 @@ import { outline } from './monolith-walls.ts';
 
 /** Shares the wall charts, foundation datum and mesh reservations of a folded shell. */
 export function foldSite(
-	envelope: Envelope,
+	tier: BrutalistTier,
 	walls: readonly FoldWall[],
 	opaque: number,
 	glass: number
 ): FoldSite {
-	const { floorHeight: floor, datum, volume } = envelope;
+	const { floorHeight: floor, datum, volume } = tier;
 	const frames = walls.map(({ frame }) => frame);
-	const clearance = Math.min(...frames.map(({ width, clearance }) => Math.min(width, clearance)));
-	const streams = brutalistStreams(envelope, opaque, glass, roundedPartyPlanes(frames));
-	const scale = Math.min(1, clearance / 4);
+	const streams = brutalistStreams(tier, opaque, glass, roundedPartyPlanes(frames));
+	const scale = Math.min(1, ringClearance(frames) / 4);
 	return { walls, streams, floor, datum: datum - volume.bottomY, scale };
 }
 
-/** Finishes a folded shell and checks its combined stream budget. */
+/** Finishes a folded shell with its wall and storey counts. */
 export function finishFold(
 	site: FoldSite,
 	bounds: FoldBounds,
-	lod: FacadeLod,
 	bays: number,
 	openings: number
 ): FacadeMesh {
 	const walls = site.walls.filter(({ frame }) => !frame.party).length;
 	const floors = walls * Math.floor(bounds.height / bounds.floor);
-	return finishBrutalist(site.streams, { walls, bays, openings, floors }, lod);
+	return finishBrutalist(site.streams, { walls, bays, openings, floors });
 }
 
 /** Crown sample and the cast finish on the course feeding into it. */
@@ -86,18 +84,19 @@ export function hollowCrown(
 	];
 }
 
-/** Closes a flat-lipped crown at the top of a level curtain or stepped set of trays. */
+/** Closes a level curtain or stepped trays with a flat lip and, unless covered, a parapet. */
 export function levelCrown(
 	site: FoldSite,
 	body: FoldRing,
 	{ head, height }: FoldBounds,
 	inset: number,
-	heights: readonly number[]
+	heights: readonly number[],
+	covered: boolean
 ): void {
 	const bevel = Math.min(0.075, (height - head) * 0.07);
 	const cap = { y: height, inset: inset + bevel, style: ARRIS };
 	const deck = height - (height - head) * 0.46;
-	const inner = hollowCrown(cap, deck, inset + 0.51, bevel);
+	const inner = covered ? [] : hollowCrown(cap, deck, inset + 0.51, bevel);
 	foldRoof(site, body, [{ y: height - bevel, inset }, cap, ...inner], heights);
 }
 
@@ -105,16 +104,20 @@ export function levelCrown(
 export function curtainPlinth(
 	site: FoldSite,
 	{ base }: FoldBounds,
-	style: BrutalistParams['base'],
+	style: TierDesign['base'],
 	lod: FacadeLod
 ): readonly [FoldRing, number] {
-	const ground = foldRing(site, { y: 0, inset: style === 'battered' ? 0 : 0.08 });
+	const ground = foldRing(site, {
+		y: 0,
+		inset: hasRecessedFoot(style) ? 0.08 : 0
+	});
 	const foot = foldRing(site, { y: base * 0.23, inset: style === 'battered' ? 0.22 : 0 });
 	const top = foldRing(site, { y: base });
 	const apertures = style === 'arcade' ? 'arcade' : 'windows';
 	const solid = style === 'battered' || lod === 2 || site.walls[0].frame.circle;
-	foldBand(site, [ground, foot], PLINTH);
-	return [ground, foldBand(site, [foot, top], PLINTH, solid ? undefined : apertures)];
+	const finish = style === 'flush' ? WALL : PLINTH;
+	foldBand(site, [ground, foot], finish);
+	return [ground, foldBand(site, [foot, top], finish, solid ? undefined : apertures)];
 }
 
 /** Caps the level curtain around its grounded ring and parapet. */
@@ -123,13 +126,13 @@ export function closeCurtain(
 	bounds: FoldBounds,
 	ground: FoldRing,
 	top: FoldRing,
-	cores: number,
+	{ cores, covered }: TierDesign,
 	drum?: DrumFrame
 ): void {
-	if (drum) drumCaps(site.streams.opaque, drum, bounds, ground[0], top[0], 0, cores);
+	if (drum) drumCaps(site.streams.opaque, drum, bounds, ground[0], top[0], 0, { cores, covered });
 	else {
 		patch(site.streams.opaque, outline(ground.flat()), [], DOWN, PLINTH);
-		levelCrown(site, top, bounds, 0, [4.65, 3.4].slice(0, cores));
+		levelCrown(site, top, bounds, 0, [4.65, 3.4].slice(0, cores), covered);
 	}
 }
 

@@ -27,7 +27,8 @@ import {
 } from 'three/webgpu';
 import type { BrutalistParams, CityRenderer, StageSpec } from '#lib';
 import type { CityTemplate } from '../../viewport-template.ts';
-import { blockPoses, type StudyPose, type StudyVolume, volumePoses } from './brutalist-district.ts';
+import { blockPoses, type StudyPose, volumePoses } from './brutalist-poses.ts';
+import type { StudyVolume } from './brutalist-volumes.ts';
 
 const degrees = Math.PI / 180;
 const sunAzimuth = {
