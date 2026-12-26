@@ -1,0 +1,49 @@
+/** Brutalist · Monolith on four volumes, with live finishes and five camera studies. */
+import { grammars, type Envelope } from 'city-core';
+import { createCityTemplate } from 'city-template';
+import { addGrammarControls } from 'grammar-panel';
+import { buildBrutalistStudy, volumeNames, type StudyVolume } from 'brutalist-district';
+import { cameraNames, frameBrutalist, monographStage, mountBrutalistStage, type CameraName } from 'brutalist-stage';
+
+const { brutalist } = grammars;
+const viewport = await createCityTemplate({ title: 'Brutalist', renderOnDemand: true, stage: monographStage });
+const { scene, renderer, gui } = viewport;
+renderer.autoUpdateShadows = false;
+const params = { ...brutalist.presets.monolith };
+const state: { Volume: StudyVolume; Camera: CameraName } = { Volume: 'block', Camera: 'Hero' };
+const releaseStage = mountBrutalistStage(renderer, gui);
+let buildings: Envelope[] = [];
+
+/** Applies the active design through the authored Envelope coordinates. */
+function applyDesign(): void {
+	for (const building of buildings) building.setValues({ params });
+}
+
+/** Replaces the authored volumes, then selects their active camera pose. */
+function selectVolume(): void {
+	const next = buildBrutalistStudy(state.Volume, params);
+	scene.remove(...buildings);
+	scene.add(...next);
+	buildings = next;
+	frame();
+}
+
+/** Applies the active camera study. */
+function frame(): void {
+	frameBrutalist(viewport, state.Volume, state.Camera);
+}
+
+gui.add(state, 'Volume', [...volumeNames]).onChange(selectVolume);
+gui.add(state, 'Camera', [...cameraNames]).onChange(frame);
+addGrammarControls(gui.addFolder('Design'), brutalist.parameters, params, applyDesign, {
+	keys: Object.keys(brutalist.parameters).filter((key) => key !== 'system')
+});
+selectVolume();
+
+/** Releases the study stage and viewport when the editable scene is replaced. */
+function dispose(): Promise<void> {
+	releaseStage();
+	return viewport.dispose();
+}
+
+export { dispose };

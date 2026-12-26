@@ -6,16 +6,15 @@ import Stats from 'three/addons/libs/stats.module.js';
 import * as THREE from 'three/webgpu';
 import { CityRenderer, type CityRendererOptions, CityScene, type CitySceneOptions } from '#lib';
 
-export interface CityTemplateOptions
-	extends CitySceneOptions,
-		Pick<CityRendererOptions, 'antialias'> {
-	/** Mount target for the canvas and panels. Defaults to #viewport. */
-	readonly container?: HTMLElement;
-	/** Heading of the scene control panel. */
-	readonly title?: string;
-	/** Render a static study on scene, GUI, orbit and layout changes only. */
-	readonly renderOnDemand?: boolean;
-}
+export type CityTemplateOptions = CitySceneOptions &
+	Pick<CityRendererOptions, 'antialias' | 'stage'> & {
+		/** Mount target for the canvas and panels. Defaults to #viewport. */
+		readonly container?: HTMLElement;
+		/** Heading of the scene control panel. */
+		readonly title?: string;
+		/** Render a static study on scene, GUI, orbit and layout changes only. */
+		readonly renderOnDemand?: boolean;
+	};
 
 export interface CityTemplate {
 	/** Paused simulation driven by the script. */
@@ -55,12 +54,13 @@ export async function createCityTemplate({
 	title = defaults.title,
 	renderOnDemand,
 	antialias,
+	stage,
 	...sceneOptions
 }: CityTemplateOptions = {}): Promise<CityTemplate> {
 	const container = target ?? document.getElementById(defaults.containerId);
 	if (!container) throw new Error(`Missing #${defaults.containerId}`);
 	const scene = new CityScene(sceneOptions);
-	const renderer = new CityRenderer({ container, antialias });
+	const renderer = new CityRenderer({ container, antialias, stage });
 	await startRenderer(renderer, () => renderer.dispose());
 	const { dispose: removePanels, ...panels } = mountViewportPanels(container, title);
 	const viewport = { scene, renderer, ...buildCamera(renderer), ...panels };

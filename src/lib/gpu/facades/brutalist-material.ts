@@ -1,0 +1,156 @@
+/** Brutalist concrete, with retained finish data and live tone, finish and glow (A8). */
+
+import {
+	attribute,
+	cameraViewMatrix,
+	context,
+	cross,
+	Fn,
+	float,
+	If,
+	mix,
+	normalView,
+	normalViewGeometry,
+	normalWorldGeometry,
+	positionGeometry,
+	texture,
+	uniform,
+	uv,
+	varying,
+	vec2,
+	vec3,
+	vec4
+} from 'three/tsl';
+import { BackSide, type Material, MeshLambertNodeMaterial, type Node } from 'three/webgpu';
+import type { EnvelopeAttributes } from '../../sim/envelope/envelope-scope.ts';
+import { grammars, MaterialRole } from '../../sim/grammars/index.ts';
+import { createBrutalistDistant } from './brutalist-distant.ts';
+import {
+	BRUTALIST_FINISHES,
+	createBrutalistFinish,
+	FORM_SPAN,
+	PANEL_SPAN
+} from './brutalist-finish.ts';
+import { brutalistGlassColor, createBrutalistGlass } from './brutalist-glass.ts';
+import {
+	type FacadeShading,
+	type FacadeShadingContext,
+	INSTANCE_TONE,
+	isRole,
+	meta
+} from './facade-shading.ts';
+
+/** Owns the finish array and material programs of one facade or instanced prototype. */
+export class BrutalistShading implements FacadeShading {
+	/** Lambert concrete, including the optical glazing in merged instance streams. */
+	readonly opaque: MeshLambertNodeMaterial;
+	/** Optical glazing of a standalone Envelope. */
+	readonly glass: Material;
+	/** Filtered LOD 2 wall program for instances. */
+	readonly distant?: MeshLambertNodeMaterial;
+	private readonly map = createBrutalistFinish();
+	private readonly finish = uniform(0);
+	private readonly tone = uniform(0.35);
+	private readonly glow = uniform(0.1);
+	private readonly solid = uniform(0.72);
+	private disposed = false;
+
+	/** Creates the material pair and, for instances, a filtered distant material. */
+	constructor(instanced: boolean, context?: FacadeShadingContext) {
+		const mineral = concreteColor(this.tone, instanced);
+		this.opaque = this.concrete(mineral, instanced, context);
+		this.glass = instanced ? this.opaque : createBrutalistGlass(this.glow);
+		if (instanced) {
+			this.opaque.emissiveNode = mergedGlazing(this.glow);
+			this.distant = createBrutalistDistant(mineral, this.solid, context);
+		}
+	}
+
+	/** Reads validated authored params and writes uniforms without touching geometry. */
+	setValues(params: EnvelopeAttributes): void {
+		const { finish, tone, glow, solid } = grammars.brutalist.extract(params);
+		this.finish.value = BRUTALIST_FINISHES.indexOf(finish);
+		this.tone.value = tone;
+		this.glow.value = glow;
+		this.solid.value = solid;
+	}
+
+	/** Brutalist uses authored appearance and instance tones. */
+	track(): void {}
+
+	/** Releases the finish array and each distinct material once. */
+	dispose(): void {
+		if (this.disposed) return;
+		this.disposed = true;
+		this.map.dispose();
+		for (const material of new Set([this.opaque, this.glass, this.distant])) material?.dispose();
+	}
+
+	private concrete(
+		mineral: Node<'vec3'>,
+		instanced: boolean,
+		shading?: FacadeShadingContext
+	): MeshLambertNodeMaterial {
+		const material = new MeshLambertNodeMaterial({
+			name: instanced ? 'brutalist-merged' : 'brutalist-concrete',
+			shadowSide: BackSide
+		});
+		const chart = varying(finishChart(this.finish), 'brutalistFinishUV');
+		const sample = texture(this.map, chart).depth(this.finish);
+		material.colorNode = Fn(({ material }) => {
+			if ('isShadowPassMaterial' in material && material.isShadowPassMaterial) return vec3(0);
+			const finish = sample.r
+				.sub(128 / 255)
+				.mul(0.08)
+				.add(1);
+			const albedo = instanced ? isRole(MaterialRole.glass).select(float(0), finish) : finish;
+			return mineral.mul(albedo);
+		})();
+		material.normalNode = fluteNormal(sample.g);
+		material.aoNode = meta.y.oneMinus();
+		material.contextNode = context({ getGI: soffitIrradiance });
+		material.receivedShadowPositionNode = shading?.shadowReceiver.positionNode() ?? null;
+		return material;
+	}
+}
+
+function finishChart(finish: Node<'float'>): Node<'vec2'> {
+	const width = finish.equal(2).select(float(FORM_SPAN), float(PANEL_SPAN));
+	const height = finish.equal(1).select(positionGeometry.y.div(FORM_SPAN), uv().y);
+	return vec2(uv().x.div(width), height);
+}
+
+function concreteColor(authored: Node<'float'>, instanced: boolean): Node<'vec3'> {
+	const placement = instanced ? attribute<'float'>(INSTANCE_TONE, 'float') : float(-1);
+	const tone = placement.greaterThanEqual(0).select(placement, authored);
+	const concrete = mix(vec3(0.47, 0.49, 0.5), vec3(0.59, 0.52, 0.41), tone);
+	const relief = isRole(MaterialRole.trim).select(float(1.13), float(1));
+	const base = isRole(MaterialRole.plinth).select(float(0.92), relief);
+	const stone = isRole(MaterialRole.accent).select(concrete.mul(0.53), concrete.mul(base));
+	const roof = isRole(MaterialRole.roof).select(vec3(0.24, 0.224, 0.19), stone);
+	const frame = isRole(MaterialRole.metal).select(vec3(0.043, 0.034, 0.025), roof);
+	const slab = isRole(MaterialRole.spandrel).select(vec3(0.103, 0.096, 0.084), frame);
+	return varying(slab, 'brutalistMineral');
+}
+
+// Nearby paving returns some indirect light to the downward faces of deep reveals.
+function soffitIrradiance(): Node<'vec3'> {
+	const down = varying(normalWorldGeometry.y.negate().max(0), 'brutalistSoffit');
+	return vec3(down.mul(0.2));
+}
+
+function fluteNormal(slope: Node<'float'>): Node<'vec3'> {
+	const up = cameraViewMatrix.mul(vec4(0, 1, 0, 0)).xyz;
+	const tangent = varying(cross(up, normalViewGeometry), 'brutalistFluteTangent');
+	const strength = slope.sub(128 / 255).mul(0.38);
+	const plane = varying(normalView, 'brutalistPlaneNormal');
+	return plane.add(tangent.mul(strength)).normalize();
+}
+
+function mergedGlazing(glow: Node<'float'>): Node<'vec3'> {
+	return Fn(() => {
+		const pane = vec3(0).toVar();
+		If(isRole(MaterialRole.glass), () => void pane.assign(brutalistGlassColor(glow)));
+		return pane;
+	})();
+}

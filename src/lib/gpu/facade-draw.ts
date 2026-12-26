@@ -7,6 +7,7 @@ import { type FacadeGrammar, type FacadeLod, grammars } from '../sim/grammars/in
 import type { EnvelopeStyle } from './envelope-style.ts';
 import { buildWireGeometry } from './envelope-view-geometry.ts';
 import { buildAxisGeometry } from './envelope-view-parts.ts';
+import { BrutalistShading } from './facades/brutalist-material.ts';
 import type { FacadeShading, FacadeShadingContext } from './facades/facade-shading.ts';
 import { FacadeStream } from './facades/facade-stream.ts';
 import { HistoricShading } from './facades/historic-material.ts';
@@ -31,6 +32,11 @@ export interface FacadeKind {
 
 /** Static dispatch keyed by `Envelope.facade`; a new grammar adds one entry here. */
 const FACADES: Readonly<Record<string, FacadeKind>> = Object.freeze({
+	brutalist: {
+		grammar: grammars.brutalist,
+		shadowProxy: 'lod2',
+		createShading: (instanced, context) => new BrutalistShading(instanced, context)
+	},
 	historic: {
 		grammar: grammars.historic,
 		createShading: (instanced) => new HistoricShading(instanced)

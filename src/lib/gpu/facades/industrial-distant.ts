@@ -8,7 +8,7 @@ import * as params from '../../sim/grammars/industrial/industrial-params.ts';
 import { ROOF_PARAPET } from '../../sim/grammars/industrial/industrial-roof.ts';
 import { STRUCTURE_SPECS } from '../../sim/grammars/industrial/industrial-structure.ts';
 import { meta } from './facade-shading.ts';
-import { groundShade, hashSalt } from './facade-surface.ts';
+import { groundShade, hashSalt, periodicCover } from './facade-surface.ts';
 import { doorTone, roomColor } from './industrial-glass.ts';
 import type { PaletteLookup } from './industrial-palettes.ts';
 
@@ -140,15 +140,6 @@ function paneCover(wall: WallCell, pixel: Vec2, rule: Node<'vec4'>, shape: Scala
 	const curved = round.or(arch.and(local.y.greaterThan(0)));
 	const outline = curved.select(edgeCover(radius.sub(local.length()), smear), float(1));
 	return wall.row.lessThan(wall.storeys).select(across.mul(up).mul(outline), float(0));
-}
-
-/** Exact pixel coverage of the interval `[start, start + width]` repeated at every whole number. */
-function periodicCover(position: Scalar, rate: Scalar, start: Scalar, width: Scalar): Scalar {
-	const pixel = rate.max(1e-3).toVar();
-	const half = pixel.mul(0.5);
-	const covered = (at: Scalar) => at.floor().mul(width).add(at.fract().sub(start).clamp(0, width));
-	const area = covered(position.add(half)).sub(covered(position.sub(half)));
-	return area.div(pixel).clamp();
 }
 
 /** Pixel coverage of the side of an edge where `distance` is positive. */

@@ -57,6 +57,20 @@ export function seam(coord: Scalar, rate: Scalar, pitch: number, width: number):
 	return mix(line, width / pitch, smoothstep(pitch * 0.2, pitch * 0.45, rate));
 }
 
+/** Exact pixel coverage of the interval `[start, start + width]` repeated at every whole number. */
+export function periodicCover(
+	position: Scalar,
+	rate: Scalar,
+	start: Scalar,
+	width: Scalar
+): Scalar {
+	const pixel = rate.max(1e-3).toVar();
+	const half = pixel.mul(0.5);
+	const covered = (at: Scalar) => at.floor().mul(width).add(at.fract().sub(start).clamp(0, width));
+	const area = covered(position.add(half)).sub(covered(position.sub(half)));
+	return area.div(pixel).clamp();
+}
+
 /** Ground darkening over the lowest 1.5 m of the local mesh. */
 export function groundShade(): Scalar {
 	return mix(0.85, 1, smoothstep(0, 1.5, positionGeometry.y));
