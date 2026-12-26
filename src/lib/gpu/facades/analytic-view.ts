@@ -20,22 +20,22 @@ import {
 	type WebGPURenderer
 } from 'three/webgpu';
 import type { Envelope } from '../../sim/envelope/envelope.ts';
-import type { AnalyticSpec } from '../../sim/grammars/brutalist/core/analytic-spec.ts';
+import type {
+	AnalyticField,
+	AnalyticSpec
+} from '../../sim/grammars/brutalist/core/analytic-spec.ts';
 import { grammars } from '../../sim/grammars/index.ts';
 import { SHADOW_CASTER_LAYER } from '../envelope-set-shadow.ts';
 import { createCompositeMaterial } from './analytic-composite.ts';
-import type { AnalyticField } from './analytic-fields.ts';
 import { AnalyticInputs } from './analytic-inputs.ts';
 import { createReliefMaterial } from './analytic-material.ts';
+import { writeShadowProxy } from './analytic-proxy.ts';
 import { createBrutalistFinish } from './brutalist-finish.ts';
-import { writeFacade } from './facade-stream.ts';
 
 /** Only the analytic pass sees this layer. */
 const ANALYTIC_LAYER = 2;
 /** Marched pixels per frame. The cap bounds the fill cost at every canvas size. */
 const PIXEL_CAP = 0.4e6;
-/** Shape of the LOD 2 shadow proxy: the plain shell without parts outside of the hull. */
-const PROXY = { system: 'monolith', cores: 0, cut: 0 } as const;
 
 /** Owns the hull, its pass, the composite and the mesh shadow proxy of the active building. */
 export class AnalyticView {
@@ -91,8 +91,7 @@ export class AnalyticView {
 		const box = new BoxGeometry(...spec.size).translate(...spec.center);
 		this.geometry.dispose();
 		this.geometry.copy(box);
-		const { opaque, glass } = grammars.brutalist.build(node, { lod: 2, params: PROXY });
-		writeFacade(this.proxy.geometry, opaque, glass);
+		writeShadowProxy(this.proxy.geometry, this.field, node, spec);
 		this.proxy.geometry.boundingBox = new Box3().setFromArray(box.getAttribute('position').array);
 		this.source = spec;
 	}

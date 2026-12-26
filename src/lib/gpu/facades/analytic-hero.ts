@@ -3,13 +3,14 @@
 import type { Camera, Scene, WebGPURenderer } from 'three/webgpu';
 import type { Envelope } from '../../sim/envelope/envelope.ts';
 import {
+	type AnalyticField,
 	type AnalyticVerdict,
 	analyticSpec
 } from '../../sim/grammars/brutalist/core/analytic-spec.ts';
 import type { EnvelopeStyle } from '../envelope-style-options.ts';
 import { AnalyticView } from './analytic-view.ts';
 
-/** Verdict with the immutable Envelope inputs it was derived from. */
+/** Verdict with the immutable Envelope inputs and the field it was derived from. */
 interface CachedVerdict {
 	readonly inputs: readonly unknown[];
 	readonly verdict: AnalyticVerdict;
@@ -40,7 +41,7 @@ export class AnalyticHero {
 		if (style.view === 'mesh' || !stage) return this.rest(null);
 		let reason = 'needs an Envelope outside of an EnvelopeSet';
 		for (const node of nodes) {
-			const verdict = this.verdictOf(node);
+			const verdict = this.verdictOf(node, style.analyticField);
 			if ('spec' in verdict) {
 				const view = this.viewFor(stage, style.analyticField, camera);
 				view.sync(node, verdict.spec);
@@ -70,7 +71,7 @@ export class AnalyticHero {
 		return null;
 	}
 
-	private viewFor(stage: Scene, field: AnalyticView['field'], camera: Camera): AnalyticView {
+	private viewFor(stage: Scene, field: AnalyticField, camera: Camera): AnalyticView {
 		if (this.view?.field === field && this.stage === stage) return this.view;
 		this.dispose();
 		this.stage = stage;
@@ -78,11 +79,12 @@ export class AnalyticHero {
 		return this.view;
 	}
 
-	private verdictOf(node: Envelope): AnalyticVerdict {
-		const inputs = [node.volume, node.params, node.seed, node.datum, node.floorHeight, node.facade];
+	private verdictOf(node: Envelope, field: AnalyticField): AnalyticVerdict {
+		const { volume, params, seed, datum, floorHeight, facade } = node;
+		const inputs = [volume, params, seed, datum, floorHeight, facade, field];
 		const cached = this.verdicts.get(node);
 		if (cached && inputs.every((value, i) => value === cached.inputs[i])) return cached.verdict;
-		const verdict = analyticSpec(node);
+		const verdict = analyticSpec(node, field);
 		this.verdicts.set(node, { inputs, verdict });
 		return verdict;
 	}

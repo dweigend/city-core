@@ -17,8 +17,9 @@ import {
 	viewZToPerspectiveDepth
 } from 'three/tsl';
 import { type DataArrayTexture, MeshLambertNodeMaterial, type Node } from 'three/webgpu';
-import { ANALYTIC_FIELDS, type AnalyticField } from './analytic-fields.ts';
-import type { AnalyticInputs, FaceChart, Scalar, Vector } from './analytic-inputs.ts';
+import type { AnalyticField } from '../../sim/grammars/brutalist/core/analytic-spec.ts';
+import { RELIEF_BUILDERS } from './analytic-fields.ts';
+import type { AnalyticInputs, RayFrame, Scalar, Vector } from './analytic-inputs.ts';
 import { marchRelief } from './analytic-march.ts';
 import { reliefSurface } from './analytic-surface.ts';
 
@@ -38,18 +39,20 @@ export function createReliefMaterial(
 	const receiver = property('vec3', 'analyticReceiver');
 	const light = property('vec2', 'analyticLight');
 	material.depthNode = Fn(() => {
-		const chart = inputs.chart();
-		const hit = marchRelief(ANALYTIC_FIELDS[kind](inputs, chart.record), chart, inputs);
+		const program = RELIEF_BUILDERS[kind](inputs);
+		const hit = marchRelief(program, inputs);
 		If(hit.isMiss, () => void Discard());
-		const surface = reliefSurface(inputs, chart, hit, finish);
+		const place = program.locate(hit);
+		const surface = reliefSurface(inputs, place, finish);
 		const position = positionWorld
 			.add(positionWorld.sub(cameraPosition).normalize().mul(hit.travel))
 			.toVar();
 		albedo.assign(surface.albedo);
 		emission.assign(surface.emission);
 		light.assign(vec2(surface.sky, surface.sun));
-		normal.assign(worldAxis(chart, hit.normal));
-		receiver.assign(position.add(chart.outward.mul(hit.point.z.add(SHADOW_LIFT))));
+		normal.assign(worldAxis(program.frame, hit.normal));
+		const lift = place.hit.point.z.add(SHADOW_LIFT);
+		receiver.assign(position.add(place.chart.outward.mul(lift)));
 		const viewZ = cameraViewMatrix.mul(vec4(position, 1)).z;
 		return viewZToPerspectiveDepth(viewZ, cameraNear, cameraFar);
 	})();
@@ -66,6 +69,6 @@ export function createReliefMaterial(
 	return material;
 }
 
-function worldAxis({ along, up, outward }: FaceChart, local: Vector): Vector {
+function worldAxis({ along, up, outward }: RayFrame, local: Vector): Vector {
 	return along.mul(local.x).add(up.mul(local.y)).add(outward.mul(local.z)).normalize();
 }

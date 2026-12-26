@@ -3,6 +3,10 @@
 import { uniformArray } from 'three/tsl';
 import { Color, type MeshStandardNodeMaterial, Vector2, Vector4 } from 'three/webgpu';
 import type { Finish, Palette, SurfacePattern } from '../sim/envelope/grammar-rules.ts';
+import {
+	ANALYTIC_FIELDS,
+	type AnalyticField
+} from '../sim/grammars/brutalist/core/analytic-spec.ts';
 import { EnvelopeLodSettings } from './envelope-lod.ts';
 import * as material from './envelope-material.ts';
 import * as pattern from './envelope-pattern.ts';
@@ -12,7 +16,6 @@ import {
 	type EnvelopeStyle,
 	type EnvelopeView
 } from './envelope-style-options.ts';
-import { ANALYTIC_FIELDS, type AnalyticField } from './facades/analytic-fields.ts';
 import {
 	assignOverrides,
 	createOverrides,
@@ -111,8 +114,7 @@ export class EnvelopeUniforms implements EnvelopeStyle {
 		return this.live.analyticField;
 	}
 	set analyticField(value: AnalyticField) {
-		const names = Object.keys(ANALYTIC_FIELDS) as AnalyticField[];
-		this.live.analyticField = checkedChoice('analyticField', value, names);
+		this.live.analyticField = checkedChoice('analyticField', value, ANALYTIC_FIELDS);
 	}
 	get depth(): 'leaves' | number {
 		return this.live.depth;

@@ -25,7 +25,8 @@ Object.assign(renderer.envelopeStyle.lod, { near: 32, mid: 90 });
 addMeshView(gui, renderer.envelopeStyle);
 const viewPanel = gui.folders[gui.folders.length - 1];
 // Marches one free-standing box building per pixel; other volumes keep their mesh.
-viewPanel.add(renderer.envelopeStyle, 'view', ['mesh', 'analytic']);
+viewPanel.add(renderer.envelopeStyle, 'view', ['mesh', 'analytic']).name('View');
+viewPanel.add(renderer.envelopeStyle, 'analyticField', ['fillet', 'menger', 'twist']).name('Analytic');
 viewPanel.add({ get fallback() { return renderer.envelopeStyle.analyticFallback ?? '–'; } }, 'fallback')
 	.name('Mesh, because it').listen().disable();
 let buildings: (Envelope | EnvelopeSet)[] = [];

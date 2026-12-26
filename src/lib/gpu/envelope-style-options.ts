@@ -1,11 +1,11 @@
 /** Public contract and startup values of `renderer.envelopeStyle` (A8). */
 
 import type { Palette } from '../sim/envelope/grammar-rules.ts';
+import type { AnalyticField } from '../sim/grammars/brutalist/core/analytic-spec.ts';
 import type { EnvelopeLodStyle } from './envelope-lod.ts';
-import type { AnalyticField } from './facades/analytic-fields.ts';
 import type { EnvelopeOverrides } from './facades/facade-overrides.ts';
 
-export type { AnalyticField } from './facades/analytic-fields.ts';
+export type { AnalyticField } from '../sim/grammars/brutalist/core/analytic-spec.ts';
 
 /** Renderer of Brutalist facades: meshed grammar output, or one building marched per pixel. */
 export type EnvelopeView = 'mesh' | 'analytic';
@@ -38,7 +38,10 @@ export interface EnvelopeStyle {
 	 * stays the truth for builds, JSON and shadows, and draws every unsupported building.
 	 */
 	view: EnvelopeView;
-	/** Relief of the analytic view. Changing it compiles another program. */
+	/**
+	 * Relief of the analytic view: rounded openings, a three-level sponge or turned storeys. A change
+	 * releases the active program and compiles the next one on its first frame.
+	 */
 	analyticField: AnalyticField;
 	/** Why an analytic view currently draws the mesh, or null. Updated by each render. */
 	readonly analyticFallback: string | null;

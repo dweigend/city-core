@@ -2,9 +2,8 @@
 
 import { float, hash, mix, smoothstep, texture, vec2, vec3 } from 'three/tsl';
 import type { DataArrayTexture } from 'three/webgpu';
-import { type CellPoint, cellPoint, openingDistance } from './analytic-fields.ts';
-import type { AnalyticInputs, FaceChart, Pair, Scalar, Vector } from './analytic-inputs.ts';
-import type { ReliefHit } from './analytic-march.ts';
+import type { AnalyticInputs, Pair, Scalar, Vector } from './analytic-inputs.ts';
+import { openingDistance, type ReliefHit, type SurfacePlace } from './analytic-relief.ts';
 
 /** Values that the lighting of the shared Lambert model consumes. */
 export interface ReliefSurface {
@@ -31,13 +30,12 @@ const DECK = vec3(0.24, 0.224, 0.19);
 /** Shades one hit with a single finish sample and no further field evaluation. */
 export function reliefSurface(
 	inputs: AnalyticInputs,
-	chart: FaceChart,
-	hit: ReliefHit,
+	place: SurfacePlace,
 	finish: DataArrayTexture
 ): ReliefSurface {
+	const { chart, hit, cell } = place;
 	const { opening } = chart.record;
 	const { point } = hit;
-	const cell = cellPoint(inputs, chart.record, point.xy);
 	const mouth = openingDistance(inputs, cell, point.z).toVar();
 	const isRoof = opening.w.greaterThan(ROOF_SPACING).toVar();
 	const isBack = point.z.greaterThan(opening.z.sub(BACK_PLANE)).toVar();
@@ -46,13 +44,13 @@ export function reliefSurface(
 	const concrete = concreteColor(inputs, hit, finish).mul(cell.height.lessThan(0).select(0.92, 1));
 	const mineral = isBack.and(isRoof).select(DECK, concrete);
 	const openness = point.z.div(cell.half.x.min(cell.half.y));
-	const pane = paneColor(inputs, chart, hit, cell);
+	const pane = paneColor(inputs, place);
 	const frame = smoothstep(0.05, hit.pixel.add(0.05), inset).oneMinus();
 	return {
 		albedo: isPane.select(vec3(0), mineral),
 		emission: isPane.select(mix(pane, BAR, frame), vec3(0)),
 		sky: openness.mul(openness).mul(0.8).add(1).inverseSqrt(),
-		sun: sunVisibility(inputs, chart, hit, cell)
+		sun: sunVisibility(inputs, place)
 	};
 }
 
@@ -84,9 +82,7 @@ function concreteColor(
  */
 function sunVisibility(
 	inputs: AnalyticInputs,
-	{ sun, record }: FaceChart,
-	{ point, pixel }: ReliefHit,
-	cell: CellPoint
+	{ chart: { sun, record }, hit: { point, pixel }, cell }: SurfacePlace
 ): Scalar {
 	const { rounding, slabs } = inputs;
 	const lip = rounding.y.mul(0.5);
@@ -107,10 +103,9 @@ function sunVisibility(
 /** Reflected horizon over dark rooms, with lit cells and bright panes as in `brutalist-glass.ts`. */
 function paneColor(
 	{ optics }: AnalyticInputs,
-	{ record }: FaceChart,
-	{ direction, pixel }: ReliefHit,
-	{ at, half, address, height }: CellPoint
+	{ chart: { record }, hit: { direction, pixel }, cell }: SurfacePlace
 ): Vector {
+	const { at, half, address, height } = cell;
 	const grazing = direction.z.oneMinus();
 	const squared = grazing.mul(grazing);
 	const fresnel = squared.mul(squared).mul(grazing).mul(0.96).add(0.04).toVar();

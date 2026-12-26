@@ -1,7 +1,8 @@
 /** Headless contracts for Brutalist mesh budgets, closed shells, party planes and input replay. */
 
 import { expect, test } from 'bun:test';
-import { CityScene, Envelope, grammars, type VolumeInput } from '#lib';
+import { type AnalyticField, CityScene, Envelope, grammars, type VolumeInput } from '#lib';
+import { ANALYTIC_FIELDS, analyticSpec } from '#lib/sim/grammars/brutalist/core/analytic-spec.ts';
 import { checkVolume, frontParts, meshHash, tier, variant } from './brutalist-audit.ts';
 
 const { brutalist } = grammars;
@@ -161,4 +162,27 @@ test('fractional integer controls and party-wall drums are rejected', () => {
 	const volume = { ring: circle, bottomY: 0, topY: 23.8, edgeRoles };
 	const attached = new Envelope({ volume, ...brutalist.resolve('isostatic') });
 	expect(() => brutalist.build(attached)).toThrow(/drum cannot have a party wall/);
+});
+
+test('analytic fields accept plain boxes only and stay out of params and saved scenes', () => {
+	const verdict = (volume: VolumeInput, field?: AnalyticField) =>
+		analyticSpec(new Envelope({ volume, ...brutalist.resolve() }), field);
+	const [width, depth, height] = [24, 17, 20.4];
+	const box = { width, depth, height };
+	for (const field of ANALYTIC_FIELDS) expect(verdict(box, field)).toHaveProperty('spec');
+	const twist = verdict(box, 'twist');
+	if (!('spec' in twist)) throw new Error('Missing twist inputs');
+	// Vectors 2 and 8 start with the half widths of the turned walls, vector 12 with the turn per meter.
+	const [length, across, rate] = [8, 32, 48].map((i) => twist.spec.payload[i]);
+	const [cos, sin] = [Math.cos, Math.sin].map((ratio) => ratio((rate * height) / 2));
+	expect(across * cos + length * sin).toBeLessThan(width / 2);
+	expect(across * sin + length * cos).toBeLessThan(depth / 2);
+	expect(verdict(partyVolume)).toEqual({ reason: 'has a party wall' });
+	expect(verdict(extended[0])).toEqual({ reason: 'needs a single tier' });
+	for (const volume of [cylinder, extended[2]])
+		expect(verdict(volume)).toEqual({ reason: 'needs an upright box' });
+	for (const patch of [{ view: 'analytic' }, { analyticField: 'twist' }])
+		expect(() => brutalist.resolve(patch as object)).toThrow(RangeError);
+	const saved = JSON.stringify(new Envelope({ volume: box, ...brutalist.resolve() }).toJSON());
+	expect(saved).not.toMatch(/"(view|analyticField)"/);
 });
