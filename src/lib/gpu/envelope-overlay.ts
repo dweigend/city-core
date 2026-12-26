@@ -6,6 +6,7 @@ import type { CityNode } from '../sim/city-node.ts';
 import type { CityScene } from '../sim/city-scene.ts';
 import { Envelope } from '../sim/envelope/envelope.ts';
 import { EnvelopeSet } from '../sim/envelope/envelope-set.ts';
+import type { AnalyticField } from '../sim/grammars/brutalist/core/analytic-spec.ts';
 import { EnvelopeDraw, type OverlayMaterials } from './envelope-draw.ts';
 import { createOpeningMaterial } from './envelope-opening.ts';
 import { EnvelopeSetDraw } from './envelope-set-draw.ts';
@@ -29,6 +30,7 @@ export class EnvelopeOverlay {
 	private readonly analytic = new AnalyticHero();
 	private stage: THREE.Scene | null = null;
 	private hero: Envelope | null = null;
+	private heroField: AnalyticField | null = null;
 
 	/** Shares renderer resources with both individual and instanced facade materials. */
 	constructor(private readonly context?: FacadeShadingContext) {}
@@ -63,8 +65,10 @@ export class EnvelopeOverlay {
 			else draw.track(node, this.style);
 		}
 		const visible = this.style.visible && this.style.parts;
-		let changed = this.castersVisible !== visible || hero !== this.hero;
+		const field = hero ? this.style.analyticField : null;
+		let changed = this.castersVisible !== visible || hero !== this.hero || field !== this.heroField;
 		this.hero = hero;
+		this.heroField = field;
 		for (const draw of this.sets.values()) changed = draw.track(camera, this.style) || changed;
 		this.castersVisible = visible;
 		return changed;
@@ -80,6 +84,7 @@ export class EnvelopeOverlay {
 		this.analytic.dispose();
 		this.stage = null;
 		this.hero = null;
+		this.heroField = null;
 		this.clearDraws();
 		this.source = null;
 		for (const material of Object.values(this.materials ?? {})) material.dispose();

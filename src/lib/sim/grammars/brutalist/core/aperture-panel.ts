@@ -11,10 +11,9 @@ import type {
 	SurfacePoint,
 	SurfaceStyle
 } from '../brutalist-writer.ts';
-import { narrowGlazingCut } from '../monolith-reveal.ts';
 import { bevelSeat } from './bevel-seat.ts';
+import { cutTiles, mullionColumns, slabRows } from './glazing-grid.ts';
 import { paneTriangles } from './panel-triangles.ts';
-import { clipAxis } from './planar-holes.ts';
 
 const METAL = { role: MaterialRole.metal };
 const SLAB = { role: MaterialRole.spandrel };
@@ -26,11 +25,6 @@ const QUAD = [
 
 /** Metric chart projection at the front or glass setback in meters. */
 export type PanelPoint = (point: Vector2, depth: number) => SurfacePoint;
-
-interface GridLine {
-	readonly at: number;
-	readonly solidAbove: boolean;
-}
 
 interface PaneTile {
 	readonly ring: Vector2[];
@@ -83,20 +77,12 @@ export function aperturePane(rim: Vector2[], grid: GlazingGrid): AperturePane {
 		const tiles = faces.map((ring) => ({ ring, style: blind ? WALL : GLAZING_ROLES[0] }));
 		return { rim, seat, bevel: seat !== rim, tiles, cuts: seat.map(() => []) };
 	}
-	const floorLines = gridLines(seat, 'y', datum, floor * stride, 0.28);
-	const rows = floorLines.filter((_, i) => {
-		const pair = i - (i % 2);
-		return faces.every(
-			(face) =>
-				!narrowGlazingCut(face, floorLines[pair].at) &&
-				!narrowGlazingCut(face, floorLines[pair + 1].at)
-		);
-	});
+	const rows = slabRows(seat, faces, datum, floor * stride);
 	const courses = faces.flatMap((face) => cutTiles(face, 'y', rows));
 	// Avoid thin triangles where a mullion would nearly coincide with a slab cut.
 	const points = courses.flatMap(({ ring }) => ring);
 	const mullioned = detail === 0 && Number.isFinite(mullion);
-	const columns = mullioned ? gridLines(points, 'x', 0, mullion * stride, 0.065) : [];
+	const columns = mullioned ? mullionColumns(points, 0, mullion * stride, 0.065) : [];
 	const tiles = courses.flatMap(({ ring, solid }) =>
 		cutTiles(ring, 'x', columns).map(({ ring, solid: mullion }) => ({
 			ring,
@@ -157,49 +143,4 @@ function revealNormal(from: SurfacePoint, next: SurfacePoint, back: SurfacePoint
 function fan(length: number): readonly (readonly number[])[] {
 	if (length === 4) return QUAD;
 	return Array.from({ length: length - 2 }, (_, i) => [0, i + 1, i + 2]);
-}
-
-function gridLines(
-	ring: readonly Vector2[],
-	axis: 'x' | 'y',
-	origin: number,
-	pitch: number,
-	width: number
-): GridLine[] {
-	const values = ring.map((point) => point[axis]);
-	const low = Math.min(...values);
-	const high = Math.max(...values);
-	const lines: GridLine[] = [];
-	const margin = Math.min(0.008, pitch * 0.025);
-	const half = Math.min(width / 2, pitch * 0.14);
-	for (let i = Math.ceil((low - half - origin) / pitch); origin + i * pitch - half < high; i++) {
-		const at = origin + i * pitch;
-		const edges = [at - half, at + half];
-		if (edges.some((edge) => values.some((value) => Math.abs(value - edge) < margin))) continue;
-		lines.push({ at: edges[0], solidAbove: true }, { at: edges[1], solidAbove: false });
-	}
-	return lines;
-}
-
-function cutTiles(
-	polygon: Vector2[],
-	axis: 'x' | 'y',
-	lines: readonly GridLine[]
-): { ring: Vector2[]; solid: boolean }[] {
-	const tiles = [];
-	let ring = polygon;
-	let solid = false;
-	for (const line of lines) {
-		if (ring.every((point) => point[axis] >= line.at)) {
-			solid = line.solidAbove;
-			continue;
-		}
-		if (ring.every((point) => point[axis] <= line.at)) break;
-		const slice = clipAxis(ring, axis, line.at, -1);
-		if (slice.length >= 3) tiles.push({ ring: slice, solid });
-		ring = clipAxis(ring, axis, line.at, 1);
-		solid = line.solidAbove;
-	}
-	if (ring.length >= 3) tiles.push({ ring, solid });
-	return tiles;
 }

@@ -106,6 +106,22 @@ export function frontParts({ opaque }: FacadeMesh, z: number): number {
 	return [...parts.keys()].filter((id) => root(id) === id).length;
 }
 
+const defaultFloor = new Envelope({ volume: block }).floorHeight;
+
+/** Counts glass triangles whose vertical span crosses a storey slab level. */
+export function slabCrossings({ glass }: FacadeMesh, datum = 0, floor = defaultFloor): number {
+	const { positions, indices } = glass;
+	let crossings = 0;
+	for (let i = 0; i < indices.length; i += 3) {
+		const ys = [0, 1, 2].map((corner) => positions[indices[i + corner] * 3 + 1]);
+		const low = Math.min(...ys);
+		const high = Math.max(...ys);
+		const level = datum + (Math.floor((low - datum) / floor) + 1) * floor;
+		if (level > low + 1e-4 && level < high - 1e-4) crossings++;
+	}
+	return crossings;
+}
+
 /** Hashes every buffer of both streams. */
 export function meshHash(mesh: FacadeMesh): bigint[] {
 	return [mesh.opaque, mesh.glass].flatMap(({ positions, normals, uvs, matMeta, indices }) =>

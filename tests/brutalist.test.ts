@@ -1,9 +1,19 @@
 /** Headless contracts for Brutalist mesh budgets, closed shells, party planes and input replay. */
 
 import { expect, test } from 'bun:test';
+import { OrthographicCamera, Scene } from 'three/webgpu';
 import { type AnalyticField, CityScene, Envelope, grammars, type VolumeInput } from '#lib';
+import { EnvelopeUniforms } from '#lib/gpu/envelope-style.ts';
+import { AnalyticHero } from '#lib/gpu/facades/analytic-hero.ts';
 import { ANALYTIC_FIELDS, analyticSpec } from '#lib/sim/grammars/brutalist/core/analytic-spec.ts';
-import { checkVolume, frontParts, meshHash, tier, variant } from './brutalist-audit.ts';
+import {
+	checkVolume,
+	frontParts,
+	meshHash,
+	slabCrossings,
+	tier,
+	variant
+} from './brutalist-audit.ts';
 
 const { brutalist } = grammars;
 const cylinder = { shape: 'cylinder', radius: 11, height: 23.8, segments: 48 } as const;
@@ -147,9 +157,18 @@ test('curated screens and grown pores keep closed walls with their concrete in o
 		expect(blind.glass.triangleCount).toBe(0);
 		expect(open.glass.triangleCount).toBeGreaterThan(0);
 		expect([blind, open].map((mesh) => frontParts(mesh, 7))).toEqual([1, 1]);
+		expect(slabCrossings(open)).toBe(0);
 	}
+	for (const [system, pattern] of [
+		['quasicrystal', 'auto'],
+		['quasicrystal', 'octagonal'],
+		['foam', 'auto'],
+		['foam', 'a15']
+	])
+		expect(slabCrossings(variant(system, { pattern }))).toBe(0);
 	const bone = variant('trabecular', { ...trabecular, base: 'battered' });
 	expect(frontParts(bone, 7)).toBe(1);
+	expect(slabCrossings(bone)).toBe(0);
 	// Four walls of 14 m by about 3.5 storeys between base and crown need a pore per two bay-storeys.
 	expect(bone.stats.openings).toBeGreaterThanOrEqual((4 * (13.1 / 3.6) * 3.5) / 2);
 }, 20_000);
@@ -185,4 +204,12 @@ test('analytic fields accept plain boxes only and stay out of params and saved s
 		expect(() => brutalist.resolve(patch as object)).toThrow(RangeError);
 	const saved = JSON.stringify(new Envelope({ volume: box, ...brutalist.resolve() }).toJSON());
 	expect(saved).not.toMatch(/"(view|analyticField)"/);
+	const style = new EnvelopeUniforms();
+	style.view = 'analytic';
+	const hero = new AnalyticHero();
+	const ortho = new OrthographicCamera(-10, 10, 10, -10, 1, 100);
+	expect(
+		hero.track(new Scene(), [new Envelope({ volume: box, ...brutalist.resolve() })], style, ortho)
+	).toBeNull();
+	expect(hero.fallback).toBe('needs a perspective camera');
 });

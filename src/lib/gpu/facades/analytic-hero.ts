@@ -1,6 +1,6 @@
 /** Picks the one building that the analytic view draws and owns the lifetime of that view (A8). */
 
-import type { Camera, Scene, WebGPURenderer } from 'three/webgpu';
+import { type Camera, PerspectiveCamera, type Scene, type WebGPURenderer } from 'three/webgpu';
 import type { Envelope } from '../../sim/envelope/envelope.ts';
 import {
 	type AnalyticField,
@@ -39,6 +39,7 @@ export class AnalyticHero {
 		camera: Camera
 	): Envelope | null {
 		if (style.view === 'mesh' || !stage) return this.rest(null);
+		if (!(camera instanceof PerspectiveCamera)) return this.rest('needs a perspective camera');
 		let reason = 'needs an Envelope outside of an EnvelopeSet';
 		for (const node of nodes) {
 			const verdict = this.verdictOf(node, style.analyticField);
@@ -63,6 +64,7 @@ export class AnalyticHero {
 	dispose(): void {
 		this.view?.dispose();
 		this.view = null;
+		this.stage = null;
 	}
 
 	private rest(reason: string | null): null {
