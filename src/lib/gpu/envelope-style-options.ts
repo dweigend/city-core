@@ -2,7 +2,16 @@
 
 import type { Palette } from '../sim/envelope/grammar-rules.ts';
 import type { EnvelopeLodStyle } from './envelope-lod.ts';
+import type { AnalyticField } from './facades/analytic-fields.ts';
 import type { EnvelopeOverrides } from './facades/facade-overrides.ts';
+
+export type { AnalyticField } from './facades/analytic-fields.ts';
+
+/** Renderer of Brutalist facades: meshed grammar output, or one building marched per pixel. */
+export type EnvelopeView = 'mesh' | 'analytic';
+
+/** Accepted values of `EnvelopeStyle.view`. */
+export const ENVELOPE_VIEWS: readonly EnvelopeView[] = ['mesh', 'analytic'];
 
 /** Live A8 display controls exposed as `renderer.envelopeStyle`. */
 export interface EnvelopeStyle {
@@ -24,6 +33,15 @@ export interface EnvelopeStyle {
 	wireframe: boolean;
 	/** Draw root wall local `(u, v, w)` axis arrows. */
 	axes: boolean;
+	/**
+	 * `'analytic'` marches the first supported Brutalist Envelope below native resolution. The mesh
+	 * stays the truth for builds, JSON and shadows, and draws every unsupported building.
+	 */
+	view: EnvelopeView;
+	/** Relief of the analytic view. Changing it compiles another program. */
+	analyticField: AnalyticField;
+	/** Why an analytic view currently draws the mesh, or null. Updated by each render. */
+	readonly analyticFallback: string | null;
 	/** Live camera LOD thresholds of instanced `EnvelopeSet` draws. */
 	readonly lod: EnvelopeLodStyle;
 }
@@ -35,5 +53,7 @@ export const defaults = {
 	mass: true,
 	parts: true,
 	wireframe: false,
-	axes: false
+	axes: false,
+	view: 'mesh',
+	analyticField: 'fillet'
 } as const;

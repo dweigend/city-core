@@ -103,11 +103,16 @@ export class FacadeDraw {
 		return stale;
 	}
 
-	/** Frame cadence: update visibility and uniforms. Build guides only on first display. */
-	track(style: Readonly<EnvelopeStyle>): void {
+	/**
+	 * Frame cadence: update visibility and uniforms. Build guides only on first display.
+	 *
+	 * @param replaced - Hides both streams while the analytic view draws this building.
+	 */
+	track(style: Readonly<EnvelopeStyle>, replaced = false): void {
 		this.group.visible = style.visible;
-		this.opaque.mesh.visible = style.parts && !this.opaque.empty;
-		this.glass.mesh.visible = style.parts && !this.glass.empty;
+		const parts = style.parts && !replaced;
+		this.opaque.mesh.visible = parts && !this.opaque.empty;
+		this.glass.mesh.visible = parts && !this.glass.empty;
 		this.showGuide('wire', style.wireframe);
 		this.showGuide('axis', style.axes);
 		this.shading.track(style.overrides);

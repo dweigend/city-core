@@ -6,7 +6,13 @@ import type { Finish, Palette, SurfacePattern } from '../sim/envelope/grammar-ru
 import { EnvelopeLodSettings } from './envelope-lod.ts';
 import * as material from './envelope-material.ts';
 import * as pattern from './envelope-pattern.ts';
-import { defaults, type EnvelopeStyle } from './envelope-style-options.ts';
+import {
+	defaults,
+	ENVELOPE_VIEWS,
+	type EnvelopeStyle,
+	type EnvelopeView
+} from './envelope-style-options.ts';
+import { ANALYTIC_FIELDS, type AnalyticField } from './facades/analytic-fields.ts';
 import {
 	assignOverrides,
 	createOverrides,
@@ -27,9 +33,12 @@ export class EnvelopeUniforms implements EnvelopeStyle {
 	private currentPalette: Palette = Object.freeze({});
 	/** Live camera LOD thresholds of instanced `EnvelopeSet` draws. */
 	readonly lod = new EnvelopeLodSettings();
-	private readonly live: Omit<EnvelopeStyle, 'palette' | 'overrides' | 'lod'> = {
-		...defaults
-	};
+	/** Set by the overlay each frame; see `EnvelopeStyle.analyticFallback`. */
+	analyticFallback: string | null = null;
+	private readonly live: Omit<EnvelopeStyle, 'palette' | 'overrides' | 'lod' | 'analyticFallback'> =
+		{
+			...defaults
+		};
 	private readonly liveOverrides = createOverrides();
 	private geoRevision = 0;
 
@@ -91,6 +100,19 @@ export class EnvelopeUniforms implements EnvelopeStyle {
 	}
 	set axes(value: boolean) {
 		this.live.axes = checkedBool('axes', value);
+	}
+	get view(): EnvelopeView {
+		return this.live.view;
+	}
+	set view(value: EnvelopeView) {
+		this.live.view = checkedChoice('view', value, ENVELOPE_VIEWS);
+	}
+	get analyticField(): AnalyticField {
+		return this.live.analyticField;
+	}
+	set analyticField(value: AnalyticField) {
+		const names = Object.keys(ANALYTIC_FIELDS) as AnalyticField[];
+		this.live.analyticField = checkedChoice('analyticField', value, names);
 	}
 	get depth(): 'leaves' | number {
 		return this.live.depth;
@@ -169,6 +191,12 @@ function isTranslucentFinish(finish: Finish | undefined): boolean {
 
 function checkedBool(key: string, value: boolean): boolean {
 	if (typeof value !== 'boolean') throw new RangeError(`${key} must be a boolean`);
+	return value;
+}
+
+function checkedChoice<T extends string>(key: string, value: T, options: readonly T[]): T {
+	if (!options.includes(value))
+		throw new RangeError(`${key} must be one of: ${options.join(', ')}`);
 	return value;
 }
 

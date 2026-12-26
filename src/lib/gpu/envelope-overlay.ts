@@ -12,6 +12,7 @@ import { EnvelopeSetDraw } from './envelope-set-draw.ts';
 import { EnvelopeUniforms } from './envelope-style.ts';
 import { createPanelMaterial } from './envelope-view-geometry.ts';
 import { FacadeDraw } from './facade-draw.ts';
+import { AnalyticHero } from './facades/analytic-hero.ts';
 import type { FacadeShadingContext } from './facades/facade-shading.ts';
 
 /**
@@ -25,6 +26,9 @@ export class EnvelopeOverlay {
 	private materials: OverlayMaterials | null = null;
 	private source: CityScene | null = null;
 	private castersVisible = false;
+	private readonly analytic = new AnalyticHero();
+	private stage: THREE.Scene | null = null;
+	private hero: Envelope | null = null;
 
 	/** Shares renderer resources with both individual and instanced facade materials. */
 	constructor(private readonly context?: FacadeShadingContext) {}
@@ -34,6 +38,7 @@ export class EnvelopeOverlay {
 		let changed = this.source !== scene;
 		if (changed) this.clearDraws();
 		this.source = scene;
+		this.stage = stage;
 		const active = new Set<CityNode>();
 		scene.traverse((node) => {
 			if (node instanceof EnvelopeSet) active.add(node);
@@ -51,19 +56,30 @@ export class EnvelopeOverlay {
 
 	/** Applies A8 switches, overrides and camera LOD tiers; never rebuilds on overrides. */
 	track(camera: THREE.Camera): boolean {
+		const hero = this.analytic.track(this.stage, this.draws.keys(), this.style, camera);
+		this.style.analyticFallback = this.analytic.fallback;
 		for (const [node, draw] of this.draws) {
-			if (draw instanceof FacadeDraw) draw.track(this.style);
+			if (draw instanceof FacadeDraw) draw.track(this.style, node === hero);
 			else draw.track(node, this.style);
 		}
 		const visible = this.style.visible && this.style.parts;
-		let changed = this.castersVisible !== visible;
+		let changed = this.castersVisible !== visible || hero !== this.hero;
+		this.hero = hero;
 		for (const draw of this.sets.values()) changed = draw.track(camera, this.style) || changed;
 		this.castersVisible = visible;
 		return changed;
 	}
 
+	/** Fills the analytic pass before the main pass. Without an analytic building it does nothing. */
+	prepare(renderer: THREE.WebGPURenderer, camera: THREE.Camera): void {
+		this.analytic.render(renderer, camera);
+	}
+
 	/** Idempotently releases all draws and shared materials. */
 	dispose(): void {
+		this.analytic.dispose();
+		this.stage = null;
+		this.hero = null;
 		this.clearDraws();
 		this.source = null;
 		for (const material of Object.values(this.materials ?? {})) material.dispose();

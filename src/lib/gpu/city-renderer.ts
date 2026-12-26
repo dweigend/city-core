@@ -144,6 +144,7 @@ export class CityRenderer {
 		const changed = this.envelope.track(camera);
 		this.shadowWindow.update(this.threeScene, this.ground.group, camera, changed);
 		this.renderer.info.reset();
+		this.envelope.prepare(this.renderer, camera);
 		this.renderer.render(this.threeScene, camera);
 		this.lastFrame = Object.freeze({
 			drawCalls: this.renderer.info.render.drawCalls,
