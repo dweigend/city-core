@@ -22,12 +22,13 @@ export function slabRows(
 	const high = Math.max(...values);
 	const margin = Math.min(0.008, pitch * 0.025);
 	const half = Math.min(0.14, pitch * 0.14);
+	const slack = Math.min(0.1, pitch * 0.15);
+	const inner = Math.min(0.03, half * 0.5);
 	const lines: GridLine[] = [];
 	for (let i = Math.ceil((low - half - origin) / pitch); origin + i * pitch - half < high; i++) {
 		const at = origin + i * pitch;
-		const bottom = clearEdge(at - half, at - half - 0.1, at - 0.03, values, faces, margin);
-		const top = clearEdge(at + half, at + 0.03, at + half + 0.1, values, faces, margin);
-		if (bottom === undefined || top === undefined) continue;
+		const bottom = clearEdge(at - half, at - half - slack, at - inner, values, faces, margin);
+		const top = clearEdge(at + half, at + inner, at + half + slack, values, faces, margin);
 		lines.push({ at: bottom, solidAbove: true }, { at: top, solidAbove: false });
 	}
 	return lines;
@@ -86,17 +87,40 @@ function clearEdge(
 	values: readonly number[],
 	faces: readonly Vector2[][],
 	margin: number
-): number | undefined {
-	const fits = (edge: number) =>
-		edge >= min &&
-		edge <= max &&
-		values.every((value) => Math.abs(value - edge) >= margin) &&
-		faces.every((face) => !narrowGlazingCut(face, edge));
-	if (fits(target)) return target;
+): number {
+	const candidates = edgeCandidates(target, min, max);
+	const clear = (edge: number) => values.every((value) => Math.abs(value - edge) >= margin);
+	const crisp = candidates.find(
+		(edge) => clear(edge) && faces.every((face) => !narrowGlazingCut(face, edge))
+	);
+	if (crisp !== undefined) return crisp;
+	// A sliver triangle narrow across the whole window must not drop the floor slab band.
+	const away = candidates.find(clear);
+	if (away !== undefined) return away;
+	return furthestEdge(candidates, values);
+}
+
+function edgeCandidates(target: number, min: number, max: number): number[] {
+	const span = Math.max(target - min, max - target);
+	const stepSize = Math.max(1e-4, span / 20);
+	const list = target >= min && target <= max ? [target] : [];
 	for (let step = 1; step <= 20; step++) {
-		const offset = step * 0.005;
-		if (fits(target - offset)) return target - offset;
-		if (fits(target + offset)) return target + offset;
+		const offset = step * stepSize;
+		if (target - offset >= min) list.push(target - offset);
+		if (target + offset <= max) list.push(target + offset);
 	}
-	return undefined;
+	return list;
+}
+
+function furthestEdge(candidates: readonly number[], values: readonly number[]): number {
+	let best = candidates[0];
+	let gap = -1;
+	for (const edge of candidates) {
+		const nearest = values.reduce((min, value) => Math.min(min, Math.abs(value - edge)), Infinity);
+		if (nearest > gap) {
+			gap = nearest;
+			best = edge;
+		}
+	}
+	return best;
 }

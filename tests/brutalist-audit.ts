@@ -8,6 +8,32 @@ type EdgeRole = 'street' | 'party' | 'side' | 'court';
 const { brutalist } = grammars;
 const block = { width: 14, depth: 14, height: 17 };
 const budgets = { 0: [60000, 48000], 1: [20000, 14000], 2: [3200, 1600] } as const;
+const attached = ['street', 'party', 'side', 'party'] as const;
+const courtyard = ['street', 'court', 'court', 'court', ...attached] as const;
+
+/** Standard drum, attached party block and extended volume fixtures shared across tests. */
+export const cylinder = { shape: 'cylinder', radius: 11, height: 23.8, segments: 48 } as const;
+export const { ring: circle } = new Envelope({ volume: cylinder }).volume.tiers[0];
+export const partyVolume = tier('-5,5 5,5 5,-5 -5,-5', 0, 17, attached);
+export const extended: readonly VolumeInput[] = [
+	{
+		tiers: [
+			tier('-6,10 6,10 6,-10 -6,-10', 0, 10.2, attached),
+			tier('-6,7 6,7 6,-7 -6,-7', 10.2, 20.4, attached),
+			tier('-4,4 4,4 4,-4 -4,-4', 20.4, 31)
+		]
+	},
+	{ tiers: [tier('-15,12 15,12 15,-12 -15,-12', 0, 8), { ring: circle, bottomY: 8, topY: 44 }] },
+	tier('-15,11 -5,11 -5,-2 5,-2 5,11 15,11 15,-11 -15,-11', 0, 17, courtyard),
+	tier('-14,12 14,12 14,-12 -14,-12 -14,-3 4,-3 4,3 -14,3', 0, 17),
+	tier('-11,8 11,8 0,-10', 0, 17, ['street', 'party', 'side']),
+	tier('-12,8 12,8 7,-8 -7,-8', 0, 17, attached),
+	{ shape: 'prism', sides: 5, radius: 11, height: 17 },
+	{ shape: 'pyramid', width: 24, depth: 18, height: 20 },
+	{ shape: 'pyramid', width: 24, depth: 18, height: 20, topScale: 0.4 },
+	{ shape: 'pyramid', sides: 48, width: 24, depth: 24, height: 24 },
+	{ shape: 'sphere', radius: 11, segments: 48, rings: 24 }
+];
 
 /** Builds the preset of a system with a patch, by default on a plain block. */
 export function variant(system: string, patch: object, volume: VolumeInput = block): FacadeMesh {

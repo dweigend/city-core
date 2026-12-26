@@ -8,42 +8,21 @@ import { AnalyticHero } from '#lib/gpu/facades/analytic-hero.ts';
 import { ANALYTIC_FIELDS, analyticSpec } from '#lib/sim/grammars/brutalist/core/analytic-spec.ts';
 import {
 	checkVolume,
+	circle,
+	cylinder,
+	extended,
 	frontParts,
 	meshHash,
+	partyVolume,
 	slabCrossings,
 	tier,
 	variant
 } from './brutalist-audit.ts';
 
 const { brutalist } = grammars;
-const cylinder = { shape: 'cylinder', radius: 11, height: 23.8, segments: 48 } as const;
-const { ring: circle } = new Envelope({ volume: cylinder }).volume.tiers[0];
-const attached = ['street', 'party', 'side', 'party'] as const;
-const courtyard = ['street', 'court', 'court', 'court', ...attached] as const;
-const partyVolume = tier('-5,5 5,5 5,-5 -5,-5', 0, 17, attached);
 const screens = 'chladni moire voronoi karst crystal cairo girih truchet weave braid meander'.split(
 	' '
 );
-/** Every volume beyond the single box and drum; party walls lie on the outer footprint. */
-const extended: readonly VolumeInput[] = [
-	{
-		tiers: [
-			tier('-6,10 6,10 6,-10 -6,-10', 0, 10.2, attached),
-			tier('-6,7 6,7 6,-7 -6,-7', 10.2, 20.4, attached),
-			tier('-4,4 4,4 4,-4 -4,-4', 20.4, 31)
-		]
-	},
-	{ tiers: [tier('-15,12 15,12 15,-12 -15,-12', 0, 8), { ring: circle, bottomY: 8, topY: 44 }] },
-	tier('-15,11 -5,11 -5,-2 5,-2 5,11 15,11 15,-11 -15,-11', 0, 17, courtyard),
-	tier('-14,12 14,12 14,-12 -14,-12 -14,-3 4,-3 4,3 -14,3', 0, 17),
-	tier('-11,8 11,8 0,-10', 0, 17, ['street', 'party', 'side']),
-	tier('-12,8 12,8 7,-8 -7,-8', 0, 17, attached),
-	{ shape: 'prism', sides: 5, radius: 11, height: 17 },
-	{ shape: 'pyramid', width: 24, depth: 18, height: 20 },
-	{ shape: 'pyramid', width: 24, depth: 18, height: 20, topScale: 0.4 },
-	{ shape: 'pyramid', sides: 48, width: 24, depth: 24, height: 24 },
-	{ shape: 'sphere', radius: 11, segments: 48, rings: 24 }
-];
 
 test('every preset keeps its drum and attached walls within the three mesh budgets', () => {
 	const presets = Object.values(brutalist.presets);
@@ -169,6 +148,14 @@ test('curated screens and grown pores keep closed walls with their concrete in o
 	const bone = variant('trabecular', { ...trabecular, base: 'battered' });
 	expect(frontParts(bone, 7)).toBe(1);
 	expect(slabCrossings(bone)).toBe(0);
+	const drum = new Envelope({
+		name: 'p56',
+		volume: cylinder,
+		datum: -1.343,
+		floorHeight: 3.564,
+		...brutalist.resolve({ ...trabecular, bay: 4.412, depth: 2.002, solid: 0.766 })
+	});
+	expect(slabCrossings(brutalist.build(drum), -1.343, 3.564)).toBe(0);
 	// Four walls of 14 m by about 3.5 storeys between base and crown need a pore per two bay-storeys.
 	expect(bone.stats.openings).toBeGreaterThanOrEqual((4 * (13.1 / 3.6) * 3.5) / 2);
 }, 20_000);
