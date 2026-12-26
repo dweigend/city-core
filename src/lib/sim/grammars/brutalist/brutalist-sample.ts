@@ -26,7 +26,8 @@ export function sampleBrutalist(roll: number): BrutalistParams {
 	const family = designs.filter((design) => design.system === system);
 	const first = pick('first', family);
 	const others = family.filter((design) => design !== first);
+	const second = others.length > 0 ? pick('second', others) : first;
 	const blend = rollOf('blend', STEPS) / (STEPS - 1);
 	const { finish, tone, glow, glass } = pick('surface', designs);
-	return { ...lerpBrutalist(first, pick('second', others), blend), finish, tone, glow, glass };
+	return { ...lerpBrutalist(first, second, blend), finish, tone, glow, glass };
 }

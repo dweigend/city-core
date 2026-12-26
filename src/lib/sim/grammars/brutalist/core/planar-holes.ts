@@ -1,4 +1,4 @@
-/** Extracts closed apertures from the complement of the two ribbon families. */
+/** Clips chart polygons and extracts closed apertures from the complement of solid ribbons. */
 
 import { ShapeUtils } from 'three/src/extras/ShapeUtils.js';
 import { Vector2 } from 'three/src/math/Vector2.js';
@@ -18,8 +18,8 @@ type Link = { readonly point: Vector2; readonly next: string };
 const SNAP = 1e7;
 const MIN_EDGE = 0.00015;
 
-/** Subtracts closed stress ribbons from a clear section, keeping castable openings. */
-export function stressOpenings(perimeter: Vector2[], ribbons: readonly Vector2[][]): Vector2[][] {
+/** Subtracts closed ribbons from a clear section, keeping castable openings. */
+export function planarHoles(perimeter: Vector2[], ribbons: readonly Vector2[][]): Vector2[][] {
 	if (perimeter.length < 3) return [];
 	const host = region(perimeter, true);
 	const regions = [
@@ -35,7 +35,7 @@ export function stressOpenings(perimeter: Vector2[], ribbons: readonly Vector2[]
 }
 
 /** Clips a chart polygon at one horizontal or vertical station. */
-export function clipStressPolygon(
+export function clipAxis(
 	ring: readonly Vector2[],
 	axis: 'x' | 'y',
 	station: number,
@@ -57,6 +57,13 @@ export function clipStressPolygon(
 	}
 	return result;
 }
+
+/** Removes needless stations and drops a counterclockwise hole that is too small or thin to cast. */
+export function castableHole(loop: Vector2[]): Vector2[] | undefined {
+	const clean = removeShortEdges(loop);
+	return castable(clean) ? clean : undefined;
+}
+
 function region(points: Vector2[], outer: boolean): Region {
 	const ordered = ShapeUtils.area(points) > 0 === outer ? points : points.slice().reverse();
 	return { points: ordered, box: extent(points) };
@@ -155,8 +162,8 @@ function stationKey({ x, y }: Vector2): string {
 function collectHoles(boundary: Map<string, Link>): Vector2[][] {
 	const holes: Vector2[][] = [];
 	for (const start of boundary.keys()) {
-		const clean = removeShortEdges(traceLoop(boundary, start));
-		if (castable(clean)) holes.push(clean);
+		const clean = castableHole(traceLoop(boundary, start));
+		if (clean) holes.push(clean);
 	}
 	return holes;
 }

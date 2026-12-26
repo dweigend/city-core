@@ -1,0 +1,80 @@
+/** Seats floor-owned glass between the rails of a recessed fold bay. */
+
+import { patch, WALL } from './brutalist-patch.ts';
+import type { BrutalistWriter, SurfacePoint } from './brutalist-writer.ts';
+import type { FoldSite, FoldWall } from './fold-wall.ts';
+import { archSeat, cavity, glaze, rectangle } from './monolith-reveal.ts';
+
+/** Narrowest pane in meters that a bay still seats; a tighter one stays solid. */
+const MIN_PANE = 0.12;
+
+/** Both rails of one bay, sampled on every course from the bottom up. */
+type Span = readonly (readonly [SurfacePoint, SurfacePoint])[];
+
+/** Stations that stay between both jambs on every row, so that a leaning bay seats a plumb pane. */
+function clearSpan(span: Span): { left: number; right: number } {
+	const left = span.reduce((most, [{ u }]) => Math.max(most, u), -Infinity);
+	const right = span.reduce((least, [, { u }]) => Math.min(least, u), Infinity);
+	const jamb = Math.min(0.06, (right - left) * 0.13);
+	return { left: left + jamb, right: right - jamb };
+}
+
+/** Seats one plumb pane between two station rails; a bay without room for it returns false. */
+export function foldPane(site: FoldSite, wall: FoldWall, span: Span, arcade: boolean): boolean {
+	const clear = clearSpan(span);
+	if (clear.right - clear.left < MIN_PANE) return false;
+	const { frame, glass } = wall;
+	const [lowerLeft] = span[0];
+	const [upperLeft] = span[span.length - 1];
+	const sill = Math.min(0.075, (upperLeft.point.y - lowerLeft.point.y) * 0.13);
+	const rect = {
+		...clear,
+		low: lowerLeft.point.y - frame.origin.y + sill,
+		high: upperLeft.point.y - frame.origin.y - sill
+	};
+	const { origin, normal } = frame;
+	const inset = ({ point }: SurfacePoint) =>
+		(origin.x - point.x) * normal.x + (origin.z - point.z) * normal.z;
+	const recess = span.reduce((max, [left, right]) => Math.max(max, inset(left), inset(right)), 0);
+	const depth = recess + Math.min(0.28, frame.clearance * 0.065);
+	const occlusion = cavity((rect.right - rect.left) * 0.4, depth);
+	const rim = arcade
+		? archSeat(frame, rect, depth, occlusion)
+		: rectangle(frame, rect, depth, occlusion);
+	paneReturns(site.streams.opaque, span, rim);
+	if (arcade) patch(site.streams.glass, rim, [], frame.normal, glass);
+	else glaze({ frame, streams: site.streams, plan: site, lod: 1, glass }, rect, depth, occlusion);
+	return true;
+}
+
+function paneReturns(opaque: BrutalistWriter, span: Span, rim: readonly SurfacePoint[]): void {
+	const [lowerLeft, lowerRight] = span[0];
+	const [upperLeft, upperRight] = span[span.length - 1];
+	const seatLeft = rim[rim.length - 1];
+	opaque.strip([lowerLeft, lowerRight, rim[1], rim[0]], WALL);
+	if (rim.length === 4) opaque.strip([upperRight, upperLeft, seatLeft, rim[2]], WALL);
+	else {
+		opaque.strip([upperRight, upperLeft, rim[4], rim[3]], WALL);
+		opaque.strip([upperRight, rim[3], rim[2]], WALL);
+		opaque.strip([upperLeft, seatLeft, rim[4]], WALL);
+	}
+	jambReturn(
+		opaque,
+		span.map(([, right]) => right),
+		rim[1],
+		rim[2]
+	);
+	jambReturn(opaque, span.map(([left]) => left).reverse(), seatLeft, rim[0]);
+}
+
+function jambReturn(
+	writer: BrutalistWriter,
+	edge: readonly SurfacePoint[],
+	start: SurfacePoint,
+	end: SurfacePoint
+): void {
+	const pivot = Math.floor((edge.length - 1) / 2);
+	for (let i = 0; i < edge.length - 1; i++)
+		writer.strip([edge[i], edge[i + 1], i < pivot ? start : end], WALL);
+	writer.strip([edge[pivot], end, start], WALL);
+}

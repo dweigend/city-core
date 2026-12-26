@@ -124,5 +124,6 @@ function study(
 	massing: Massing,
 	surface: Surface
 ): BrutalistParams {
-	return { system, ...relief, ...massing, ...surface };
+	const site = { latitude: 52, azimuth: 0, pattern: 'auto' } as const;
+	return { system, ...relief, ...massing, ...site, ...surface };
 }

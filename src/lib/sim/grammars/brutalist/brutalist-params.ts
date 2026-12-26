@@ -10,8 +10,14 @@ export const BRUTALIST_SYSTEMS = Object.freeze([
 	'isostatic'
 ] as const);
 
+/** Aperture patterns, in menu order; `auto` is the system's own law. */
+export const BRUTALIST_PATTERNS = Object.freeze(['auto', 'root', 'funnel', 'capsule'] as const);
+
 /** Governing architectural system. */
 export type BrutalistSystem = (typeof BRUTALIST_SYSTEMS)[number];
+
+/** Aperture pattern; a system that does not know the named one builds its `auto` law. */
+export type BrutalistPattern = (typeof BRUTALIST_PATTERNS)[number];
 
 /** Cast concrete surface finish. */
 export type BrutalistFinish =
@@ -29,7 +35,7 @@ export type BrutalistGlass = 'opaque' | 'mixed';
 export interface BrutalistParams {
 	/** Governing architectural system. */
 	readonly system: BrutalistSystem;
-	/** Target bay span in meters, [3.6, 9.6]. */
+	/** Target bay span in meters, [3.2, 9.6]. */
 	readonly bay: number;
 	/** Giant-order height in whole storeys, [1, 6]. */
 	readonly order: number;
@@ -45,8 +51,14 @@ export interface BrutalistParams {
 	readonly crown: number;
 	/** Number of windowless roof cores. */
 	readonly cores: 0 | 1 | 2;
-	/** Enables the architectural cut. */
-	readonly cut: 0 | 1;
+	/** Number of architectural cuts, [0, 3]; systems with a single cut read any count as on. */
+	readonly cut: 0 | 1 | 2 | 3;
+	/** Site latitude in degrees, positive to the north, [-60, 60]. */
+	readonly latitude: number;
+	/** Rotation of the lot against the site in degrees, [0, 360]. */
+	readonly azimuth: number;
+	/** Aperture pattern. */
+	readonly pattern: BrutalistPattern;
 	/** Cast concrete surface finish. */
 	readonly finish: BrutalistFinish;
 	/** Cool gray to warm buff, [0, 1]. */

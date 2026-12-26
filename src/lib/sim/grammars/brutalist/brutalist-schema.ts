@@ -8,7 +8,7 @@ import {
 	numberParam,
 	validateCoordinates
 } from '../facade/facade-schema.ts';
-import { BRUTALIST_SYSTEMS, type BrutalistParams } from './brutalist-params.ts';
+import { BRUTALIST_PATTERNS, BRUTALIST_SYSTEMS, type BrutalistParams } from './brutalist-params.ts';
 import { BRUTALIST_PRESETS } from './brutalist-presets.ts';
 
 /** Label, range and update cadence of each authored coordinate. */
@@ -17,7 +17,7 @@ export const BRUTALIST_SCHEMA = Object.freeze({
 	defaults: BRUTALIST_PRESETS.monolith as Readonly<BrutalistParams>,
 	parameters: Object.freeze({
 		system: choiceParam('System', BRUTALIST_SYSTEMS, 'layout'),
-		bay: numberParam('Bay (m)', [3.6, 9.6], 'layout', 0.1),
+		bay: numberParam('Bay (m)', [3.2, 9.6], 'layout', 0.1),
 		order: numberParam('Order (storeys)', [1, 6], 'layout', 1),
 		depth: numberParam('Depth (m)', [0.4, 2.4], 'geometry', 0.05),
 		solid: numberParam('Solid share', [0.35, 0.85], 'geometry'),
@@ -25,7 +25,10 @@ export const BRUTALIST_SCHEMA = Object.freeze({
 		base: choiceParam('Base', ['battered', 'piers', 'arcade'], 'layout'),
 		crown: numberParam('Crown (m)', [1.2, 6], 'layout', 0.1),
 		cores: numberParam('Service cores', [0, 2], 'layout', 1),
-		cut: numberParam('Architectural cut', [0, 1], 'layout', 1),
+		cut: numberParam('Architectural cuts', [0, 3], 'layout', 1),
+		latitude: numberParam('Latitude (°)', [-60, 60], 'geometry', 1),
+		azimuth: numberParam('Azimuth (°)', [0, 360], 'geometry', 1),
+		pattern: choiceParam('Pattern', BRUTALIST_PATTERNS, 'layout'),
 		finish: choiceParam(
 			'Finish',
 			['smooth', 'board', 'hammered', 'weave', 'aggregate', 'weathering'],

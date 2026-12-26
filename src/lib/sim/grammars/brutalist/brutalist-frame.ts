@@ -38,6 +38,11 @@ export function wallPoint(frame: WallFrame, u: number, y: number, depth = 0, ao 
 	return { point: chartPoint(frame, u, y, depth, new Vector3()), u, ao };
 }
 
+/** Moves a straight chart inward, keeping its stations, so that depth counts from the setback. */
+export function setbackFrame(frame: WallFrame, depth: number): WallFrame {
+	return { ...frame, origin: frame.origin.clone().addScaledVector(frame.normal, -depth) };
+}
+
 /** Places a point into reusable storage with the supplied or chart-derived normal. */
 export function chartPoint(
 	frame: WallFrame,

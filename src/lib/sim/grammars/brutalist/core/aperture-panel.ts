@@ -3,17 +3,17 @@
 import { ShapeUtils } from 'three/src/extras/ShapeUtils.js';
 import { Vector2 } from 'three/src/math/Vector2.js';
 import type { Vector3 } from 'three/src/math/Vector3.js';
-import { MaterialRole } from '../facade/facade-types.ts';
-import { chartEdgeCuts } from './brutalist-frame.ts';
-import { ARRIS, patch, WALL } from './brutalist-patch.ts';
+import { MaterialRole } from '../../facade/facade-types.ts';
+import { chartEdgeCuts } from '../brutalist-frame.ts';
+import { ARRIS, patch, WALL } from '../brutalist-patch.ts';
 import type {
 	BrutalistStreams,
 	BrutalistWriter,
 	SurfacePoint,
 	SurfaceStyle
-} from './brutalist-writer.ts';
-import { clipStressPolygon } from './isostatic-openings.ts';
-import { narrowGlazingCut } from './monolith-reveal.ts';
+} from '../brutalist-writer.ts';
+import { narrowGlazingCut } from '../monolith-reveal.ts';
+import { clipAxis } from './planar-holes.ts';
 
 const METAL = { role: MaterialRole.metal };
 const SLAB = { role: MaterialRole.spandrel };
@@ -37,7 +37,7 @@ interface PaneTile {
 }
 
 /** One hole and its corresponding reveal and glass topology. */
-export interface StressPane {
+export interface AperturePane {
 	readonly rim: Vector2[];
 	readonly seat: Vector2[];
 	readonly bevel: boolean;
@@ -45,24 +45,39 @@ export interface StressPane {
 	readonly cuts: Vector2[][];
 }
 
-type GlazingGrid = {
+/** Seat of one aperture and the storey and mullion grid of its glass, in meters. */
+export interface GlazingGrid {
 	readonly depth: number;
+	/** 0 cuts chamfers, slabs and mullions, 1 slabs only, 2 a plain pane. */
 	readonly detail: number;
 	readonly floor: number;
 	readonly datum: number;
+	/** Storeys and mullion bays per glazing cut. */
 	readonly stride: number;
-};
+	/** Mullion spacing, 1.65 unless a facade aligns it to its bays. */
+	readonly mullion?: number;
+	/** Closes the aperture with a concrete back instead of glass. */
+	readonly blind?: boolean;
+}
+
+/** Shared depth and materials of the apertures in one panel. */
+export interface PanelFinish {
+	readonly depth: number;
+	readonly glass: SurfaceStyle;
+	/** Front face; plain concrete keeps the distant shader from drawing bays over the apertures. */
+	readonly front?: SurfaceStyle;
+}
 
 /** Plans the glass and opaque slab edges before committing to a mesh budget. */
-export function stressPane(rim: Vector2[], grid: GlazingGrid): StressPane {
-	const { depth, detail, floor, datum, stride } = grid;
+export function aperturePane(rim: Vector2[], grid: GlazingGrid): AperturePane {
+	const { depth, detail, floor, datum, stride, mullion = 1.65, blind = false } = grid;
 	const seat = detail === 0 ? bevelSeat(rim, Math.min(0.075, depth * 0.24)) : rim;
 	const faces = ShapeUtils.triangulateShape(seat.slice(), []).map((face) =>
 		face.map((id) => seat[id])
 	);
-	if (detail === 2) {
-		const tiles = faces.map((ring) => ({ ring, style: GLAZING_ROLES[0] }));
-		return { rim, seat, bevel: false, tiles, cuts: seat.map(() => []) };
+	if (detail === 2 || blind) {
+		const tiles = faces.map((ring) => ({ ring, style: blind ? WALL : GLAZING_ROLES[0] }));
+		return { rim, seat, bevel: seat !== rim, tiles, cuts: seat.map(() => []) };
 	}
 	const floorLines = gridLines(seat, 'y', datum, floor * stride, 0.28);
 	const rows = floorLines.filter((_, i) => {
@@ -76,7 +91,7 @@ export function stressPane(rim: Vector2[], grid: GlazingGrid): StressPane {
 	const courses = faces.flatMap((face) => cutTiles(face, 'y', rows));
 	// Avoid thin triangles where a mullion would nearly coincide with a slab cut.
 	const points = courses.flatMap(({ ring }) => ring);
-	const columns = detail === 0 ? gridLines(points, 'x', 0, 1.65 * stride, 0.065) : [];
+	const columns = detail === 0 ? gridLines(points, 'x', 0, mullion * stride, 0.065) : [];
 	const tiles = courses.flatMap(({ ring, solid }) =>
 		cutTiles(ring, 'x', columns).map(({ ring, solid: mullion }) => ({
 			ring,
@@ -90,18 +105,17 @@ export function stressPane(rim: Vector2[], grid: GlazingGrid): StressPane {
 }
 
 /** Writes one facade facet with the pane boundaries shared by glass and concrete. */
-export function writeStressPanel(
+export function writeAperturePanel(
 	streams: BrutalistStreams,
 	outer: SurfacePoint[],
-	panes: readonly StressPane[],
+	panes: readonly AperturePane[],
 	point: PanelPoint,
-	{ depth, glass }: { depth: number; glass: SurfaceStyle },
+	{ depth, glass, front = WALL }: PanelFinish,
 	distant: boolean
 ): void {
-	const [a, b, , d] = outer;
-	const normal = revealNormal(a, b, d);
+	const normal = revealNormal(outer[0], outer[1], outer[outer.length - 1]);
 	const holes = panes.map(({ rim }) => rim.map((station) => point(station, 0)));
-	patch(streams.opaque, outer, holes, normal, WALL, 0.000002);
+	patch(streams.opaque, outer, holes, normal, front, 0.000002);
 	for (const [i, pane] of panes.entries()) {
 		writeReveal(streams.opaque, holes[i], pane, point, depth);
 		for (const { ring, style } of pane.tiles) {
@@ -115,7 +129,7 @@ export function writeStressPanel(
 function writeReveal(
 	opaque: BrutalistWriter,
 	front: SurfacePoint[],
-	{ seat, cuts, bevel }: StressPane,
+	{ seat, cuts, bevel }: AperturePane,
 	point: PanelPoint,
 	depth: number
 ): void {
@@ -190,9 +204,9 @@ function cutTiles(
 			continue;
 		}
 		if (ring.every((point) => point[axis] <= line.at)) break;
-		const slice = clipStressPolygon(ring, axis, line.at, -1);
+		const slice = clipAxis(ring, axis, line.at, -1);
 		if (slice.length >= 3) tiles.push({ ring: slice, solid });
-		ring = clipStressPolygon(ring, axis, line.at, 1);
+		ring = clipAxis(ring, axis, line.at, 1);
 		solid = line.solidAbove;
 	}
 	if (ring.length >= 3) tiles.push({ ring, solid });

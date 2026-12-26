@@ -56,7 +56,7 @@ export function buildFold(
 		profile = profileAt(bounds, detail);
 		const bayCap = Math.ceil(limit / detail);
 		walls = frames.map((frame, i) =>
-			fitWall(frame, profile, bayCap, tier.seed, design.cut === 1 && i === 0)
+			fitWall(frame, profile, bayCap, tier.seed, design.cut > 0 && i === 0)
 		);
 	} while (detail < 24 && !fitsFold(walls, profile, bounds, design, lod, detail));
 	const reserve = frames.length * (lod === 2 ? 185 : 720);

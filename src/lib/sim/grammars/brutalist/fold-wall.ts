@@ -1,15 +1,13 @@
-/** Samples closed fold courses and seats floor-owned glass in their recessed bays. */
+/** Samples closed fold courses and joins them into folded concrete bands. */
 
 import { type WallFrame, wallPoint } from './brutalist-frame.ts';
-import { ARRIS, patch, WALL } from './brutalist-patch.ts';
-import { mitre } from './brutalist-ring.ts';
-import type {
-	BrutalistStreams,
-	BrutalistWriter,
-	SurfacePoint,
-	SurfaceStyle
-} from './brutalist-writer.ts';
-import { archSeat, cavity, glaze, rectangle } from './monolith-reveal.ts';
+import { ARRIS, WALL } from './brutalist-patch.ts';
+import { cornerSlope, mitre } from './brutalist-ring.ts';
+import type { BrutalistStreams, SurfacePoint, SurfaceStyle } from './brutalist-writer.ts';
+import { foldPane } from './fold-pane.ts';
+
+/** Sheared stations at the wall plane keep this distance in meters from the wall corners. */
+const CORNER_MARGIN = 0.05;
 
 /** Metric station inside a wall chart. An opening starts at the marked station. */
 export interface FoldStation {
@@ -33,6 +31,8 @@ export interface FoldCourse {
 	readonly inset?: number;
 	readonly relief?: (station: FoldStation, wall: FoldWall) => number;
 	readonly rise?: (station: FoldStation) => number;
+	/** Offset along the wall in meters; stations stay clear of both corners. */
+	readonly shear?: (station: FoldStation, wall: FoldWall) => number;
 	readonly inner?: boolean;
 }
 
@@ -59,15 +59,47 @@ export function foldRing({ walls, scale }: FoldSite, course: FoldCourse): FoldRi
 		const start = mitre(frame.start, offset(wall), offset(last));
 		const end = mitre(frame.end, offset(wall), offset(next));
 		const right = frame.width - end.back;
+		const room: CornerRoom = {
+			left: start.back,
+			right,
+			leftSlope: cornerSlope(frame.start, last.frame.party),
+			rightSlope: cornerSlope(frame.end, next.frame.party)
+		};
 		return stations.map((station, j) => {
 			if (j === 0) return wallPoint(frame, start.back, course.y, start.depth);
 			if (j === stations.length - 1) return wallPoint(frame, right, course.y, end.depth);
-			const detail = frame.party ? 0 : (course.relief?.(station, wall) ?? 0);
-			const rise = frame.party ? 0 : (course.rise?.(station) ?? 0);
 			const u = start.back + (station.u / frame.width) * (right - start.back);
-			return wallPoint(frame, u, course.y + rise, offset(wall) + detail);
+			if (frame.party) return wallPoint(frame, u, course.y, offset(wall));
+			return creased(wall, station, course, { u, inset: offset(wall) }, room);
 		});
 	});
+}
+
+/** Ends of a course, and the stations per meter of depth that each corner takes from it. */
+interface CornerRoom {
+	readonly left: number;
+	readonly right: number;
+	readonly leftSlope: number;
+	readonly rightSlope: number;
+}
+
+/** Applies the relief, rise and lean of a course to one station between two corners. */
+function creased(
+	wall: FoldWall,
+	station: FoldStation,
+	{ y, relief, rise, shear }: FoldCourse,
+	plumb: { readonly u: number; readonly inset: number },
+	{ left, right, leftSlope, rightSlope }: CornerRoom
+): SurfacePoint {
+	const fold = relief?.(station, wall) ?? 0;
+	const depth = plumb.inset + fold;
+	const height = y + (rise?.(station) ?? 0);
+	const lean = shear?.(station, wall) ?? 0;
+	if (!lean) return wallPoint(wall.frame, plumb.u, height, depth);
+	const first = Math.min(plumb.u, left + CORNER_MARGIN + Math.max(0, fold) * leftSlope);
+	const last = Math.max(plumb.u, right - CORNER_MARGIN - Math.max(0, fold) * rightSlope);
+	const u = Math.max(first, Math.min(last, plumb.u + lean));
+	return wallPoint(wall.frame, u, height, depth);
 }
 
 type Apertures = 'windows' | 'arcade' | 'distant' | undefined;
@@ -96,23 +128,19 @@ function wallBand(
 	apertures: Apertures
 ): number {
 	let openings = 0;
+	const seated = apertures === 'windows' || apertures === 'arcade';
 	for (let i = 0; i < wall.stations.length - 1; i++) {
 		const station = wall.stations[i];
-		if (station.opening && (apertures === 'windows' || apertures === 'arcade')) {
-			foldPane(
-				site,
-				wall,
-				rows.map((row) => [row[i], row[i + 1]] as const),
-				apertures === 'arcade'
-			);
+		const span = rows.map((row) => [row[i], row[i + 1]] as const);
+		if (seated && station.opening && foldPane(site, wall, span, apertures === 'arcade')) {
 			openings++;
 			continue;
 		}
 		const finish = foldFinish(wall, station, style, apertures === 'distant');
-		for (let j = 1; j < rows.length; j++) {
-			const low = rows[j - 1];
-			const high = rows[j];
-			site.streams.opaque.ruled([low[i], low[i + 1], high[i + 1], high[i]], finish);
+		for (let j = 1; j < span.length; j++) {
+			const [left, right] = span[j - 1];
+			const [upperLeft, upperRight] = span[j];
+			site.streams.opaque.ruled([left, right, upperRight, upperLeft], finish);
 		}
 	}
 	return openings;
@@ -128,71 +156,4 @@ function foldFinish(
 	if (station.arris) return ARRIS;
 	if (distant && station.opening) return { ...WALL, pitch: wall.pitch, key: wall.frame.width };
 	return WALL;
-}
-
-function foldPane(
-	site: FoldSite,
-	wall: FoldWall,
-	span: readonly (readonly [SurfacePoint, SurfacePoint])[],
-	arcade: boolean
-): void {
-	const { frame, glass } = wall;
-	const [lowerLeft, lowerRight] = span[0];
-	const [upperLeft] = span[span.length - 1];
-	const jamb = Math.min(0.06, (lowerRight.u - lowerLeft.u) * 0.13);
-	const sill = Math.min(0.075, (upperLeft.point.y - lowerLeft.point.y) * 0.13);
-	const rect = {
-		left: lowerLeft.u + jamb,
-		right: lowerRight.u - jamb,
-		low: lowerLeft.point.y - frame.origin.y + sill,
-		high: upperLeft.point.y - frame.origin.y - sill
-	};
-	const { origin, normal } = frame;
-	const inset = ({ point }: SurfacePoint) =>
-		(origin.x - point.x) * normal.x + (origin.z - point.z) * normal.z;
-	const recess = span.reduce((max, [left, right]) => Math.max(max, inset(left), inset(right)), 0);
-	const depth = recess + Math.min(0.28, frame.clearance * 0.065);
-	const occlusion = cavity((rect.right - rect.left) * 0.4, depth);
-	const rim = arcade
-		? archSeat(frame, rect, depth, occlusion)
-		: rectangle(frame, rect, depth, occlusion);
-	paneReturns(site.streams.opaque, span, rim);
-	if (arcade) patch(site.streams.glass, rim, [], frame.normal, glass);
-	else glaze({ frame, streams: site.streams, plan: site, lod: 1, glass }, rect, depth, occlusion);
-}
-
-function paneReturns(
-	opaque: BrutalistWriter,
-	span: readonly (readonly [SurfacePoint, SurfacePoint])[],
-	rim: readonly SurfacePoint[]
-): void {
-	const [lowerLeft, lowerRight] = span[0];
-	const [upperLeft, upperRight] = span[span.length - 1];
-	const seatLeft = rim[rim.length - 1];
-	opaque.strip([lowerLeft, lowerRight, rim[1], rim[0]], WALL);
-	if (rim.length === 4) opaque.strip([upperRight, upperLeft, seatLeft, rim[2]], WALL);
-	else {
-		opaque.strip([upperRight, upperLeft, rim[4], rim[3]], WALL);
-		opaque.strip([upperRight, rim[3], rim[2]], WALL);
-		opaque.strip([upperLeft, seatLeft, rim[4]], WALL);
-	}
-	jambReturn(
-		opaque,
-		span.map(([, right]) => right),
-		rim[1],
-		rim[2]
-	);
-	jambReturn(opaque, span.map(([left]) => left).reverse(), seatLeft, rim[0]);
-}
-
-function jambReturn(
-	writer: BrutalistWriter,
-	edge: readonly SurfacePoint[],
-	start: SurfacePoint,
-	end: SurfacePoint
-): void {
-	const pivot = Math.floor((edge.length - 1) / 2);
-	for (let i = 0; i < edge.length - 1; i++)
-		writer.strip([edge[i], edge[i + 1], i < pivot ? start : end], WALL);
-	writer.strip([edge[pivot], end, start], WALL);
 }

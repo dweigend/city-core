@@ -122,7 +122,7 @@ pre { margin: 0; white-space: pre-wrap; }
 <h2>Candidates</h2>
 <p>Status: 🔴 not created · 🟡 file exists, not checked · 🟢 file exists, type check passed</p>
 <p>Order: basics (random, noise, geometry) → structure (grid, graph) → ground (terrain, water) → growth and shape → GPU (deform, surface).</p>
-<p>103 functions: Random (3) · Noise (2) · Geometry (19) · Grid (11) · Graph (17) · Terrain (6) · Water (16) · Growth (19) · Shape (8) · Surface (CPU) (1) · Surface (fragment) (1)</p>
+<p>117 functions: Random (3) · Noise (2) · Geometry (23) · Grid (13) · Graph (23) · Terrain (6) · Water (16) · Growth (20) · Shape (8) · Surface (CPU) (2) · Surface (fragment) (1)</p>
 <table>
 <thead>
 <tr>
@@ -551,6 +551,51 @@ pre { margin: 0; white-space: pre-wrap; }
 <td>—</td>
 <td>Greedy equal-spacing placement when ground has no forbidden zones or varying footing cost.</td>
 </tr>
+<tr>
+<td>🟢</td>
+<td>T5</td>
+<td>geometry-fold-miura-ori.ts</td>
+<td>foldMiuraOri</td>
+<td>cpu</td>
+<td>Places the vertices of a partly folded Miura-ori sheet from the outer dimensions of its unit cell.</td>
+<td>Takes column step, row step, depth and shear in meters, so every finite input is a valid folded state. Returns packed XYZ vertices row by row for the given facet counts. All facets are flat parallelograms.</td>
+<td>Fold a concrete wall or roof into zigzag bays whose panels stay planar.</td>
+<td>Do not use it for curved or cylindrical sheets, sheets with thickness, or collision checks between folds.</td>
+<td><pre>vertices = foldMiuraOri(columns: 8, rows: 6, halfPitch: 1.8, rise: 1.5, depth: 0.9, shear: 0.6)</pre></td>
+<td><a href="https://doi.org/10.1073/pnas.1217998110">Schenk and Guest</a><br>Unit cell geometry, equations 1–4 · Mathematical notation</td>
+<td>Schenk and Guest 2013 &quot;Geometry of Miura-folded metamaterials&quot;, PNAS 110(9), 3276–3281</td>
+<td>Yoshimura rings of an inscribed polygon for drums</td>
+</tr>
+<tr>
+<td>🟢</td>
+<td>T5</td>
+<td>geometry-power-cell.ts</td>
+<td>powerCell</td>
+<td>cpu</td>
+<td>Clips a rectangle to the power cell of one weighted site.</td>
+<td>Weights are squared radii in square meters and may be negative. Returns a convex counter-clockwise XY polygon, or an empty array when other sites dominate. Cost grows linearly with the site count per cell.</td>
+<td>Cut a facade into foam-like cells whose sizes follow site weights.</td>
+<td>Do not call it for every site of a large wall without first limiting the sites to near neighbors. Do not use it for multiplicatively weighted cells with curved borders.</td>
+<td><pre>cell = powerCell(sites, squaredRadii, siteIndex, wallRectangle)</pre></td>
+<td><a href="https://doi.org/10.1137/0216006">Aurenhammer</a><br>Definition of power, chordale and cell · Mathematical notation</td>
+<td>Aurenhammer 1987 &quot;Power Diagrams: Properties, Algorithms and Applications&quot;, SIAM J. Comput. 16(1), 78–96</td>
+<td>geometry-clip-polyhedron.ts for 3D cells; geometry-voronoi-cell.ts for equal weights</td>
+</tr>
+<tr>
+<td>🟢</td>
+<td>T5</td>
+<td>geometry-sun-direction.ts</td>
+<td>sunDirection</td>
+<td>cpu</td>
+<td>Computes the unit vector toward the sun from latitude, day of the year and apparent solar time.</td>
+<td>Takes latitude in radians, day 1 for January 1 and an hour with 12 at solar noon. X points east, Y up and Z south. The source states a declination error below 0.0006 radians.</td>
+<td>Angle fins and overhangs against summer sun or place a plausible key light.</td>
+<td>Do not pass clock time without correcting for longitude and the equation of time. Do not use it for solar energy yields or astronomy.</td>
+<td><pre>east, up, south = sunDirection(latitude, day: 172, hour: 15)</pre></td>
+<td><a href="https://www.mail-archive.com/sundial@uni-koeln.de/msg01050.html">Spencer (reprint of the paper)</a><br>Declination series · Mathematical notation</td>
+<td>Spencer 1971 &quot;Fourier series representation of the position of the sun&quot;, Search 2(5), 172</td>
+<td>three/addons/objects/Sky.js for sky shading once the direction is known</td>
+</tr>
 <tr><th colspan="13">Grid</th></tr>
 <tr>
 <td>🔴</td>
@@ -643,13 +688,13 @@ pre { margin: 0; white-space: pre-wrap; }
 <td>Sylves RelaxModifier for seam-aware chunks. Oskar Stålberg&#x27;s EPC 2021 Townscaper talk.</td>
 </tr>
 <tr>
-<td>🔴</td>
+<td>🟢</td>
 <td>T5</td>
 <td>grid-trace-contour-rings.ts</td>
 <td>traceContourRings</td>
 <td>cpu</td>
-<td>Runs marching squares over a scalar raster and stitches threshold crossings into rings.</td>
-<td>Accepts a raster and one contour level. The source uses a fixed case table for saddles, closes boundary rings, and offers a separate linear interpolation pass.</td>
+<td>Runs marching squares over a scalar raster and links threshold crossings into closed rings.</td>
+<td>Accepts a raster and one contour level. A fixed case table resolves saddles, rings close along the raster border, and linear interpolation can be turned off. Returns packed XY points in cells and ring offsets. Filled rings and holes have opposite winding.</td>
 <td>Use successive elevation contours as guides for terrace rows and contour-following paths.</td>
 <td>Avoid treating ring spacing as uniform in world space or interpolating across a cliff with coarse height samples.</td>
 <td><pre>rings ← traceContourRings(heights, width, height, terraceElevation)</pre></td>
@@ -716,6 +761,36 @@ pre { margin: 0; white-space: pre-wrap; }
 <td><a href="https://github.com/mxgmn/WaveFunctionCollapse/blob/master/Model.cs#L143">WaveFunctionCollapse by Maxim Gumin</a><br>Model.cs / Propagate · C# · MIT</td>
 <td>Merrell 2007 &quot;Example-Based Model Synthesis&quot;</td>
 <td>kchapelier/wavefunctioncollapse Model.propagate and Merrell&#x27;s model synthesis constraint update.</td>
+</tr>
+<tr>
+<td>🟢</td>
+<td>T5</td>
+<td>grid-dual-multigrid.ts</td>
+<td>dualMultigrid</td>
+<td>cpu</td>
+<td>Tiles a rectangle with the rhombs dual to a multigrid of four or five line families.</td>
+<td>Five directions give Penrose rhombs, four give the Ammann–Beenker tiling of squares and 45° rhombs. Returns corners, one integer address per direction and the two directions of each rhomb. Address plus directions is a stable key. Phases select the pattern.</td>
+<td>Lay out aperiodic facade panels or plaza paving that stays the same when the rectangle grows.</td>
+<td>Do not use the address alone as a key, because neighboring rhombs can share it. Do not expect rhombs to be clipped at the rectangle.</td>
+<td><pre>corners, address, families = dualMultigrid(wallRectangle, directions: 5, edge: 1.5, phases)</pre></td>
+<td><a href="https://doi.org/10.1016/1385-7258(81)90016-0">de Bruijn</a><br>Equations 4.1–4.5 and 5.1 · Mathematical notation</td>
+<td>de Bruijn 1981 &quot;Algebraic theory of Penrose&#x27;s non-periodic tilings of the plane. I, II&quot;, Indagationes Mathematicae 43(1), 39–66; Beenker 1982, EUT Report 82-WSK-04, for four directions</td>
+<td>Penrose rhomb substitution; grid-spectre-monotile.ts for a single tile shape</td>
+</tr>
+<tr>
+<td>🔴</td>
+<td>T5</td>
+<td>grid-spectre-monotile.ts</td>
+<td>spectreMonotile</td>
+<td>cpu</td>
+<td>Tiles a region with one aperiodic tile shape, the Spectre, by repeated substitution.</td>
+<td>Each substitution level replaces clusters by larger clusters. The tile never needs a mirrored copy, and the tiling never repeats by translation. Edges may be bent as long as both sides match.</td>
+<td>Cover a facade or plaza with a single precast panel shape that never forms a regular grid.</td>
+<td>Do not use it where panels must align with floors and bays or where rows need straight joints.</td>
+<td><pre>tiles = spectreMonotile(wallRectangle, edge: 1.2, levels: 4)</pre></td>
+<td><a href="https://cs.uwaterloo.ca/~csk/spectre/">Craig S. Kaplan, Spectre application</a><br>spectre.js · JavaScript · BSD-3-Clause</td>
+<td>Smith, Myers, Kaplan and Goodman-Strauss 2024 &quot;A chiral aperiodic monotile&quot;, Combinatorial Theory 4(2), doi:10.5070/C64264241</td>
+<td>grid-dual-multigrid.ts for aperiodic tilings with two rhombs</td>
 </tr>
 <tr><th colspan="13">Graph</th></tr>
 <tr>
@@ -1681,6 +1756,21 @@ pre { margin: 0; white-space: pre-wrap; }
 <td>Vanegas et al. 2012 &quot;Procedural Generation of Parcels in Urban Modeling&quot;</td>
 <td>For nearly rectangular blocks, the paper notes that the OBB method can produce similar lots.</td>
 </tr>
+<tr>
+<td>🟢</td>
+<td>T5</td>
+<td>growth-step-gray-scott.ts</td>
+<td>stepGrayScott</td>
+<td>cpu</td>
+<td>Advances the Gray–Scott reaction–diffusion model by one forward Euler step on a weighted stencil.</td>
+<td>Works on interleaved U and V concentrations. The caller supplies neighbor indices and weights, so diffusion can follow a direction field and borders can wrap or close. Returns a new array.</td>
+<td>Grow spot, worm and sponge patterns for perforated walls or ground cover masks.</td>
+<td>Do not use it with a time step that breaks the stability bound in the file header, or per frame on large grids on the CPU.</td>
+<td><pre>state = repeat(stepGrayScott(state, stencil, feed: 0.04, kill: 0.06), 6000 times)</pre></td>
+<td><a href="https://arxiv.org/abs/patt-sol/9304003">Pearson</a><br>Equation 2 with forward Euler · Mathematical notation</td>
+<td>Pearson 1993 &quot;Complex Patterns in a Simple System&quot;, Science 261, 189–192</td>
+<td>Turk 1991 reaction–diffusion textures; a compute shader version for live grids</td>
+</tr>
 <tr><th colspan="13">Shape</th></tr>
 <tr>
 <td>🔴</td>
@@ -1817,6 +1907,21 @@ pre { margin: 0; white-space: pre-wrap; }
 <td><a href="https://doi.org/10.1016/S0009-2614(00)01418-4">Gandy, Bardhan, Mackay and Klinowski</a><br>First P harmonic · Mathematical notation</td>
 <td>Gandy et al. 2001, Chemical Physics Letters 336, 187–195</td>
 <td>Higher P harmonics in the same paper for improved minimal-surface approximation</td>
+</tr>
+<tr>
+<td>🟢</td>
+<td>T5</td>
+<td>surface-residue-diffuser.ts</td>
+<td>residueDiffuser</td>
+<td>cpu</td>
+<td>Computes one period of Schroeder diffuser well depths from quadratic residues or a primitive root.</td>
+<td>Takes an odd prime. Quadratic residues give one well per residue and an even spectrum. A primitive root gives one well less and a weak specular direction. Depths are fractions of half the design wavelength.</td>
+<td>Set the depths of vertical fins and wells on a concert hall wall.</td>
+<td>Do not normalize by the prime when the deepest well must reach full depth; divide by the largest value instead. Do not use it as a random pattern, because it repeats every period.</td>
+<td><pre>depths = maximumDepth * residueDiffuser(prime: 11, family: quadratic)</pre></td>
+<td><a href="https://doi.org/10.1121/1.382601">Schroeder</a><br>Quadratic residues and primitive roots · Mathematical notation</td>
+<td>Schroeder 1979 &quot;Binaural dissimilarity and optimum ceilings for concert halls: More lateral sound diffusion&quot;, JASA 65, 958–963; Schroeder 1980 &quot;Toward better acoustics for concert halls&quot;, Physics Today 33(10), 24–30</td>
+<td>Maximum-length sequences (Schroeder 1975) for wells of equal depth</td>
 </tr>
 <tr><th colspan="13">Surface (fragment)</th></tr>
 <tr>

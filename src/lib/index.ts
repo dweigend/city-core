@@ -35,6 +35,7 @@ export { CityNode } from './sim/city-node.ts';
 export type { CitySceneJSON, CitySceneOptions } from './sim/city-scene.ts';
 export { CityScene } from './sim/city-scene.ts';
 export * from './sim/envelope/index.ts';
+export type { BrutalistPattern } from './sim/grammars/brutalist/index.ts';
 export {
 	type BrutalistFinish,
 	type BrutalistGlass,

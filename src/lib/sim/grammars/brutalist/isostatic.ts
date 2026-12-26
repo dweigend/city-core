@@ -6,6 +6,9 @@ import { type FoldBounds, foldBounds, type WallFrame } from './brutalist-frame.t
 import { PLINTH, WALL } from './brutalist-patch.ts';
 import { wallFrames } from './brutalist-ring.ts';
 import type { BrutalistTier, TierDesign } from './brutalist-tier.ts';
+import { apertureCost } from './core/aperture-budget.ts';
+import { type AperturePane, aperturePane, writeAperturePanel } from './core/aperture-panel.ts';
+import { clipAxis, planarHoles } from './core/planar-holes.ts';
 import { type DrumFrame, facetPoint } from './drum-shell.ts';
 import { closeCurtain, finishFold, foldSite } from './fold-roof.ts';
 import { type FoldWall, foldBand, foldRing } from './fold-wall.ts';
@@ -16,8 +19,6 @@ import {
 	stressRibbons,
 	stressSpan
 } from './isostatic-field.ts';
-import { clipStressPolygon, stressOpenings } from './isostatic-openings.ts';
-import { type StressPane, stressPane, writeStressPanel } from './isostatic-panel.ts';
 import { glazingStyle } from './monolith-reveal.ts';
 
 type Options = { readonly detail: FacadeLod; readonly stride: number };
@@ -25,7 +26,7 @@ type Panel = {
 	readonly left: number;
 	readonly right: number;
 	readonly offset: number;
-	readonly panes: readonly StressPane[];
+	readonly panes: readonly AperturePane[];
 };
 type Chart = FoldWall & { readonly panels: readonly Panel[]; readonly depth: number };
 const SETTINGS = [
@@ -71,7 +72,7 @@ export function buildIsostatic(
 		for (const [j, panel] of chart.panels.entries()) {
 			const outer = [foot[i][j], foot[i][j + 1], top[i][j + 1], top[i][j]];
 			const project = facetPoint(chart.frame, panel.left, panel.right, panel.offset);
-			writeStressPanel(site.streams, outer, panel.panes, project, chart, lod === 2);
+			writeAperturePanel(site.streams, outer, panel.panes, project, chart, lod === 2);
 		}
 	}
 	closeCurtain(site, bounds, ground, top, design, drum);
@@ -90,32 +91,20 @@ function fitCharts(
 ): { charts: Chart[]; vertices: number } {
 	const [verticesLimit, triangleCap] = design.limits;
 	const vertexCap = lod === 1 ? verticesLimit * MID_VERTEX_SHARE : verticesLimit;
-	const cost = (charts: Chart[]) => {
+	const measured = (charts: Chart[]) => {
 		const panels = charts.flatMap((chart) => chart.panels);
 		const panes = panels.flatMap((panel) => panel.panes);
-		const edges = panes.reduce((sum, pane) => sum + pane.rim.length, 0);
-		const cuts = panes.reduce(
-			(sum, { cuts }) => cuts.reduce((count, edge) => count + edge.length, sum),
-			0
-		);
-		const bevel = panes.reduce((sum, pane) => sum + (pane.bevel ? pane.rim.length : 0), 0);
-		const tiles = panes.flatMap((pane) => pane.tiles);
-		const tileVertices = tiles.reduce((sum, tile) => sum + tile.ring.length, 0);
-		// Allow extra panel stations when Earcut skips a collinear point.
-		const panelVertices = lod === 1 ? edges + 2 * panes.length : 2 * edges;
-		const vertices =
-			116 + 38 * panels.length + panelVertices + 4 * (edges + bevel) + cuts + tileVertices;
-		const revealTriangles = lod === 1 ? 2 * (edges + panes.length) : 6 * edges + 4 * bevel;
-		const triangles =
-			100 + 23 * panels.length + edges + revealTriangles + cuts + tileVertices - 2 * tiles.length;
+		const cost = apertureCost(panes, lod === 1);
+		const vertices = 116 + 38 * panels.length + cost.vertices;
+		const triangles = 100 + 23 * panels.length + cost.triangles;
 		return { charts, vertices, triangles };
 	};
 	const trials = lod === 2 && (frames.length > 4 || frames[0].circle) ? [] : SETTINGS[lod];
 	for (const [detail, stride] of trials) {
-		const fitted = cost(planCharts(frames, bounds, design, curb, { detail, stride }, seed));
+		const fitted = measured(planCharts(frames, bounds, design, curb, { detail, stride }, seed));
 		if (fitted.vertices <= vertexCap && fitted.triangles <= triangleCap) return fitted;
 	}
-	return cost(planCharts(frames, bounds, design, curb, { detail: 2, stride: Infinity }, seed));
+	return measured(planCharts(frames, bounds, design, curb, { detail: 2, stride: Infinity }, seed));
 }
 
 function planCharts(
@@ -167,7 +156,7 @@ function chart(
 		const paired = radius ? panels[i - sectors / 2] : undefined;
 		const holes =
 			paired || frame.party ? [] : apertures(field, design, ribbons, curb, left, right, options);
-		const panes = paired?.panes ?? holes.map((ring) => stressPane(ring, grid));
+		const panes = paired?.panes ?? holes.map((ring) => aperturePane(ring, grid));
 		panels.push({ left, right, panes, offset: paired ? half : 0 });
 	}
 	return { frame, stations, pitch, panels, depth };
@@ -184,14 +173,14 @@ function apertures(
 ): Vector2[][] {
 	const edge = Math.min(0.06, (right - left) * 0.055);
 	const clip = (ring: readonly Vector2[]) =>
-		clipStressPolygon(clipStressPolygon(ring, 'x', left + edge, 1), 'x', right - edge, -1);
+		clipAxis(clipAxis(ring, 'x', left + edge, 1), 'x', right - edge, -1);
 	const view = clip(stressSpan(field));
 	const holes =
 		stride === Infinity
-			? stressOpenings(view, ribbons)
+			? planarHoles(view, ribbons)
 					.sort((a, b) => b.length - a.length)
 					.slice(0, 1)
-			: stressOpenings(view, ribbons);
+			: planarHoles(view, ribbons);
 	if (design.base === 'battered' || design.base === 'flush') return holes;
 	const arch = clip(arcade(field, curb, design.base === 'piers', detail));
 	if (arch.length >= 3) holes.push(arch);

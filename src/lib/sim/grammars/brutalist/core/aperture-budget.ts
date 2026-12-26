@@ -1,0 +1,104 @@
+/** Estimates the mesh share of planned apertures and fits their glazing detail to a budget. */
+
+import type { Vector2 } from 'three/src/math/Vector2.js';
+import type { FacadeLod } from '../../facade/facade-types.ts';
+import type { FoldBounds } from '../brutalist-frame.ts';
+import type { MeshLimits } from '../brutalist-writer.ts';
+import { type AperturePane, aperturePane } from './aperture-panel.ts';
+import { signedArea } from './convex-cell.ts';
+
+/** Glazing detail, storeys per slab cut and the hole cap, from the richest fit down, per LOD. */
+const FITS = [
+	[
+		[0, 1, Infinity],
+		[0, 2, Infinity],
+		[1, 1, Infinity],
+		[1, 2, 400]
+	],
+	[
+		[1, 2, Infinity],
+		[1, 4, Infinity],
+		[1, 6, 300],
+		[1, 6, 150]
+	],
+	[64, 52, 42, 32, 22, 12, 6, 0].map((cap) => [2, 1, cap] as const)
+] as const;
+/** Vertices and triangles reserved for each glazed ground bay per LOD. */
+const GROUND_BAY = [150, 80, 0] as const;
+const GOLDEN = (Math.sqrt(5) - 1) / 2;
+
+/** Holes of one planar panel with their common seat depth in meters. */
+export interface ApertureField {
+	readonly holes: readonly Vector2[][];
+	readonly depth: number;
+	/** Whether a hole ends in a concrete back instead of glass. */
+	readonly blind: (hole: readonly Vector2[]) => boolean;
+}
+
+/** Panes planned for the holes that fit the budget. */
+export interface FittedField extends ApertureField {
+	readonly panes: readonly AperturePane[];
+}
+
+/** Vertex and triangle estimate of all panes, their reveals and the front face around them. */
+export function apertureCost(
+	panes: readonly AperturePane[],
+	reduced: boolean
+): { vertices: number; triangles: number } {
+	const edges = panes.reduce((sum, { rim }) => sum + rim.length, 0);
+	const bevel = panes.reduce((sum, { rim, bevel }) => sum + (bevel ? rim.length : 0), 0);
+	const cuts = panes.flatMap((pane) => pane.cuts).reduce((sum, edge) => sum + edge.length, 0);
+	const tiles = panes.flatMap((pane) => pane.tiles);
+	const tileVertices = tiles.reduce((sum, { ring }) => sum + ring.length, 0);
+	// Allow extra panel stations when Earcut skips a collinear point.
+	const front = reduced ? edges + 2 * panes.length : 2 * edges;
+	const reveals = reduced ? 2 * (edges + panes.length) : 6 * edges + 4 * bevel;
+	return {
+		vertices: front + 4 * (edges + bevel) + cuts + tileVertices,
+		triangles: edges + reveals + cuts + tileVertices - 2 * tiles.length
+	};
+}
+
+/** Plans panes at the richest glazing that fits, dropping the smallest holes before any module changes. */
+export function fitApertures<Field extends ApertureField>(
+	fields: readonly Field[],
+	{ floor, datum }: FoldBounds,
+	shell: { readonly facets: number; readonly bays: number },
+	[vertexCap, triangleCap]: MeshLimits,
+	lod: FacadeLod
+): { plans: (Field & FittedField)[]; vertices: number } {
+	const ground = shell.bays * GROUND_BAY[lod];
+	let fitted: { plans: (Field & FittedField)[]; vertices: number } = { plans: [], vertices: 0 };
+	for (const [detail, stride, cap] of FITS[lod]) {
+		const plans = largestHoles(fields, cap).map((field) => {
+			const grid = { depth: field.depth, detail, floor, datum, stride };
+			const panes = field.holes.map((hole) =>
+				aperturePane(hole, { ...grid, blind: field.blind(hole) })
+			);
+			return { ...field, panes };
+		});
+		const panes = plans.flatMap((plan) => plan.panes);
+		const cost = apertureCost(panes, lod > 0);
+		const vertices = 200 + 38 * shell.facets + ground + cost.vertices;
+		const triangles = 180 + 23 * shell.facets + ground + cost.triangles;
+		fitted = { plans, vertices };
+		if (vertices <= vertexCap && triangles <= triangleCap) break;
+	}
+	return fitted;
+}
+
+/** Keeps the largest holes of each field in proportion; equal ones thin out evenly over the wall. */
+function largestHoles<Field extends ApertureField>(fields: readonly Field[], cap: number): Field[] {
+	const total = fields.reduce((sum, { holes }) => sum + holes.length, 0);
+	if (total <= cap) return fields.slice();
+	return fields.map((field) => {
+		const ranked = field.holes.map((hole, i) => ({
+			hole,
+			size: Math.round(signedArea(hole) * 100),
+			tie: (i * GOLDEN) % 1
+		}));
+		ranked.sort((a, b) => b.size - a.size || a.tie - b.tie);
+		const share = Math.floor((cap * ranked.length) / total);
+		return { ...field, holes: ranked.slice(0, share).map(({ hole }) => hole) };
+	});
+}

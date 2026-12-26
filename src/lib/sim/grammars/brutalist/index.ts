@@ -5,6 +5,7 @@ export type {
 	BrutalistFinish,
 	BrutalistGlass,
 	BrutalistParams,
+	BrutalistPattern,
 	BrutalistSystem
 } from './brutalist-params.ts';
 export type { BrutalistPresetName } from './brutalist-presets.ts';

@@ -24,6 +24,8 @@ export const STRAIGHT: Turn = Object.freeze({ sin: 0, cos: 1 });
 const EPSILON = 1e-8;
 /** Longest mitre as a multiple of the course inset; sharper corners are blunted on both walls. */
 const MITRE_LIMIT = 4;
+/** Concrete left between the voids of two walls at their shared corner, in meters. */
+const CORNER_WEB = 0.12;
 /** Reveals keep clear of the neighboring wall within this pier of an acute corner. */
 const ACUTE = { cos: -0.17, pier: 1.8, share: 0.22, factor: 2.5 } as const;
 
@@ -68,6 +70,33 @@ export function ringClearance(frames: readonly WallFrame[]): number {
 		const spent = shortening(wall.start, before, wall) + shortening(wall.end, wall, after);
 		return Math.min(least, wall.clearance, (2 * wall.width) / Math.max(spent, EPSILON));
 	}, Infinity);
+}
+
+/**
+ * Meters along the wall that a void gives up at this corner per meter of its depth. Voids beyond it
+ * stay on their own side of the bisector, or behind the plane of an adjoining party wall.
+ */
+export function cornerSlope({ sin, cos }: Turn, besideParty: boolean): number {
+	if (sin <= EPSILON) return 0;
+	return besideParty ? Math.max(0, -cos / sin) : sin / (1 + cos);
+}
+
+/**
+ * First and last station of a wall between which voids of `depth` meters neither meet the voids of
+ * the next wall inside the building nor cross a party plane.
+ */
+export function voidSpan(
+	frames: readonly WallFrame[],
+	index: number,
+	depth: number
+): readonly [left: number, right: number] {
+	const frame = frames[index];
+	const before = frames[(index + frames.length - 1) % frames.length];
+	const after = frames[(index + 1) % frames.length];
+	return [
+		depth * cornerSlope(frame.start, before.party) + CORNER_WEB,
+		frame.width - depth * cornerSlope(frame.end, after.party) - CORNER_WEB
+	];
 }
 
 /** Exterior turn from one wall into the next. */
