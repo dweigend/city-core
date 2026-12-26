@@ -42,6 +42,8 @@ const sunAzimuth = {
 	fabric: -52,
 	acoustic: -47,
 	origami: -55,
+	quasicrystal: -44,
+	foam: -36,
 	solar: -28,
 	carved: -58,
 	ziggurat: -42,

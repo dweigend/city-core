@@ -1,15 +1,14 @@
 /** Headless contracts for Brutalist mesh budgets, closed shells, party planes and input replay. */
 
 import { expect, test } from 'bun:test';
-import { CityScene, Envelope, type FacadeMesh, grammars, type Vec2, type VolumeInput } from '#lib';
+import { CityScene, Envelope, grammars, type VolumeInput } from '#lib';
+import { checkVolume, meshHash, tier, variant } from './brutalist-audit.ts';
 
 const { brutalist } = grammars;
 const cylinder = { shape: 'cylinder', radius: 11, height: 23.8, segments: 48 } as const;
 const { ring: circle } = new Envelope({ volume: cylinder }).volume.tiers[0];
 const attached = ['street', 'party', 'side', 'party'] as const;
 const courtyard = ['street', 'court', 'court', 'court', ...attached] as const;
-type Roles = readonly (typeof courtyard)[number][];
-const block = { width: 14, depth: 14, height: 17 };
 const partyVolume = tier('-5,5 5,5 5,-5 -5,-5', 0, 17, attached);
 /** Every volume beyond the single box and drum; party walls lie on the outer footprint. */
 const extended: readonly VolumeInput[] = [
@@ -31,7 +30,6 @@ const extended: readonly VolumeInput[] = [
 	{ shape: 'pyramid', sides: 48, width: 24, depth: 24, height: 24 },
 	{ shape: 'sphere', radius: 11, segments: 48, rings: 24 }
 ];
-const budgets = { 0: [60000, 48000], 1: [20000, 14000], 2: [3200, 1600] } as const;
 
 test('every preset keeps its drum and attached walls within the three mesh budgets', () => {
 	const presets = Object.values(brutalist.presets);
@@ -45,7 +43,7 @@ test('every preset keeps its drum and attached walls within the three mesh budge
 	}
 });
 
-// Fourteen systems on eleven volumes need more than the default limit of 5 s.
+// Sixteen systems on eleven volumes need more than the default limit of 5 s.
 test('extended volumes stay closed, within budget and behind party planes', () => {
 	for (const volume of extended) {
 		for (const system of brutalist.parameters.system.options) {
@@ -123,7 +121,13 @@ test('foreign patterns build the own law of a system and cuts keep their meaning
 		const other = patterns.options.filter((pattern) => hash(system, { pattern }) !== auto);
 		return other.map((pattern) => `${system}/${pattern}`);
 	});
-	expect(own).toEqual(['cobogo/funnel', 'cobogo/capsule', 'acoustic/root']);
+	expect(own).toEqual([
+		'cobogo/funnel',
+		'cobogo/capsule',
+		'acoustic/root',
+		'quasicrystal/octagonal',
+		'foam/a15'
+	]);
 	expect(variant('cobogo', { base: 'battered', cut: 0 }).glass.triangleCount).toBe(0);
 	expect(new Set([1, 2, 3].map((cut) => hash('carved', { cut }))).size).toBe(3);
 });
@@ -137,90 +141,3 @@ test('fractional integer controls and party-wall drums are rejected', () => {
 	const attached = new Envelope({ volume, ...brutalist.resolve('isostatic') });
 	expect(() => brutalist.build(attached)).toThrow(/drum cannot have a party wall/);
 });
-
-/** Builds the preset of a system with a patch, by default on a plain block. */
-function variant(system: string, patch: object, volume: VolumeInput = block): FacadeMesh {
-	const design = { ...brutalist.presets[system as 'cobogo'], ...patch };
-	return brutalist.build(new Envelope({ volume, ...brutalist.resolve(design) }));
-}
-
-function checkVolume(
-	volume: VolumeInput,
-	preset: Partial<typeof brutalist.defaults>,
-	closed = false
-): void {
-	const envelope = new Envelope({ volume, ...brutalist.resolve(preset) });
-	for (const lod of [0, 1, 2] as const) {
-		const mesh = brutalist.build(envelope, { lod });
-		const { vertices, triangles } = mesh.stats;
-		expect(vertices).toBeGreaterThan(0);
-		expect(vertices).toBeLessThanOrEqual(budgets[lod][0]);
-		expect(triangles).toBeLessThanOrEqual(budgets[lod][1]);
-		expect(partyOverhang(envelope, mesh)).toBeLessThanOrEqual(0);
-		if (closed) expect(openEdges(mesh)).toBe(0);
-	}
-}
-
-/** Greatest distance in meters by which any vertex lies outside a party plane. */
-function partyOverhang({ volume }: Envelope, { opaque, glass }: FacadeMesh): number {
-	const overhangs = volume.tiers.flatMap(({ ring, edgeRoles }) =>
-		ring.flatMap((start, i) => {
-			if (edgeRoles?.[i] !== 'party') return [];
-			const end = ring[(i + 1) % ring.length];
-			return [opaque, glass].map(({ positions }) => overhang(positions, start, end));
-		})
-	);
-	return Math.max(...overhangs);
-}
-
-function overhang(positions: Float32Array, [x, z]: Vec2, [endX, endZ]: Vec2): number {
-	let area = Number.NEGATIVE_INFINITY;
-	for (let i = 0; i < positions.length; i += 3) {
-		area = Math.max(area, (positions[i + 2] - z) * (endX - x) - (positions[i] - x) * (endZ - z));
-	}
-	return area / Math.hypot(endX - x, endZ - z);
-}
-
-/** Counts welded edges whose two directions do not cancel, over both streams together. */
-function openEdges({ opaque, glass }: FacadeMesh): number {
-	const weld = welder(0.00002);
-	const balance = new Map<string, number>();
-	for (const { positions, indices } of [opaque, glass]) {
-		const ids = Array.from({ length: positions.length / 3 }, (_, i) =>
-			weld(positions.subarray(i * 3, i * 3 + 3))
-		);
-		for (let i = 0; i < indices.length; i++) {
-			const from = ids[indices[i]];
-			const to = ids[indices[i % 3 === 2 ? i - 2 : i + 1]];
-			const edge = from < to ? `${from}/${to}` : `${to}/${from}`;
-			balance.set(edge, (balance.get(edge) ?? 0) + Math.sign(to - from));
-		}
-	}
-	return [...balance.values()].filter((count) => count !== 0).length;
-}
-
-/** Numbers points by the filled cells, so that all points within a tolerance share one id. */
-function welder(tolerance: number): (point: Float32Array) => number {
-	const cells = new Map<string, number>();
-	const corners = Array.from({ length: 8 }, (_, i) => [i & 1, (i >> 1) & 1, i >> 2]);
-	return (point) => {
-		const keys = corners.map((corner) =>
-			corner.map((side, axis) => Math.floor(point[axis] / tolerance / 4 + side - 0.5)).join()
-		);
-		const id = keys.map((key) => cells.get(key)).find((known) => known !== undefined) ?? cells.size;
-		for (const key of keys) if (!cells.has(key)) cells.set(key, id);
-		return id;
-	};
-}
-
-function meshHash(mesh: FacadeMesh): bigint[] {
-	return [mesh.opaque, mesh.glass].flatMap(({ positions, normals, uvs, matMeta, indices }) =>
-		[positions, normals, uvs, matMeta, indices].map((buffer) => BigInt(Bun.hash(buffer)))
-	);
-}
-
-/** Builds one vertical tier from `x,z` pairs in meters. */
-function tier(outline: string, bottomY: number, topY: number, edgeRoles?: Roles) {
-	const ring = outline.split(' ').map((pair) => pair.split(',').map(Number) as [number, number]);
-	return { ring, bottomY, topY, ...(edgeRoles && { edgeRoles }) };
-}

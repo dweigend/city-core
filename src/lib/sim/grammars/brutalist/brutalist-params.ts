@@ -12,6 +12,8 @@ export const BRUTALIST_SYSTEMS = Object.freeze([
 	'fabric',
 	'acoustic',
 	'origami',
+	'quasicrystal',
+	'foam',
 	'solar',
 	'carved',
 	'ziggurat',
@@ -19,7 +21,14 @@ export const BRUTALIST_SYSTEMS = Object.freeze([
 ] as const);
 
 /** Aperture patterns, in menu order; `auto` is the system's own law. */
-export const BRUTALIST_PATTERNS = Object.freeze(['auto', 'root', 'funnel', 'capsule'] as const);
+export const BRUTALIST_PATTERNS = Object.freeze([
+	'auto',
+	'root',
+	'funnel',
+	'capsule',
+	'octagonal',
+	'a15'
+] as const);
 
 /** Governing architectural system. */
 export type BrutalistSystem = (typeof BRUTALIST_SYSTEMS)[number];
@@ -76,3 +85,24 @@ export interface BrutalistParams {
 	/** Glazing optics. */
 	readonly glass: BrutalistGlass;
 }
+
+/** The Monolith reference plate, which completes every other plate and every partial design. */
+export const MONOLITH = {
+	system: 'monolith',
+	bay: 3.6,
+	order: 1,
+	depth: 1.85,
+	solid: 0.72,
+	gradient: 0.3,
+	base: 'battered',
+	crown: 1.2,
+	cores: 1,
+	cut: 1,
+	latitude: 52,
+	azimuth: 0,
+	pattern: 'auto',
+	finish: 'smooth',
+	tone: 0.35,
+	glow: 0.1,
+	glass: 'opaque'
+} as const satisfies BrutalistParams;

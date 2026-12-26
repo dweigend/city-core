@@ -3,7 +3,7 @@
 import type { Vector2 } from 'three/src/math/Vector2.js';
 import { hashSeed } from '../../../seeded-random.ts';
 import type { FacadeLod, FacadeMesh } from '../../facade/facade-types.ts';
-import { type FoldBounds, foldBounds, type WallFrame } from '../brutalist-frame.ts';
+import { type ChartRect, type FoldBounds, foldBounds, type WallFrame } from '../brutalist-frame.ts';
 import { voidSpan, wallFrames } from '../brutalist-ring.ts';
 import type { BrutalistTier, TierDesign } from '../brutalist-tier.ts';
 import { type DrumFrame, facetPoint } from '../drum-shell.ts';
@@ -142,7 +142,8 @@ function wallFacets(
 	});
 }
 
-function clippedHole(ring: readonly Vector2[], field: PatternChart): Vector2[] | undefined {
+/** Part of a convex aperture inside a field, unless it is too small to cast. */
+export function clippedHole(ring: readonly Vector2[], field: ChartRect): Vector2[] | undefined {
 	const { left, right, low, high } = field;
 	const sides = clipAxis(clipAxis(ring, 'x', left, 1), 'x', right, -1);
 	return castableHole(clipAxis(clipAxis(sides, 'y', low, 1), 'y', high, -1));

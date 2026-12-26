@@ -1,6 +1,6 @@
 # Brutalist
 
-`grammars.brutalist` builds fourteen cast-concrete designs on any Envelope volume, from boxes and angled courts to setback towers, drums, pyramids and spheres. Geometry is derived headlessly from an Envelope's authored volume, floor height, design and seed. The same grammar works on a single Envelope and on prototypes in an EnvelopeSet.
+`grammars.brutalist` builds sixteen cast-concrete designs on any Envelope volume, from boxes and angled courts to setback towers, drums, pyramids and spheres. Geometry is derived headlessly from an Envelope's authored volume, floor height, design and seed. The same grammar works on a single Envelope and on prototypes in an EnvelopeSet.
 
 ## Usage
 
@@ -32,24 +32,26 @@ if (library instanceof Envelope) {
 
 ## Systems and presets
 
-The fourteen reference presets select their namesake system and store a full design. All preset keys can be passed directly to `resolve()`.
+The sixteen reference presets select their namesake system and store a full design. All preset keys can be passed directly to `resolve()`.
 
-| Preset       | System                                                               | Built-in design                                      |
-| ------------ | -------------------------------------------------------------------- | ---------------------------------------------------- |
-| `monolith`   | Carved walls with deep chamfered apertures and a corner cut          | Battered plinth, smooth concrete, one roof core      |
-| `pleat`      | Vertical concrete ridges with curved valleys and a folded crown      | Arcade base, hammered concrete, six-storey order     |
-| `hypar`      | Mirrored doubly ruled panels, leaning supports and a zigzag parapet  | Piers, board-marked concrete, wide bays              |
-| `continua`   | A nodal-field concrete curtain with recessed floor glazing           | Piers, cool smooth concrete, two-storey order        |
-| `overhang`   | Cantilevered courses with recessed terrace ribbons and cast coffers  | Piers, board-marked concrete, one-storey order       |
-| `isostatic`  | Two principal stress-line families form a perforated concrete shell  | Arcade base, board-marked concrete, two-storey order |
-| `cobogo`     | One cassette repeated two by two per bay and storey as a deep screen | Piers, smooth concrete, one-storey order             |
-| `fabric`     | Hydrostatic formwork pillows between tied storey windows             | Piers, woven formwork finish, one-storey order       |
-| `acoustic`   | Vertical wells whose depths follow a Schroeder diffuser sequence     | Piers, board-marked concrete, two-storey order       |
-| `origami`    | Upright Miura-ori with creases that zigzag at half storeys           | Piers, smooth concrete, one-storey order             |
-| `solar`      | Fins and hoods sized by the summer noon, terraces by the winter noon | Piers, smooth concrete, 1.4 m hoods at 52° north     |
-| `carved`     | Solid body with disjoint oblique voids at corners and roof edges     | Battered plinth, board marks, two voids              |
-| `ziggurat`   | Bay trays that step back or widen by a parallel ring rewrite         | Piers, exposed aggregate, 4.8 m bays                 |
-| `metabolist` | Capsules and loggias plugged into a flush bearing frame              | Piers, smooth concrete, two roof cores               |
+| Preset         | System                                                               | Built-in design                                      |
+| -------------- | -------------------------------------------------------------------- | ---------------------------------------------------- |
+| `monolith`     | Carved walls with deep chamfered apertures and a corner cut          | Battered plinth, smooth concrete, one roof core      |
+| `pleat`        | Vertical concrete ridges with curved valleys and a folded crown      | Arcade base, hammered concrete, six-storey order     |
+| `hypar`        | Mirrored doubly ruled panels, leaning supports and a zigzag parapet  | Piers, board-marked concrete, wide bays              |
+| `continua`     | A nodal-field concrete curtain with recessed floor glazing           | Piers, cool smooth concrete, two-storey order        |
+| `overhang`     | Cantilevered courses with recessed terrace ribbons and cast coffers  | Piers, board-marked concrete, one-storey order       |
+| `isostatic`    | Two principal stress-line families form a perforated concrete shell  | Arcade base, board-marked concrete, two-storey order |
+| `cobogo`       | One cassette repeated two by two per bay and storey as a deep screen | Piers, smooth concrete, one-storey order             |
+| `fabric`       | Hydrostatic formwork pillows between tied storey windows             | Piers, woven formwork finish, one-storey order       |
+| `acoustic`     | Vertical wells whose depths follow a Schroeder diffuser sequence     | Piers, board-marked concrete, two-storey order       |
+| `origami`      | Upright Miura-ori with creases that zigzag at half storeys           | Piers, smooth concrete, one-storey order             |
+| `quasicrystal` | Aperiodic Penrose or Ammann–Beenker rhombs as a ribbed shell         | Battered plinth, smooth concrete, 3.2 m tile edges   |
+| `foam`         | Cells of a relaxed or crystalline foam between even ribs             | Piers, smooth concrete, 3.6 m cells                  |
+| `solar`        | Fins and hoods sized by the summer noon, terraces by the winter noon | Piers, smooth concrete, 1.4 m hoods at 52° north     |
+| `carved`       | Solid body with disjoint oblique voids at corners and roof edges     | Battered plinth, board marks, two voids              |
+| `ziggurat`     | Bay trays that step back or widen by a parallel ring rewrite         | Piers, exposed aggregate, 4.8 m bays                 |
+| `metabolist`   | Capsules and loggias plugged into a flush bearing frame              | Piers, smooth concrete, two roof cores               |
 
 Three named studies of each of the first six systems vary its proportions, base, finish and glazing:
 
@@ -64,7 +66,7 @@ Three named studies of each of the first six systems vary its proportions, base,
 
 `lerp(a, b, t)` blends two complete designs. It clamps `t` to [0, 1], rounds `order`, `cores` and `cut`, and switches the menu parameters at `t = 0.5`. A non-finite `t` throws `RangeError`. `sample(seed)` returns the same design for the same unsigned 32-bit integer: a blend of two presets of one system with the surface of any preset. Adding or reordering presets changes what a seed returns, so store the sampled design rather than its seed.
 
-On drums, Monolith, Pleat, Hypar and Overhang use their corresponding circumferential relief and glazing profiles. Continua, Isostatic and Cobogo build their curtain, rib and cassette fields on the periodic chart, and Fabric and Acoustic wrap their straight-wall relief around it. Origami buckles a drum into Yoshimura rings: inscribed polygons, alternately turned by half a pitch, whose downward-facing triangles hold the windows. Solar, Carved, Ziggurat and Metabolist have no drum law of their own and build the Monolith profile there. On tapered tiers each system keeps its signature: sparse deep slots (Monolith), continuous vertical ribs (Pleat), alternating ruled bays (Hypar), octagonal openings (Continua), projecting floor trays (Overhang), triangulated bracing (Isostatic and Origami), square cassettes (Cobogo), octagonal pillow mouths (Fabric), narrow slots (Acoustic), wide openings (Solar), upright windows (Carved and Ziggurat) and octagonal portholes (Metabolist).
+On drums, Monolith, Pleat, Hypar and Overhang use their corresponding circumferential relief and glazing profiles. Continua, Isostatic, Cobogo, Quasicrystal and Foam build their curtain, rib and cell fields on the periodic chart, and Fabric and Acoustic wrap their straight-wall relief around it. Origami buckles a drum into Yoshimura rings: inscribed polygons, alternately turned by half a pitch, whose downward-facing triangles hold the windows. Solar, Carved, Ziggurat and Metabolist have no drum law of their own and build the Monolith profile there. On tapered tiers each system keeps its signature: sparse deep slots (Monolith), continuous vertical ribs (Pleat), alternating ruled bays (Hypar), octagonal openings (Continua), projecting floor trays (Overhang), triangulated bracing (Isostatic, Origami and Quasicrystal), square cassettes (Cobogo), octagonal pillow mouths (Fabric), octagonal cells (Foam), narrow slots (Acoustic), wide openings (Solar), upright windows (Carved and Ziggurat) and octagonal portholes (Metabolist).
 
 ### Laws of the newer systems
 
@@ -72,6 +74,9 @@ On drums, Monolith, Pleat, Hypar and Overhang use their corresponding circumfere
 - **Fabric:** the pillow section is `y (H - y)(2H - y)` with its belly at 0.423 H, multiplied by `4x (1 - x)` across. The belly touches the wall plane and the ties lie at `depth`. `order` sets the pillow height, `solid` the width of the window slots.
 - **Acoustic:** well `n` has the depth `depth · s / max(s)` with `s = n² mod p`, or the powers of the smallest primitive root for `pattern: 'root'`. `p` is the largest of 5, 7 and 11 whose wells are at least 0.45 m wide in a regular bay. The deepest wells carry the windows; `gradient` calms the relief toward the crown or the ground.
 - **Origami:** crease rows follow half storeys of the `order`. Odd rows move along the wall by `0.35 · bay / 2 · |gradient|`, and the sign of `gradient` mirrors the lean. Flat valley strips keep the glass plumb. On drums, `depth` sets the number of polygon sides and `gradient` has no effect.
+- **Quasicrystal:** the tiles are the dual of a de Bruijn multigrid with five line families (`auto`, Penrose P3) or four (`octagonal`, Ammann–Beenker). `bay` is the tile edge and `solid` sets the rib width, which varies by up to 15 % per tile. Tiles keep their place when a wall grows. `gradient` has no effect.
+- **Foam:** `auto` relaxes one weighted site per bay square twice and cuts the wall into power cells. `gradient` spreads the weights, and with them the cell sizes, more toward the crown or the ground. `a15` is a plane section of the Weaire–Phelan crystal with a period of two bays and ignores `gradient`.
+- **Quasicrystal and Foam:** walls of equal size in one tier share one plan. Distant or very large walls keep the largest apertures instead of changing the module.
 - **Solar:** a wall with outward normal `n` gets hoods of `window height · (s · n) / s.y` for the summer noon sun `s`, capped by `depth`. The lateral part of `s` leans the fins. Walls with `s · n ≤ 0.04` get neither. A positive `gradient` steps walls that face the winter sun back, a negative one those that turn away. `azimuth` turns the lot like `rotateY`, so a placement or prototype turned by an angle needs the same `azimuth`; one prototype cannot serve two orientations.
 - **Carved:** `cut` is the largest number of voids. Each one takes a corner between two free walls, or a free wall without such a corner, and stays within its own share of the plan, so voids never meet. Lots with few free walls hold fewer. The first void opens the roof. Upright cut faces carry floor-aligned windows, oblique ones stay concrete, and LOD 2 keeps the voids without windows.
 - **Ziggurat:** once per `order` storeys, a bay recedes by one step of `depth` when no neighbor stands further out and its seeded draw allows it. The amount of `gradient` sets how readily that happens, and a negative one widens the body upward instead. Every third bay is then a flush buttress, and the longest overhangs shrink until a moment estimate balances.
@@ -83,25 +88,25 @@ A `pattern` that a system does not know builds its `auto` law.
 
 Layout and geometry edits rebuild the affected facade mesh. Uniform edits update shading on a live renderer without rewriting the geometry buffers. All ranges include their endpoints.
 
-| Parameter  | Type or range                       | Default    | Cadence (A8) | Meaning                                                        |
-| ---------- | ----------------------------------- | ---------- | ------------ | -------------------------------------------------------------- |
-| `system`   | One of the fourteen systems         | `monolith` | layout       | Architectural system                                           |
-| `bay`      | [3.2, 9.6] m                        | 3.6        | layout       | Target bay span                                                |
-| `order`    | Integer [1, 6]                      | 1          | layout       | Giant-order height in storeys                                  |
-| `depth`    | [0.4, 2.4] m                        | 1.85       | geometry     | Nominal reveal depth                                           |
-| `solid`    | [0.35, 0.85]                        | 0.72       | geometry     | Target share of calm concrete                                  |
-| `gradient` | [−1, 1]                             | 0.3        | geometry     | Variation in openings or form with height                      |
-| `base`     | `battered`, `piers`, `arcade`       | `battered` | layout       | Ground-storey construction                                     |
-| `crown`    | [1.2, 6] m                          | 1.2        | layout       | Crown height                                                   |
-| `cores`    | Integer 0, 1 or 2                   | 1          | layout       | Number of windowless roof cores                                |
-| `cut`      | Integer [0, 3]                      | 1          | layout       | Carved voids; Cobogo is blind and Metabolist has no voids at 0 |
-| `latitude` | [−60, 60]°                          | 52         | geometry     | Site latitude of Solar                                         |
-| `azimuth`  | [0, 360]°                           | 0          | geometry     | Rotation of a Solar lot against the site                       |
-| `pattern`  | `auto`, `root`, `funnel`, `capsule` | `auto`     | layout       | Aperture pattern of Cobogo and Acoustic; others ignore it      |
-| `finish`   | One of six finishes, below          | `smooth`   | uniform      | Cast-concrete texture                                          |
-| `tone`     | [0, 1]                              | 0.35       | uniform      | Concrete tint from cool gray to warm buff                      |
-| `glow`     | [0, 0.3]                            | 0.1        | uniform      | Fraction of lit storeys, or mixed rooms                        |
-| `glass`    | `opaque`, `mixed`                   | `opaque`   | uniform      | Glazing optics                                                 |
+| Parameter  | Type or range                                           | Default    | Cadence (A8) | Meaning                                                                       |
+| ---------- | ------------------------------------------------------- | ---------- | ------------ | ----------------------------------------------------------------------------- |
+| `system`   | One of the sixteen systems                              | `monolith` | layout       | Architectural system                                                          |
+| `bay`      | [3.2, 9.6] m                                            | 3.6        | layout       | Target bay span                                                               |
+| `order`    | Integer [1, 6]                                          | 1          | layout       | Giant-order height in storeys                                                 |
+| `depth`    | [0.4, 2.4] m                                            | 1.85       | geometry     | Nominal reveal depth                                                          |
+| `solid`    | [0.35, 0.85]                                            | 0.72       | geometry     | Target share of calm concrete                                                 |
+| `gradient` | [−1, 1]                                                 | 0.3        | geometry     | Variation in openings or form with height                                     |
+| `base`     | `battered`, `piers`, `arcade`                           | `battered` | layout       | Ground-storey construction                                                    |
+| `crown`    | [1.2, 6] m                                              | 1.2        | layout       | Crown height                                                                  |
+| `cores`    | Integer 0, 1 or 2                                       | 1          | layout       | Number of windowless roof cores                                               |
+| `cut`      | Integer [0, 3]                                          | 1          | layout       | Carved voids; Cobogo is blind and Metabolist has no voids at 0                |
+| `latitude` | [−60, 60]°                                              | 52         | geometry     | Site latitude of Solar                                                        |
+| `azimuth`  | [0, 360]°                                               | 0          | geometry     | Rotation of a Solar lot against the site                                      |
+| `pattern`  | `auto`, `root`, `funnel`, `capsule`, `octagonal`, `a15` | `auto`     | layout       | Aperture pattern of Cobogo, Acoustic, Quasicrystal and Foam; others ignore it |
+| `finish`   | One of six finishes, below                              | `smooth`   | uniform      | Cast-concrete texture                                                         |
+| `tone`     | [0, 1]                                                  | 0.35       | uniform      | Concrete tint from cool gray to warm buff                                     |
+| `glow`     | [0, 0.3]                                                | 0.1        | uniform      | Fraction of lit storeys, or mixed rooms                                       |
+| `glass`    | `opaque`, `mixed`                                       | `opaque`   | uniform      | Glazing optics                                                                |
 
 The finishes are `smooth` panels, `board` marks, `hammered` flutes, basket `weave`, exposed `aggregate` and rain-streaked `weathering`. They share one texture array. `opaque` glazing is a dark reflective pane. `mixed` glazing gives each bay and storey either a bright sky reflection or a recessed dark or lit room, behind mullions and transoms that fade to their average with distance. Both modes write depth.
 
@@ -109,7 +114,7 @@ Fractional values for `order`, `cores` and `cut` throw `RangeError`. Monolith's 
 
 ## Volumes and rendering
 
-Every Envelope volume builds in all fourteen systems at every LOD. The one limit is the LOD 2 budget, which a non-circular ring exceeds at about 400 walls; `build()` then throws `RangeError`.
+Every Envelope volume builds in all sixteen systems at every LOD. The one limit is the LOD 2 budget, which a non-circular ring exceeds at about 400 walls; `build()` then throws `RangeError`.
 
 | Volume                                      | Result                                                                                                           |
 | ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
@@ -132,8 +137,9 @@ Every Envelope volume builds in all fourteen systems at every LOD. The one limit
 | ----------------------------- | ----------------------------------------------------------------------- |
 | `index.ts`                    | Public grammar and input types                                          |
 | `brutalist-grammar.ts`        | Public plans, parameter extraction, geometry keys and build entry point |
-| `brutalist-params.ts`         | Authored design types and units                                         |
+| `brutalist-params.ts`         | Authored design types, units and the Monolith plate                     |
 | `brutalist-schema.ts`         | Parameter descriptions, A8 cadences, validation and interpolation       |
+| `brutalist-skin-plates.ts`    | Reference plates of the perforated, cast and folded skins               |
 | `brutalist-presets.ts`        | Reference plates and the frozen preset table                            |
 | `brutalist-studies.ts`        | Named designs of the first six systems                                  |
 | `brutalist-sample.ts`         | Deterministic design sampling                                           |
@@ -182,7 +188,11 @@ Every Envelope volume builds in all fourteen systems at every LOD. The one limit
 | `core/step-shell.ts`          | Closed shell of a step map: terraces, soffits, cheeks and crown         |
 | `patterns/pattern-types.ts`   | Contract between aperture patterns and the cell facade                  |
 | `patterns/cassette.ts`        | Cobogo cassettes: rectangle, octagon and stadium                        |
+| `patterns/multigrid.ts`       | Penrose and Ammann–Beenker rhombs with stable keys                      |
+| `patterns/power-cells.ts`     | Power cells of weighted sites with a neighbor index                     |
+| `patterns/foam-sites.ts`      | Relaxed sites and the section of the A15 crystal                        |
 | `systems/cobogo.ts`           | Cassette screen and its joined modules per LOD                          |
+| `systems/cell-systems.ts`     | Rib widths and shared wall plans of Quasicrystal and Foam               |
 | `systems/fabric.ts`           | Pillow and slot layout, ties, podium and crown                          |
 | `systems/fabric-membrane.ts`  | Closed-form hydrostatic pillow and its slopes                           |
 | `systems/fabric-rows.ts`      | Pillow, window and sample rows within the mesh budget                   |
@@ -212,4 +222,6 @@ Every Envelope volume builds in all fourteen systems at every LOD. The one limit
 - `systems/residue-wells.ts` adapts `city-reference/surface-residue-diffuser.ts` after Schroeder. [Schroeder 1979](https://doi.org/10.1121/1.382601), [Schroeder 1980](https://doi.org/10.1063/1.2913787)
 - `systems/origami.ts` adapts `city-reference/geometry-fold-miura-ori.ts` after Schenk and Guest. [Schenk and Guest 2013](https://doi.org/10.1073/pnas.1217998110)
 - `systems/solar-rays.ts` adapts `city-reference/geometry-sun-direction.ts` after Spencer 1971, "Fourier series representation of the position of the sun", Search 2(5), 172.
+- `patterns/multigrid.ts` adapts `city-reference/grid-dual-multigrid.ts` after de Bruijn, and Beenker (EUT Report 82-WSK-04) for four directions. [de Bruijn 1981](https://doi.org/10.1016/1385-7258(81)90016-0)
+- `patterns/power-cells.ts` adapts `city-reference/geometry-power-cell.ts` after Aurenhammer. [Aurenhammer 1987](https://doi.org/10.1137/0216006)
 - `core/convex-solid.ts` adapts `city-reference/geometry-clip-polyhedron.ts` after Rycroft's Voro++ under BSD-3-Clause. [Rycroft 2009](https://doi.org/10.1063/1.3215722)
