@@ -20,11 +20,9 @@ export interface CityTemplateOptions
 export interface CityTemplate {
 	/** Paused simulation driven by the script. */
 	readonly scene: CityScene;
-	/** Initialized renderer for this viewport. */
 	readonly renderer: CityRenderer;
 	/** Perspective camera updated on resize. */
 	readonly camera: THREE.PerspectiveCamera;
-	/** Orbit navigation attached to the canvas. */
 	readonly controls: OrbitControls;
 	/** Panel for live scene controls and renderer statistics. */
 	readonly gui: GUI;
@@ -64,18 +62,16 @@ export async function createCityTemplate({
 	const scene = new CityScene(sceneOptions);
 	const renderer = new CityRenderer({ container, antialias });
 	await startRenderer(renderer, () => renderer.dispose());
-	const { camera, controls } = buildCamera(renderer);
-	const panels = mountViewportPanels(container, title);
-	const { gui, stats } = panels;
-	const viewport = { scene, renderer, camera, controls, gui, stats };
+	const { dispose: removePanels, ...panels } = mountViewportPanels(container, title);
+	const viewport = { scene, renderer, ...buildCamera(renderer), ...panels };
 	const frames = startFrameLoop(viewport, () => void dispose(), renderOnDemand);
 	const stopResize = watchResize(container, viewport, frames.request);
 	const dispose = releaseOnce(async () => {
 		frames.stop();
 		stopResize();
 		scene.pause();
-		controls.dispose();
-		panels.dispose();
+		viewport.controls.dispose();
+		removePanels();
 		await renderer.dispose();
 	});
 	return { ...viewport, dispose };
@@ -149,15 +145,11 @@ export function mountViewportPanels(
 	width?: number
 ): { readonly gui: GUI; readonly stats: Stats; dispose(): void } {
 	const stats = new Stats();
-	stats.dom.style.position = 'absolute';
-	stats.dom.style.top = 'env(safe-area-inset-top)';
-	stats.dom.style.left = 'env(safe-area-inset-left)';
+	const [top, left] = ['env(safe-area-inset-top)', 'env(safe-area-inset-left)'];
+	Object.assign(stats.dom.style, { position: 'absolute', top, left });
 	container.append(stats.dom);
 	const gui = new GUI({ container, title, width });
-	const stopLayout = watchMobileLayout((mobile) => {
-		if (mobile) gui.close();
-		else gui.open();
-	});
+	const stopLayout = watchMobileLayout((mobile) => void gui.open(!mobile));
 	function dispose(): void {
 		stopLayout();
 		gui.destroy();
@@ -165,6 +157,8 @@ export function mountViewportPanels(
 	}
 	return { gui, stats, dispose };
 }
+
+type Viewport = Omit<CityTemplate, 'dispose'>;
 
 function buildCamera(renderer: CityRenderer) {
 	const camera = new THREE.PerspectiveCamera(defaults.fieldOfView, 1, defaults.near, defaults.far);
@@ -179,21 +173,29 @@ function addRendererStats(gui: GUI, renderer: CityRenderer) {
 	const info = gui.addFolder('renderer.stats');
 	const metrics = { backend: renderer.backend ?? '', drawCalls: 0, frameMs: 0 };
 	info.add(metrics, 'backend').disable();
-	const calls = info.add(metrics, 'drawCalls').disable();
-	const time = info.add(metrics, 'frameMs').decimals(frameTimeDecimals).disable();
+	info.add(metrics, 'drawCalls').disable();
+	info.add(metrics, 'frameMs').name('CPU frame (ms)').decimals(frameTimeDecimals).disable();
 	return () => {
-		const changed = metrics.drawCalls !== renderer.stats.drawCalls;
 		Object.assign(metrics, renderer.stats);
-		if (changed) calls.updateDisplay();
-		time.updateDisplay();
+		for (const controller of info.controllers) controller.updateDisplay();
 	};
 }
 
-function watchResize(
-	container: HTMLElement,
-	{ renderer, camera }: Pick<CityTemplate, 'renderer' | 'camera'>,
-	request: () => void
-): () => void {
+/** Averages requested frame intervals only. The default panels count idle pauses as slow frames. */
+function frameMeter(stats: Stats) {
+	const fps = stats.addPanel(new Stats.Panel('FPS', '#0ff', '#002'));
+	stats.dom.replaceChildren(fps.dom);
+	let [sum, count] = [0, 0];
+	return (interval: number) => {
+		[sum, count] = [sum + interval, count + 1];
+		if (sum < 500) return;
+		fps.update((1000 * count) / sum, 100);
+		sum = count = 0;
+	};
+}
+
+function watchResize(container: HTMLElement, viewport: Viewport, request: () => void): () => void {
+	const { renderer, camera } = viewport;
 	function resize(): void {
 		const { clientWidth: width, clientHeight: height } = container;
 		camera.aspect = Math.max(1, width) / Math.max(1, height);
@@ -208,13 +210,11 @@ function watchResize(
 	return () => observer.disconnect();
 }
 
-function startFrameLoop(
-	{ scene, renderer, camera, controls, gui, stats }: Omit<CityTemplate, 'dispose'>,
-	onDetach: () => void,
-	onDemand = false
-) {
+function startFrameLoop(viewport: Viewport, onDetach: () => void, onDemand = false) {
+	const { scene, renderer, camera, controls, gui, stats } = viewport;
 	const updateStats = addRendererStats(gui, renderer);
-	let frame = 0;
+	const measure = frameMeter(stats);
+	let [frame, requestedAt] = [0, 0];
 	function request(): void {
 		if (!frame) frame = requestAnimationFrame(animate);
 	}
@@ -222,16 +222,14 @@ function startFrameLoop(
 		controls.update();
 		renderer.render(scene, camera);
 		updateStats();
-		stats.update();
 	});
-	function animate(now: number): void {
+	function animate(now: number) {
 		frame = 0;
-		if (!renderer.domElement.isConnected) {
-			onDetach();
-			return;
-		}
+		if (!renderer.domElement.isConnected) return onDetach();
 		if (!onDemand) request();
 		draw(now);
+		if (requestedAt) measure(now - requestedAt);
+		requestedAt = frame ? now : 0;
 	}
 	if (onDemand) {
 		scene.addEventListener('change', request);
