@@ -3,29 +3,15 @@
  * culling and distance tiers (A7: the camera only picks draws, nothing flows back to the CPU).
  */
 
-import {
-	BoxGeometry,
-	type Camera,
-	Group,
-	InstancedMesh,
-	Matrix4,
-	MeshBasicNodeMaterial,
-	type Scene,
-	type Sphere
-} from 'three/webgpu';
+import { type Camera, Group, type Scene, type Sphere } from 'three/webgpu';
 import type { Envelope } from '../sim/envelope/envelope.ts';
-import { volumeBounds } from '../sim/envelope/envelope-placement.ts';
 import type { EnvelopeSet } from '../sim/envelope/envelope-set.ts';
 import { EnvelopeBuckets } from './envelope-set-buckets.ts';
-import { grownCapacity, PrototypeDraw } from './envelope-set-prototype.ts';
+import { PrototypeDraw } from './envelope-set-prototype.ts';
+import { BoxShadowBatch } from './envelope-set-shadow.ts';
 import type { EnvelopeStyle } from './envelope-style.ts';
 import { facadeKind } from './facade-draw.ts';
-
-/** Layer of shadow-only casters; the renderer's sun shadow camera enables it, views do not. */
-export const SHADOW_CASTER_LAYER = 1;
-
-const scratch = new Matrix4();
-const world = new Matrix4();
+import type { FacadeShadingContext } from './facades/facade-shading.ts';
 
 /**
  * Structure cadence (`sync`) resolves prototypes and placements; frame cadence (`track`)
@@ -34,16 +20,17 @@ const world = new Matrix4();
 export class EnvelopeSetDraw {
 	private readonly group = new Group();
 	private draws = new Map<Envelope, PrototypeDraw>();
-	private readonly proxyGeometry = new BoxGeometry();
-	private readonly proxyMaterial = new MeshBasicNodeMaterial();
-	private proxies: InstancedMesh | null = null;
+	private readonly boxes = new BoxShadowBatch(this.group);
 	private buckets?: EnvelopeBuckets;
 	private readonly counts = new Map<string, number>();
 	private needsBuild = false;
 	private disposed = false;
 
 	/** Attaches an empty draw to the stage. */
-	constructor(stage: Scene) {
+	constructor(
+		stage: Scene,
+		private readonly context?: FacadeShadingContext
+	) {
 		stage.add(this.group);
 	}
 
@@ -72,21 +59,27 @@ export class EnvelopeSetDraw {
 		return changed;
 	}
 
-	/** Frame cadence: live uniforms every frame, culling and LOD tiers on camera changes. */
-	track(camera: Camera, style: Readonly<EnvelopeStyle>): void {
+	/** Tracks live uniforms and LOD tiers. Returns true when the active shadow casters changed. */
+	track(camera: Camera, style: Readonly<EnvelopeStyle>): boolean {
 		this.group.visible = style.visible && style.parts;
-		if (!this.group.visible) return;
+		if (!this.group.visible) return false;
 		for (const draw of this.draws.values()) draw.track(style.overrides);
 		const buckets = this.buckets;
-		if (!buckets) return;
+		if (!buckets) return false;
 		if (buckets.changed(camera, style.lod)) {
 			for (const draw of this.draws.values()) draw.begin(buckets.transforms);
 			buckets.place(camera);
-		} else if (!this.needsBuild) return;
+		} else if (!this.needsBuild) return false;
 		let grown = false;
-		for (const draw of this.draws.values()) grown = draw.finish() || grown;
+		let shadowsChanged = false;
+		for (const draw of this.draws.values()) {
+			const radius = draw.sphere.radius;
+			shadowsChanged = draw.finish() || shadowsChanged;
+			grown ||= draw.sphere.radius > radius;
+		}
 		this.needsBuild = false;
 		if (grown) buckets.refresh();
+		return shadowsChanged;
 	}
 
 	/** Releases every draw, proxy and material once and detaches the group. */
@@ -96,9 +89,7 @@ export class EnvelopeSetDraw {
 		for (const draw of this.draws.values()) draw.dispose();
 		this.draws.clear();
 		this.buckets = undefined;
-		this.proxies?.dispose();
-		this.proxyGeometry.dispose();
-		this.proxyMaterial.dispose();
+		this.boxes.dispose();
 		this.group.removeFromParent();
 	}
 
@@ -114,7 +105,7 @@ export class EnvelopeSetDraw {
 			const draw = this.draws.get(prototype);
 			if (draw && draw.facade === prototype.facade) active.set(prototype, draw);
 			else if (prototype.facade)
-				active.set(prototype, new PrototypeDraw(this.group, prototype.facade));
+				active.set(prototype, new PrototypeDraw(this.group, prototype.facade, this.context));
 		}
 		for (const [prototype, draw] of this.draws) if (active.get(prototype) !== draw) draw.dispose();
 		this.draws = active;
@@ -124,38 +115,8 @@ export class EnvelopeSetDraw {
 	private layout(set: EnvelopeSet): void {
 		const named = new Map([...this.draws].map(([prototype, draw]) => [prototype.name, draw]));
 		this.buckets = new EnvelopeBuckets(set, named);
-		this.writeProxies(set, this.buckets);
-	}
-
-	/** One shadow-only box per placement: the sun pass draws a single cheap batch. */
-	private writeProxies(set: EnvelopeSet, buckets: EnvelopeBuckets): void {
-		const count = set.placements.length;
-		const available = this.proxies?.instanceMatrix.count ?? 0;
-		if (!this.proxies || available < count) this.allocateProxies(grownCapacity(available, count));
-		const proxies = this.proxies as InstancedMesh;
-		const bounds = new Map(set.prototypes.map((child) => [child.name, volumeBounds(child.volume)]));
-		let slot = 0;
-		for (const [i, placement] of set.placements.entries()) {
-			const box = bounds.get(placement.prototype);
-			if (!box || !buckets.slots[i]) continue;
-			const { min, max } = box;
-			const local = scratch.makeScale(max[0] - min[0], max[1] - min[1], max[2] - min[2]);
-			local.setPosition((min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2);
-			proxies.setMatrixAt(slot++, local.premultiply(world.fromArray(buckets.transforms, i * 16)));
-		}
-		proxies.count = slot;
-		proxies.instanceMatrix.needsUpdate = true;
-		proxies.computeBoundingBox();
-		proxies.computeBoundingSphere();
-	}
-
-	private allocateProxies(count: number): void {
-		this.proxies?.removeFromParent();
-		this.proxies?.dispose();
-		this.proxies = new InstancedMesh(this.proxyGeometry, this.proxyMaterial, Math.max(1, count));
-		this.proxies.layers.set(SHADOW_CASTER_LAYER);
-		this.proxies.castShadow = true;
-		this.group.add(this.proxies);
+		for (const { lodShadow } of this.draws.values()) if (lodShadow) lodShadow.placements.length = 0;
+		this.boxes.sync(set, this.buckets);
 	}
 }
 

@@ -4,6 +4,7 @@ import { attribute, property } from 'three/tsl';
 import { FrontSide, type Material, MeshStandardNodeMaterial, type Node } from 'three/webgpu';
 import type { EnvelopeAttributes } from '../../sim/envelope/envelope-scope.ts';
 import type { MaterialRole } from '../../sim/grammars/index.ts';
+import type { ShadowReceiver } from '../shadow-receiver.ts';
 import type { EnvelopeOverrides } from './facade-overrides.ts';
 
 /** Per-placement tone in [0, 1]; a negative value keeps the authored appearance. */
@@ -11,6 +12,12 @@ export const INSTANCE_TONE = 'instanceTone';
 
 /** `(role, ...)` of every vertex; the mesh writer of each grammar defines `yzw` per role. */
 export const meta = attribute<'vec4'>('matMeta', 'vec4');
+
+/** Renderer resources a facade may use when creating materials. */
+export interface FacadeShadingContext {
+	/** Live orthographic shadow lookup for contact at the surface. */
+	readonly shadowReceiver: ShadowReceiver;
+}
 
 /** Opaque and glass materials of one facade draw with their live uniforms. */
 export interface FacadeShading {

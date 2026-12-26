@@ -1,44 +1,30 @@
 /** One `EnvelopeSet` prototype: grammar shading plus lazily built instanced LOD 0/1/2 draws. */
 
-import {
-	Box3,
-	BufferGeometry,
-	type Group,
-	InstancedBufferAttribute,
-	InstancedMesh,
-	Sphere,
-	Vector3
-} from 'three/webgpu';
+import * as THREE from 'three/webgpu';
 import type { Envelope } from '../sim/envelope/envelope.ts';
 import { reliefBounds } from '../sim/envelope/envelope-placement.ts';
 import type { EnvelopeAttributes, Scope } from '../sim/envelope/envelope-scope.ts';
 import type { FacadeLod } from '../sim/grammars/index.ts';
+import {
+	type FacadeBatch,
+	finishInstances,
+	grownCapacity,
+	LodShadowBatch
+} from './envelope-set-shadow.ts';
 import { type FacadeKind, facadeGeometryKey, facadeKind } from './facade-draw.ts';
 import type { EnvelopeOverrides } from './facades/facade-overrides.ts';
-import { type FacadeShading, INSTANCE_TONE } from './facades/facade-shading.ts';
-import { upload, writeFacade } from './facades/facade-stream.ts';
-
-/** One retained batch. Geometry and instance data become dirty independently. */
-interface Batch {
-	readonly lod: FacadeLod;
-	readonly mesh: InstancedMesh;
-	readonly tones: InstancedBufferAttribute;
-	/** Source placement per slot, or -1 until written for the current layout. */
-	readonly placements: Int32Array;
-	/** Key of the built geometry, or undefined before the first build and after a volume change. */
-	builtKey?: string;
-	/** Half-open interval of instance slots changed since the last submission. */
-	first: number;
-	end: number;
-}
+import {
+	type FacadeShading,
+	type FacadeShadingContext,
+	INSTANCE_TONE
+} from './facades/facade-shading.ts';
+import { writeFacade } from './facades/facade-stream.ts';
 
 const EMPTY_TRANSFORMS = new Float32Array(0);
-/** Share by which a full instance buffer grows. */
-const GROWTH = 1.5;
 const LODS: readonly FacadeLod[] = [0, 1, 2];
-const box = new Box3();
-const glazing = new Box3();
-const bounds = new Sphere();
+const box = new THREE.Box3();
+const glazing = new THREE.Box3();
+const bounds = new THREE.Sphere();
 
 /**
  * Instanced draws of one prototype, one per LOD. Structure changes only outdate geometry keys;
@@ -46,10 +32,10 @@ const bounds = new Sphere();
  */
 export class PrototypeDraw {
 	/** Local culling sphere: the relief bounds of the volume, grown to every built LOD. */
-	readonly sphere = new Sphere();
+	readonly sphere = new THREE.Sphere();
 	private readonly kind: FacadeKind;
 	private readonly shading: FacadeShading;
-	private batches: Batch[] = [];
+	private batches: FacadeBatch[] = [];
 	private transforms: Float32Array = EMPTY_TRANSFORMS;
 	private source?: Envelope;
 	private roots?: readonly Scope[];
@@ -57,14 +43,17 @@ export class PrototypeDraw {
 	/** Wanted geometry key per LOD. */
 	private keys: readonly string[] = [];
 	private builds = 0;
+	/** Shadow-only draw for the placements absent from the detailed color batch. */
+	lodShadow?: LodShadowBatch;
 
 	/** Creates the shading, or throws `RangeError` for an unknown `facade`; no draws yet. */
 	constructor(
-		private readonly group: Group,
-		readonly facade: string
+		private readonly group: THREE.Group,
+		readonly facade: string,
+		context?: FacadeShadingContext
 	) {
 		this.kind = facadeKind(facade);
-		this.shading = this.kind.createShading(true);
+		this.shading = this.kind.createShading(true, context);
 	}
 
 	/** Number of LOD geometry builds so far; uniform-cadence changes leave it unchanged. */
@@ -73,11 +62,9 @@ export class PrototypeDraw {
 	}
 
 	/**
-	 * Scene cadence: keeps resolved params and the geometry each LOD needs to show them.
+	 * Scene cadence: applies resolved params and reserves capacity for the current placement count.
 	 *
-	 * @param params - Prototype params with the set's overlay merged on top.
-	 * @param capacity - Placements of this prototype; grows the instance buffers when exceeded.
-	 * @returns Whether any visible LOD needs rebuilding, even with a still camera.
+	 * @returns Whether any color or caster geometry needs rebuilding with a still camera.
 	 */
 	sync(prototype: Envelope, params: EnvelopeAttributes, capacity: number): boolean {
 		const effective = this.kind.instancedParams?.(params) ?? params;
@@ -92,7 +79,8 @@ export class PrototypeDraw {
 		this.keys = keys;
 		this.params = effective;
 		if (resized) {
-			this.resetBounds(prototype);
+			const { min, max } = reliefBounds(prototype.volume);
+			box.set(new THREE.Vector3(...min), new THREE.Vector3(...max)).getBoundingSphere(this.sphere);
 			for (const batch of this.batches) batch.builtKey = undefined;
 		}
 		const available = this.batches[0]?.tones.count ?? 0;
@@ -128,25 +116,25 @@ export class PrototypeDraw {
 		batch.tones.array[slot] = tone;
 	}
 
-	/**
-	 * Builds needed stale LODs and uploads the used instance prefixes.
-	 *
-	 * @returns Whether a built LOD grew `sphere`, so culling must run again.
-	 */
+	/** Builds stale geometry, uploads instance prefixes and reports shadow changes. */
 	finish(): boolean {
-		const radius = this.sphere.radius;
-		for (const batch of this.batches) {
-			const { mesh, tones } = batch;
-			mesh.visible = mesh.count > 0;
-			if (!mesh.visible) continue;
-			if (batch.builtKey !== this.keys[batch.lod]) this.build(batch);
-			if (batch.first >= batch.end) continue;
-			uploadInstances(mesh.instanceMatrix, batch.first, batch.end);
-			uploadInstances(tones, batch.first, batch.end);
-			batch.first = Infinity;
-			batch.end = 0;
+		const proxy = this.lodShadow;
+		if (!proxy) {
+			for (const batch of this.batches) this.finishBatch(batch);
+			return false;
 		}
-		return this.sphere.radius > radius;
+		const [detail] = this.batches;
+		const moved = proxy.place(this.transforms, detail.placements, detail.mesh.count);
+		let shadowsChanged = moved;
+		for (const batch of this.batches) {
+			const shadowUsesGeometry = batch.lod === 2 && proxy.count > 0;
+			const rebuilt = this.finishBatch(batch, shadowUsesGeometry);
+			if (batch.mesh.castShadow && batch.mesh.visible && (moved || rebuilt))
+				batch.mesh.computeBoundingBox();
+			shadowsChanged ||= rebuilt && (batch.mesh.castShadow || shadowUsesGeometry);
+		}
+		if (proxy.count > 0 && shadowsChanged) proxy.finish();
+		return shadowsChanged;
 	}
 
 	/** Releases geometry, instance buffers and shading; repeated calls are harmless. */
@@ -154,8 +142,16 @@ export class PrototypeDraw {
 		this.release();
 		this.shading.dispose();
 	}
-
-	private build(batch: Batch): void {
+	private finishBatch(batch: FacadeBatch, shadowUsesGeometry = false): boolean {
+		const { mesh, lod } = batch;
+		mesh.visible = mesh.count > 0;
+		if (!mesh.visible && !shadowUsesGeometry) return false;
+		const stale = batch.builtKey !== this.keys[lod];
+		if (stale) this.build(batch);
+		finishInstances(batch);
+		return stale;
+	}
+	private build(batch: FacadeBatch): void {
 		if (!this.source) return;
 		const { opaque, glass } = this.kind.grammar.build(this.source, {
 			lod: batch.lod,
@@ -165,35 +161,34 @@ export class PrototypeDraw {
 		writeFacade(geometry, opaque, glass);
 		box.setFromArray(opaque.positions).union(glazing.setFromArray(glass.positions));
 		this.sphere.union(box.getBoundingSphere(bounds));
+		if (this.lodShadow) geometry.boundingBox = box.clone();
 		batch.builtKey = this.keys[batch.lod];
 		this.builds++;
-	}
-
-	/** Replaces the conservative sphere only when the underlying volume changes. */
-	private resetBounds(prototype: Envelope): void {
-		const { min, max } = reliefBounds(prototype.volume);
-		box.set(new Vector3(...min), new Vector3(...max)).getBoundingSphere(this.sphere);
 	}
 
 	private allocate(capacity: number): void {
 		this.release();
 		this.batches = LODS.map((lod) => {
 			const placements = new Int32Array(capacity);
-			const tones = new InstancedBufferAttribute(new Float32Array(capacity), 1);
+			const tones = new THREE.InstancedBufferAttribute(new Float32Array(capacity), 1);
 			const material =
 				lod === 2 ? (this.shading.distant ?? this.shading.opaque) : this.shading.opaque;
-			const mesh = new InstancedMesh(new BufferGeometry(), material, capacity);
+			const mesh = new THREE.InstancedMesh(new THREE.BufferGeometry(), material, capacity);
 			mesh.geometry.setAttribute(INSTANCE_TONE, tones);
-			mesh.frustumCulled = mesh.castShadow = false;
+			mesh.frustumCulled = false;
+			mesh.castShadow = lod === 0 && this.kind.shadowProxy === 'lod2';
 			mesh.receiveShadow = true;
 			mesh.count = 0;
 			mesh.visible = false;
 			this.group.add(mesh);
 			return { lod, mesh, placements, tones, first: Infinity, end: 0 };
 		});
+		if (this.kind.shadowProxy === 'lod2')
+			this.lodShadow = new LodShadowBatch(this.group, this.batches[2].mesh, capacity);
 	}
-
 	private release(): void {
+		this.lodShadow?.dispose();
+		this.lodShadow = undefined;
 		for (const { mesh } of this.batches) {
 			mesh.removeFromParent();
 			mesh.geometry.dispose();
@@ -202,17 +197,4 @@ export class PrototypeDraw {
 		this.batches = [];
 		this.transforms = EMPTY_TRANSFORMS;
 	}
-}
-
-/** Reserves headroom once a buffer has to grow, so placing buildings one by one stays cheap. */
-export function grownCapacity(available: number, needed: number): number {
-	return Math.max(needed, Math.ceil(available * GROWTH));
-}
-
-/** Keeps a range no render has consumed yet, so slots skipped by `place()` are never lost. */
-function uploadInstances(attribute: InstancedBufferAttribute, first: number, end: number): void {
-	const pending = attribute.updateRanges[0];
-	const start = Math.min(first * attribute.itemSize, pending?.start ?? Infinity);
-	const stop = Math.max(end * attribute.itemSize, pending ? pending.start + pending.count : 0);
-	upload(attribute, stop - start, start);
 }

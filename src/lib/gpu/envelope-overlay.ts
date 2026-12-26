@@ -12,6 +12,7 @@ import { EnvelopeSetDraw } from './envelope-set-draw.ts';
 import { EnvelopeUniforms } from './envelope-style.ts';
 import { createPanelMaterial } from './envelope-view-geometry.ts';
 import { FacadeDraw } from './facade-draw.ts';
+import type { FacadeShadingContext } from './facades/facade-shading.ts';
 
 /**
  * Synchronizes the Envelope subtree; nodes with a `facade` draw through their grammar and each
@@ -24,6 +25,9 @@ export class EnvelopeOverlay {
 	private materials: OverlayMaterials | null = null;
 	private source: CityScene | null = null;
 	private castersVisible = false;
+
+	/** Shares renderer resources with both individual and instanced facade materials. */
+	constructor(private readonly context?: FacadeShadingContext) {}
 
 	/** Reconciles ownership and reports changed shadow casters, including nested groups. */
 	sync(stage: THREE.Scene, scene: CityScene): boolean {
@@ -51,9 +55,9 @@ export class EnvelopeOverlay {
 			if (draw instanceof FacadeDraw) draw.track(this.style);
 			else draw.track(node, this.style);
 		}
-		for (const draw of this.sets.values()) draw.track(camera, this.style);
 		const visible = this.style.visible && this.style.parts;
-		const changed = this.castersVisible !== visible;
+		let changed = this.castersVisible !== visible;
+		for (const draw of this.sets.values()) changed = draw.track(camera, this.style) || changed;
 		this.castersVisible = visible;
 		return changed;
 	}
@@ -76,7 +80,7 @@ export class EnvelopeOverlay {
 	private setDrawFor(stage: THREE.Scene, node: EnvelopeSet): EnvelopeSetDraw {
 		let draw = this.sets.get(node);
 		if (!draw) {
-			draw = new EnvelopeSetDraw(stage);
+			draw = new EnvelopeSetDraw(stage, this.context);
 			this.sets.set(node, draw);
 		}
 		return draw;
@@ -91,7 +95,7 @@ export class EnvelopeOverlay {
 		if (draw && (draw instanceof FacadeDraw ? draw.facade : undefined) === node.facade) return draw;
 		this.materials ??= this.createMaterials();
 		const next = node.facade
-			? new FacadeDraw(stage, node.facade, this.materials)
+			? new FacadeDraw(stage, node.facade, this.materials, this.context)
 			: new EnvelopeDraw(stage, this.materials);
 		draw?.dispose();
 		this.draws.set(node, next);

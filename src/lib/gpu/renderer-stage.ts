@@ -1,27 +1,19 @@
-/** Builds the renderer backend, canvas mount, scene, lighting and fallback ground. */
+/** Builds the scene, lighting and fallback ground owned by CityRenderer. */
 
 import { color, shadow, uniformFlow } from 'three/tsl';
 import * as THREE from 'three/webgpu';
 import type { PavingMaterial } from './paving-material.ts';
+import {
+	type CityRendererOptions,
+	defaults as rendererDefaults,
+	type StageSpec
+} from './renderer-options.ts';
 import { attachSmoothShadow } from './shadow-filter.ts';
+import { aimSun } from './sun-shadow-window.ts';
 
 /** Stage-owned resources released by CityRenderer. */
-export type Disposable =
-	| THREE.BufferGeometry
-	| THREE.Material
-	| THREE.DirectionalLight
-	| { dispose(): void };
-
-interface CanvasSize {
-	/** Fallback drawing surface in CSS pixels for a container without layout. */
-	readonly width: number;
-	readonly height: number;
-}
-
-interface FogRange {
-	/** Linear fog start and end in meters from the camera. */
-	readonly near: number;
-	readonly far: number;
+export interface Disposable {
+	dispose(): void;
 }
 
 interface StageGroup {
@@ -40,7 +32,6 @@ export const defaults = {
 		ambientIntensity: 0.9,
 		sunColor: 0xfff4e4,
 		sunIntensity: 2.2,
-		sunPosition: [30, 45, 25],
 		rimColor: 0x7fa6d6,
 		rimIntensity: 0.5,
 		rimPosition: [-25, 20, -30],
@@ -63,100 +54,94 @@ export const defaults = {
 	}
 } as const;
 
-/** Selects the backend and stage lighting settings once at construction. */
-export function configureRenderer(
-	canvas: HTMLCanvasElement | undefined,
-	antialias: boolean,
-	pixelRatio: number,
-	exposure: number
-): THREE.WebGPURenderer {
-	if (!Number.isFinite(pixelRatio) || pixelRatio <= 0)
-		throw new RangeError('pixelRatio must be finite and positive');
-	if (typeof antialias !== 'boolean') throw new RangeError('antialias must be a boolean');
-	const renderer = new THREE.WebGPURenderer({ canvas, antialias });
-	renderer.setPixelRatio(pixelRatio);
-	renderer.shadowMap.enabled = true;
-	renderer.shadowMap.type = THREE.PCFShadowMap;
-	renderer.toneMapping = THREE.ACESFilmicToneMapping;
-	renderer.toneMappingExposure = exposure;
-	return renderer;
-}
-
-/** Adopts the container's size. Returns it only when the generated canvas was appended to it. */
+/** Adopts the container's size and returns the parent only for a generated canvas. */
 export function mountCanvas(
 	renderer: THREE.WebGPURenderer,
-	container: HTMLElement | undefined,
-	generated: boolean,
-	fallback: CanvasSize
+	options: CityRendererOptions
 ): HTMLElement | undefined {
+	const { container, canvas } = options;
 	renderer.domElement.style.display = 'block';
 	if (!container) return;
 	renderer.setSize(
-		container.clientWidth || fallback.width,
-		container.clientHeight || fallback.height
+		container.clientWidth || rendererDefaults.canvasWidth,
+		container.clientHeight || rendererDefaults.canvasHeight
 	);
-	if (!generated) return;
+	if (canvas) return;
 	container.appendChild(renderer.domElement);
 	return container;
 }
 
-/** Assembles the static stage around the caller's draws and lists what to dispose with it. */
-export function buildScene(
-	ground: StageGroup,
-	fog: FogRange
-): {
-	/** Static stage (A8). The caller owns the renderer and stage overlays. */
-	readonly scene: THREE.Scene;
-	/** Primary shadow-casting directional sun light for structural frustum fitting. */
-	readonly sun: THREE.DirectionalLight;
-	/** Resources released once by CityRenderer.dispose(). */
-	readonly disposables: readonly Disposable[];
-} {
+/** Assembles the static stage (A8) and lists what the caller must dispose with it. */
+export function buildScene(ground: StageGroup, stage: StageSpec = {}) {
 	const scene = new THREE.Scene();
-	scene.background = new THREE.Color(defaults.background);
-	scene.fog = new THREE.Fog(defaults.background, fog.near, fog.far);
-	const lights = buildLights();
+	const background = stage.background === undefined ? defaults.background : stage.background;
+	if (background !== null) scene.background = new THREE.Color(background);
+	const fog = stage.fog;
+	if (fog !== false) {
+		scene.fog = new THREE.Fog(
+			fog?.color ?? background ?? defaults.background,
+			fog?.near ?? rendererDefaults.fogNear,
+			fog?.far ?? rendererDefaults.fogFar
+		);
+	}
+	const lights = buildLights(stage);
 	scene.add(lights.group, lights.sun.target, ground.group);
-	return {
-		scene,
-		sun: lights.sun,
-		disposables: [...lights.disposables, ...ground.disposables]
-	};
+	return { scene, sun: lights.sun, disposables: [...lights.disposables, ...ground.disposables] };
+}
+
+/** Builds the primary sun and its orthographic shadow map with the default PCF filter. */
+function buildSun(stage: StageSpec): THREE.DirectionalLight {
+	const light = defaults.light;
+	const sun = new THREE.DirectionalLight(light.sunColor, light.sunIntensity);
+	aimSun(sun, stage.sun);
+	sun.castShadow = true;
+	const resolution = stage.shadowMapSize ?? light.shadowResolution;
+	sun.shadow.mapSize.set(resolution, resolution);
+	sun.shadow.bias = stage.shadowBias ?? light.shadowBias;
+	sun.shadow.normalBias = stage.shadowNormalBias ?? light.shadowNormalBias;
+	const camera = sun.shadow.camera;
+	camera.near = light.shadowNear;
+	camera.far = light.shadowFar;
+	camera.left = camera.bottom = -light.shadowExtent;
+	camera.right = camera.top = light.shadowExtent;
+	attachSmoothShadow(sun);
+	return sun;
 }
 
 /** Builds static lighting. Disposing the directional lights frees their shadow maps. */
-function buildLights(): StageGroup & { readonly sun: THREE.DirectionalLight } {
+function buildLights(stage: StageSpec): StageGroup & { readonly sun: THREE.DirectionalLight } {
 	const light = defaults.light;
+	const { hemi, bounce, rim } = stage;
 	const hemisphere = new THREE.HemisphereLight(
-		light.sky,
-		light.ambientGround,
-		light.ambientIntensity
+		hemi?.skyColor ?? light.sky,
+		hemi?.groundColor ?? light.ambientGround,
+		hemi?.intensity ?? light.ambientIntensity
 	);
-	const sun = new THREE.DirectionalLight(light.sunColor, light.sunIntensity);
-	sun.position.set(...light.sunPosition);
-	sun.castShadow = true;
-	sun.shadow.mapSize.set(light.shadowResolution, light.shadowResolution);
-	sun.shadow.bias = light.shadowBias;
-	sun.shadow.normalBias = light.shadowNormalBias;
-	attachSmoothShadow(sun);
+	const sun = buildSun(stage);
 	const sunShadow = shadow(sun);
 	// A PCF comparison uses implicit derivatives, including at the shadow frustum edge.
 	Object.assign(sun.shadow, { shadowNode: uniformFlow(sunShadow) });
-	const shadowCamera = sun.shadow.camera;
-	shadowCamera.near = light.shadowNear;
-	shadowCamera.far = light.shadowFar;
-	shadowCamera.left = -light.shadowExtent;
-	shadowCamera.right = light.shadowExtent;
-	shadowCamera.top = light.shadowExtent;
-	shadowCamera.bottom = -light.shadowExtent;
-
-	const rim = new THREE.DirectionalLight(light.rimColor, light.rimIntensity);
-	rim.position.set(...light.rimPosition);
-	return {
-		group: new THREE.Group().add(hemisphere, sun, rim),
-		sun,
-		disposables: [sunShadow, sun, rim]
-	};
+	const group = new THREE.Group().add(hemisphere, sun);
+	const disposables: Disposable[] = [sunShadow, sun];
+	if (rim !== false) {
+		const fill = new THREE.DirectionalLight(
+			rim?.color ?? light.rimColor,
+			rim?.intensity ?? light.rimIntensity
+		);
+		fill.position.set(...(rim?.position ?? light.rimPosition));
+		group.add(fill);
+		disposables.push(fill);
+	}
+	if (bounce) {
+		const fill = new THREE.HemisphereLight(
+			bounce.color ?? light.sky,
+			bounce.groundColor ?? light.ambientGround,
+			bounce.intensity ?? light.ambientIntensity
+		);
+		if (bounce.position) fill.position.set(...bounce.position);
+		group.add(fill);
+	}
+	return { group, sun, disposables };
 }
 
 interface FlatGround extends StageGroup {
@@ -165,7 +150,7 @@ interface FlatGround extends StageGroup {
 }
 
 /** Builds one reusable ground plane and guide. The stage owns their geometry and materials. */
-export function buildGround(): FlatGround {
+export function buildGround(enabled = true): FlatGround {
 	const ground = defaults.ground;
 	const geometry = new THREE.PlaneGeometry(ground.size, ground.size);
 	const material = new THREE.MeshStandardNodeMaterial({
@@ -185,9 +170,10 @@ export function buildGround(): FlatGround {
 	);
 	guide.position.y = ground.lineHeight;
 	const group = new THREE.Group().add(plane, guide);
+	group.visible = enabled;
 	return {
 		group,
-		sync: groundSync(group, plane, guide),
+		sync: groundSync(group, plane, guide, enabled),
 		disposables: [geometry, material, guide.geometry, guide.material]
 	};
 }
@@ -195,12 +181,13 @@ export function buildGround(): FlatGround {
 function groundSync(
 	group: THREE.Group,
 	plane: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshStandardNodeMaterial>,
-	guide: THREE.GridHelper
+	guide: THREE.GridHelper,
+	enabled: boolean
 ) {
 	let active: PavingMaterial | undefined;
 	return (visible: boolean, paving?: PavingMaterial) => {
-		group.visible = visible;
-		const next = visible ? paving : undefined;
+		group.visible = enabled && visible;
+		const next = group.visible ? paving : undefined;
 		const scale = Math.max(1, (next?.extent ?? 0) / defaults.ground.size);
 		plane.scale.set(scale, scale, 1);
 		if (next === active) return;

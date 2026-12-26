@@ -7,7 +7,7 @@ import { type FacadeGrammar, type FacadeLod, grammars } from '../sim/grammars/in
 import type { EnvelopeStyle } from './envelope-style.ts';
 import { buildWireGeometry } from './envelope-view-geometry.ts';
 import { buildAxisGeometry } from './envelope-view-parts.ts';
-import type { FacadeShading } from './facades/facade-shading.ts';
+import type { FacadeShading, FacadeShadingContext } from './facades/facade-shading.ts';
 import { FacadeStream } from './facades/facade-stream.ts';
 import { HistoricShading } from './facades/historic-material.ts';
 import { IndustrialShading } from './facades/industrial-material.ts';
@@ -19,11 +19,14 @@ const GUIDES = { wire: buildWireGeometry, axis: buildAxisGeometry } as const;
 
 /** A facade grammar paired with the shading that reads its mesh streams. */
 export interface FacadeKind {
+	/** Generates the mesh streams read by the matching shading. */
 	readonly grammar: FacadeGrammar;
 	/** Validates and adapts authored parameters to a single opaque instanced stream. */
 	readonly instancedParams?: (params: EnvelopeAttributes) => EnvelopeAttributes;
+	/** Instanced caster geometry. Defaults to one box per placement. */
+	readonly shadowProxy?: 'box' | 'lod2';
 	/** `instanced` shading reads per-instance attributes and shades glazing in `opaque`. */
-	readonly createShading: (instanced: boolean) => FacadeShading;
+	readonly createShading: (instanced: boolean, context?: FacadeShadingContext) => FacadeShading;
 }
 
 /** Static dispatch keyed by `Envelope.facade`; a new grammar adds one entry here. */
@@ -64,10 +67,11 @@ export class FacadeDraw {
 	constructor(
 		stage: THREE.Scene,
 		readonly facade: string,
-		private readonly lines: FacadeLineMaterials
+		private readonly lines: FacadeLineMaterials,
+		context?: FacadeShadingContext
 	) {
 		this.kind = facadeKind(facade);
-		this.shading = this.kind.createShading(false);
+		this.shading = this.kind.createShading(false, context);
 		this.opaque = new FacadeStream(this.shading.opaque);
 		this.glass = new FacadeStream(this.shading.glass);
 		this.glass.mesh.castShadow = !this.shading.glass.transparent;

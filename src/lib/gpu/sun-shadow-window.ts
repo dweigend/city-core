@@ -8,6 +8,8 @@ import {
 	type Object3D,
 	Vector3
 } from 'three/webgpu';
+import { defaults, type StageSpec, type SunSpec, validateSun } from './renderer-options.ts';
+import type { ShadowReceiver } from './shadow-receiver.ts';
 
 /** Half edges of the square shadow window in meters. */
 const extentRange = { min: 16, empty: 40, max: 130 } as const;
@@ -18,9 +20,12 @@ const followFrom = 1.25;
 /** Farthest shadow focus ahead of the camera, in half edges plus multiples of its height. */
 const focusReach = { extent: 0.7, height: 2 } as const;
 const normalBiasTexels = 1.4;
-const towardsSun = new Vector3(30, 45, 25).normalize();
-const lightToWorld = new Matrix4().lookAt(towardsSun, new Vector3(), new Vector3(0, 1, 0));
-const worldToLight = lightToWorld.clone().transpose();
+const defaultOffset = new Vector3(...defaults.sunOffset);
+const origin = new Vector3();
+const up = new Vector3(0, 1, 0);
+const verticalUp = new Vector3(0, 0, 1);
+const defaultAzimuth = Math.atan2(defaultOffset.x, defaultOffset.z);
+const defaultElevation = Math.asin(defaultOffset.y / defaultOffset.length());
 
 /** Owns the placement of one directional light's orthographic shadow camera (A8). */
 export class SunShadowWindow {
@@ -29,11 +34,43 @@ export class SunShadowWindow {
 	private readonly center = new Vector3();
 	private readonly focus = new Vector3();
 	private readonly forward = new Vector3();
+	private readonly direction = new Vector3();
+	private readonly lightToWorld = new Matrix4();
+	private readonly worldToLight = new Matrix4();
+	private readonly normalBias?: number;
+	private distance?: number;
 	private extent: number = extentRange.empty;
 	private following = false;
 
-	/** Takes over the position, target and shadow camera of `sun`. */
-	constructor(private readonly sun: DirectionalLight) {}
+	/** Derives the light basis from the active sun and syncs the initial receiver. */
+	constructor(
+		readonly sun: DirectionalLight,
+		private readonly receiver: ShadowReceiver,
+		stage?: Pick<StageSpec, 'sun' | 'shadowNormalBias'>
+	) {
+		this.distance = stage?.sun?.distance;
+		this.normalBias = stage?.shadowNormalBias;
+		this.syncPose();
+	}
+
+	/** Re-aims the window and schedules a refit on the next render. */
+	setSun(pose: SunSpec): void {
+		validateSun(pose);
+		aimSun(this.sun, pose);
+		this.distance = pose.distance;
+		this.syncPose();
+		this.sun.shadow.needsUpdate = true;
+	}
+
+	/** Refits changed casters and follows the camera when the window is too small. */
+	update(root: Object3D, ground: Object3D, camera: Camera, changed: boolean): void {
+		const { shadow } = this.sun;
+		if (changed || shadow.needsUpdate) {
+			this.fit(root, ground);
+			shadow.needsUpdate = true;
+		}
+		if (this.follow(camera)) shadow.needsUpdate = true;
+	}
 
 	/** Measures all visible casters under `root` after a structural change. */
 	fit(root: Object3D, excluded: Object3D): void {
@@ -62,6 +99,16 @@ export class SunShadowWindow {
 		return true;
 	}
 
+	private syncPose(): void {
+		const { sun } = this;
+		this.direction.copy(sun.position).sub(sun.target.position).normalize();
+		const lightUp = this.direction.x === 0 && this.direction.z === 0 ? verticalUp : up;
+		sun.shadow.camera.up.copy(lightUp);
+		this.lightToWorld.lookAt(this.direction, origin, lightUp);
+		this.worldToLight.copy(this.lightToWorld).transpose();
+		this.receiver.sync(sun);
+	}
+
 	private include(node: Object3D, excluded: Object3D): void {
 		if (node === excluded || !node.visible) return;
 		if (node.castShadow) this.casters.expandByObject(node);
@@ -71,7 +118,7 @@ export class SunShadowWindow {
 	/** Half edge of the square around all casters as the sun sees them. */
 	private lightExtent(): number {
 		if (this.casters.isEmpty()) return 0;
-		const { min, max } = this.lightBox.copy(this.casters).applyMatrix4(worldToLight);
+		const { min, max } = this.lightBox.copy(this.casters).applyMatrix4(this.worldToLight);
 		return Math.max(max.x - min.x, max.y - min.y) / 2;
 	}
 
@@ -92,10 +139,10 @@ export class SunShadowWindow {
 	/** Moves only by whole shadow texels, so static shadow edges do not shimmer. */
 	private snapToTexels(): void {
 		const texel = this.texelSize;
-		this.center.applyMatrix4(worldToLight);
+		this.center.applyMatrix4(this.worldToLight);
 		this.center.x = Math.round(this.center.x / texel) * texel;
 		this.center.y = Math.round(this.center.y / texel) * texel;
-		this.center.applyMatrix4(lightToWorld);
+		this.center.applyMatrix4(this.lightToWorld);
 	}
 
 	private get texelSize(): number {
@@ -104,16 +151,48 @@ export class SunShadowWindow {
 
 	private place(): void {
 		const { sun, center, extent } = this;
-		const distance = Math.max(55, extent * 1.6);
+		const distance = this.distance ?? Math.max(55, extent * 1.6);
 		sun.target.position.copy(center);
 		sun.target.updateMatrixWorld();
-		sun.position.copy(center).addScaledVector(towardsSun, distance);
+		sun.position.copy(center).addScaledVector(this.direction, distance);
 		const { camera } = sun.shadow;
 		camera.left = camera.bottom = -extent;
 		camera.right = camera.top = extent;
 		camera.near = Math.max(1, distance - extent * 2.2);
 		camera.far = distance + extent * 2.4;
 		camera.updateProjectionMatrix();
-		sun.shadow.normalBias = this.texelSize * normalBiasTexels;
+		sun.shadow.normalBias = this.normalBias ?? this.texelSize * normalBiasTexels;
+		this.receiver.sync(sun);
 	}
+}
+
+/** Applies the authored light pose before the shadow window takes ownership of its placement. */
+export function aimSun(sun: DirectionalLight, pose: SunSpec = {}): void {
+	const target = new Vector3(0, pose.targetY ?? 0, 0);
+	const position = sunPosition(pose, target);
+	const length = position.distanceTo(target);
+	if (!Number.isFinite(length) || length === 0)
+		throw new RangeError('stage.sun.position must be a finite nonzero distance from its target');
+	sun.position.copy(position);
+	sun.target.position.copy(target);
+	if (pose.color !== undefined) sun.color.setHex(pose.color);
+	if (pose.intensity !== undefined) sun.intensity = pose.intensity;
+}
+
+/** Uses the exact default Cartesian offset when there is no authored polar pose. */
+function sunPosition(pose: SunSpec, target: Vector3): Vector3 {
+	if (pose.position) return new Vector3(...pose.position);
+	const { azimuth, elevation, distance } = pose;
+	if (azimuth === undefined && elevation === undefined && distance === undefined)
+		return target.clone().add(defaultOffset);
+	const bearing = azimuth ?? defaultAzimuth;
+	const pitch = elevation ?? defaultElevation;
+	const horizontal = Math.abs(pitch) === Math.PI / 2 ? 0 : Math.cos(pitch);
+	return new Vector3(
+		Math.sin(bearing) * horizontal,
+		Math.sin(pitch),
+		Math.cos(bearing) * horizontal
+	)
+		.multiplyScalar(distance ?? defaultOffset.length())
+		.add(target);
 }

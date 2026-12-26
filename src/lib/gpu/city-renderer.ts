@@ -1,25 +1,20 @@
 /** Owns the three.js scene and updates its instance buffers from CityScene changes. */
 
 import * as THREE from 'three/webgpu';
-import type { ChangeListener } from '../sim/city-node.ts';
 import type { CityScene } from '../sim/city-scene.ts';
 import { findSceneTerrain } from '../sim/terrain/terrain.ts';
 import { ceilingUniformBytes } from './ceiling-contours.ts';
 import { EnvelopeOverlay } from './envelope-overlay.ts';
-import { SHADOW_CASTER_LAYER } from './envelope-set-draw.ts';
+import { SHADOW_CASTER_LAYER } from './envelope-set-shadow.ts';
 import type { EnvelopeStyle } from './envelope-style.ts';
 import { FlowOverlay } from './flow-overlay.ts';
 import type { CityStyle, PathsStyle } from './flow-style.ts';
 import { GridOverlay } from './grid-overlay.ts';
 import type { GridStyle } from './grid-style.ts';
-import { type CityRendererOptions, defaults, type RenderStats } from './renderer-options.ts';
-import {
-	buildGround,
-	buildScene,
-	configureRenderer,
-	type Disposable,
-	mountCanvas
-} from './renderer-stage.ts';
+import type { CityRendererOptions, RenderStats, SunSpec } from './renderer-options.ts';
+import { configureRenderer } from './renderer-options.ts';
+import { buildGround, buildScene, type Disposable, mountCanvas } from './renderer-stage.ts';
+import { ShadowReceiver } from './shadow-receiver.ts';
 import { SkywayOverlay } from './skyway-overlay.ts';
 import type { SkywaysStyle } from './skyway-style.ts';
 import { SpaceOverlay } from './space-overlay.ts';
@@ -33,67 +28,54 @@ export class CityRenderer {
 	readonly renderer: THREE.WebGPURenderer;
 	readonly threeScene: THREE.Scene;
 	readonly domElement: HTMLCanvasElement;
-
 	private readonly terrain = new TerrainOverlay();
 	/** A8 live appearance controls, retained when switching scenes. */
 	readonly terrainStyle: TerrainStyle = this.terrain;
-
 	private readonly grid = new GridOverlay();
 	/** A8 live line opacities and visibility of the grid overlay, retained across scenes. */
 	readonly gridStyle: GridStyle = this.grid.style;
-
 	private readonly space = new SpaceOverlay(() => ceilingUniformBytes(this.renderer));
 	/** A8 Space appearance settings and a temporary ceiling preview for the current scene. */
 	readonly spaceStyle: SpaceStyle = this.space.style;
-
 	private readonly flow = new FlowOverlay();
 	/** Live appearance of public paving and bridge markings. */
 	readonly pathsStyle: PathsStyle = this.flow.paths;
 	/** Live massing controls. These settings never edit Space or City. */
 	readonly cityStyle: CityStyle = this.flow.city;
-
 	private readonly skyways = new SkywayOverlay();
 	/** Live A8 appearance controls for elevated skyways, cores, and ports. */
 	readonly skywaysStyle: SkywaysStyle = this.skyways.style;
 
-	private readonly envelope = new EnvelopeOverlay();
+	/** A8 contact-shadow uniforms for custom materials in the stage. */
+	readonly shadowReceiver = new ShadowReceiver();
+	private readonly envelope = new EnvelopeOverlay({ shadowReceiver: this.shadowReceiver });
 	/** Live A8 appearance controls and material palette for procedural building envelopes. */
 	readonly envelopeStyle: EnvelopeStyle = this.envelope.style;
-	private readonly ground = buildGround();
-	private readonly sun: THREE.DirectionalLight;
+	private readonly ground: ReturnType<typeof buildGround>;
 	private readonly shadowWindow: SunShadowWindow;
-	private radius: number | null = null;
+	private radius: number | null;
 	private lastFrame: RenderStats = Object.freeze({ drawCalls: 0, frameMs: 0 });
 	private readonly disposables: readonly Disposable[];
 	private readonly ownedContainer?: HTMLElement;
 	private disposal?: Promise<void>;
 	private watched: CityScene | null = null;
 	private dirty = true;
-	private readonly markDirty: ChangeListener = () => {
+	private readonly markDirty = () => {
 		this.dirty = true;
 	};
 
 	/** Allocates the stage and mounts a generated canvas when given a container. */
 	constructor(options: CityRendererOptions = {}) {
 		this.radius = checkedHorizon(options.horizon ?? null);
-		this.renderer = configureRenderer(
-			options.canvas,
-			options.antialias === undefined ? true : options.antialias,
-			options.pixelRatio === undefined
-				? Math.min(window.devicePixelRatio || 1, defaults.maxPixelRatio)
-				: options.pixelRatio,
-			defaults.exposure
-		);
+		this.renderer = configureRenderer(options);
 		this.domElement = this.renderer.domElement;
-		const fallback = { width: defaults.canvasWidth, height: defaults.canvasHeight };
-		this.ownedContainer = mountCanvas(this.renderer, options.container, !options.canvas, fallback);
-		const fog = { near: defaults.fogNear, far: defaults.fogFar };
-		const stage = buildScene(this.ground, fog);
-		this.threeScene = stage.scene;
-		this.sun = stage.sun;
-		this.sun.shadow.camera.layers.enable(SHADOW_CASTER_LAYER);
-		this.shadowWindow = new SunShadowWindow(this.sun);
-		this.disposables = stage.disposables;
+		this.ground = buildGround(options.stage?.ground);
+		const { scene, sun, disposables } = buildScene(this.ground, options.stage);
+		this.threeScene = scene;
+		sun.shadow.camera.layers.enable(SHADOW_CASTER_LAYER);
+		this.shadowWindow = new SunShadowWindow(sun, this.shadowReceiver, options.stage);
+		this.ownedContainer = mountCanvas(this.renderer, options);
+		this.disposables = disposables;
 	}
 
 	/** Camera-tracking radius in meters. Updates the draw layout on the next render. */
@@ -107,14 +89,20 @@ export class CityRenderer {
 		this.dirty = true;
 	}
 
+	/** Sets the sun pose for the next render. Omitted pose fields use the stage defaults. */
+	setSun(pose: SunSpec): void {
+		this.requireActive();
+		this.shadowWindow.setSun(pose);
+	}
+
 	/** Defaults to true. Disable for static facade studies (tracks envelope/facade casters only). */
 	get autoUpdateShadows(): boolean {
-		return this.sun.shadow.autoUpdate;
+		return this.shadowWindow.sun.shadow.autoUpdate;
 	}
 	set autoUpdateShadows(value: boolean) {
 		if (typeof value !== 'boolean') throw new RangeError('autoUpdateShadows must be boolean');
-		this.sun.shadow.autoUpdate = value;
-		this.sun.shadow.needsUpdate = true;
+		this.shadowWindow.sun.shadow.autoUpdate = value;
+		this.shadowWindow.sun.shadow.needsUpdate = true;
 	}
 
 	/** Immutable snapshot, initially zero until the first render. */
@@ -153,8 +141,8 @@ export class CityRenderer {
 		this.space.track();
 		this.flow.track();
 		this.skyways.track();
-		const visibilityChanged = this.envelope.track(camera);
-		this.updateShadows(camera, visibilityChanged);
+		const changed = this.envelope.track(camera);
+		this.shadowWindow.update(this.threeScene, this.ground.group, camera, changed);
 		this.renderer.info.reset();
 		this.renderer.render(this.threeScene, camera);
 		this.lastFrame = Object.freeze({
@@ -188,16 +176,6 @@ export class CityRenderer {
 		if (this.disposal) throw new Error('CityRenderer has been disposed');
 	}
 
-	/** Runs after all `track()` calls, because only visible casters count. */
-	private updateShadows(camera: THREE.Camera, visibilityChanged: boolean): void {
-		const { shadow } = this.sun;
-		if (visibilityChanged || shadow.needsUpdate) {
-			this.shadowWindow.fit(this.threeScene, this.ground.group);
-			shadow.needsUpdate = true;
-		}
-		if (this.shadowWindow.follow(camera)) shadow.needsUpdate = true;
-	}
-
 	private syncScene(scene: CityScene): void {
 		if (scene !== this.watched) {
 			this.watched?.removeEventListener('change', this.markDirty);
@@ -215,7 +193,7 @@ export class CityRenderer {
 		this.space.sync(this.threeScene, scene);
 		this.skyways.sync(this.threeScene, scene);
 		const castersChanged = this.envelope.sync(this.threeScene, scene);
-		if (castersChanged || this.autoUpdateShadows) this.sun.shadow.needsUpdate = true;
+		if (castersChanged || this.autoUpdateShadows) this.shadowWindow.sun.shadow.needsUpdate = true;
 		// Cleared only after success, so a failed sync retries on the next render.
 		this.dirty = false;
 	}

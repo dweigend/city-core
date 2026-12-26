@@ -4,7 +4,12 @@ export { CityRenderer } from './gpu/city-renderer.ts';
 export type { EnvelopeLodStyle, EnvelopeOverrides, EnvelopeStyle } from './gpu/envelope-style.ts';
 export type { CityStyle, PathsStyle } from './gpu/flow-style.ts';
 export type { GridStyle } from './gpu/grid-style.ts';
-export type { CityRendererOptions, RenderStats } from './gpu/renderer-options.ts';
+export type {
+	CityRendererOptions,
+	RenderStats,
+	StageSpec,
+	SunSpec
+} from './gpu/renderer-options.ts';
 export type { SkywaysStyle } from './gpu/skyway-style.ts';
 export type { SpaceStyle } from './gpu/space-style.ts';
 export type { TerrainStyle } from './gpu/terrain-tiles.ts';
