@@ -12,19 +12,32 @@ import { glazingStyle } from '../monolith-reveal.ts';
 import { outline } from '../monolith-walls.ts';
 import { buildPodium, joinRings } from './podium.ts';
 import { partyEdge, stepCourses, stepPoint, stepsAlong, uniformRing } from './step-chart.ts';
-import { type StepSite, stepFronts } from './step-fronts.ts';
+import { type StepSeat, type StepSite, stepFronts } from './step-fronts.ts';
 import type { StepWall } from './step-lattice.ts';
 import { coarseSteps, type StepMap } from './step-map.ts';
 
-/** Storeys merged per row until a distant silhouette fits its budget. */
-const DISTANT_GROUPS = [1, 2, 3, 4, 6, 8, 12] as const;
+/** Bays per window and storeys per merged row, a distant silhouette having no windows at all. */
+interface StepDetail {
+	readonly stride: number;
+	readonly group: number;
+}
+
+/** Details per LOD, tried in order while the mesh exceeds its budget. */
+const SIMPLER: readonly (readonly StepDetail[])[] = [
+	[{ stride: 1, group: 0 }],
+	[1, 2, 3, 4].map((stride) => ({ stride, group: 0 })),
+	[1, 2, 3, 4, 6, 8, 12].map((group) => ({ stride: 1, group }))
+];
 /** Cavity occlusion below an overhang and beside a recessed bay. */
 const SOFFIT_AO = 0.24;
 const CHEEK_AO = 0.1;
 const CORES = [3.65, 3.05] as const;
 
 /** A solved step map and the glazed share of its bays. */
-export type StepShell = Pick<StepSite, 'map' | 'opening'>;
+export interface StepShell extends Pick<StepSite, 'map' | 'opening'> {
+	/** Window seat of a wall; by default shallow and square. */
+	readonly seat?: (wall: StepWall) => StepSeat;
+}
 
 /**
  * Closes the stepped body between its base storey and a level crown. The map must come from
@@ -36,12 +49,14 @@ export function buildStepShell(
 	lod: FacadeLod,
 	shell: StepShell
 ): FacadeMesh {
-	if (lod < 2) return assemble(tier, design, lod, shell, shell.map);
 	const [vertices, triangles] = design.limits;
-	let mesh = assemble(tier, design, lod, shell, coarseSteps(shell.map, 1));
-	for (const size of DISTANT_GROUPS.slice(1)) {
-		if (mesh.stats.vertices <= vertices && mesh.stats.triangles <= triangles) break;
-		mesh = assemble(tier, design, lod, shell, coarseSteps(shell.map, size));
+	const fits = ({ stats }: FacadeMesh) =>
+		stats.vertices <= vertices && stats.triangles <= triangles;
+	const simpler = SIMPLER[lod];
+	let mesh = assemble(tier, design, lod, shell, simpler[0]);
+	for (const detail of simpler.slice(1)) {
+		if (fits(mesh)) break;
+		mesh = assemble(tier, design, lod, shell, detail);
 	}
 	return mesh;
 }
@@ -51,16 +66,18 @@ function assemble(
 	design: TierDesign,
 	lod: FacadeLod,
 	shell: StepShell,
-	map: StepMap
+	{ stride, group }: StepDetail
 ): FacadeMesh {
+	const map = group ? coarseSteps(shell.map, group) : shell.map;
 	const bounds = foldBounds(tier, design);
 	const walls = map.walls.map((wall) => stepWall(wall, tier.seed));
 	const cells = map.count * map.rows.length;
 	const site = foldSite(tier, walls, 200 + cells * [48, 26, 6][lod], lod === 2 ? 0 : cells * 10);
-	const clearance = Math.min(...walls.map(({ frame }) => frame.clearance));
-	const depth = Math.min(0.5, design.depth * 0.35, clearance * 0.08);
+	const seats = map.walls.map(shell.seat ?? plainSeat(map, design));
 	const storeys = map.levels.map((y) => shell.map.levels.indexOf(y));
-	const build: StepSite = { ...shell, map, site, lod, courses: stepCourses(map), depth, storeys };
+	const { opening } = shell;
+	const courses = stepCourses(map);
+	const build: StepSite = { map, opening, site, lod, courses, seats, stride, storeys };
 	const inset = map.foot * map.unit;
 	const [foot, first] = build.courses;
 	const top = uniformRing(map, foot, first, bounds.base);
@@ -80,6 +97,13 @@ function assemble(
 		bays,
 		windows.reduce((sum, count) => sum + count, openings)
 	);
+}
+
+/** Shallow, square seats of equal depth on all walls. */
+function plainSeat({ walls }: StepMap, design: TierDesign): () => StepSeat {
+	const clearance = Math.min(...walls.map(({ frame }) => frame.clearance));
+	const depth = Math.min(0.5, design.depth * 0.35, clearance * 0.08);
+	return () => ({ depth });
 }
 
 function stepWall({ frame, bays, pitch }: StepWall, seed: number): FoldWall {

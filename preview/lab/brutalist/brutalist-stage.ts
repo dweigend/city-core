@@ -41,7 +41,11 @@ const sunAzimuth = {
 	cobogo: -38,
 	fabric: -52,
 	acoustic: -47,
-	origami: -55
+	origami: -55,
+	solar: -28,
+	carved: -58,
+	ziggurat: -42,
+	metabolist: -50
 };
 
 /** Applies the light direction authored for the active architectural system. */

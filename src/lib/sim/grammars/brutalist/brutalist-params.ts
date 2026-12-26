@@ -11,7 +11,11 @@ export const BRUTALIST_SYSTEMS = Object.freeze([
 	'cobogo',
 	'fabric',
 	'acoustic',
-	'origami'
+	'origami',
+	'solar',
+	'carved',
+	'ziggurat',
+	'metabolist'
 ] as const);
 
 /** Aperture patterns, in menu order; `auto` is the system's own law. */

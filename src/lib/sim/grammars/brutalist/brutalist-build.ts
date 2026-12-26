@@ -15,10 +15,14 @@ import { buildMonolith } from './monolith.ts';
 import { buildOverhang } from './overhang.ts';
 import { buildPleat } from './pleat.ts';
 import { buildAcoustic } from './systems/acoustic.ts';
+import { buildCarved } from './systems/carved.ts';
 import { buildCobogo } from './systems/cobogo.ts';
 import { buildFabric } from './systems/fabric.ts';
+import { buildMetabolist } from './systems/metabolist.ts';
 import { buildOrigami } from './systems/origami.ts';
 import { buildOrigamiDrum } from './systems/origami-drum.ts';
+import { buildSolar } from './systems/solar.ts';
+import { buildZiggurat } from './systems/ziggurat.ts';
 
 /** Builds closed concrete tiers at the requested detail within one combined budget. */
 export function buildBrutalist(
@@ -76,6 +80,14 @@ function buildWalls(tier: BrutalistTier, design: TierDesign, lod: FacadeLod): Fa
 			return buildHypar(tier, design, lod);
 		case 'overhang':
 			return buildOverhang(tier, design, lod);
+		case 'solar':
+			return buildSolar(tier, design, lod);
+		case 'ziggurat':
+			return buildZiggurat(tier, design, lod);
+		case 'metabolist':
+			return buildMetabolist(tier, design, lod);
+		case 'carved':
+			return buildCarved(tier, design, lod);
 		default:
 			return buildMonolith(tier, design, lod);
 	}

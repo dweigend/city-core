@@ -2,13 +2,13 @@
 
 import { Vector2 } from 'three/src/math/Vector2.js';
 import type { FacadeLod } from '../../facade/facade-types.ts';
-import { setbackFrame } from '../brutalist-frame.ts';
+import { type ChartRect, setbackFrame } from '../brutalist-frame.ts';
 import { WALL } from '../brutalist-patch.ts';
 import { voidSpan } from '../brutalist-ring.ts';
 import type { SurfacePoint } from '../brutalist-writer.ts';
 import { facetPoint } from '../drum-shell.ts';
 import type { FoldSite } from '../fold-wall.ts';
-import { aperturePane, writeAperturePanel } from './aperture-panel.ts';
+import { aperturePane, type PanelPoint, writeAperturePanel } from './aperture-panel.ts';
 import { type StepRow, stepPoint } from './step-chart.ts';
 import type { StepCell } from './step-lattice.ts';
 import { type StepMap, type StepRectangle, stepRectangles } from './step-map.ts';
@@ -17,6 +17,18 @@ import { type StepMap, type StepRectangle, stepRectangles } from './step-map.ts'
 const SILL = 0.24;
 const LINTEL = 0.12;
 const MIN_WINDOW = 0.5;
+/** Width of the concrete fin between two slots of one window in meters. */
+const FIN = 0.2;
+
+/** Seat of the windows of one wall behind their front. */
+export interface StepSeat {
+	/** Depth of the glass in meters. */
+	readonly depth: number;
+	/** Offset of the reveals along the wall per meter of depth; by default they stand square. */
+	readonly lean?: number;
+	/** Slots between fins in one window, by default one. */
+	readonly slots?: number;
+}
 
 /** Everything the faces of one stepped shell share. */
 export interface StepSite {
@@ -27,8 +39,10 @@ export interface StepSite {
 	readonly lod: FacadeLod;
 	/** Steps of the base, every row and the crown. */
 	readonly courses: readonly StepRow[];
-	/** Depth of the glass behind its front in meters. */
-	readonly depth: number;
+	/** Window seat of every wall. */
+	readonly seats: readonly StepSeat[];
+	/** Every how many bays keep their window, 1 for all. */
+	readonly stride: number;
 	/** Storey of the full map that each row starts with. */
 	readonly storeys: readonly number[];
 }
@@ -52,51 +66,70 @@ export function stepFronts(build: StepSite, index: number): number {
 	return openings;
 }
 
-function share({ map, storeys, opening }: StepSite, index: number, bay: number, row: number) {
+function share(build: StepSite, index: number, bay: number, row: number): number {
+	const { map, storeys, opening, stride } = build;
+	if (bay % stride) return 0;
 	const wall = map.walls[index];
 	return opening({ ring: wall.first + bay, wall, bay, row: storeys[row] });
 }
 
 function frontWindows(build: StepSite, index: number, area: StepRectangle): Vector2[][] {
-	const { map, depth } = build;
+	const { map, seats } = build;
 	const { walls, levels, unit, rows } = map;
 	const { first, pitch } = walls[index];
+	const { depth, lean = 0, slots = 1 } = seats[index];
 	const step = rows[area.row][first + area.bay];
 	const frames = walls.map(({ frame }) => frame);
 	const [start, end] = voidSpan(frames, index, step * unit + depth);
+	const shift = lean * depth;
 	const windows: Vector2[][] = [];
 	for (let i = 0; i < area.bays * area.rows; i++) {
 		const bay = area.bay + (i % area.bays);
 		const row = area.row + Math.floor(i / area.bays);
 		const half = (share(build, index, bay, row) * pitch) / 2;
-		const left = Math.max(start, (bay + 0.5) * pitch - half);
-		const right = Math.min(end, (bay + 0.5) * pitch + half);
-		if (right - left < MIN_WINDOW) continue;
+		// Front and glass of a leaning reveal both keep clear of the corners.
+		const left = Math.max(start - Math.min(0, shift), (bay + 0.5) * pitch - half);
+		const right = Math.min(end - Math.max(0, shift), (bay + 0.5) * pitch + half);
 		const rise = levels[row + 1] - levels[row];
 		const low = levels[row] + rise * SILL;
 		const high = levels[row + 1] - rise * LINTEL;
-		windows.push([
-			new Vector2(left, low),
-			new Vector2(right, low),
-			new Vector2(right, high),
-			new Vector2(left, high)
-		]);
+		windows.push(...slotRings({ left, right, low, high }, slots));
 	}
 	return windows;
 }
 
+/** Divides a window into equal slots, fewer where they would become too narrow. */
+function slotRings({ left, right, low, high }: ChartRect, wished: number): Vector2[][] {
+	if (right - left < MIN_WINDOW) return [];
+	const count = Math.min(wished, Math.floor((right - left + FIN) / (MIN_WINDOW + FIN)));
+	const pitch = (right - left + FIN) / count;
+	return Array.from({ length: count }, (_, i) => {
+		const from = left + i * pitch;
+		const to = from + pitch - FIN;
+		return [
+			new Vector2(from, low),
+			new Vector2(to, low),
+			new Vector2(to, high),
+			new Vector2(from, high)
+		];
+	});
+}
+
 function writeFront(
-	{ map, site, lod, depth }: StepSite,
+	{ map, site, lod, seats }: StepSite,
 	index: number,
 	area: StepRectangle,
 	windows: readonly Vector2[][],
 	shaded: boolean
 ): void {
 	const { frame, first, pitch } = map.walls[index];
+	const { depth, lean = 0, slots = 1 } = seats[index];
 	const step = map.rows[area.row][first + area.bay];
+	const mullion = slots > 1 ? Infinity : pitch / 2;
 	const grid = { depth, detail: lod, floor: site.floor, datum: site.datum, stride: 1 };
-	const panes = windows.map((rim) => aperturePane(rim, { ...grid, mullion: pitch / 2 }));
-	const point = facetPoint(setbackFrame(frame, step * map.unit), 0, frame.width, 0);
+	const panes = windows.map((rim) => aperturePane(rim, { ...grid, mullion }));
+	const square = facetPoint(setbackFrame(frame, step * map.unit), 0, frame.width, 0);
+	const point: PanelPoint = ({ x, y }, inward) => square(new Vector2(x + lean * inward, y), inward);
 	const front = shaded ? { ...WALL, pitch, key: frame.width } : WALL;
 	const finish = { depth, glass: site.walls[index].glass, front };
 	const outer = border(map, index, area, step);

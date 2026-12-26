@@ -69,6 +69,14 @@ export function stepLattice(
 	return { walls, count, levels, unit, limits };
 }
 
+/** Depth of one step in meters, reduced where the free depth would not hold `count` authored ones. */
+export function stepUnit(frames: readonly WallFrame[], depth: number, count: number): number {
+	const rooms = frames
+		.filter(({ party }) => !party)
+		.map(({ clearance, reach }) => Math.min(clearance, reach) * DEPTH_SHARE);
+	return Math.min(depth, ...rooms.map((room) => room / count));
+}
+
 /** Pairs of bays that meet in a corner without a party wall. */
 export function cornerBays(walls: readonly StepWall[]): (readonly [last: number, first: number])[] {
 	return walls.flatMap((wall, i) => {

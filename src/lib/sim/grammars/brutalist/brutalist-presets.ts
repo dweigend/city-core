@@ -149,6 +149,55 @@ const REFERENCE_PLATES = {
 		cut: 0,
 		tone: 0.3,
 		glow: 0.15
+	},
+	solar: {
+		...monolith,
+		system: 'solar',
+		depth: 1.4,
+		solid: 0.5,
+		gradient: 0.4,
+		base: 'piers',
+		crown: 1.8,
+		cut: 0,
+		tone: 0.65,
+		glow: 0.1
+	},
+	carved: {
+		...monolith,
+		system: 'carved',
+		bay: 6,
+		order: 3,
+		depth: 1.6,
+		solid: 0.8,
+		crown: 2.4,
+		cut: 2,
+		finish: 'board',
+		tone: 0.4
+	},
+	ziggurat: {
+		...monolith,
+		system: 'ziggurat',
+		bay: 4.8,
+		depth: 1.2,
+		solid: 0.6,
+		gradient: 0.6,
+		base: 'piers',
+		crown: 1.8,
+		cut: 0,
+		finish: 'aggregate',
+		tone: 0.55,
+		glow: 0.15
+	},
+	metabolist: {
+		...monolith,
+		system: 'metabolist',
+		depth: 1.2,
+		solid: 0.5,
+		base: 'piers',
+		crown: 2.4,
+		cores: 2,
+		tone: 0.3,
+		glow: 0.2
 	}
 } satisfies Record<BrutalistSystem, BrutalistParams>;
 

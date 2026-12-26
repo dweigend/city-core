@@ -66,6 +66,8 @@ export interface PanelFinish {
 	readonly glass: SurfaceStyle;
 	/** Front face; plain concrete keeps the distant shader from drawing bays over the apertures. */
 	readonly front?: SurfaceStyle;
+	/** Further holes in the front, which the caller closes. */
+	readonly voids?: readonly (readonly SurfacePoint[])[];
 }
 
 /** Plans the glass and opaque slab edges before committing to a mesh budget. */
@@ -111,12 +113,12 @@ export function writeAperturePanel(
 	outer: SurfacePoint[],
 	panes: readonly AperturePane[],
 	point: PanelPoint,
-	{ depth, glass, front = WALL }: PanelFinish,
+	{ depth, glass, front = WALL, voids = [] }: PanelFinish,
 	distant: boolean
 ): void {
 	const normal = revealNormal(outer[0], outer[1], outer[outer.length - 1]);
 	const holes = panes.map(({ rim }) => rim.map((station) => point(station, 0)));
-	patch(streams.opaque, outer, holes, normal, front, 0.000002);
+	patch(streams.opaque, outer, [...holes, ...voids], normal, front, 0.000002);
 	for (const [i, pane] of panes.entries()) {
 		writeReveal(streams.opaque, holes[i], pane, point, depth);
 		for (const { ring, style } of pane.tiles) {
