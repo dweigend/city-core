@@ -86,6 +86,27 @@ Height-only changes preserve the planar lookup and line buffers. Streaming reads
 
 ## Render and save
 
+Pass an optional `stage: StageSpec` to `new CityRenderer({ canvas, stage })` for a custom presentation. It accepts plain data for the primary `sun`, hemisphere `hemi`, optional upward `bounce`, `rim` light or `false`, `toneMapping` (`'aces'`, `'agx'`, `'none'`), positive `exposure`, `shadowMapSize`, `shadowBias`, `shadowNormalBias`, `background` (hex color or `null`), `fog` (color and near/far distances, or `false`) and `ground` (enable the fallback plane). With `stage` omitted, the renderer uses the standard city presentation.
+
+```ts
+import { CityRenderer, type StageSpec } from 'city-core';
+
+const stage = {
+	sun: { azimuth: -0.3, elevation: 0.61, color: 0xffeed9, intensity: 3.4 },
+	toneMapping: 'agx',
+	exposure: 1.18,
+	rim: false,
+	fog: false
+} satisfies StageSpec;
+const renderer = new CityRenderer({ canvas, stage });
+await renderer.init();
+renderer.setSun({ azimuth: -0.5, elevation: 0.7 });
+```
+
+`renderer.setSun(pose)` updates the primary sun and schedules a shadow refit on the next render. Angles are in radians. A Cartesian `position` in world meters takes precedence over polar coordinates. Both forms can use `targetY`, `color` and `intensity`. Omitted pose fields use the standard pose defaults. Omitted color and intensity keep their current values. Invalid stage or sun inputs throw `RangeError`.
+
+In a custom receiving TSL material, set `material.receivedShadowPositionNode = renderer.shadowReceiver.positionNode()`. The node uses shared uniforms for the active shadow camera's depth and normal bias. Pass an optional scalar TSL node for extra lift along the world normal in meters. Stage settings and the shadow receiver belong to the renderer and stay outside scene JSON.
+
 `renderer.pathsStyle` controls `visible` (true), `opacity` (1), `halo` (0.3) and `colorMode` (`'ribbon'` by default, also `'heat'`, `'class'` or `'profile'`). Opacity and halo range from 0 to 1. The ground pass samples the same world-XZ mask on finite terrain, streamed terrain and flat ground.
 
 `renderer.cityStyle` controls `visible` (true), `blockHeight` (9 m, nonnegative), `courtyards` (true) and `ports` (false). When `City.massing` is active, CPU unit tiers render at their exact elevations; otherwise `blockHeight` and `courtyards` drive the preview massing. Setting `ports = true` draws directional plates for derived City and Paths docking ports. Both styles use live uniforms and draw switches. Invalid values throw `RangeError`.

@@ -6,11 +6,13 @@ import {
 	Fn,
 	fwidth,
 	mix,
+	output,
 	positionWorld,
 	smoothstep,
 	texture,
 	vec2,
-	vec3
+	vec3,
+	vec4
 } from 'three/tsl';
 import {
 	BackSide,
@@ -23,9 +25,9 @@ import {
 	PlaneGeometry,
 	SphereGeometry
 } from 'three/webgpu';
-import type { BrutalistParams, CityRenderer, StageSpec, Vec3 } from '#lib';
+import type { BrutalistParams, CityRenderer, StageSpec } from '#lib';
 import type { CityTemplate } from '../../viewport-template.ts';
-import type { StudyVolume } from './brutalist-district.ts';
+import { blockPoses, type StudyPose, type StudyVolume, volumePoses } from './brutalist-district.ts';
 
 const degrees = Math.PI / 180;
 const sunAzimuth = {
@@ -59,43 +61,18 @@ export const monographStage = {
 } as const satisfies StageSpec;
 
 /** Named photograph from the Camera menu. */
-export type CameraName = (typeof cameraNames)[number];
+export type CameraName = (typeof cameraNames)[number] | (typeof campusCameras)[number];
 
 /** Available camera poses. */
 export const cameraNames = ['Hero', 'Close-up 10 m', 'Aerial', 'Rear', 'Street-Row'] as const;
 
-interface Pose {
-	readonly eye: Vec3;
-	readonly target: Vec3;
-	readonly fov: number;
-}
+/** Overview and street-height poses shown for Campus-100. */
+export const campusCameras = ['Campus Overview', 'Campus Street'] as const;
 
-const blockPoses = {
-	Hero: { eye: [32, 5, 46], target: [0, 10.1, 0], fov: 34 },
-	'Close-up 10 m': { eye: [12, 8.3, 15.1], target: [6, 8.3, 7.1], fov: 37 },
-	Aerial: { eye: [32, 34, 43], target: [0, 9.5, 0], fov: 34 },
-	Rear: { eye: [-28, 12, -43], target: [0, 10, 0], fov: 35 },
-	'Street-Row': { eye: [15, 5, 57], target: [0, 8, 0], fov: 35 }
-} as const satisfies Record<CameraName, Pose>;
-
-const volumePoses: Partial<Record<StudyVolume, Partial<Record<CameraName, Pose>>>> = {
-	tower: {
-		Hero: { eye: [46, 7, 75], target: [0, 21, 0], fov: 36 },
-		'Close-up 10 m': { eye: [9, 8.3, 14], target: [3, 8.3, 6], fov: 37 },
-		Aerial: { eye: [40, 56, 63], target: [0, 20, 0], fov: 36 },
-		Rear: { eye: [-44, 13, -70], target: [0, 21, 0], fov: 36 }
-	},
-	'l-form': {
-		Hero: { eye: [36, 16, 44], target: [0, 9.5, 0], fov: 35 },
-		'Close-up 10 m': { eye: [-4, 8.3, 19], target: [-10, 8.3, 11], fov: 37 }
-	},
-	cylinder: { Hero: { eye: [32, 7, 46], target: [0, 11.6, 0], fov: 36 } },
-	'street-row': {
-		Hero: blockPoses['Street-Row'],
-		Aerial: { eye: [28, 28, 55], target: [0, 8, 0], fov: 36 },
-		Rear: { eye: [-15, 6, -57], target: [0, 8, 0], fov: 35 }
-	}
-};
+const campusPoses = {
+	'Campus Overview': { eye: [110, 285, 150], target: [0, 0, 0], fov: 57 },
+	'Campus Street': { eye: [2, 2.8, 92], target: [-3, 5.7, 30], fov: 56 }
+} as const satisfies Record<(typeof campusCameras)[number], StudyPose>;
 
 /** Reframes the viewport using a study-specific pose, in meters and degrees. */
 export function frameBrutalist(
@@ -103,16 +80,33 @@ export function frameBrutalist(
 	volume: StudyVolume,
 	view: CameraName
 ): void {
-	const pose = volumePoses[volume]?.[view] ?? blockPoses[view];
+	const campus = volume === 'campus-100';
+	const pose = campus
+		? campusPoses[view === 'Campus Street' ? view : 'Campus Overview']
+		: singlePose(volume, view);
 	camera.position.fromArray(pose.eye);
 	camera.fov = pose.fov;
+	camera.far = campus ? 950 : 400;
 	camera.updateProjectionMatrix();
 	controls.target.fromArray(pose.target);
 	controls.update();
 }
 
-/** Attaches the forecourt, sky and View mode control. Returns their disposer. */
-export function mountBrutalistStage(renderer: CityRenderer, gui: GUI): () => void {
+function singlePose(volume: StudyVolume, view: CameraName): StudyPose {
+	if (view === 'Campus Overview' || view === 'Campus Street') view = 'Hero';
+	return volumePoses[volume]?.[view] ?? blockPoses[view];
+}
+
+/** Controls and releases the surfaces mounted in the renderer's three.js scene. */
+interface BrutalistStage {
+	/** Switches the avenue bands and distant haze on for the campus. */
+	setCampus(campus: boolean): void;
+	/** Detaches and releases the stage surfaces and mode materials. */
+	dispose(): void;
+}
+
+/** Attaches the forecourt, sky and View mode control to a live viewport. */
+export function mountBrutalistStage(renderer: CityRenderer, gui: GUI): BrutalistStage {
 	const scene = renderer.threeScene;
 	// A conservative filter closes sub-texel gaps where a reveal meets its sill.
 	scene.traverse((object) => {
@@ -120,7 +114,12 @@ export function mountBrutalistStage(renderer: CityRenderer, gui: GUI): () => voi
 			Object.assign(object.shadow, { filterNode: contactFilter });
 		}
 	});
-	const court = forecourt(renderer);
+	const stagePaving = forecourtMaterial(renderer, false);
+	const campusPaving = forecourtMaterial(renderer, true);
+	const court = new Mesh(new PlaneGeometry(680, 680).rotateX(-Math.PI / 2), stagePaving);
+	court.position.y = -0.003;
+	court.receiveShadow = true;
+	court.renderOrder = 5;
 	const sky = skyDome();
 	const clay = new MeshLambertNodeMaterial({ name: 'monograph-clay' });
 	clay.colorNode = vec3(0.68);
@@ -132,21 +131,24 @@ export function mountBrutalistStage(renderer: CityRenderer, gui: GUI): () => voi
 	gui
 		.add(state, 'Mode', ['standard', 'clay', 'silhouette'])
 		.onChange((view: keyof typeof materials) => {
-			const cutout = view === 'silhouette';
 			scene.overrideMaterial = materials[view];
-			court.visible = sky.visible = !cutout;
+			court.visible = sky.visible = view !== 'silhouette';
 		});
-	return () => {
+	function setCampus(active: boolean): void {
+		court.material = active ? campusPaving : stagePaving;
+		sky.scale.setScalar(active ? 2.5 : 1);
+	}
+	return { setCampus, dispose };
+
+	function dispose(): void {
 		if (!court.parent) return;
 		scene.overrideMaterial = null;
-		for (const surface of [court, sky]) {
-			surface.removeFromParent();
-			surface.material.dispose();
-			surface.geometry.dispose();
-		}
-		clay.dispose();
-		silhouette.dispose();
-	};
+		scene.remove(court, sky);
+		court.geometry.dispose();
+		sky.geometry.dispose();
+		for (const material of [stagePaving, campusPaving, sky.material, clay, silhouette])
+			material.dispose();
+	}
 }
 
 const contactFilter = Fn((inputs: Readonly<Record<string, unknown>>) => {
@@ -162,7 +164,7 @@ const contactFilter = Fn((inputs: Readonly<Record<string, unknown>>) => {
 	return west.min(east).min(south.min(north));
 });
 
-function forecourt(renderer: CityRenderer): Mesh<PlaneGeometry, MeshLambertNodeMaterial> {
+function forecourtMaterial(renderer: CityRenderer, campus: boolean): MeshLambertNodeMaterial {
 	const material = new MeshLambertNodeMaterial({
 		name: 'monograph-forecourt',
 		allowOverride: false
@@ -172,15 +174,24 @@ function forecourt(renderer: CityRenderer): Mesh<PlaneGeometry, MeshLambertNodeM
 	const pixel = fwidth(paving);
 	const cover = smoothstep(0.005, pixel.max(0.001).add(0.005), joint).oneMinus();
 	const fade = smoothstep(0.08, 0.3, pixel.length()).oneMinus();
-	material.colorNode = vec3(0.31, 0.305, 0.29).mul(
-		cover.x.max(cover.y).mul(fade).mul(-0.19).add(1)
-	);
+	const slabs = vec3(0.31, 0.305, 0.29).mul(cover.x.max(cover.y).mul(fade).mul(-0.19).add(1));
+	material.colorNode = campus ? slabs.mul(avenueTone()) : slabs;
 	material.receivedShadowPositionNode = renderer.shadowReceiver.positionNode();
-	const mesh = new Mesh(new PlaneGeometry(680, 680).rotateX(-Math.PI / 2), material);
-	mesh.position.y = -0.003;
-	mesh.receiveShadow = true;
-	mesh.renderOrder = 5;
-	return mesh;
+	if (campus) {
+		const ray = positionWorld.xz.sub(cameraPosition.xz);
+		const haze = smoothstep(200 ** 2, 320 ** 2, ray.dot(ray));
+		material.outputNode = vec4(mix(output.rgb, vec3(0.293, 0.327, 0.365), haze), output.a);
+	}
+	return material;
+}
+
+function avenueTone() {
+	const fromAxis = positionWorld.xz.abs();
+	const crossing = fromAxis.x.min(fromAxis.y);
+	const frontage = smoothstep(4.5, 5.1, crossing).max(
+		smoothstep(98, 108, fromAxis.x.max(fromAxis.y))
+	);
+	return mix(0.64, 1, frontage);
 }
 
 function skyDome(): Mesh<SphereGeometry, MeshBasicNodeMaterial> {

@@ -1,9 +1,9 @@
-/** Six Brutalist systems across five volumes, with live designs and camera studies. */
-import { grammars, type BrutalistParams, type Envelope } from 'city-core';
+/** Six Brutalist systems, editable building studies and a 100-building campus. */
+import { Envelope, EnvelopeSet, grammars, type BrutalistParams } from 'city-core';
 import { createCityTemplate } from 'city-template';
 import { addGrammarControls, addMeshView, addPresetMenu } from 'grammar-panel';
-import { buildBrutalistStudy, volumeNames, type StudyVolume } from 'brutalist-district';
-import { cameraNames, frameBrutalist, lightBrutalist, monographStage, mountBrutalistStage, type CameraName } from 'brutalist-stage';
+import { buildBrutalistCampus, buildBrutalistStudy, campusPlacements, volumeNames, type StudyVolume } from 'brutalist-district';
+import { campusCameras, cameraNames, frameBrutalist, lightBrutalist, monographStage, mountBrutalistStage, type CameraName } from 'brutalist-stage';
 
 const { brutalist } = grammars;
 const viewport = await createCityTemplate({
@@ -17,26 +17,53 @@ const state: { Volume: StudyVolume; Camera: CameraName; Seed: number } = {
 };
 const scenePanel = gui.addFolder('Scene');
 const designPanel = gui.addFolder('Design');
+// Keep detailed concrete on the nearest lots and simplified shells on the far avenue.
+Object.assign(renderer.envelopeStyle.lod, { near: 32, mid: 90 });
 addMeshView(gui, renderer.envelopeStyle);
 const viewPanel = gui.folders[gui.folders.length - 1];
-let buildings: Envelope[] = [];
-let sunSystem = params.system;
+let buildings: (Envelope | EnvelopeSet)[] = [];
 
 /** Applies the active design through the authored Envelope coordinates. */
 function applyDesign(): void {
-	for (const building of buildings) building.setValues({ params });
-	if (params.system === sunSystem) return;
-	sunSystem = params.system;
-	lightBrutalist(renderer, sunSystem);
+	if (state.Volume === 'campus-100') return;
+	for (const building of buildings) if (building instanceof Envelope) building.setValues({ params });
+	light();
 }
 
 /** Replaces the authored volumes, then selects their active camera pose. */
 function selectVolume(): void {
-	const next = buildBrutalistStudy(state.Volume, params);
+	const campus = state.Volume === 'campus-100';
+	const next = state.Volume === 'campus-100'
+		? [buildBrutalistCampus(state.Seed)]
+		: buildBrutalistStudy(state.Volume, params);
 	scene.remove(...buildings);
 	scene.add(...next);
 	buildings = next;
+	stage.setCampus(campus);
+	designPanel.show(!campus);
+	presetControl?.show(!campus);
+	const views = campus ? campusCameras : cameraNames;
+	if (!views.some((name) => name === state.Camera)) state.Camera = views[0];
+	cameraControl = cameraControl.options([...views]).onChange(frame);
+	light();
 	frame();
+}
+
+let sunSystem = params.system;
+
+/** Re-aims the sun only when a study calls for a different direction. */
+function light(): void {
+	const system = state.Volume === 'campus-100' ? 'monolith' : params.system;
+	if (system === sunSystem) return;
+	sunSystem = system;
+	lightBrutalist(renderer, system);
+}
+
+/** Changes the scene seed and re-derives the campus placements without replacing its prototypes. */
+function setSeed(seed: number): void {
+	scene.setValues({ seed });
+	const [campus] = buildings;
+	if (campus instanceof EnvelopeSet) campus.setValues({ placements: campusPlacements(seed) });
 }
 
 /** Applies the active camera study. */
@@ -46,15 +73,16 @@ function frame(): void {
 
 scenePanel.add(state, 'Volume', [...volumeNames]).onChange(selectVolume);
 addPresetMenu(scenePanel, brutalist.presets, params, applyDesign);
-scenePanel.add(state, 'Seed', 0, 999, 1).onChange((seed: number) => scene.setValues({ seed }));
+const presetControl = scenePanel.controllers.find((control) => control.property === 'preset');
+scenePanel.add(state, 'Seed', 0, 999, 1).onChange(setSeed);
 addGrammarControls(designPanel, brutalist.parameters, params, applyDesign);
-viewPanel.add(state, 'Camera', [...cameraNames]).onChange(frame);
-const releaseStage = mountBrutalistStage(renderer, viewPanel);
+let cameraControl = viewPanel.add(state, 'Camera', [...cameraNames]).onChange(frame);
+const stage = mountBrutalistStage(renderer, viewPanel);
 selectVolume();
 
 /** Releases the study stage and viewport when the editable scene is replaced. */
 function dispose(): Promise<void> {
-	releaseStage();
+	stage.dispose();
 	return viewport.dispose();
 }
 
