@@ -4,15 +4,21 @@ import { hashSeed } from '../../seeded-random.ts';
 import type { FacadeLod, FacadeMesh } from '../facade/facade-types.ts';
 import { type FoldBounds, foldBounds, type WallFrame, wallFrames } from './brutalist-frame.ts';
 import type { BrutalistParams } from './brutalist-params.ts';
-import { collar, curvedSeat, WALL } from './brutalist-patch.ts';
+import { curvedSeat, WALL } from './brutalist-patch.ts';
 import { BRUTALIST_LIMITS } from './brutalist-writer.ts';
-import { type SaddleGrid, saddleGrid, saddleTile } from './continua-field.ts';
-import type { DrumFrame } from './drum-shell.ts';
+import { type Saddle, type SaddleGrid, saddleGrid, saddleTile } from './continua-field.ts';
+import { curtainCollar, type DrumFrame } from './drum-shell.ts';
 import { closeCurtain, curtainPlinth, distantCurtain, finishFold, foldSite } from './fold-roof.ts';
 import { type FoldSite, type FoldWall, foldRing } from './fold-wall.ts';
 import { glazingStyle, rectangle } from './monolith-reveal.ts';
 
 type GridSize = readonly [levels: number, angles: number];
+type FieldOrder = Pick<Saddle, 'y' | 'scaleY' | 'level' | 'slope'> & {
+	readonly low: number;
+	readonly high: number;
+	readonly first: boolean;
+	readonly last: boolean;
+};
 const GRIDS: readonly GridSize[] = [
 	[6, 6],
 	[4, 5],
@@ -31,8 +37,13 @@ export function buildContinua(
 ): FacadeMesh {
 	const frames = drum ? [drum] : wallFrames(envelope);
 	const bounds = foldBounds(envelope, design);
-	const plan = curtainPlan(frames, bounds, design, lod, envelope.seed);
-	const { walls, bays, orders, resolution, reserve } = plan;
+	const { walls, bays, orders, resolution, reserve } = curtainPlan(
+		frames,
+		bounds,
+		design,
+		lod,
+		envelope.seed
+	);
 	const glass = lod === 2 ? 0 : bays * orders * resolution[1] * 8;
 	const site = foldSite(envelope, walls, reserve, glass);
 	const top = foldRing(site, { y: bounds.head });
@@ -65,10 +76,9 @@ function curtainPlan(
 			(triangleCap - shell) / triangles(MIN_GRID)
 		) / Math.max(1, bays)
 	);
-	const orders = Math.max(
-		1,
-		Math.min(24, maxOrders, Math.round((head - base) / (floor * design.order)))
-	);
+	const span = frames[0].circle ? fieldHeight(base, head) : head - base;
+	const orderCount = Math.round(span / (floor * design.order));
+	const orders = Math.max(1, Math.min(24, maxOrders, orderCount));
 	const modules = bays * orders;
 	const choices = lod === 0 ? GRIDS : GRIDS.slice(2);
 	const resolution =
@@ -77,13 +87,8 @@ function curtainPlan(
 				shell + modules * vertices(size) <= vertexCap &&
 				shell + modules * triangles(size) <= triangleCap
 		) ?? MIN_GRID;
-	return {
-		walls,
-		bays,
-		orders,
-		resolution,
-		reserve: shell + (lod === 2 ? 0 : modules * vertices(resolution))
-	};
+	const reserve = shell + (lod === 2 ? 0 : modules * vertices(resolution));
+	return { walls, bays, orders, resolution, reserve };
 }
 
 function vertices([levels, angles]: GridSize): number {
@@ -120,30 +125,31 @@ function curtainWall(
 	};
 }
 
+function fieldHeight(base: number, head: number): number {
+	return head - base - Math.min(1.3, (head - base) * 0.2);
+}
+
 function field(
 	site: FoldSite,
-	{ base, head, datum, floor }: FoldBounds,
+	{ base, head }: FoldBounds,
 	design: BrutalistParams,
 	orders: number,
 	grid: SaddleGrid
 ): void {
-	const rise = (head - base) / orders;
+	const span = fieldHeight(base, head);
+	const bottom = (head + base - span) / 2;
+	const rise = span / orders;
 	const slope = (-0.5 * design.gradient) / (head - base);
-	let low = base;
 	for (let order = 0; order < orders; order++) {
-		const end = base + (order + 1) * rise;
-		const boundary = datum + floor * Math.round((end - datum) / floor);
-		const high =
-			order === orders - 1
-				? head
-				: Math.min(end + rise * 0.24, Math.max(end - rise * 0.24, boundary));
-		const middle = (low + high) / 2;
-		const joint = datum + floor * Math.round((middle - datum) / floor);
-		const y = Math.abs(joint - middle) < (high - low) * 0.18 ? joint : middle;
+		const first = order === 0;
+		const last = order === orders - 1;
+		const start = bottom + order * rise;
+		const y = start + rise / 2;
 		const level = 0.55 * (design.solid - 0.8) + slope * (y - (base + head) / 2);
-		for (const wall of site.walls)
-			fieldOrder(site, wall, design.depth, grid, [low, high, y, level, slope]);
-		low = high;
+		const low = first ? base : start;
+		const high = last ? head : start + rise;
+		const course = { low, high, y, scaleY: rise / (2 * Math.PI), level, slope, first, last };
+		for (const wall of site.walls) fieldOrder(site, wall, design.depth, grid, course);
 	}
 }
 
@@ -152,29 +158,32 @@ function fieldOrder(
 	{ frame, stations, glass }: FoldWall,
 	depth: number,
 	grid: SaddleGrid,
-	[low, high, y, level, slope]: readonly number[]
+	{ low, high, first, last, ...phase }: FieldOrder
 ): void {
 	const { opaque } = site.streams;
+	const end = stations.length - 1;
 	for (let i = 1; i < stations.length; i++) {
 		const left = stations[i - 1].u;
 		const right = stations[i].u;
 		const outer = rectangle(frame, { left, right, low, high });
-		if (frame.party || (!frame.circle && (i === 1 || i === stations.length - 1))) {
+		if (frame.party || (!frame.circle && (i === 1 || i === end))) {
 			opaque.strip(outer, WALL);
 			continue;
 		}
+		const span = frame.circle ? 1 : 0.89;
 		const tile = {
+			...phase,
 			frame,
-			u: (left + right) / 2,
-			y,
-			scaleX: ((right - left) * 0.87) / (2 * Math.PI),
-			scaleY: (0.83 * Math.min(y - low, high - y)) / Math.PI,
-			level,
-			slope,
+			u: (frame.width + (left + right - frame.width) * span) / 2,
+			scaleX: ((right - left) * span) / (2 * Math.PI),
 			depth: Math.min(depth, frame.clearance * 0.35, (right - left) * 0.44)
 		};
 		const { rim, edges } = saddleTile(opaque, tile, grid);
-		for (const [j, edge] of edges.entries()) collar(opaque, outer[j], outer[(j + 1) % 4], edge);
+		// Adjacent tiles share the full phase boundary; only the outer edges meet flat concrete.
+		const border = [first, !frame.circle && i === end - 1, last, !frame.circle && i === 2];
+		edges.forEach((edge, j) => {
+			if (border[j]) curtainCollar(opaque, frame, [outer[j], outer[(j + 1) % 4]], edge);
+		});
 		curvedSeat(site.streams, tile, rim, glass);
 	}
 }

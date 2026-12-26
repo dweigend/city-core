@@ -131,6 +131,23 @@ export function drumBand(
 	}
 }
 
+/** Joins an outer curtain edge to the sampled field, carrying its analytic normals. */
+export function curtainCollar(
+	writer: BrutalistWriter,
+	frame: WallFrame,
+	ends: readonly [SurfacePoint, SurfacePoint],
+	edge: readonly (SurfacePoint & { readonly normal: Vector3 })[]
+): void {
+	const mid = 2 + Math.floor(edge.length / 2);
+	const faces = [[0, 1, mid]];
+	for (let i = 3; i < edge.length + 2; i++) faces.push([Number(i > mid), i, i - 1]);
+	const normals = [
+		...ends.map(({ u }) => radialNormal(frame, u)),
+		...edge.map(({ normal }) => normal)
+	];
+	writer.face([...ends, ...edge], faces, frame.normal, WALL, normals);
+}
+
 /** Projects a wall chart onto one planar chord, keeping the ring stations coincident. */
 export function facetPoint(frame: WallFrame, left: number, right: number, offset: number) {
 	if (!frame.circle)

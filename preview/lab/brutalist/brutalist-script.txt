@@ -1,7 +1,7 @@
 /** Six Brutalist systems across five volumes, with live designs and camera studies. */
 import { grammars, type BrutalistParams, type Envelope } from 'city-core';
 import { createCityTemplate } from 'city-template';
-import { addGrammarControls, addPresetMenu } from 'grammar-panel';
+import { addGrammarControls, addMeshView, addPresetMenu } from 'grammar-panel';
 import { buildBrutalistStudy, volumeNames, type StudyVolume } from 'brutalist-district';
 import { cameraNames, frameBrutalist, lightBrutalist, monographStage, mountBrutalistStage, type CameraName } from 'brutalist-stage';
 
@@ -17,7 +17,8 @@ const state: { Volume: StudyVolume; Camera: CameraName; Seed: number } = {
 };
 const scenePanel = gui.addFolder('Scene');
 const designPanel = gui.addFolder('Design');
-const viewPanel = gui.addFolder('View').close();
+addMeshView(gui, renderer.envelopeStyle);
+const viewPanel = gui.folders[gui.folders.length - 1];
 let buildings: Envelope[] = [];
 let sunSystem = params.system;
 

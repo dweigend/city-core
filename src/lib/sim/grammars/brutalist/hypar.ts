@@ -28,14 +28,13 @@ function hyparProfile(bounds: FoldBounds, plan: BrutalistParams, lod: FacadeLod,
 	);
 	const turns = ends.flatMap((end, i) => [(end + (ends[i - 1] ?? base)) / 2, end]).slice(0, -1);
 	return {
-		bays: (width, limit) =>
-			2 * Math.max(1, Math.min(Math.floor(limit / 2), Math.round(width / (2 * plan.bay)))),
-		stations: (pitch, i) => hyparStations(pitch, plan.solid, i, lod),
+		bays: (width, limit) => Math.max(1, Math.min(limit, Math.round(width / plan.bay))),
+		stations: (pitch, i, total) => hyparStations(pitch, i, total, plan, lod),
 		depth: ({ fold }, { frame, pitch }, y) => {
-			const range = Math.min(plan.depth, frame.clearance * 0.19, pitch * 0.24);
+			const range = Math.min(hyparDepth(pitch, plan.depth), frame.clearance * 0.19);
 			const turn = orderTurn(base, ends, Math.max(y, base));
 			const slope = turn + plan.gradient * (1 - Math.abs(turn));
-			return Math.min(0.09, range * 0.31) + range * (1 - fold * slope);
+			return Math.min(CHAMFER, range * 0.3) + range * (1 - fold * slope);
 		},
 		turns: plan.gradient === 0 ? ends.slice(0, -1) : turns,
 		coarse: coarseCourses(ends.slice(0, -1), turns, plan.gradient),
@@ -66,22 +65,34 @@ function coarseCourses(peaks: number[], turns: number[], gradient: number) {
 	return gradient === 0 ? coarse : [turns[0], ...coarse];
 }
 
-function hyparStations(pitch: number, solid: number, index: number, lod: FacadeLod): FoldStation[] {
+function hyparDepth(pitch: number, depth: number): number {
+	return Math.min(depth, pitch * 0.175);
+}
+
+function hyparStations(
+	pitch: number,
+	index: number,
+	count: number,
+	{ depth, solid }: BrutalistParams,
+	lod: FacadeLod
+): FoldStation[] {
 	const sign = index % 2 === 0 ? 1 : -1;
-	const center = pitch / 2;
-	const pier = pitch * (0.095 + 0.12 * solid);
-	const window = pitch * (1 - solid) * 0.35;
-	const station = (u: number, opening = false) => ({
-		u,
-		fold: sign * ((2 * u) / pitch - 1),
-		opening
-	});
-	if (lod === 2) return [station(pier, true), station(pitch - pier)];
+	const pier = pitch * (0.075 + (solid - 0.35) * 0.11);
+	const arris = Math.min(CHAMFER, pier * 0.35);
+	const corner = Math.max(pier, 2 * hyparDepth(pitch, depth) + 3 * arris);
+	const left = index === 0 ? corner : pier;
+	const right = pitch - (index === count - 1 ? corner : pier);
+	const foldAt = (u: number) => sign * ((2 * u) / pitch - 1);
+	if (lod === 2)
+		return [
+			{ u: left, fold: -sign, opening: true },
+			{ u: right, fold: sign }
+		];
 	return [
-		station(pier),
-		station(center - window, true),
-		station(center + window),
-		station(pitch - pier)
+		{ u: left - arris, fold: -sign, arris: true },
+		{ u: left, fold: foldAt(left), opening: true },
+		{ u: right, fold: foldAt(right), arris: true },
+		{ u: right + arris, fold: sign }
 	];
 }
 

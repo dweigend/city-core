@@ -183,7 +183,8 @@ function simplify(points: readonly Vector2[], tolerance: number): Vector2[] {
 function farthest(points: readonly Vector2[], start: number, end: number, limit: number): number {
 	const from = points[start];
 	const delta = points[end].clone().sub(from);
-	const inverse = 1 / delta.lengthSq();
+	const square = delta.lengthSq();
+	const inverse = square === 0 ? 0 : 1 / square;
 	let split = -1;
 	for (let i = start + 1; i < end; i++) {
 		const { x, y } = points[i];

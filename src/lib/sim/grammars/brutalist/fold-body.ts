@@ -17,7 +17,7 @@ import { courseBudget } from './overhang-courses.ts';
 /** Sampling rules of one architectural system at a chosen LOD. */
 export interface FoldProfile {
 	readonly bays: (width: number, limit: number) => number;
-	readonly stations: (pitch: number, index: number) => readonly FoldStation[];
+	readonly stations: (pitch: number, index: number, count: number) => readonly FoldStation[];
 	readonly depth: (station: FoldStation, wall: FoldWall, y: number) => number;
 	/** Turning elevations retained inside detailed courses. */
 	readonly turns?: readonly number[];
@@ -101,7 +101,7 @@ function fitWall(frame: WallFrame, rule: FoldProfile, cap: number, seed: number,
 	const pitch = frame.width / Math.max(1, count);
 	const stations: FoldStation[] = [{ u: 0, fold: 0 }];
 	for (let i = 0; i < count; i++) {
-		for (const station of rule.stations(pitch, i)) {
+		for (const station of rule.stations(pitch, i, count)) {
 			const opening = station.opening && !(cut && i === count - 1);
 			stations.push({ ...station, u: i * pitch + station.u, opening });
 		}

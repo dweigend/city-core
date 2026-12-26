@@ -1,5 +1,4 @@
 /** Builds the grounded rib-cage shell and fits its perforation detail to each LOD budget. */
-
 import type { Vector2 } from 'three/src/math/Vector2.js';
 import type { Envelope } from '../../envelope/envelope.ts';
 import { hashSeed } from '../../seeded-random.ts';
@@ -40,10 +39,16 @@ const SETTINGS = [
 	[
 		[1, 1.5],
 		[1, 2],
+		[1, 3],
+		[1, 4],
+		[1, 5],
+		[1, 7],
 		[2, 3]
 	],
 	[[2, 4]]
 ] as const;
+// Keep the middle tier distinct when LOD 0 already falls back to simplified contours.
+const MID_VERTEX_TARGET = 16500;
 
 /** Builds the straight or circular isostatic envelope, including its recessed arcade. */
 export function buildIsostatic(
@@ -56,12 +61,9 @@ export function buildIsostatic(
 	const bounds = foldBounds(envelope, design);
 	const curb = Math.min(0.16, bounds.base * 0.21);
 	const { charts, vertices } = fitCharts(frames, bounds, design, curb, lod, envelope.seed);
-	const site = foldSite(
-		envelope,
-		charts,
-		Math.ceil(vertices * 0.62),
-		lod === 2 ? 0 : Math.ceil(vertices * 0.24)
-	);
+	const opaqueReserve = Math.ceil(vertices * 0.62);
+	const glassReserve = lod === 2 ? 0 : Math.ceil(vertices * 0.24);
+	const site = foldSite(envelope, charts, opaqueReserve, glassReserve);
 	const ground = foldRing(site, { y: 0, inset: design.base === 'battered' ? 0.12 : 0 });
 	const foot = foldRing(site, { y: curb });
 	const top = foldRing(site, { y: bounds.head });
@@ -87,30 +89,34 @@ function fitCharts(
 	lod: FacadeLod,
 	seed: number
 ): { charts: Chart[]; vertices: number } {
-	const [vertexCap, triangleCap] = BRUTALIST_LIMITS[lod];
+	const [verticesLimit, triangleCap] = BRUTALIST_LIMITS[lod];
+	const vertexCap = lod === 1 ? MID_VERTEX_TARGET : verticesLimit;
 	const cost = (charts: Chart[]) => {
 		const panels = charts.flatMap((chart) => chart.panels);
 		const panes = panels.flatMap((panel) => panel.panes);
 		const edges = panes.reduce((sum, pane) => sum + pane.rim.length, 0);
-		const reveals = panes.reduce(
-			(sum, pane) => sum + pane.cuts.flat().length + pane.rim.length * (pane.bevel ? 8 : 4),
+		const cuts = panes.reduce(
+			(sum, { cuts }) => cuts.reduce((count, edge) => count + edge.length, sum),
 			0
 		);
+		const bevel = panes.reduce((sum, pane) => sum + (pane.bevel ? pane.rim.length : 0), 0);
 		const tiles = panes.flatMap((pane) => pane.tiles);
 		const tileVertices = tiles.reduce((sum, tile) => sum + tile.ring.length, 0);
-		const vertices = 116 + 38 * panels.length + 2 * edges + reveals + tileVertices;
+		// Allow extra panel stations when Earcut skips a collinear point.
+		const panelVertices = lod === 1 ? edges + 2 * panes.length : 2 * edges;
+		const vertices =
+			116 + 38 * panels.length + panelVertices + 4 * (edges + bevel) + cuts + tileVertices;
+		const revealTriangles = lod === 1 ? 2 * (edges + panes.length) : 6 * edges + 4 * bevel;
 		const triangles =
-			100 + 23 * panels.length + 3 * edges + reveals + tileVertices - 2 * tiles.length;
+			100 + 23 * panels.length + edges + revealTriangles + cuts + tileVertices - 2 * tiles.length;
 		return { charts, vertices, triangles };
 	};
 	const trials = lod === 2 && (frames.length > 4 || frames[0].circle) ? [] : SETTINGS[lod];
 	for (const [detail, stride] of trials) {
-		const options = { detail, stride };
-		const fitted = cost(planCharts(frames, bounds, design, curb, options, seed));
+		const fitted = cost(planCharts(frames, bounds, design, curb, { detail, stride }, seed));
 		if (fitted.vertices <= vertexCap && fitted.triangles <= triangleCap) return fitted;
 	}
-	const options = { detail: 2, stride: Infinity } as const;
-	return cost(planCharts(frames, bounds, design, curb, options, seed));
+	return cost(planCharts(frames, bounds, design, curb, { detail: 2, stride: Infinity }, seed));
 }
 
 function planCharts(
@@ -149,7 +155,6 @@ function chart(
 	);
 	const ribbons = frame.party ? [] : stressRibbons(field, count, options.detail);
 	const depth = Math.min(design.depth, frame.clearance * 0.18, frame.width * 0.19);
-
 	const pitch = frame.width / sectors;
 	const stations = Array.from({ length: sectors + 1 }, (_, i) => ({
 		u: i === sectors ? frame.width : i * pitch,

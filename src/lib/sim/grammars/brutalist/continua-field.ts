@@ -25,6 +25,7 @@ export interface Saddle {
 
 interface Sample {
 	readonly point: Vector3;
+	readonly normal: Vector3;
 	u: number;
 	ao: number;
 }
@@ -44,14 +45,12 @@ export function saddleGrid(levels: number, angles: number) {
 	const size = 2 * center + stride;
 	const faces = pairedStencil(levels, stride);
 	const land = Array.from({ length: angles }, (_, i) => [0, i + 2, i + 1]);
-	const sectors = SIGNS_X.map(
-		(): Sector => ({
-			points: Array.from({ length: size }, sample),
-			normals: vectors(size),
-			land: [sample()],
-			landNormals: vectors(stride + 1)
-		})
-	);
+	const sectors = SIGNS_X.map((): Sector => {
+		const points = Array.from({ length: size }, sample);
+		const land = [sample()];
+		const landNormals = [land[0].normal, ...vectors(stride)];
+		return { points, normals: points.map(({ normal }) => normal), land, landNormals };
+	});
 	return {
 		stride,
 		angles,
@@ -186,7 +185,7 @@ function sine(cosine: number): number {
 	return Math.sqrt(Math.max(0, 1 - cosine * cosine));
 }
 function sample(): Sample {
-	return { point: new Vector3(), u: 0, ao: 0 };
+	return { point: new Vector3(), normal: new Vector3(), u: 0, ao: 0 };
 }
 function vectors(count: number): Vector3[] {
 	return Array.from({ length: count }, () => new Vector3());
