@@ -128,6 +128,69 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 </tbody>
 </table>
+<h2>Geometry and Surface (CPU)</h2>
+<table>
+<thead>
+<tr>
+<th>Triage</th>
+<th>File</th>
+<th>Function</th>
+<th>Runs on</th>
+<th>What it does</th>
+<th>What it can do</th>
+<th>Use it for</th>
+<th>Do not use it for</th>
+<th>Example (pseudocode)</th>
+<th>Source</th>
+<th>Paper</th>
+<th>Alternatives</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>T5</td>
+<td>geometry-simplify-polyline.ts</td>
+<td>simplifyPolyline</td>
+<td>cpu</td>
+<td>Removes points from a polyline with Douglas–Peucker simplification and an optional radial-distance prepass.</td>
+<td>Takes packed XY points and a tolerance in meters. Keeps both endpoints. High-quality mode applies the tolerance to all input points.</td>
+<td>Reduce the point count of stress lines, rivers or trails before meshing.</td>
+<td>Use a topology-preserving simplifier when neighboring parcels must retain a shared boundary.</td>
+<td><pre>line = simplifyPolyline(stressLine, tolerance: 0.05, highQuality: true)</pre></td>
+<td><a href="https://github.com/mourner/simplify-js/blob/master/simplify.js#L103">Simplify.js (Vladimir Agafonkin)</a><br>simplify.js · JavaScript · BSD-2-Clause</td>
+<td>Douglas and Peucker 1973 &quot;Algorithms for the Reduction of the Number of Points Required to Represent a Digitized Line or Its Caricature&quot;</td>
+<td>JTS DouglasPeuckerSimplifier</td>
+</tr>
+<tr>
+<td>T5</td>
+<td>geometry-trace-principal-stress-line.ts</td>
+<td>tracePrincipalStressLine</td>
+<td>cpu</td>
+<td>Follows a major or minor principal stress direction in both directions from a seed point.</td>
+<td>Samples a planar stress tensor and takes fixed midpoint steps in meters. A stop rule can limit the trace to a region.</td>
+<td>Lay out facade ribs along the principal directions of a supplied wall stress field.</td>
+<td>Avoid using it to calculate the stress tensor or to extend a line through a point with equal principal stresses.</td>
+<td><pre>line = tracePrincipalStressLine(stressAt, seedX, seedY, major, step: 0.22)</pre></td>
+<td><a href="https://ocw.camins.upc.edu/repositori/ocw/materials/250952/2025/Continuum_Mechanics_for_Engineers_Second_Edition.pdf#page=368">Continuum Mechanics for Engineers</a><br>§7.6.1 · Mathematical notation</td>
+<td>Oliver and Agelet de Saracibar, 2nd edition, equation 7.41</td>
+<td><a href="https://solidmechanics.org/Text/Chapter5_2/Chapter5_2.htm">Bower §5.2</a> for analytic plane stress examples</td>
+</tr>
+<tr>
+<td>T5</td>
+<td>surface-sample-primitive-nodal-field.ts</td>
+<td>samplePrimitiveNodalField</td>
+<td>cpu</td>
+<td>Samples the Schwarz P cosine field and its analytical gradient at packed XYZ positions.</td>
+<td>Sets the period independently on each axis. A level can also vary linearly with height.</td>
+<td>Evaluate the surface field and derive normals for saddle-shaped facade patches.</td>
+<td>Avoid using it as a signed distance field or as a triangulator.</td>
+<td><pre>field, gradient = samplePrimitiveNodalField(points, level: 0.2)</pre></td>
+<td><a href="https://doi.org/10.1016/S0009-2614(00)01418-4">Gandy, Bardhan, Mackay and Klinowski</a><br>First P harmonic · Mathematical notation</td>
+<td>Gandy et al. 2001, Chemical Physics Letters 336, 187–195</td>
+<td>Higher P harmonics in the same paper for improved minimal-surface approximation</td>
+</tr>
+</tbody>
+</table>
 <h2>Surface (fragment)</h2>
 <table>
 <thead>

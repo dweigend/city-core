@@ -122,7 +122,7 @@ pre { margin: 0; white-space: pre-wrap; }
 <h2>Candidates</h2>
 <p>Status: 🔴 not created · 🟡 file exists, not checked · 🟢 file exists, type check passed</p>
 <p>Order: basics (random, noise, geometry) → structure (grid, graph) → ground (terrain, water) → growth and shape → GPU (deform, surface).</p>
-<p>101 functions: Random (3) · Noise (2) · Geometry (18) · Grid (11) · Graph (17) · Terrain (6) · Water (16) · Growth (19) · Shape (8) · Surface (fragment) (1)</p>
+<p>103 functions: Random (3) · Noise (2) · Geometry (19) · Grid (11) · Graph (17) · Terrain (6) · Water (16) · Growth (19) · Shape (8) · Surface (CPU) (1) · Surface (fragment) (1)</p>
 <table>
 <thead>
 <tr>
@@ -297,19 +297,34 @@ pre { margin: 0; white-space: pre-wrap; }
 <td>Clipper2 InternalClipper.GetSegmentIntersectPt</td>
 </tr>
 <tr>
-<td>🔴</td>
+<td>🟢</td>
 <td>T5</td>
 <td>geometry-simplify-polyline.ts</td>
 <td>simplifyPolyline</td>
 <td>cpu</td>
 <td>Removes points from a polyline with Douglas–Peucker simplification and an optional radial-distance prepass.</td>
-<td>Accepts a distance tolerance in input units and retains endpoints. The high-quality option skips the radial prepass.</td>
-<td>Reduce the point count of a hand-drawn river or park trail before meshing.</td>
+<td>Takes packed XY points and a tolerance in meters. Keeps both endpoints. High-quality mode applies the tolerance to all input points.</td>
+<td>Reduce the point count of stress lines, rivers or trails before meshing.</td>
 <td>Use a topology-preserving simplifier when neighboring parcels must retain a shared boundary.</td>
-<td><pre>outline = simplifyPolyline(surveyLine, tolerance)</pre></td>
+<td><pre>line = simplifyPolyline(stressLine, tolerance: 0.05, highQuality: true)</pre></td>
 <td><a href="https://github.com/mourner/simplify-js/blob/master/simplify.js#L103">Simplify.js (Vladimir Agafonkin)</a><br>simplify.js · JavaScript · BSD-2-Clause</td>
 <td>Douglas and Peucker 1973 &quot;Algorithms for the Reduction of the Number of Points Required to Represent a Digitized Line or Its Caricature&quot;</td>
 <td>JTS DouglasPeuckerSimplifier</td>
+</tr>
+<tr>
+<td>🟢</td>
+<td>T5</td>
+<td>geometry-trace-principal-stress-line.ts</td>
+<td>tracePrincipalStressLine</td>
+<td>cpu</td>
+<td>Follows a major or minor principal stress direction in both directions from a seed point.</td>
+<td>Samples a planar stress tensor and takes fixed midpoint steps in meters. A stop rule can limit the trace to a region.</td>
+<td>Lay out facade ribs along the principal directions of a supplied wall stress field.</td>
+<td>Avoid using it to calculate the stress tensor or to extend a line through a point with equal principal stresses.</td>
+<td><pre>line = tracePrincipalStressLine(stressAt, seedX, seedY, major, step: 0.22)</pre></td>
+<td><a href="https://ocw.camins.upc.edu/repositori/ocw/materials/250952/2025/Continuum_Mechanics_for_Engineers_Second_Edition.pdf#page=368">Continuum Mechanics for Engineers</a><br>§7.6.1 · Mathematical notation</td>
+<td>Oliver and Agelet de Saracibar, 2nd edition, equation 7.41</td>
+<td><a href="https://solidmechanics.org/Text/Chapter5_2/Chapter5_2.htm">Bower §5.2</a> for analytic plane stress examples</td>
 </tr>
 <tr>
 <td>🔴</td>
@@ -1786,6 +1801,22 @@ pre { margin: 0; white-space: pre-wrap; }
 <td><a href="https://github.com/Syomus/ProceduralToolkit/blob/master/Samples/Buildings/Runtime/ProceduralFacadePlanner.cs#L208-L233">ProceduralToolkit</a><br>Samples/Buildings/Runtime/ProceduralFacadePlanner.cs · C# · MIT</td>
 <td>Wonka et al. 2003 &quot;Instant Architecture&quot;</td>
 <td>Wonka et al. give the split grammar background. https://erzherzog.cg.tuwien.ac.at/research/vr/instantarchitecture/instant_architecture.pdf</td>
+</tr>
+<tr><th colspan="13">Surface (CPU)</th></tr>
+<tr>
+<td>🟢</td>
+<td>T5</td>
+<td>surface-sample-primitive-nodal-field.ts</td>
+<td>samplePrimitiveNodalField</td>
+<td>cpu</td>
+<td>Samples the Schwarz P cosine field and its analytical gradient at packed XYZ positions.</td>
+<td>Sets the period independently on each axis. A level can also vary linearly with height.</td>
+<td>Evaluate the surface field and derive normals for saddle-shaped facade patches.</td>
+<td>Avoid using it as a signed distance field or as a triangulator.</td>
+<td><pre>field, gradient = samplePrimitiveNodalField(points, level: 0.2)</pre></td>
+<td><a href="https://doi.org/10.1016/S0009-2614(00)01418-4">Gandy, Bardhan, Mackay and Klinowski</a><br>First P harmonic · Mathematical notation</td>
+<td>Gandy et al. 2001, Chemical Physics Letters 336, 187–195</td>
+<td>Higher P harmonics in the same paper for improved minimal-surface approximation</td>
 </tr>
 <tr><th colspan="13">Surface (fragment)</th></tr>
 <tr>
