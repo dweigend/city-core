@@ -10,6 +10,7 @@ export type {
 	StageSpec,
 	SunSpec
 } from './gpu/renderer-options.ts';
+export type { ShadowReceiver } from './gpu/shadow-receiver.ts';
 export type { SkywaysStyle } from './gpu/skyway-style.ts';
 export type { SpaceStyle } from './gpu/space-style.ts';
 export type { TerrainStyle } from './gpu/terrain-tiles.ts';
@@ -35,6 +36,8 @@ export type { CitySceneJSON, CitySceneOptions } from './sim/city-scene.ts';
 export { CityScene } from './sim/city-scene.ts';
 export * from './sim/envelope/index.ts';
 export {
+	type BrutalistParams,
+	type BrutalistPresetName,
 	type CladdingKind,
 	type CoordinateGrammar,
 	type FacadeAppearance,

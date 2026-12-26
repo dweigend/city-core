@@ -1,0 +1,5 @@
+/** Entry point for the Brutalist facade grammar and its public inputs. */
+
+export { brutalist } from './brutalist-grammar.ts';
+export type { BrutalistParams } from './brutalist-params.ts';
+export type { BrutalistPresetName } from './brutalist-presets.ts';
