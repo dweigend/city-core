@@ -2,13 +2,10 @@
 
 import { BoxGeometry, type BufferGeometry, Vector3 } from 'three/webgpu';
 import type { Envelope } from '../../../sim/envelope/envelope.ts';
-import type {
-	AnalyticField,
-	AnalyticSpec
-} from '../../../sim/grammars/brutalist/core/analytic-spec.ts';
-import { ANALYTIC_VECTORS } from '../../../sim/grammars/brutalist/core/analytic-spec.ts';
 import { grammars } from '../../../sim/grammars/index.ts';
+import type { AnalyticField } from '../../envelope-style-options.ts';
 import { writeFacade } from '../facade-stream.ts';
+import { type AnalyticSpec, SLOT } from './analytic-spec.ts';
 
 /** Shape of the LOD 2 shadow proxy: the plain shell without parts outside of the hull. */
 const SHELL = { system: 'monolith', cores: 0, cut: 0 } as const;
@@ -34,8 +31,8 @@ export function writeShadowProxy(
 /** Straight box of the shrunken footprint whose sections turn like the twist relief. */
 function turnedShell({ payload, center, size }: AnalyticSpec): BufferGeometry {
 	// Chart half widths of the east-west and the north-south walls; see `packSpec()`.
-	const [length, width] = [payload[8] * 2, payload[32] * 2];
-	const rate = payload[(ANALYTIC_VECTORS - 1) * 4];
+	const [length, width] = [payload[SLOT.sideBounds * 4] * 2, payload[SLOT.frontBounds * 4] * 2];
+	const rate = payload[SLOT.form * 4];
 	const { across, up } = TURNED;
 	const shell = new BoxGeometry(width, size[1], length, across, up, across);
 	const position = shell.getAttribute('position');

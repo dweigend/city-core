@@ -12,12 +12,9 @@ import {
 	vertexIndex
 } from 'three/tsl';
 import { type Node, type Vector3, Vector4 } from 'three/webgpu';
-import {
-	ANALYTIC_VECTORS,
-	type AnalyticSpec
-} from '../../../sim/grammars/brutalist/core/analytic-spec.ts';
 import type { BrutalistParams } from '../../../sim/grammars/index.ts';
 import { BRUTALIST_FINISHES, finishScale } from '../brutalist-finish.ts';
+import { type AnalyticSpec, SLOT } from './analytic-spec.ts';
 
 export type Scalar = Node<'float'>;
 export type Pair = Node<'vec2'>;
@@ -58,39 +55,39 @@ type Surface = Pick<BrutalistParams, 'finish' | 'tone' | 'glow' | 'glass'>;
 /** Three axes of a ray frame. */
 type Axes = Pick<RayFrame, 'along' | 'up' | 'outward'>;
 
-const VECTORS = ANALYTIC_VECTORS + 4;
+const VECTORS = SLOT.hull + 1;
 
 /** Seventeen vec4 uniforms, all written at scene or frame cadence without a shader rebuild (A8). */
 export class AnalyticInputs {
 	private readonly values = Array.from({ length: VECTORS }, () => new Vector4());
 	private readonly table = uniformArray<'vec4'>(this.values, 'vec4');
 	/** Corner radius, fillet width, opening radius and splay. */
-	readonly rounding = this.vector(ANALYTIC_VECTORS - 3);
+	readonly rounding = this.vector(SLOT.rounding);
 	/** Slab half height, slab setback, upward gradient and width of the fillet around a pane. */
-	readonly slabs = this.vector(ANALYTIC_VECTORS - 2);
+	readonly slabs = this.vector(SLOT.slabs);
 	/** Values of the active field; see `form()` in `analytic-spec.ts`. */
-	readonly form = this.vector(ANALYTIC_VECTORS - 1);
+	readonly form = this.vector(SLOT.form);
 	/** Finish layer, repeats per meter across and up, and albedo contrast. */
-	readonly finish = this.vector(ANALYTIC_VECTORS);
+	readonly finish = this.vector(SLOT.finish);
 	/** Tone, lit share, mixed glazing and the width of a pixel per meter of distance. */
-	readonly optics = this.vector(ANALYTIC_VECTORS + 1);
+	readonly optics = this.vector(SLOT.optics);
 	/** Half extents of the authored box and height of its center above the grid center. */
-	readonly hull = this.vector(ANALYTIC_VECTORS + 3);
-	private readonly origin = this.vector(ANALYTIC_VECTORS - 4);
+	readonly hull = this.vector(SLOT.hull);
+	private readonly origin = this.vector(SLOT.origin);
 
 	/** Scene cadence: copies the packed relief and the extents of the hull. */
 	writeRelief({ payload, center, size }: AnalyticSpec): void {
-		for (let i = 0; i < ANALYTIC_VECTORS; i++) this.values[i].fromArray(payload, i * 4);
-		const rise = center[1] - this.values[ANALYTIC_VECTORS - 4].y;
-		this.values[ANALYTIC_VECTORS + 3].set(size[0] / 2, size[1] / 2, size[2] / 2, rise);
+		for (let i = 0; i <= SLOT.form; i++) this.values[i].fromArray(payload, i * 4);
+		const rise = center[1] - this.values[SLOT.origin].y;
+		this.values[SLOT.hull].set(size[0] / 2, size[1] / 2, size[2] / 2, rise);
 	}
 
 	/** Frame cadence: writes the authored surface values without rebuilding the hull (A8). */
 	writeSurface(authored: Surface, floorHeight: number): void {
 		const [across, upward, contrast] = finishScale(authored.finish);
 		const layer = BRUTALIST_FINISHES.indexOf(authored.finish);
-		this.values[ANALYTIC_VECTORS].set(layer, across, upward || 1 / floorHeight, contrast);
-		const optics = this.values[ANALYTIC_VECTORS + 1];
+		this.values[SLOT.finish].set(layer, across, upward || 1 / floorHeight, contrast);
+		const optics = this.values[SLOT.optics];
 		optics.x = authored.tone;
 		optics.y = authored.glow;
 		optics.z = authored.glass === 'mixed' ? 1 : 0;
@@ -98,8 +95,8 @@ export class AnalyticInputs {
 
 	/** Frame cadence: pixel footprint in radians and the unit direction to the sun. */
 	track(pixel: number, sun: Vector3): void {
-		this.values[ANALYTIC_VECTORS + 1].w = pixel;
-		this.values[ANALYTIC_VECTORS + 2].set(sun.x, sun.y, sun.z, 0);
+		this.values[SLOT.optics].w = pixel;
+		this.values[SLOT.sun].set(sun.x, sun.y, sun.z, 0);
 	}
 
 	/** Selects the record in the vertex stage. `BoxGeometry` orders its faces ±x, ±y, ±z. */
@@ -142,7 +139,7 @@ export class AnalyticInputs {
 			...axes,
 			start: varying(start, 'analyticStart'),
 			ray: varying(ray, 'analyticRay'),
-			sun: project(this.vector(ANALYTIC_VECTORS + 2).xyz, axes)
+			sun: project(this.vector(SLOT.sun).xyz, axes)
 		};
 	}
 

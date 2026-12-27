@@ -17,11 +17,21 @@ import {
 	viewZToPerspectiveDepth
 } from 'three/tsl';
 import { type DataArrayTexture, MeshLambertNodeMaterial, type Node } from 'three/webgpu';
-import type { AnalyticField } from '../../../sim/grammars/brutalist/core/analytic-spec.ts';
-import { RELIEF_BUILDERS } from './analytic-fields.ts';
+import type { AnalyticField } from '../../envelope-style-options.ts';
+import { createFilletRelief } from './analytic-fillet.ts';
 import type { AnalyticInputs, RayFrame, Scalar, Vector } from './analytic-inputs.ts';
 import { marchRelief } from './analytic-march.ts';
+import { createMengerRelief } from './analytic-menger.ts';
+import type { ReliefBuilder } from './analytic-relief.ts';
 import { reliefSurface } from './analytic-surface.ts';
+import { createTwistRelief } from './analytic-twist.ts';
+
+/** Program builders by the public `analyticField` name; every entry is one pipeline. */
+const RELIEF_BUILDERS: Readonly<Record<AnalyticField, ReliefBuilder>> = {
+	fillet: createFilletRelief,
+	menger: createMengerRelief,
+	twist: createTwistRelief
+};
 
 /** Lift in meters of the shadow lookup, which leaves the flat proxy of the own building. */
 const SHADOW_LIFT = 0.08;

@@ -2,13 +2,9 @@
 
 import { type Camera, PerspectiveCamera, type Scene, type WebGPURenderer } from 'three/webgpu';
 import type { Envelope } from '../../../sim/envelope/envelope.ts';
-import {
-	type AnalyticField,
-	type AnalyticVerdict,
-	analyticSpec
-} from '../../../sim/grammars/brutalist/core/analytic-spec.ts';
 import { grammars } from '../../../sim/grammars/index.ts';
-import type { EnvelopeStyle } from '../../envelope-style-options.ts';
+import type { AnalyticField, EnvelopeStyle } from '../../envelope-style-options.ts';
+import { type AnalyticVerdict, analyticSpec } from './analytic-spec.ts';
 import { AnalyticView } from './analytic-view.ts';
 
 /** Verdict with the structural inputs it was derived from; surface params are no part of them. */

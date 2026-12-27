@@ -13,7 +13,6 @@ import {
 	MeshBasicNodeMaterial,
 	NodeFrame,
 	PassNode,
-	type PerspectiveCamera,
 	type Scene,
 	Vector2,
 	Vector3,
@@ -21,17 +20,15 @@ import {
 } from 'three/webgpu';
 import type { Envelope } from '../../../sim/envelope/envelope.ts';
 import type { EnvelopeAttributes } from '../../../sim/envelope/envelope-scope.ts';
-import type {
-	AnalyticField,
-	AnalyticSpec
-} from '../../../sim/grammars/brutalist/core/analytic-spec.ts';
 import { type BrutalistParams, grammars } from '../../../sim/grammars/index.ts';
 import { SHADOW_CASTER_LAYER } from '../../envelope-set-shadow.ts';
+import type { AnalyticField } from '../../envelope-style-options.ts';
 import { createBrutalistFinish } from '../brutalist-finish.ts';
 import { createCompositeMaterial } from './analytic-composite.ts';
 import { AnalyticInputs } from './analytic-inputs.ts';
 import { createReliefMaterial } from './analytic-material.ts';
 import { writeShadowProxy } from './analytic-proxy.ts';
+import type { AnalyticSpec } from './analytic-spec.ts';
 
 /** Only the analytic pass sees this layer. */
 const ANALYTIC_LAYER = 2;
@@ -54,7 +51,7 @@ export class AnalyticView {
 	private readonly frame = new NodeFrame();
 	private readonly size = new Vector2();
 	private readonly direction = new Vector3();
-	private readonly lights: readonly Light[];
+	private readonly borrowedLights: Light[] = [];
 	private source?: AnalyticSpec;
 	private params?: EnvelopeAttributes;
 	private design: BrutalistParams = grammars.brutalist.defaults;
@@ -83,10 +80,6 @@ export class AnalyticView {
 		);
 		this.proxy.layers.set(SHADOW_CASTER_LAYER);
 		this.proxy.castShadow = true;
-		this.lights = stage
-			.getObjectsByProperty('isLight', true)
-			.filter((node) => node instanceof Light);
-		for (const light of this.lights) light.layers.enable(ANALYTIC_LAYER);
 		stage.add(this.hull, this.composite, this.proxy);
 	}
 
@@ -111,19 +104,23 @@ export class AnalyticView {
 		if (!this.hull.visible) return;
 		const { width, height } = renderer.getDrawingBufferSize(this.size);
 		const scale = Math.min(1, Math.sqrt(PIXEL_CAP[this.field] / (width * height)));
-		const lens = (camera as PerspectiveCamera).projectionMatrix.elements[5];
-		this.inputs.track(2 / (lens * height * scale), this.sunDirection());
+		const lens = camera.projectionMatrix.elements[5];
 		this.pass.camera = camera;
 		this.pass.setResolutionScale(scale);
 		this.frame.renderer = renderer;
-		this.pass.updateBefore(this.frame);
+		try {
+			this.inputs.track(2 / (lens * height * scale), this.prepareLights());
+			this.pass.updateBefore(this.frame);
+		} finally {
+			for (const light of this.borrowedLights) light.layers.disable(ANALYTIC_LAYER);
+			this.borrowedLights.length = 0;
+		}
 	}
 
 	/** Idempotently detaches the view and releases its programs, targets and buffers. */
 	dispose(): void {
 		if (this.disposed) return;
 		this.disposed = true;
-		for (const light of this.lights) light.layers.disable(ANALYTIC_LAYER);
 		this.stage.remove(this.hull, this.composite, this.proxy);
 		for (const { material } of [this.hull, this.composite, this.proxy])
 			for (const item of [material].flat()) item.dispose();
@@ -143,9 +140,17 @@ export class AnalyticView {
 		this.source = spec;
 	}
 
-	private sunDirection(): Vector3 {
-		const sun = this.lights.find((light) => light instanceof DirectionalLight && light.castShadow);
-		if (!(sun instanceof DirectionalLight)) return this.direction.set(0, 1, 0);
+	/** Lights can change between frames. Borrow only missing layer bits for this pass. */
+	private prepareLights(): Vector3 {
+		let sun: DirectionalLight | undefined;
+		this.stage.traverseVisible((light) => {
+			if (!(light instanceof Light)) return;
+			if (!sun && light instanceof DirectionalLight && light.castShadow) sun = light;
+			if (light.layers.isEnabled(ANALYTIC_LAYER)) return;
+			light.layers.enable(ANALYTIC_LAYER);
+			this.borrowedLights.push(light);
+		});
+		if (!sun) return this.direction.set(0, 1, 0);
 		return this.direction.copy(sun.position).sub(sun.target.position).normalize();
 	}
 }

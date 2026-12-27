@@ -1,21 +1,10 @@
-/** Fits floor-aligned analytic face grids and packs the hull uniform payload. */
+/** Fits the wall and deck grids of one analytic relief at structure cadence (A8). */
 
-import type { BrutalistParams } from '../brutalist-params.ts';
-
-/** Concrete beside a corner beyond the relief depth, so that recesses of two walls never meet. */
-const CORNER_COVER = 0.45;
-/** Usable width after leaving concrete at both ends of a recessed wall. */
-export function chartWidth(width: number, depth: number): number {
-	return width - 2 * (depth + CORNER_COVER);
-}
-
-/** Half height of the solid course between two orders, in meters. */
-const COURSE = 0.5;
-/** Half thickness in meters of the concrete around the largest opening of the sponge. */
-const RIB = 0.3;
+import type { OrderRows } from '../../../sim/grammars/brutalist/core/analytic-spec.ts';
+import type { BrutalistParams } from '../../../sim/grammars/index.ts';
 
 /** One face kind: opening grid centered on the chart, and the bounds of the chart around it. */
-interface FaceGrid {
+export interface FaceGrid {
 	readonly cell: readonly [number, number];
 	readonly count: readonly [number, number];
 	/** Half extents of an opening at the wall plane. */
@@ -27,14 +16,16 @@ interface FaceGrid {
 	readonly floor: number;
 }
 
-/** Whole orders between the base and crown, measured from the foundation. */
-export interface OrderRows {
-	/** Height of the grid center above the foundation, and of the building top above that center. */
-	readonly center: number;
-	readonly top: number;
-	readonly count: number;
-	readonly height: number;
-	readonly floor: number;
+/** Concrete beside a corner beyond the relief depth, so that recesses of two walls never meet. */
+const CORNER_COVER = 0.45;
+/** Half height of the solid course between two orders, in meters. */
+const COURSE = 0.5;
+/** Half thickness in meters of the concrete around the largest opening of the sponge. */
+const RIB = 0.3;
+
+/** Usable width after leaving concrete at both ends of a recessed wall. */
+export function chartWidth(width: number, depth: number): number {
+	return width - 2 * (depth + CORNER_COVER);
 }
 
 /** Centers whole bays within the usable width of the wall. */
@@ -80,16 +71,4 @@ export function roofGrid(width: number, length: number, crown: number, parts: nu
 		bounds: [width / 2, length / 2, length / 2],
 		floor: 1e4
 	};
-}
-
-/**
- * Packs vec4 values: per kind (east-west walls, roof, north-south walls) `cell, count`,
- * `half, depth, floor` and `bounds, 0`; then `grid center, seed`, `corner, fillet, opening radius,
- * splay`, `slab half height, slab setback, gradient, pane fillet` and the `form()` of the field.
- */
-export function packSpec(kinds: readonly FaceGrid[], shared: readonly number[][]): Float32Array {
-	const faces = kinds.flatMap(({ cell, count, half, depth, floor, bounds }) =>
-		[cell, count, half, depth, floor, bounds, 0].flat()
-	);
-	return Float32Array.of(...faces, ...shared.flat());
 }

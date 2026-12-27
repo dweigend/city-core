@@ -1,11 +1,12 @@
 /** Public contract and startup values of `renderer.envelopeStyle` (A8). */
 
 import type { Palette } from '../sim/envelope/grammar-rules.ts';
-import type { AnalyticField } from '../sim/grammars/brutalist/core/analytic-spec.ts';
 import type { EnvelopeLodStyle } from './envelope-lod.ts';
 import type { EnvelopeOverrides } from './facades/facade-overrides.ts';
 
-export type { AnalyticField } from '../sim/grammars/brutalist/core/analytic-spec.ts';
+/** Relief names in menu order. A field change selects a different GPU program. */
+export const ANALYTIC_FIELDS = ['fillet', 'menger', 'twist'] as const;
+export type AnalyticField = (typeof ANALYTIC_FIELDS)[number];
 
 /** Renderer of Brutalist facades: meshed grammar output, or one building marched per pixel. */
 export type EnvelopeView = 'mesh' | 'analytic';

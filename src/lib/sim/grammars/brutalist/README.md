@@ -177,10 +177,10 @@ renderer.envelopeStyle.analyticFallback; // null, or why the mesh is still drawn
 ## Module map
 
 - The root exposes the grammar, coordinates, schema, presets, studies and sampling. [Dispatch](brutalist-build.ts) selects a system for each tier and retries at lower detail if needed.
-- [Core](core/) owns tier budgets, metric frames, indexed mesh streams, profiles, folds, drums, apertures, glazing and stepped shells. The [analytic specification](core/analytic-spec.ts) derives the optional view's inputs headlessly.
+- [Core](core/) owns tier budgets, metric frames, indexed mesh streams, profiles, folds, drums, apertures, glazing and stepped shells. The [analytic box](core/analytic-spec.ts) checks the volume and derives whole floor orders headlessly.
 - [Systems](systems/) assembles the seventeen architectural designs. The seven [skin plates](systems/brutalist-skin-plates.ts) complete the reference presets.
 - [Patterns](patterns/) supplies tilings, fields and cell generators to the perforated systems.
-- In the renderer, `src/lib/gpu/facades/brutalist-{material,finish,glass,distant}.ts` shade the mesh, and the [analytic view](../../../gpu/facades/analytic/index.ts) owns the fillet, Menger and twist relief.
+- In the renderer, `src/lib/gpu/facades/brutalist-{material,finish,glass,distant}.ts` shade the mesh, and the [analytic view](../../../gpu/facades/analytic/index.ts) owns the fillet, Menger and twist relief. Its [uniform layout](../../../gpu/facades/analytic/analytic-spec.ts) packs the face grids only when the structure changes.
 
 ## Sources
 

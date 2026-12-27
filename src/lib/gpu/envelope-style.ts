@@ -3,19 +3,10 @@
 import { uniformArray } from 'three/tsl';
 import { Color, type MeshStandardNodeMaterial, Vector2, Vector4 } from 'three/webgpu';
 import type { Finish, Palette, SurfacePattern } from '../sim/envelope/grammar-rules.ts';
-import {
-	ANALYTIC_FIELDS,
-	type AnalyticField
-} from '../sim/grammars/brutalist/core/analytic-spec.ts';
 import { EnvelopeLodSettings } from './envelope-lod.ts';
 import * as material from './envelope-material.ts';
 import * as pattern from './envelope-pattern.ts';
-import {
-	defaults,
-	ENVELOPE_VIEWS,
-	type EnvelopeStyle,
-	type EnvelopeView
-} from './envelope-style-options.ts';
+import * as options from './envelope-style-options.ts';
 import {
 	assignOverrides,
 	createOverrides,
@@ -25,23 +16,22 @@ import {
 export type { EnvelopeLodStyle } from './envelope-lod.ts';
 export type { MaterialInputs } from './envelope-material.ts';
 export type { EnvelopeStyle } from './envelope-style-options.ts';
-export type { EnvelopeOverrides } from './facades/facade-overrides.ts';
+export type { EnvelopeOverrides };
 
 /** Fixed slot capacity for logical material tokens (slot 0 = unstyled label-hash fallback). */
 export const MAX_MATERIAL_SLOTS = 32;
 const MAX_TOKENS = MAX_MATERIAL_SLOTS - 1;
 
 /** Renderer-local Envelope uniforms, palette table, and draw switches (A8). */
-export class EnvelopeUniforms implements EnvelopeStyle {
+export class EnvelopeUniforms implements options.EnvelopeStyle {
 	private currentPalette: Palette = Object.freeze({});
 	/** Live camera LOD thresholds of instanced `EnvelopeSet` draws. */
 	readonly lod = new EnvelopeLodSettings();
 	/** Set by the overlay each frame; see `EnvelopeStyle.analyticFallback`. */
 	analyticFallback: string | null = null;
-	private readonly live: Omit<EnvelopeStyle, 'palette' | 'overrides' | 'lod' | 'analyticFallback'> =
-		{
-			...defaults
-		};
+	private readonly live: Pick<options.EnvelopeStyle, keyof typeof options.defaults> = {
+		...options.defaults
+	};
 	private readonly liveOverrides = createOverrides();
 	private geoRevision = 0;
 
@@ -104,17 +94,17 @@ export class EnvelopeUniforms implements EnvelopeStyle {
 	set axes(value: boolean) {
 		this.live.axes = checkedBool('axes', value);
 	}
-	get view(): EnvelopeView {
+	get view(): options.EnvelopeView {
 		return this.live.view;
 	}
-	set view(value: EnvelopeView) {
-		this.live.view = checkedChoice('view', value, ENVELOPE_VIEWS);
+	set view(value: options.EnvelopeView) {
+		this.live.view = checkedChoice('view', value, options.ENVELOPE_VIEWS);
 	}
-	get analyticField(): AnalyticField {
+	get analyticField(): options.AnalyticField {
 		return this.live.analyticField;
 	}
-	set analyticField(value: AnalyticField) {
-		this.live.analyticField = checkedChoice('analyticField', value, ANALYTIC_FIELDS);
+	set analyticField(value: options.AnalyticField) {
+		this.live.analyticField = checkedChoice('analyticField', value, options.ANALYTIC_FIELDS);
 	}
 	get depth(): 'leaves' | number {
 		return this.live.depth;
