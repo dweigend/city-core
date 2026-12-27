@@ -11,26 +11,41 @@ import type { StepMap } from './step-map.ts';
 const SOFFIT_AO = 0.24;
 const CHEEK_AO = 0.1;
 
-/** Closes every storey line where two rows differ: terraces face up, soffits down. */
+/**
+ * Closes every storey line where two rows differ: terraces face up, soffits down. The round crown
+ * of a drum closes its own line.
+ */
 export function stepLedges(build: StepSite, index: number): void {
-	const { bays } = build.map.walls[index];
-	for (const line of build.map.levels.keys()) {
-		for (let bay = 0; bay < bays; bay++) ledge(build, index, bay, line);
+	const { walls, levels, drum } = build.map;
+	const lines = levels.length - (drum ? 1 : 0);
+	for (let line = 0; line < lines; line++) {
+		for (let bay = 0; bay < walls[index].bays; bay++) stepLedge(build, index, bay, line);
 	}
 }
 
-function ledge({ map, site, courses }: StepSite, index: number, bay: number, line: number): void {
+/**
+ * Closes one storey line of a bay with a single face.
+ *
+ * @param arc - Stations between both ends of a round upper edge, from the last one back.
+ */
+export function stepLedge(
+	{ map, site, courses }: StepSite,
+	index: number,
+	bay: number,
+	line: number,
+	arc: readonly SurfacePoint[] = []
+): void {
 	const ring = map.walls[index].first + bay;
 	const low = courses[line][ring];
 	const high = courses[line + 1][ring];
-	if (low === high) return;
+	if (low === high && !arc.length) return;
 	const terrace = high > low;
-	const ao = terrace ? 0 : SOFFIT_AO;
+	const ao = low > high ? SOFFIT_AO : 0;
 	const side = (station: number, from: number, to: number) =>
 		stepsAlong(map, courses, index, station, line, from, to).map((step) =>
 			stepPoint(map, index, station, step, map.levels[line], ao)
 		);
-	const outer = [...side(bay, high, low), ...side(bay + 1, low, high)];
+	const outer = [...side(bay, high, low), ...side(bay + 1, low, high), ...arc];
 	patch(site.streams.opaque, outer, [], terrace ? UP : DOWN, terrace ? ROOF : WALL);
 }
 

@@ -5,10 +5,13 @@ import { aperturePane, writeAperturePanel } from './aperture-panel.ts';
 import type { FoldBounds, SurfacePoint } from './brutalist-frame.ts';
 import { ARRIS, PLINTH, WALL } from './brutalist-patch.ts';
 import { hasRecessedFoot, type TierDesign } from './brutalist-tier.ts';
-import { circleRow, circleSegment, insetDrum } from './drum-chords.ts';
+import { circleRow, circleSegment, circleStation, insetDrum } from './drum-chords.ts';
 import { type DrumFrame, drumBand, drumCaps, facetPoint } from './drum-shell.ts';
 import { ARCH_STEPS, archRing, glassDepth, MIN_OPENING } from './podium.ts';
+import { stepPoint } from './step-chart.ts';
 import type { StepSite } from './step-fronts.ts';
+import type { StepMap } from './step-map.ts';
+import { stepLedge } from './step-returns.ts';
 
 /** Fewest stations on a solid round course per LOD, and on a base storey with flat windows. */
 const ROUND = [64, 40, 20] as const;
@@ -16,6 +19,8 @@ const GLAZED_ROUND = 28;
 /** Largest share of a base facet that its bay pier takes, and the web between two facets in meters. */
 const PIER_SHARE = 0.3;
 const WEB = 0.12;
+/** Smallest terrace in meters between a chord and the arc of the crown behind it. */
+const CROWN_LEDGE = 0.05;
 
 /** Circle through the corners of a uniform step, divided so that every bay starts at a station. */
 interface RoundCourse {
@@ -40,8 +45,8 @@ export function closeStepDrum(
 	const { ground, openings } = glazed
 		? glazedBase(build, base, bounds, design)
 		: solidBase(build, base, bounds, design);
-	segments(build, base, bounds.base, true);
-	segments(build, crown, bounds.head, false);
+	baseSegments(build, base, bounds.base);
+	crownLedges(build, crown, bounds.head);
 	const rim = circleRow(crown.drum, crown.count, bounds.head);
 	drumCaps(opaque, crown.drum, bounds, ground, rim, 0, design);
 	return openings;
@@ -60,16 +65,42 @@ function roundCourse(
 	return { drum: insetDrum(drum, step * unit * secant), span, count: span * bays };
 }
 
-/** Closes the level segments between a round course and the chords of the uniform step it meets. */
-function segments(
-	{ map, site }: StepSite,
-	{ drum, span, count }: RoundCourse,
-	y: number,
-	upward: boolean
-): void {
+/**
+ * Recess of the round crown in steps. Its arcs stand proud of the chords at the uniform step; where
+ * one would cross a chord further out, the whole crown moves behind all chords of the last row.
+ */
+export function roundCrown({ walls, unit, rows, crown }: StepMap): number {
+	const { reach, start } = walls[0].frame;
+	const last = rows[rows.length - 1];
+	// Ratio of the distances from the axis to the middle and to the end of a chord.
+	const ratio = Math.sqrt((1 + start.cos) / 2);
+	const arc = (reach - crown * unit) / ratio;
+	const clear = (step: number) => step >= crown || arc + CROWN_LEDGE <= reach - step * unit;
+	if (last.every(clear)) return crown;
+	const innermost = reach - Math.max(crown, ...last) * unit;
+	return (reach - (innermost - CROWN_LEDGE) * ratio) / unit;
+}
+
+/** Closes the level segments between the base storey and the chords that stand on it. */
+function baseSegments({ map, site }: StepSite, course: RoundCourse, y: number): void {
+	const { drum, span, count } = course;
 	if (span === 1) return;
 	for (let bay = 0; bay < map.count; bay++)
-		circleSegment(site.streams.opaque, drum, { first: bay * span, span, count }, y, upward);
+		circleSegment(site.streams.opaque, drum, { first: bay * span, span, count }, y, true);
+}
+
+/** Joins every chord of the last row to its arc of the crown by one face, so that none overlap. */
+function crownLedges(build: StepSite, { drum, span, count }: RoundCourse, y: number): void {
+	const { map } = build;
+	for (let bay = 0; bay < map.count; bay++) {
+		const [from, to] = [0, 1].map((end) => stepPoint(map, bay, end, map.crown, y).u);
+		const arc = Array.from({ length: span - 1 }, (_, i) => {
+			const station = span - 1 - i;
+			const { point } = circleStation(drum, bay * span + station, count, y);
+			return { point, u: from + ((to - from) * station) / span };
+		});
+		stepLedge(build, bay, 0, map.rows.length, arc);
+	}
 }
 
 function solidBase(

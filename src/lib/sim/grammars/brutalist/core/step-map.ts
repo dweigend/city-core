@@ -24,6 +24,9 @@ export interface StepRectangle {
 	readonly rows: number;
 }
 
+/** Returns the steps of a storey that suit the merged one below it. */
+export type StepFit = (steps: readonly number[], below?: readonly number[]) => readonly number[];
+
 /** Bays that a cantilever may span sideways to its next bearing. */
 const MAX_CANTILEVER = 2;
 
@@ -59,13 +62,21 @@ export function solveSteps(
 	return { ...lattice, rows, foot, crown };
 }
 
-/** Merges equal storeys, then whole groups of `size`, into taller rows for a distant silhouette. */
-export function coarseSteps(map: StepMap, size: number): StepMap {
+/**
+ * Merges equal storeys, then whole groups of `size`, into taller rows for a distant silhouette.
+ *
+ * @param fit - Joins the storeys that meet anew; by default unsupported bays recede.
+ */
+export function coarseSteps(
+	map: StepMap,
+	size: number,
+	fit: StepFit = (steps, below) => settled(map, steps.slice(), below)
+): StepMap {
 	const rows: (readonly number[])[] = [];
 	const levels: number[] = [];
 	for (let row = 0; row < map.rows.length; row += size) {
 		const last = rows[rows.length - 1];
-		const steps = settled(map, map.rows[row].slice(), last);
+		const steps = fit(map.rows[row], last);
 		if (last?.every((step, i) => step === steps[i])) continue;
 		rows.push(steps);
 		levels.push(map.levels[row]);

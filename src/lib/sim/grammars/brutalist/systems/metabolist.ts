@@ -58,6 +58,8 @@ const ARCS: readonly Arc[] = [-1, 1].flatMap((side) => [
 
 /** Inward step of each state; pods lie on the authored wall plane. */
 const STEPS: Readonly<Record<number, number>> = { [POD]: 0, [FLUSH]: 1, [VOID]: 2 };
+/** State of each inward step. */
+const STATES = [POD, FLUSH, VOID] as const;
 /** Window width as a share of the bay. */
 const OPENINGS: Readonly<Record<number, number>> = { [POD]: 0.62, [FLUSH]: 0.42, [VOID]: 0.86 };
 
@@ -82,7 +84,24 @@ export function buildMetabolist(
 		return states[lattice.walls.indexOf(wall)][group * wall.bays + bay];
 	};
 	const map = solveSteps(lattice, (cell) => STEPS[state(cell)], covered);
-	return buildStepShell(tier, design, lod, { map, opening: (cell) => OPENINGS[state(cell)] });
+	const opening = (cell: StepCell, step: number) => OPENINGS[drum ? STATES[step] : state(cell)];
+	return buildStepShell(tier, design, lod, { map, opening, fit: drum && fitCapsules });
+}
+
+/**
+ * Turns every capsule flush that does not suit the merged storey below it. Only drums need this
+ * rule at LOD 1; straight walls keep the default one, which also joins their corners.
+ */
+function fitCapsules(steps: readonly number[], below?: readonly number[]): readonly number[] {
+	if (!below) return steps;
+	const under = ARCS.filter(({ row }) => row < 0);
+	return steps.map((step, i) => {
+		const suits = under.every((arc) => {
+			const next = STATES[below[(i + arc.bay + steps.length) % steps.length]];
+			return step === STEPS[FLUSH] || next & (step === STEPS[POD] ? arc.pod : arc.void);
+		});
+		return suits ? step : STEPS[FLUSH];
+	});
 }
 
 /** Allows pods above the lowest group, and voids away from the corners, ground and crown. */

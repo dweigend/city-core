@@ -13,10 +13,10 @@ import { foldRing } from './fold-wall.ts';
 import { glazingStyle } from './glazing-seat.ts';
 import { buildPodium, joinRings } from './podium.ts';
 import { stepCourses, uniformRing } from './step-chart.ts';
-import { closeStepDrum } from './step-drum.ts';
+import { closeStepDrum, roundCrown } from './step-drum.ts';
 import { partyFace, type StepSeat, type StepSite, stepFronts } from './step-fronts.ts';
-import type { StepWall } from './step-lattice.ts';
-import { coarseSteps, type StepMap } from './step-map.ts';
+import type { StepCell, StepWall } from './step-lattice.ts';
+import { coarseSteps, type StepFit, type StepMap } from './step-map.ts';
 import { stepCheeks, stepLedges } from './step-returns.ts';
 
 /** Bays per window and storeys per merged row, a distant silhouette having no windows at all. */
@@ -40,14 +40,20 @@ const DRUM_SIMPLER: typeof SIMPLER = [
 		{ stride: 1, group: 0 },
 		{ stride: 1, group: 0, slots: 2 },
 		...[1, 2, 3, 4, 6].map((stride) => ({ stride, group: 0, slots: 1 })),
-		...[2, 3, 4, 6].map((group) => ({ stride: 2, group, slots: 1 }))
+		...[2, 3, 4, 6].map((group) => ({ stride: 2, group, slots: 1 })),
+		...[3, 4, 6].map((stride) => ({ stride, group: 6, slots: 1 }))
 	],
 	[...SIMPLER[2], ...[16, 24, 40].map((group) => ({ stride: 1, group }))]
 ];
 const CORES = [3.65, 3.05] as const;
 
 /** A solved step map and the glazed share of its bays. */
-interface StepShell extends Pick<StepSite, 'map' | 'opening'> {
+interface StepShell {
+	readonly map: StepMap;
+	/** Clear width of the window in a cell as a share of its bay, at the step it is built with. */
+	readonly opening: (cell: StepCell, step: number) => number;
+	/** Own neighbor rule for merged storeys; by default unsupported bays recede. */
+	readonly fit?: StepFit;
 	/** Window seat of a wall; by default shallow and square. */
 	readonly seat?: (wall: StepWall) => StepSeat;
 }
@@ -78,7 +84,7 @@ function assemble(
 	shell: StepShell,
 	{ stride, group, slots: most = Infinity }: StepDetail
 ): FacadeMesh {
-	const map = group ? coarseSteps(shell.map, group) : shell.map;
+	const map = detailMap(shell, group);
 	const bounds = foldBounds(tier, design);
 	const walls = map.walls.map((wall) => stepWall(wall, tier.seed));
 	const cells = map.count * map.rows.length;
@@ -87,7 +93,8 @@ function assemble(
 		return seat.slots && seat.slots > most ? { ...seat, slots: most } : seat;
 	});
 	const storeys = map.levels.map((y) => shell.map.levels.indexOf(y));
-	const { opening } = shell;
+	const opening = (cell: StepCell) =>
+		shell.opening(cell, map.rows[storeys.indexOf(cell.row)][cell.ring]);
 	const courses = stepCourses(map);
 	const build: StepSite = { map, opening, site, lod, courses, seats, stride, storeys };
 	let openings = map.drum
@@ -99,6 +106,12 @@ function assemble(
 	// The chords of a drum count as one wall.
 	const counted = map.drum ? { ...site, walls: walls.slice(0, 1) } : site;
 	return finishFold(counted, bounds, bays, openings);
+}
+
+/** Merges the storeys of one detail and sets the crown of a drum clear of its last row. */
+function detailMap({ map: full, fit }: StepShell, group: number): StepMap {
+	const map = group ? coarseSteps(full, group, fit) : full;
+	return map.drum ? { ...map, crown: roundCrown(map) } : map;
 }
 
 /** Grounds straight walls on their base storey and returns its number of openings. */

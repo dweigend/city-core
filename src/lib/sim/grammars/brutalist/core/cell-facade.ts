@@ -62,9 +62,8 @@ export function buildCellFacade(
 	const bays = walls.reduce((sum, wall) => sum + bayCount(wall), 0);
 	const { patterns, ...finish } = law;
 	const plan = (pattern: WallPattern, strict: boolean) => {
-		const rule = { ...finish, pattern };
 		const facets = walls.flatMap((_, i) =>
-			wallFacets(walls, i, bounds, design, rule, tier.seed, lod)
+			wallFacets(walls, i, bounds, design, { ...finish, pattern }, tier.seed, lod)
 		);
 		const shell = { facets: facets.length, bays };
 		return fitApertures(facets, bounds, shell, design.limits, lod, strict);
