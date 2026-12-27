@@ -24,6 +24,9 @@ const HEXAGON = [
 	[0.5, -1 / 6]
 ] as const;
 
+/** Largest height of a hexagon row pair in widths; beyond 13.07 its tips are too sharp to inset. */
+const MAX_HEXAGON_ASPECT = 13;
+
 /** Cairo pentagons, one across every edge of the bay and storey lattice. */
 export const cairo: ModularPattern = (chart, design, merge) => {
 	const size = { width: design.bay * merge, height: chart.floor * design.order * merge };
@@ -74,12 +77,22 @@ export const weave: ModularPattern = (chart, design, merge) => {
 	return repeatModules(chart, size, alternating([upright, level], design.solid), true);
 };
 
-/** Honeycomb bond: two rows of upright hexagons per storey, staggered by half a hexagon. */
+/**
+ * Honeycomb bond: two rows of upright hexagons per storey group, staggered by half a hexagon. Groups
+ * that would stretch them too far hold several row pairs.
+ */
 export const hexagon: ModularPattern = (chart, design, merge) => {
 	const size = { width: (design.bay * merge) / 2, height: chart.floor * design.order * merge };
 	const centers = [new Vector2(0.5, 0.25), new Vector2(1, 0.75)];
 	const tiles = centers.map((center) => HEXAGON.map(([x, y]) => new Vector2(x, y).add(center)));
-	return repeatModules(chart, size, alternating([tiles, tiles], design.solid));
+	const plan = (fitted: ModuleSize) => {
+		const pairs = Math.ceil(fitted.height / fitted.width / MAX_HEXAGON_ASPECT);
+		const rows = Array.from({ length: pairs }, (_, row) =>
+			tiles.map((ring) => ring.map(({ x, y }) => new Vector2(x, (y + row) / pairs)))
+		).flat();
+		return alternating([rows, rows], design.solid)(fitted);
+	};
+	return repeatModules(chart, size, plan);
 };
 
 const ORIGIN = new Vector2();

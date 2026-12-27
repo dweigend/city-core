@@ -6,6 +6,7 @@ import {
 	type FacadeLod,
 	type FacadeMesh,
 	grammars,
+	MaterialRole,
 	type Vec2,
 	type VolumeInput
 } from '#lib';
@@ -149,18 +150,34 @@ export function frontParts({ opaque }: FacadeMesh, z: number): number {
 
 const defaultFloor = new Envelope({ volume: block }).floorHeight;
 
-/** Counts glass triangles whose vertical span crosses a storey slab level. */
-export function slabCrossings({ glass }: FacadeMesh, datum = 0, floor = defaultFloor): number {
-	const { positions, indices } = glass;
-	let crossings = 0;
-	for (let i = 0; i < indices.length; i += 3) {
-		const ys = [0, 1, 2].map((corner) => positions[indices[i + corner] * 3 + 1]);
+/** Counts glass triangles of both streams whose vertical span crosses a storey slab level. */
+export function slabCrossings(
+	mesh: FacadeMesh,
+	{ datum = 0, floorHeight = defaultFloor } = {}
+): number {
+	const crosses = (ys: readonly number[]) => {
 		const low = Math.min(...ys);
-		const high = Math.max(...ys);
-		const level = datum + (Math.floor((low - datum) / floor) + 1) * floor;
-		if (level > low + 1e-4 && level < high - 1e-4) crossings++;
-	}
-	return crossings;
+		const level = datum + (Math.floor((low - datum) / floorHeight) + 1) * floorHeight;
+		return level > low + 1e-4 && level < Math.max(...ys) - 1e-4;
+	};
+	return [mesh.opaque, mesh.glass].reduce((sum, { positions, matMeta, indices }) => {
+		const faces = Array.from({ length: indices.length / 3 }, (_, i) => [
+			...indices.subarray(i * 3, i * 3 + 3)
+		]);
+		const panes = faces.filter(([first]) => matMeta[first * 4] === MaterialRole.glass);
+		return sum + panes.filter((face) => crosses(face.map((id) => positions[id * 3 + 1]))).length;
+	}, 0);
+}
+
+/** Greatest distance in meters by which the splay of a Cobogo design moves a glass vertex. */
+export function splayShift(patch: object, volume?: VolumeInput): number {
+	const [glass, straight] = [patch, { ...patch, splay: 0 }].map(
+		(design) => variant('cobogo', design, volume).glass.positions
+	);
+	if (glass.length !== straight.length) return Infinity;
+	const deltas = glass.map((value, i) => value - straight[i]);
+	const at = (i: number) => Math.hypot(...deltas.subarray(i * 3, i * 3 + 3));
+	return Math.max(...Array.from({ length: deltas.length / 3 }, (_, i) => at(i)));
 }
 
 /** Hashes every buffer of both streams. */

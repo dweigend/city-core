@@ -35,11 +35,15 @@ export function bevelSeat(ring: Vector2[], limit: number, mitred: boolean): Vect
  */
 export function splaySeat(ring: Vector2[], depth: number, splay: number): Vector2[] {
 	if (splay === 0) return ring;
-	const shrunk = shrunkRing(ring, splay * depth, splay * MAX_SPLAY);
+	const reach = splay * depth;
+	const shrunk = shrunkRing(ring, reach, splay * MAX_SPLAY);
 	if (shrunk) return shrunk;
 	const least = (1 - MAX_SPLAY) ** 2 * signedArea(ring);
-	const funnels = SPLAY_TRIALS.map((share) => mitreInset(ring, share * splay * depth));
-	return funnels.find((inner) => inner && signedArea(inner) >= least) ?? ring;
+	const funnels = SPLAY_TRIALS.map((share) => mitreInset(ring, share * reach));
+	// A mitred corner moves farther than its edges, the more so the sharper it is.
+	const fits = (inner: Vector2[]) =>
+		signedArea(inner) >= least && inner.every((point, i) => point.distanceTo(ring[i]) <= reach);
+	return funnels.find((inner) => inner && fits(inner)) ?? ring;
 }
 
 /**
@@ -70,9 +74,9 @@ function shrunkRing(ring: readonly Vector2[], limit: number, share: number): Vec
 	const center = ring
 		.reduce((sum, point) => sum.add(point), new Vector2())
 		.divideScalar(ring.length);
-	const clearance = ring.reduce((minimum, a, i) => {
-		const edge = ring[(i + 1) % ring.length].clone().sub(a);
-		return Math.min(minimum, edge.cross(center.clone().sub(a)) / edge.length());
+	const clearance = ring.reduce((minimum, start, i) => {
+		const edge = ring[(i + 1) % ring.length].clone().sub(start);
+		return Math.min(minimum, edge.cross(center.clone().sub(start)) / edge.length());
 	}, Infinity);
 	if (clearance < MIN_CLEARANCE) return undefined;
 	const radius = Math.max(...ring.map((point) => point.distanceTo(center)));

@@ -46,7 +46,7 @@ The five grammar labs carry the names of their `grammars.<name>` namespace and s
 The Brutalist lab groups its controls as follows:
 
 - **Scene:** `Volume` offers `block`, `tower`, `l-form`, `u-block`, `trapezoid`, `stepped`, `podium-tower`, `cylinder`, `pyramid`, `street-row` and `campus-100`. The preset menu holds 57 designs. `Sample` advances the seed and rolls a design with `brutalist.sample()`. `Morph target` and `Morph t` blend the current design with `brutalist.lerp()`.
-- **Design:** every grammar parameter, including `System`, `Pattern`, `Architectural cuts`, the six finishes and `Glass`. The eleven curated patterns act on the `cobogo` system.
+- **Design:** every grammar parameter, including `System`, `Pattern`, `Architectural cuts`, the six finishes and `Glass`. The thirteen curated patterns act on the `cobogo` system.
 - **View:** `View` switches between `mesh` and `analytic`, and `Analytic` selects `fillet`, `menger` or `twist`. The analytic view draws the free-standing boxes `block` and `tower`. For other volumes the mesh stays, and `Mesh, because it` shows the reason.
 
 Select `Scene → Volume → campus-100` to place four fixed prototype designs around cross avenues. `Scene → Seed` updates the placement layout. `View → Camera` offers **Campus Overview** and **Campus Street**. Select a single volume or the party-wall row to edit individual design coordinates.

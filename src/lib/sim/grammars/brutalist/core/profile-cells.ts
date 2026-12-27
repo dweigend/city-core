@@ -32,7 +32,7 @@ const MIN_REVEAL = 0.12;
 /** Steepest outward normal that still carries a window. */
 const MAX_SLOPE = 0.9;
 const PANE_SCALE = 0.95;
-/** Share of its size that the pane of a fully splayed reveal loses. */
+/** Largest share of its size that the pane of a fully splayed reveal loses. */
 const MAX_SPLAY = 0.5;
 const PANE_AO = 0.18;
 
@@ -84,7 +84,7 @@ function carve(
 	{ opaque, glass }: BrutalistStreams,
 	panel: readonly SurfacePoint[],
 	aperture: Aperture,
-	{ depth, splay }: TierDesign,
+	{ system, cut, depth, splay }: TierDesign,
 	site: CellSite
 ): void {
 	const mouth = apertureCorners(panel, aperture, site.framed);
@@ -95,15 +95,23 @@ function carve(
 	const pier = (Math.min(...edges) * (1 - aperture.across)) / 2;
 	const reveal = Math.min(depth * aperture.depth, site.clearance, Math.max(MIN_REVEAL, pier));
 	const scale = site.framed ? PANE_SCALE : aperture.across;
-	const funnel = aperture.splayed ? 1 - MAX_SPLAY * splay : 1;
-	const pane = seat(rim, normal, reveal, scale * funnel);
+	const share = aperture.splayed ? splay : 0;
+	const pane = seat(rim, normal, reveal, funnel(rim, scale, reveal, share));
 	if (site.framed) frame(opaque, panel, mouth, site.finish);
 	for (const [i, from] of rim.entries()) {
 		const j = (i + 1) % rim.length;
 		opaque.ruled([from, rim[j], pane[j], pane[i]], WALL);
 	}
 	const fan = pane.slice(2).map((_, i) => [0, i + 1, i + 2]);
-	glass.face(pane, fan, normal, site.glass);
+	if (system === 'cobogo' && cut === 0) opaque.face(pane, fan, normal, WALL);
+	else glass.face(pane, fan, normal, site.glass);
+}
+
+/** Pane scale of a splayed reveal, whose corners move by at most `splay` times its depth. */
+function funnel(rim: readonly SurfacePoint[], scale: number, depth: number, splay: number): number {
+	const middle = average(rim).point;
+	const radius = scale * Math.max(...rim.map(({ point }) => point.distanceTo(middle)));
+	return scale * (1 - splay * Math.min(MAX_SPLAY, depth / radius));
 }
 
 function frame(

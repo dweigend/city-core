@@ -15,16 +15,15 @@ const FITS = [
 		[1, 1, Infinity],
 		[1, 1, 400]
 	],
-	[
-		[1, 1, Infinity],
-		[1, 1, 450],
-		[1, 1, 300],
-		[1, 1, 150]
-	],
+	[Infinity, 450, 300, 150].map((cap) => [1, 1, cap] as const),
 	[64, 52, 42, 32, 22, 12, 6, 0].map((cap) => [2, 1, cap] as const)
 ] as const;
+/** Hole caps at LOD 1 for walls that overfill every fit above; LOD 2 would drop their slab bands. */
+const SPARE_CAPS = [96, 72, 48, 24, 12];
 /** Vertices and triangles reserved for each glazed ground bay per LOD. */
 const GROUND_BAY = [150, 80, 0] as const;
+/** Vertices and triangles that every facet writes at least around its holes. */
+const LEAST_FACET = [20, 10] as const;
 const GOLDEN = (Math.sqrt(5) - 1) / 2;
 
 /** Holes of one planar panel with their common seat depth in meters. */
@@ -71,39 +70,81 @@ interface FittedApertures<Field> {
 	readonly complete: boolean;
 }
 
+/** Size of the shell around the apertures. */
+interface ShellSize {
+	readonly facets: number;
+	readonly bays: number;
+}
+
 /**
  * Plans panes at the richest glazing that fits, dropping the smallest holes before any module changes.
  * With `strict` it only tries fits that keep every hole at full detail.
  */
 export function fitApertures<Field extends ApertureField>(
 	fields: readonly Field[],
-	{ floor, datum }: FoldBounds,
-	shell: { readonly facets: number; readonly bays: number },
-	[vertexCap, triangleCap]: MeshLimits,
+	bounds: FoldBounds,
+	shell: ShellSize,
+	limits: MeshLimits,
 	lod: FacadeLod,
 	strict = false
 ): FittedApertures<Field> {
 	const count = fields.reduce((sum, { holes }) => sum + holes.length, 0);
-	const ground = shell.bays * GROUND_BAY[lod];
 	let fitted: FittedApertures<Field> = { plans: [], vertices: 0, complete: false };
-	for (const [detail, stride, cap] of FITS[lod]) {
+	let crowded = false;
+	for (const fit of FITS[lod]) {
+		const [detail, , cap] = fit;
 		const full = detail === lod && count <= cap;
 		if (strict && !full) continue;
-		const plans = largestHoles(fields, cap).map((field) => {
-			const { depth, mullion, blind, splay } = field;
-			const grid = { depth, mullion, blind, splay, detail, floor, datum, stride, mitred: true };
-			const panes = field.holes.map((hole) => aperturePane(hole, grid));
-			return { ...field, panes };
-		});
-		const panes = plans.flatMap((plan) => plan.panes);
-		const cost = apertureCost(panes, lod > 0);
-		const vertices = 200 + 38 * shell.facets + ground + cost.vertices;
-		const triangles = 180 + 23 * shell.facets + ground + cost.triangles;
-		const fits = vertices <= vertexCap && triangles <= triangleCap;
+		const plans = plannedFields(fields, bounds, fit);
+		const { vertices, fits, overfull } = shellCost(plans, shell, limits, lod);
 		fitted = { plans, vertices, complete: fits && full };
-		if (fits) break;
+		if (fits) return fitted;
+		crowded = overfull;
+	}
+	if (strict || lod !== 1 || !crowded) return fitted;
+	// Fewer holes than facets would leave most chords of a drum blank.
+	for (const cap of SPARE_CAPS.filter((cap) => cap >= shell.facets)) {
+		const plans = plannedFields(fields, bounds, [1, 1, cap]);
+		const { vertices, fits } = shellCost(plans, shell, limits, lod);
+		if (fits) return { plans, vertices, complete: false };
 	}
 	return fitted;
+}
+
+function plannedFields<Field extends ApertureField>(
+	fields: readonly Field[],
+	{ floor, datum }: FoldBounds,
+	[detail, stride, cap]: readonly [detail: number, stride: number, cap: number]
+): (Field & FittedField)[] {
+	return largestHoles(fields, cap).map((field) => {
+		const { depth, mullion, blind, splay } = field;
+		const grid = { depth, mullion, blind, splay, detail, floor, datum, stride, mitred: true };
+		return { ...field, panes: field.holes.map((hole) => aperturePane(hole, grid)) };
+	});
+}
+
+/**
+ * Compares the whole shell with its limits. The estimate reserves a glazed ground storey, so a mesh
+ * may still fit without `fits`; an `overfull` one exceeds the limits with any ground storey.
+ */
+function shellCost(
+	plans: readonly FittedField[],
+	{ facets, bays }: ShellSize,
+	[vertexCap, triangleCap]: MeshLimits,
+	lod: FacadeLod
+): { readonly vertices: number; readonly fits: boolean; readonly overfull: boolean } {
+	const panes = plans.flatMap((plan) => plan.panes);
+	const cost = apertureCost(panes, lod > 0);
+	const ground = bays * GROUND_BAY[lod];
+	const vertices = 200 + 38 * facets + ground + cost.vertices;
+	const triangles = 180 + 23 * facets + ground + cost.triangles;
+	const leastVertices = cost.vertices - 2 * panes.length + LEAST_FACET[0] * facets;
+	const leastTriangles = cost.triangles + LEAST_FACET[1] * facets;
+	return {
+		vertices,
+		fits: vertices <= vertexCap && triangles <= triangleCap,
+		overfull: leastVertices > vertexCap || leastTriangles > triangleCap
+	};
 }
 
 /** Keeps the largest holes of each field in proportion; equal ones thin out evenly over the wall. */

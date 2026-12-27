@@ -16,6 +16,7 @@ import {
 	meshHash,
 	partyVolume,
 	slabCrossings,
+	splayShift,
 	tier,
 	variant
 } from './brutalist-audit.ts';
@@ -31,18 +32,15 @@ test('every preset keeps its drum and attached walls within the three mesh budge
 		const used = presets.map((preset): string => preset[key]);
 		expect(new Set(used)).toEqual(new Set(brutalist.parameters[key].options));
 	}
-	for (const preset of presets) {
+	for (const preset of presets)
 		for (const volume of [partyVolume, cylinder]) checkVolume(volume, preset);
-	}
 });
 
 // Seventeen systems on eleven volumes need more than the default limit of 5 s.
 test('extended volumes stay closed, within budget and behind party planes', () => {
-	for (const volume of extended) {
-		for (const system of brutalist.parameters.system.options) {
+	for (const volume of extended)
+		for (const system of brutalist.parameters.system.options)
 			checkVolume(volume, brutalist.presets[system as 'cobogo'], true);
-		}
-	}
 }, 40_000);
 
 test('a saved isostatic facade restores byte-identical inputs and mesh buffers', () => {
@@ -69,12 +67,9 @@ test('blended and sampled designs are valid, repeatable and buildable', () => {
 	const { order, system, crown } = brutalist.lerp(tower, market, 0.49);
 	expect({ order, system }).toEqual({ order: 5, system: 'pleat' });
 	expect(crown).toBeCloseTo(4.032);
-	for (const t of [Number.NaN, Infinity]) {
+	for (const t of [Number.NaN, Infinity])
 		expect(() => brutalist.lerp(tower, market, t)).toThrow(RangeError);
-	}
-	for (const seed of [-1, 0.5, 2 ** 32]) {
-		expect(() => brutalist.sample(seed)).toThrow(RangeError);
-	}
+	for (const seed of [-1, 0.5, 2 ** 32]) expect(() => brutalist.sample(seed)).toThrow(RangeError);
 	const designs = Array.from({ length: 12 }, (_, i) => brutalist.sample(i));
 	expect(new Set(designs.map((design) => JSON.stringify(design))).size).toBeGreaterThan(8);
 	for (const [i, design] of designs.entries()) {
@@ -120,7 +115,8 @@ test('foreign patterns build the own law of a system and cuts keep their meaning
 		'quasicrystal/octagonal',
 		'foam/a15'
 	]);
-	expect(variant('cobogo', { base: 'battered', cut: 0 }).glass.triangleCount).toBe(0);
+	for (const volume of [undefined, extended[8]])
+		expect(variant('cobogo', { base: 'battered', cut: 0 }, volume).glass.triangleCount).toBe(0);
 	expect(new Set([1, 2, 3].map((cut) => hash('carved', { cut }))).size).toBe(3);
 });
 
@@ -131,8 +127,7 @@ test('curated screens and grown pores keep closed walls with their concrete in o
 		const screen = { ...cobogo, pattern: pattern as 'moire', base: 'battered' } as const;
 		for (const volume of [partyVolume, cylinder, extended[2]]) checkVolume(volume, screen, true);
 		const [blind, open] = [0, 1].map((cut) => variant('cobogo', { ...screen, cut }));
-		expect(blind.glass.triangleCount).toBe(0);
-		expect(open.glass.triangleCount).toBeGreaterThan(0);
+		expect([blind, open].map(({ glass }) => glass.triangleCount > 0)).toEqual([false, true]);
 		expect([blind, open].map((mesh) => frontParts(mesh, 7))).toEqual([1, 1]);
 		expect(slabCrossings(open)).toBe(0);
 	}
@@ -140,7 +135,15 @@ test('curated screens and grown pores keep closed walls with their concrete in o
 	expect([frontParts(bone, 7), slabCrossings(bone)]).toEqual([1, 0]);
 	const site = { name: 'p0', datum: 0.145, floorHeight: 3.333 };
 	const drum = variant('trabecular', { bay: 3.607, depth: 1.097, solid: 0.565 }, cylinder, site);
-	expect(slabCrossings(drum, site.datum, site.floorHeight)).toBe(0);
+	const dense = { base: 'battered', bay: 3.2, depth: 2.4, solid: 0.35, gradient: 1, crown: 1.2 };
+	const large = { width: 42.2, depth: 30.3, height: 52.25 };
+	const tower = variant('trabecular', dense, large, { ...site, lod: 1 });
+	expect([drum, tower].map((mesh) => slabCrossings(mesh, site))).toEqual([0, 0]);
+	for (const lod of [0, 1, 2] as const) {
+		const stretched = { ...dense, pattern: 'hexagon', order: 6 };
+		const { stats } = variant('cobogo', stretched, large, { lod, floorHeight: 4 });
+		expect(stats.openings).toBeGreaterThan(0);
+	}
 	// Four walls of 14 m by about 3.5 storeys between base and crown need a pore per two bay-storeys.
 	expect(bone.stats.openings).toBeGreaterThanOrEqual((4 * (13.1 / 3.6) * 3.5) / 2);
 }, 20_000);
@@ -158,12 +161,13 @@ test('splayed reveals change every LOD of the cell systems and keep shells, slab
 		// Only the plain panes of LOD 2 may cross a slab.
 		expect(meshes.slice(0, 4).map((mesh) => slabCrossings(mesh))).toEqual([0, 0, 0, 0]);
 	}
+	expect(splayShift({ pattern: 'meander', depth: 0.9, splay: 0.01 })).toBeLessThan(0.00901);
+	expect(splayShift({ bay: 9.6, depth: 0.4, splay: 1 }, extended[8])).toBeLessThan(0.40001);
 }, 20_000);
 
 test('fractional integer controls and party-wall drums are rejected', () => {
-	for (const patch of [{ order: 1.5 }, { cores: 1.5 }, { cut: 0.5 }]) {
+	for (const patch of [{ order: 1.5 }, { cores: 1.5 }, { cut: 0.5 }])
 		expect(() => brutalist.resolve(patch)).toThrow(RangeError);
-	}
 	const edgeRoles = circle.map((_, i) => (i === 0 ? 'party' : 'street'));
 	const volume = { ring: circle, bottomY: 0, topY: 23.8, edgeRoles };
 	expect(() => variant('isostatic', {}, volume)).toThrow(/drum cannot have a party wall/);
@@ -187,14 +191,10 @@ test('analytic fields accept plain boxes only and stay out of params and saved s
 		expect(verdict(volume)).toEqual({ reason: 'needs an upright box' });
 	for (const patch of [{ view: 'analytic' }, { analyticField: 'twist' }])
 		expect(() => brutalist.resolve(patch as object)).toThrow(RangeError);
-	const saved = JSON.stringify(new Envelope({ volume: box, ...brutalist.resolve() }).toJSON());
-	expect(saved).not.toMatch(/"(view|analyticField)"/);
-	const style = new EnvelopeUniforms();
-	style.view = 'analytic';
+	const envelope = new Envelope({ volume: box, ...brutalist.resolve() });
+	expect(JSON.stringify(envelope.toJSON())).not.toMatch(/"(view|analyticField)"/);
+	const style = Object.assign(new EnvelopeUniforms(), { view: 'analytic' as const });
 	const hero = new AnalyticHero();
-	const ortho = new OrthographicCamera(-10, 10, 10, -10, 1, 100);
-	expect(
-		hero.track(new Scene(), [new Envelope({ volume: box, ...brutalist.resolve() })], style, ortho)
-	).toBeNull();
+	expect(hero.track(new Scene(), [envelope], style, new OrthographicCamera())).toBeNull();
 	expect(hero.fallback).toBe('needs a perspective camera');
 });
