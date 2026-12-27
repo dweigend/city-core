@@ -71,7 +71,7 @@ On drums, Monolith, Pleat, Hypar and Overhang use their corresponding circumfere
 
 ### Floor grid of the glazing
 
-Fifteen systems cut their glazing on the authored storey grid `datum + k · floorHeight`, at LOD 0 and LOD 1; on very large screen walls, LOD 1 caps the hole count (`450`, `300`, `150`) to keep every slab band within budget. Overhang and Continua fit whole courses evenly between base and crown, so their glazing follows those fitted courses and can cross an authored floor level. Two cases among the fifteen also leave a pane undivided: the straight walls of Monolith at LOD 1, and an Isostatic tower so tall that only its plain last-resort shell fits the budget (for example a 200 m drum at LOD 1).
+Fifteen systems cut their glazing on the authored storey grid `datum + k · floorHeight`, at LOD 0 and LOD 1; on very large screen walls, LOD 1 caps the hole count (`450`, `300`, `150`) and LOD 0 caps at `400` in its last rung to keep every slab band within budget. Overhang and Continua fit whole courses evenly between base and crown, so their glazing follows those fitted courses and can cross an authored floor level. Two cases among the fifteen also leave a pane undivided: the straight walls of Monolith at LOD 1, and an Isostatic tower so tall that only its plain last-resort shell fits the budget (for example a 200 m drum at LOD 1).
 
 ### Laws of the newer systems
 
