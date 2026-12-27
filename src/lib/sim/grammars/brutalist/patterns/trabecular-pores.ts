@@ -2,11 +2,11 @@
 
 import { Vector2 } from 'three/src/math/Vector2.js';
 import { cellCentroid, signedArea } from '../core/convex-cell.ts';
-import { type RecentValues, recall } from '../core/recent-values.ts';
 import { simplifyRings } from '../core/simplify-ring.ts';
 import { type BoneChart, type BoneField, growBone } from './bone-field.ts';
 import { fieldHoles, shareLevel } from './field-holes.ts';
 import { relaxedFoam } from './foam-sites.ts';
+import { type RecentValues, recall } from './pattern-cache.ts';
 import type { PatternChart, PatternDesign, WallPattern } from './pattern-types.ts';
 import { powerCells } from './power-cells.ts';
 import { ribbedHoles } from './ribbed-cells.ts';

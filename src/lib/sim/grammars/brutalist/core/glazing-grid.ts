@@ -4,7 +4,7 @@ import type { Vector2 } from 'three/src/math/Vector2.js';
 import { clipAxis } from './ring-clip.ts';
 
 /** Horizontal slab or vertical mullion cut line in chart meters. */
-interface GridLine {
+export interface GridLine {
 	readonly at: number;
 	readonly solidAbove: boolean;
 }

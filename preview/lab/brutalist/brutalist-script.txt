@@ -26,7 +26,8 @@ const designPanel = gui.addFolder('Design');
 // Keep detailed concrete on the nearest lots and simplified shells on the far avenue.
 Object.assign(renderer.envelopeStyle.lod, { near: 32, mid: 90 });
 addMeshView(gui, renderer.envelopeStyle);
-const viewPanel = gui.folders[gui.folders.length - 1];
+const viewPanel = gui.folders.find((folder) => folder._title === 'View');
+if (!viewPanel) throw new Error('Missing mesh View folder');
 // Marches one free-standing box building per pixel; other volumes keep their mesh.
 viewPanel.add(renderer.envelopeStyle, 'view', ['mesh', 'analytic']).name('View');
 viewPanel.add(renderer.envelopeStyle, 'analyticField', ['fillet', 'menger', 'twist']).name('Analytic');
@@ -66,10 +67,9 @@ function blend(): void {
 
 /** Replaces the authored volumes, then selects their active camera pose. */
 function selectVolume(): void {
-	const campus = state.Volume === 'campus-100';
-	const next = state.Volume === 'campus-100'
-		? [buildBrutalistCampus(state.Seed)]
-		: buildBrutalistStudy(state.Volume, params);
+	const { Volume, Seed } = state;
+	const campus = Volume === 'campus-100';
+	const next = campus ? [buildBrutalistCampus(Seed)] : buildBrutalistStudy(Volume, params);
 	scene.remove(...buildings);
 	scene.add(...next);
 	buildings = next;

@@ -3,9 +3,9 @@
 import { Vector2 } from 'three/src/math/Vector2.js';
 import { rng } from '../../../seeded-random.ts';
 import { cellCentroid } from '../core/convex-cell.ts';
-import { type RecentValues, recall } from '../core/recent-values.ts';
 import { fieldHoles, shareLevel } from './field-holes.ts';
 import { type ModuleSize, repeatModules } from './module-lattice.ts';
+import { type RecentValues, recall } from './pattern-cache.ts';
 import type { ModularPattern } from './tilings.ts';
 
 /** Scalar field over one module in module units; apertures lie where it is high. */

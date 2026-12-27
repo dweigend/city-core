@@ -8,7 +8,7 @@ import { bevelSeat } from './bevel-seat.ts';
 import { chartEdgeCuts, type SurfacePoint } from './brutalist-frame.ts';
 import { ARRIS, patch, WALL } from './brutalist-patch.ts';
 import type { BrutalistStreams, BrutalistWriter, SurfaceStyle } from './brutalist-writer.ts';
-import { cutTiles, mullionColumns, slabRows } from './glazing-grid.ts';
+import { cutTiles, type GridLine, mullionColumns, slabRows } from './glazing-grid.ts';
 import { paneTriangles } from './panel-triangles.ts';
 
 const METAL = { role: MaterialRole.metal };
@@ -68,43 +68,56 @@ interface PanelFinish {
 /** Plans the glass and opaque slab edges before committing to a mesh budget. */
 export function aperturePane(rim: Vector2[], grid: GlazingGrid): AperturePane {
 	const { depth, detail, floor, datum, stride, mullion = 1.65, blind = false } = grid;
-	const arris = Math.min(0.075, depth * 0.24);
+	const arris = bevelDepth(depth);
 	const seat = detail === 0 ? bevelSeat(rim, arris, grid.mitred ?? false) : rim;
+	const pane = { rim, seat, bevel: seat !== rim };
 	const faces = paneTriangles(seat);
 	if (detail === 2 || blind) {
 		const tiles = faces.map((ring) => ({ ring, style: blind ? WALL : GLAZING_ROLES[0] }));
-		return { rim, seat, bevel: seat !== rim, tiles, cuts: seat.map(() => []) };
+		return { ...pane, tiles, cuts: seat.map(() => []) };
 	}
 	const rows = slabRows(seat, faces, datum, floor);
 	const storeys = detail === 1 ? storeyTiles(seat, rows) : null;
-	if (storeys) {
-		const cuts = seat.map((start, i) =>
-			chartEdgeCuts(start, seat[(i + 1) % seat.length], rows, [])
-		);
-		return { rim, seat, bevel: seat !== rim, tiles: storeys, cuts };
-	}
+	const pitch = detail === 0 && Number.isFinite(mullion) ? mullion * stride : null;
+	const { tiles, columns } = storeys
+		? { tiles: storeys, columns: [] }
+		: divideFaces(faces, rows, pitch);
+	const cuts = seat.map((start, i) =>
+		chartEdgeCuts(start, seat[(i + 1) % seat.length], rows, columns)
+	);
+	return { ...pane, tiles, cuts };
+}
+
+function bevelDepth(depth: number): number {
+	return Math.min(0.075, depth * 0.24);
+}
+
+function divideFaces(faces: Vector2[][], rows: GridLine[], pitch: number | null) {
 	const courses = faces.flatMap((face) => cutTiles(face, 'y', rows));
 	// Avoid thin triangles where a mullion would nearly coincide with a slab cut.
-	const points = courses.flatMap(({ ring }) => ring);
-	const mullioned = detail === 0 && Number.isFinite(mullion);
-	const columns = mullioned ? mullionColumns(points, 0, mullion * stride, 0.065) : [];
-	const panes = courses.flatMap(({ ring, solid }) =>
+	const columns =
+		pitch === null
+			? []
+			: mullionColumns(
+					courses.flatMap(({ ring }) => ring),
+					0,
+					pitch,
+					0.065
+				);
+	const tiles = courses.flatMap(({ ring, solid }) =>
 		cutTiles(ring, 'x', columns).map(({ ring, solid: mullion }) => ({
 			ring,
 			style: solid ? SLAB : GLAZING_ROLES[Number(mullion)]
 		}))
 	);
-	const cuts = seat.map((start, i) =>
-		chartEdgeCuts(start, seat[(i + 1) % seat.length], rows, columns)
-	);
-	return { rim, seat, bevel: seat !== rim, tiles: panes, cuts };
+	return { tiles, columns };
 }
 
 /**
  * Slices a whole pane into one tile per storey and slab band, which spares the seams between its
  * triangles. Returns null for a rim that rises more than once or holds aligned corners.
  */
-function storeyTiles(seat: Vector2[], rows: Parameters<typeof cutTiles>[2]): PaneTile[] | null {
+function storeyTiles(seat: Vector2[], rows: readonly GridLine[]): PaneTile[] | null {
 	const climbs = seat
 		.map(({ y }, i) => Math.sign(seat[(i + 1) % seat.length].y - y))
 		.filter((climb) => climb !== 0);
@@ -147,7 +160,7 @@ function writeReveal(
 	point: PanelPoint,
 	depth: number
 ): void {
-	const arris = Math.min(0.075, depth * 0.24);
+	const arris = bevelDepth(depth);
 	const throat = bevel ? seat.map((station) => point(station, arris)) : front;
 	const back = seat.map((station) => point(station, depth));
 	for (const [i, from] of throat.entries()) {

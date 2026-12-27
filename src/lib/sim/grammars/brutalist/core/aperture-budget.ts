@@ -32,7 +32,7 @@ export interface ApertureField {
 	readonly holes: readonly Vector2[][];
 	readonly depth: number;
 	/** Whether a hole ends in a concrete back instead of glass. */
-	readonly blind: (hole: readonly Vector2[]) => boolean;
+	readonly blind: boolean;
 	/** Mullion spacing in meters; `Infinity` leaves the panes undivided. */
 	readonly mullion?: number;
 }
@@ -88,11 +88,9 @@ export function fitApertures<Field extends ApertureField>(
 		const full = detail === lod && count <= cap;
 		if (strict && !full) continue;
 		const plans = largestHoles(fields, cap).map((field) => {
-			const { depth, mullion } = field;
-			const grid = { depth, mullion, detail, floor, datum, stride, mitred: true };
-			const panes = field.holes.map((hole) =>
-				aperturePane(hole, { ...grid, blind: field.blind(hole) })
-			);
+			const { depth, mullion, blind } = field;
+			const grid = { depth, mullion, blind, detail, floor, datum, stride, mitred: true };
+			const panes = field.holes.map((hole) => aperturePane(hole, grid));
 			return { ...field, panes };
 		});
 		const panes = plans.flatMap((plan) => plan.panes);

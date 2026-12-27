@@ -26,12 +26,11 @@ import {
 	SphereGeometry
 } from 'three/webgpu';
 import type { BrutalistParams, CityRenderer, StageSpec } from '#lib';
-import type { CityTemplate } from '../../viewport-template.ts';
-import { blockPoses, type StudyPose, volumePoses } from './brutalist-poses.ts';
-import type { StudyVolume } from './brutalist-volumes.ts';
+
+export { type CameraName, cameraNames, campusCameras, frameBrutalist } from './brutalist-poses.ts';
 
 const degrees = Math.PI / 180;
-const sunAzimuth = {
+const sunAzimuth: Record<BrutalistParams['system'], number> = {
 	monolith: -17,
 	pleat: -40,
 	hypar: -60,
@@ -58,7 +57,12 @@ export function lightBrutalist(renderer: CityRenderer, system: BrutalistParams['
 
 /** Stationary warm sun, cool upper fill and a warmer upward bounce. */
 export const monographStage = {
-	sun: { azimuth: -17 * degrees, elevation: 35 * degrees, color: 0xffeed9, intensity: 3.4 },
+	sun: {
+		azimuth: sunAzimuth.monolith * degrees,
+		elevation: 35 * degrees,
+		color: 0xffeed9,
+		intensity: 3.4
+	},
 	hemi: { skyColor: 0xd4e1f3, groundColor: 0, intensity: 0.8 },
 	bounce: { color: 0xf1d3ac, groundColor: 0, intensity: 0.37, position: [0, -1, 0] },
 	rim: false,
@@ -71,43 +75,6 @@ export const monographStage = {
 	fog: false,
 	ground: false
 } as const satisfies StageSpec;
-
-/** Named photograph from the Camera menu. */
-export type CameraName = (typeof cameraNames)[number] | (typeof campusCameras)[number];
-
-/** Available camera poses. */
-export const cameraNames = ['Hero', 'Close-up 10 m', 'Aerial', 'Rear', 'Street-Row'] as const;
-
-/** Overview and street-height poses shown for Campus-100. */
-export const campusCameras = ['Campus Overview', 'Campus Street'] as const;
-
-const campusPoses = {
-	'Campus Overview': { eye: [110, 285, 150], target: [0, 0, 0], fov: 57 },
-	'Campus Street': { eye: [2, 2.8, 92], target: [-3, 5.7, 30], fov: 56 }
-} as const satisfies Record<(typeof campusCameras)[number], StudyPose>;
-
-/** Reframes the viewport using a study-specific pose, in meters and degrees. */
-export function frameBrutalist(
-	{ camera, controls }: Pick<CityTemplate, 'camera' | 'controls'>,
-	volume: StudyVolume,
-	view: CameraName
-): void {
-	const campus = volume === 'campus-100';
-	const pose = campus
-		? campusPoses[view === 'Campus Street' ? view : 'Campus Overview']
-		: singlePose(volume, view);
-	camera.position.fromArray(pose.eye);
-	camera.fov = pose.fov;
-	camera.far = campus ? 950 : 400;
-	camera.updateProjectionMatrix();
-	controls.target.fromArray(pose.target);
-	controls.update();
-}
-
-function singlePose(volume: StudyVolume, view: CameraName): StudyPose {
-	if (view === 'Campus Overview' || view === 'Campus Street') view = 'Hero';
-	return volumePoses[volume]?.[view] ?? blockPoses[view];
-}
 
 /** Controls and releases the surfaces mounted in the renderer's three.js scene. */
 interface BrutalistStage {
