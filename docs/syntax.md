@@ -230,7 +230,7 @@ const preview = brutalist.build(library, { lod: 1 });
 - **Screens and cells:** `continua`, `isostatic`, `cobogo`, `quasicrystal`, `foam`, `trabecular`
 - **Bodies and climate:** `solar`, `carved`, `ziggurat`, `metabolist`
 
-Forty named studies such as `organ-tower` bring the total to 57 presets. Every Envelope volume works: boxes, angled rings and courts, `tiers`, drums, prisms, pyramids, cones and spheres. Party walls stay blank. A party wall on a drum and fractional `order`, `cores` or `cut` throw `RangeError`. So does a build whose total over all tiers exceeds the mesh budget of its LOD, at LOD 0, 1 or 2.
+Forty named studies such as `organ-tower` bring the total to 57 presets. Every Envelope volume works: boxes, angled rings and courts, `tiers`, drums, prisms, pyramids, cones and spheres. On drums, `solar`, `ziggurat` and `metabolist` build periodic radially stepped bays between round base and crown rings; every `solar` bay evaluates the world sun against its own normal, so turning a `solar` lot or prototype by an angle requires adding the same angle to `azimuth`. Party walls stay blank. A party wall on a drum and fractional `order`, `cores` or `cut` throw `RangeError`. So does a build whose total over all tiers exceeds the mesh budget of its LOD, at LOD 0, 1 or 2.
 
 ```ts
 const { presets } = brutalist;
