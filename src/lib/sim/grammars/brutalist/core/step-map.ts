@@ -49,7 +49,7 @@ export function solveSteps(
 				return Math.max(0, Math.min(limits[ring], step));
 			})
 		);
-		rows.push(settled(walls, steps, rows[row - 1]));
+		rows.push(settled(lattice, steps, rows[row - 1]));
 	}
 	const free = freeBays(walls);
 	const exposed = (steps: readonly number[]) => steps.filter((_, i) => free[i]);
@@ -65,7 +65,7 @@ export function coarseSteps(map: StepMap, size: number): StepMap {
 	const levels: number[] = [];
 	for (let row = 0; row < map.rows.length; row += size) {
 		const last = rows[rows.length - 1];
-		const steps = settled(map.walls, map.rows[row].slice(), last);
+		const steps = settled(map, map.rows[row].slice(), last);
 		if (last?.every((step, i) => step === steps[i])) continue;
 		rows.push(steps);
 		levels.push(map.levels[row]);
@@ -103,9 +103,9 @@ function freeBays(walls: readonly StepWall[]): boolean[] {
 }
 
 /** Joins the corners of a storey and supports it on the one below; steps only ever grow. */
-function settled(walls: readonly StepWall[], steps: number[], below?: readonly number[]): number[] {
-	const free = freeBays(walls);
-	const pairs = cornerBays(walls);
+function settled(lattice: StepLattice, steps: number[], below?: readonly number[]): number[] {
+	const free = freeBays(lattice.walls);
+	const pairs = cornerBays(lattice);
 	do joinCorners(steps, pairs, Math.max);
 	while (below && recede(steps, below, free));
 	return steps;

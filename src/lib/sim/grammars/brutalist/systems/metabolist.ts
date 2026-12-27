@@ -3,7 +3,14 @@
 import { hashSeed } from '../../../seeded-random.ts';
 import type { FacadeLod, FacadeMesh } from '../../facade/facade-types.ts';
 import type { BrutalistTier, TierDesign } from '../core/brutalist-tier.ts';
-import { type StepCell, type StepWall, stepLattice } from '../core/step-lattice.ts';
+import type { DrumFrame } from '../core/drum-shell.ts';
+import {
+	type StepCell,
+	type StepLattice,
+	type StepWall,
+	stepLattice,
+	stepRuns
+} from '../core/step-lattice.ts';
 import { solveSteps } from '../core/step-map.ts';
 import { buildStepShell } from '../core/step-shell.ts';
 
@@ -15,10 +22,12 @@ const POD = 2;
 const VOID = 4;
 const ANY = FLUSH | POD | VOID;
 
-/** Bays and storey groups of one wall. */
+/** Bays and storey groups of one straight wall, or of a whole drum. */
 interface CapsuleField {
 	readonly bays: number;
 	readonly rows: number;
+	/** Whether the last bay neighbors the first one. */
+	readonly closed: boolean;
 	/** Stable wall key (A6). */
 	readonly key: string;
 	readonly seed: number;
@@ -59,35 +68,46 @@ const OPENINGS: Readonly<Record<number, number>> = { [POD]: 0.62, [FLUSH]: 0.42,
 export function buildMetabolist(
 	tier: BrutalistTier,
 	design: TierDesign,
-	lod: FacadeLod
+	lod: FacadeLod,
+	drum?: DrumFrame
 ): FacadeMesh {
-	const { order, solid, cut, covered } = design;
-	const lattice = stepLattice(tier, design, { steps: STEPS[VOID] });
-	const { walls, limits } = lattice;
-	const rows = Math.ceil((lattice.levels.length - 1) / order);
-	const states = new Map(
-		walls.map((wall, i) => {
-			const corners = cornerSides(walls, i);
-			const domain = (at: number, row: number) => {
-				const last = at === wall.bays - 1;
-				if ((at === 0 && corners.start) || (last && corners.end)) return FLUSH;
-				const inner = at > 0 && !last && row > 0 && row < rows - 1;
-				const hollow = cut > 0 && inner && limits[wall.first + at] >= STEPS[VOID];
-				return FLUSH | (row > 0 ? POD : 0) | (hollow ? VOID : 0);
-			};
-			const { bays, frame } = wall;
-			const field = { bays, rows, key: frame.key, seed: tier.seed, domain, flush: solid };
-			return [wall, collapseCapsules(field)] as const;
-		})
+	const { order, covered } = design;
+	const lattice = stepLattice(tier, design, { steps: STEPS[VOID] }, drum);
+	const states = stepRuns(lattice).map((run) =>
+		collapseCapsules(capsuleField(lattice, run, design, tier.seed))
 	);
-	const state = ({ wall, bay, row }: StepCell) =>
-		states.get(wall)?.[Math.floor(row / order) * wall.bays + bay] ?? FLUSH;
+	const state = ({ ring, wall, bay, row }: StepCell) => {
+		const group = Math.floor(row / order);
+		if (drum) return states[0][group * lattice.count + ring];
+		return states[lattice.walls.indexOf(wall)][group * wall.bays + bay];
+	};
 	const map = solveSteps(lattice, (cell) => STEPS[state(cell)], covered);
 	return buildStepShell(tier, design, lod, { map, opening: (cell) => OPENINGS[state(cell)] });
 }
 
+/** Allows pods above the lowest group, and voids away from the corners, ground and crown. */
+function capsuleField(
+	{ walls, limits, levels }: StepLattice,
+	{ frame, first, bays }: StepWall,
+	{ order, solid, cut }: TierDesign,
+	seed: number
+): CapsuleField {
+	const rows = Math.ceil((levels.length - 1) / order);
+	const closed = frame.circle !== undefined;
+	const corners = closed ? { start: false, end: false } : cornerSides(walls, first);
+	const domain = (at: number, row: number) => {
+		const last = at === bays - 1;
+		if ((at === 0 && corners.start) || (last && corners.end)) return FLUSH;
+		const inner = (closed || (at > 0 && !last)) && row > 0 && row < rows - 1;
+		const hollow = cut > 0 && inner && limits[first + at] >= STEPS[VOID];
+		return FLUSH | (row > 0 ? POD : 0) | (hollow ? VOID : 0);
+	};
+	return { bays, rows, closed, key: frame.key, seed, domain, flush: solid };
+}
+
 /** Whether a wall meets another free wall at its start and end; both then keep a flush corner. */
-function cornerSides(walls: readonly StepWall[], index: number) {
+function cornerSides(walls: readonly StepWall[], first: number) {
+	const index = walls.findIndex((wall) => wall.first === first);
 	const free = (at: number) => !walls[(at + walls.length) % walls.length].frame.party;
 	return { start: free(index - 1), end: free(index + 1) };
 }
@@ -125,13 +145,13 @@ function pick(states: number, draw: number): number {
 
 function propagate(
 	domains: Uint8Array,
-	{ bays, rows }: CapsuleField,
+	{ bays, rows, closed }: CapsuleField,
 	[bay, row]: readonly [number, number],
 	state: number
 ): void {
 	if (state === FLUSH) return;
 	for (const arc of ARCS) {
-		const x = bay + arc.bay;
+		const x = closed ? (bay + arc.bay + bays) % bays : bay + arc.bay;
 		const y = row + arc.row;
 		if (x < 0 || x >= bays || y < 0 || y >= rows) continue;
 		domains[y * bays + x] &= state === POD ? arc.pod : arc.void;

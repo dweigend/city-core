@@ -57,10 +57,10 @@ const SYSTEMS: Record<BrutalistParams['system'], TierBuilder> = {
 	quasicrystal: buildQuasicrystal,
 	foam: buildFoam,
 	trabecular: buildTrabecular,
-	solar: withDrum(buildSolar),
+	solar: buildSolar,
 	carved: withDrum(buildCarved),
-	ziggurat: withDrum(buildZiggurat),
-	metabolist: withDrum(buildMetabolist)
+	ziggurat: buildZiggurat,
+	metabolist: buildMetabolist
 };
 
 /** Builds closed concrete tiers at the requested detail within one combined budget. */

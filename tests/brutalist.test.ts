@@ -20,6 +20,7 @@ import {
 	tier,
 	variant
 } from './brutalist-audit.ts';
+import { checkStepDrum, solarDeviation } from './brutalist-drum-audit.ts';
 
 const { brutalist } = grammars;
 const curated = 'chladni moire voronoi karst crystal cairo girih truchet weave braid meander';
@@ -41,6 +42,9 @@ test('extended volumes stay closed, within budget and behind party planes', () =
 	for (const volume of extended)
 		for (const system of brutalist.parameters.system.options)
 			checkVolume(volume, brutalist.presets[system as 'cobogo'], true);
+	for (const volume of [cylinder, extended[1]])
+		for (const system of ['ziggurat', 'metabolist', 'solar'] as const)
+			checkStepDrum(volume, system);
 }, 40_000);
 
 test('a saved isostatic facade restores byte-identical inputs and mesh buffers', () => {
@@ -86,19 +90,12 @@ test('live surface edits keep the geometry key and structural edits change it', 
 	expect(brutalist.geometryKey({ ...params, depth: 1 }, 0)).not.toBe(key);
 });
 
-test('a solar lot turned by 90 degrees with azimuth 90 answers the world sun like the original', () => {
-	const glass = (outline: string, azimuth: number) =>
-		variant('solar', { base: 'battered', azimuth }, tier(outline, 0, 20.4)).glass.positions;
-	const original = glass('-12,8.5 12,8.5 12,-8.5 -12,-8.5', 0);
-	const deviation = (azimuth: number) => {
-		const lot = glass('-8.5,-12 -8.5,12 8.5,12 8.5,-12', azimuth);
-		if (lot.length !== original.length) return Infinity;
-		// As in rotateY(+90 degrees), (x, y, z) moves to (z, y, -x).
-		const world = original.map((_, i) => [lot[i + 2], lot[i], -lot[i - 2]][i % 3]);
-		return Math.max(...world.map((value, i) => Math.abs(value - original[i])));
-	};
-	expect(deviation(90)).toBeLessThan(1e-4);
-	expect(deviation(0)).toBeGreaterThan(0.1);
+test('a solar block or drum turned by 90 degrees with azimuth 90 answers the world sun like the original', () => {
+	const { ring: block } = tier('-12,8.5 12,8.5 12,-8.5 -12,-8.5', 0, 1);
+	for (const ring of [block, circle]) {
+		expect(solarDeviation(ring, 90)).toBeLessThan(1e-4);
+		expect(solarDeviation(ring, 0)).toBeGreaterThan(0.1);
+	}
 });
 
 test('foreign patterns build the own law of a system and cuts keep their meaning', () => {

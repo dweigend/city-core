@@ -3,7 +3,15 @@
 import { hashSeed } from '../../../seeded-random.ts';
 import type { FacadeLod, FacadeMesh } from '../../facade/facade-types.ts';
 import type { BrutalistTier, TierDesign } from '../core/brutalist-tier.ts';
-import { cornerBays, joinCorners, type StepLattice, stepLattice } from '../core/step-lattice.ts';
+import type { DrumFrame } from '../core/drum-shell.ts';
+import {
+	cornerBays,
+	isBeat,
+	joinCorners,
+	type StepLattice,
+	stepLattice,
+	stepRuns
+} from '../core/step-lattice.ts';
 import { solveSteps } from '../core/step-map.ts';
 import { buildStepShell } from '../core/step-shell.ts';
 
@@ -22,9 +30,14 @@ const MIN_STEPS = 2;
  * Applies one rewrite per group of `order` storeys. The amount of `gradient` sets how readily a bay
  * steps; a positive one steps back upward and a negative one widens upward.
  */
-export function buildZiggurat(tier: BrutalistTier, design: TierDesign, lod: FacadeLod): FacadeMesh {
+export function buildZiggurat(
+	tier: BrutalistTier,
+	design: TierDesign,
+	lod: FacadeLod,
+	drum?: DrumFrame
+): FacadeMesh {
 	const { gradient, order, solid } = design;
-	const lattice = stepLattice(tier, design, { steps: MIN_STEPS });
+	const lattice = stepLattice(tier, design, { steps: MIN_STEPS }, drum);
 	const count = Math.ceil((lattice.levels.length - 1) / order);
 	const rate = Math.sqrt(Math.abs(gradient));
 	const words = growTrays(lattice, { count, rate, seed: tier.seed });
@@ -44,10 +57,10 @@ function growTrays(
 	lattice: StepLattice,
 	{ count, rate, seed }: { readonly count: number; readonly rate: number; readonly seed: number }
 ): TrayWord[] {
-	const bays = lattice.walls.flatMap(({ frame, bays }) =>
+	const bays = stepRuns(lattice).flatMap(({ frame, bays }) =>
 		Array.from({ length: bays }, (_, bay) => ({ party: frame.party, key: `${frame.key}/${bay}` }))
 	);
-	const corners = cornerBays(lattice.walls);
+	const corners = cornerBays(lattice);
 	const words: number[][] = [bays.map(() => 0)];
 	for (let generation = 1; generation < count; generation++) {
 		const word = words[generation - 1];
@@ -73,7 +86,7 @@ function growTrays(
  */
 function widenTrays(lattice: StepLattice, words: readonly TrayWord[]): TrayWord[] {
 	const trays = words.map((word) => word.slice()).reverse();
-	for (const { frame, first, bays } of lattice.walls) {
+	for (const { frame, first, bays } of stepRuns(lattice)) {
 		const cells = trays.flatMap((word) =>
 			Array.from({ length: bays }, (_, bay) => trays[0][first + bay] - word[first + bay])
 		);
@@ -81,7 +94,9 @@ function widenTrays(lattice: StepLattice, words: readonly TrayWord[]): TrayWord[
 		const bearing = Math.min(frame.clearance, frame.reach) / 2 - foot * lattice.unit;
 		const longest = balancedOverhang(cells, bearing / lattice.unit);
 		for (let i = first; i < first + bays; i++) {
-			const buttress = (i - first) % BUTTRESS_RHYTHM === Math.floor((bays % BUTTRESS_RHYTHM) / 2);
+			const buttress = frame.circle
+				? isBeat(i, bays, BUTTRESS_RHYTHM)
+				: (i - first) % BUTTRESS_RHYTHM === Math.floor((bays % BUTTRESS_RHYTHM) / 2);
 			carry(trays, i, longest, buttress);
 		}
 	}

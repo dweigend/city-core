@@ -5,19 +5,15 @@
 
 import { hashSeed } from '../../../seeded-random.ts';
 import type { FacadeLod, FacadeMesh } from '../../facade/facade-types.ts';
-import {
-	type FoldBounds,
-	foldBounds,
-	type SurfacePoint,
-	wallPoint
-} from '../core/brutalist-frame.ts';
-import { DOWN, PLINTH, UP, WALL } from '../core/brutalist-patch.ts';
+import { type FoldBounds, foldBounds, type SurfacePoint } from '../core/brutalist-frame.ts';
+import { PLINTH, WALL } from '../core/brutalist-patch.ts';
 import { type BrutalistTier, hasRecessedFoot, type TierDesign } from '../core/brutalist-tier.ts';
 import {
 	type BrutalistStreams,
 	brutalistStreams,
 	finishBrutalist
 } from '../core/brutalist-writer.ts';
+import { circleRow, circleSegment, circleStation } from '../core/drum-chords.ts';
 import { type DrumFrame, drumBand, drumCaps } from '../core/drum-shell.ts';
 import { glazingStyle } from '../core/glazing-seat.ts';
 import { type FacetGlazing, writeFacetWindow } from './origami-facet.ts';
@@ -113,19 +109,6 @@ function facetEdge({ half }: Lattice, j: number, ring: number): [left: number, r
 	return [left, left + 2 * half];
 }
 
-/** Corner on the circle; a facet across the seam keeps its running finish coordinate. */
-function corner({ frame, count }: Lattice, station: number, y: number): SurfacePoint {
-	const { point } = wallPoint(frame, (frame.width * (station % count)) / count, y);
-	return { point, u: (frame.width * station) / count };
-}
-
-function circleRow(lattice: Lattice, y: number, inset = 0): SurfacePoint[] {
-	const { frame, count } = lattice;
-	return Array.from({ length: count + 1 }, (_, i) =>
-		wallPoint(frame, (frame.width * i) / count, y, inset)
-	);
-}
-
 /** Joins two rings with pairs of triangles; the one that leans outward holds a window. */
 function ringFacets(
 	streams: BrutalistStreams,
@@ -133,14 +116,15 @@ function ringFacets(
 	ring: number,
 	glazing: FacetGlazing
 ): void {
-	const { facets, half, rings, frame } = lattice;
+	const { facets, half, rings, frame, count } = lattice;
+	const corner = (station: number, y: number) => circleStation(frame, station, count, y);
 	const low = rings[ring - 1];
 	const high = rings[ring];
 	for (let j = 0; j < facets; j++) {
 		const [left, right] = facetEdge(lattice, j, ring - 1);
-		const apex = corner(lattice, left + half, high);
-		const start = corner(lattice, left, low);
-		const end = corner(lattice, right, low);
+		const apex = corner(left + half, high);
+		const start = corner(left, low);
+		const end = corner(right, low);
 		if (glazing.detail === 2)
 			streams.opaque.strip([start, end, apex], {
 				...WALL,
@@ -148,21 +132,19 @@ function ringFacets(
 				key: frame.width
 			});
 		else writeFacetWindow(streams, frame, [start, end, apex], glazing);
-		streams.opaque.strip([end, corner(lattice, right + half, high), apex], WALL);
+		streams.opaque.strip([end, corner(right + half, high), apex], WALL);
 	}
 }
 
 /** Closes the segment between the circle and one polygon edge. */
 function ledge(
 	{ opaque }: BrutalistStreams,
-	lattice: Lattice,
-	left: number,
+	{ frame, half, count }: Lattice,
+	first: number,
 	y: number,
 	upward: boolean
 ): void {
-	const arc = Array.from({ length: 2 * lattice.half + 1 }, (_, i) => corner(lattice, left + i, y));
-	const fan = arc.slice(2).map((_, i) => (upward ? [0, i + 1, i + 2] : [0, i + 2, i + 1]));
-	opaque.face(arc, fan, upward ? UP : DOWN, WALL);
+	circleSegment(opaque, frame, { first, span: 2 * half, count }, y, upward);
 }
 
 /** Grounds the drum on a round plinth up to the first polygon and returns its lowest row. */
@@ -172,12 +154,13 @@ function drumPlinth(
 	{ base: height }: FoldBounds,
 	{ base }: TierDesign
 ): SurfacePoint[] {
+	const { frame, count } = lattice;
 	const finish = base === 'flush' ? WALL : PLINTH;
-	const ground = circleRow(lattice, 0, hasRecessedFoot(base) ? 0.08 : 0);
-	const foot = circleRow(lattice, height * 0.3, base === 'battered' ? 0.25 : 0);
-	const top = circleRow(lattice, height);
-	drumBand(streams.opaque, lattice.frame, ground, foot, finish);
-	drumBand(streams.opaque, lattice.frame, foot, top, finish);
+	const ground = circleRow(frame, count, 0, hasRecessedFoot(base) ? 0.08 : 0);
+	const foot = circleRow(frame, count, height * 0.3, base === 'battered' ? 0.25 : 0);
+	const top = circleRow(frame, count, height);
+	drumBand(streams.opaque, frame, ground, foot, finish);
+	drumBand(streams.opaque, frame, foot, top, finish);
 	for (let j = 0; j < lattice.facets; j++)
 		ledge(streams, lattice, facetEdge(lattice, j, 0)[0], height, true);
 	return ground;
@@ -185,13 +168,14 @@ function drumPlinth(
 
 /** Connects the final Yoshimura ring to the circular parapet. */
 function drumCrown(streams: BrutalistStreams, lattice: Lattice, head: number): SurfacePoint[] {
-	const { rings, facets } = lattice;
+	const { rings, facets, frame, count } = lattice;
+	const corner = (station: number, y: number) => circleStation(frame, station, count, y);
 	const top = rings.length - 1;
-	const crown = circleRow(lattice, head);
+	const crown = circleRow(frame, count, head);
 	for (let j = 0; j < facets; j++) {
 		const [left, right] = facetEdge(lattice, j, top);
-		const corners = [left, right].map((station) => corner(lattice, station, rings[top]));
-		const upper = [right, left].map((station) => corner(lattice, station, head));
+		const corners = [left, right].map((station) => corner(station, rings[top]));
+		const upper = [right, left].map((station) => corner(station, head));
 		streams.opaque.strip([...corners, ...upper], WALL);
 		ledge(streams, lattice, left, head, false);
 	}

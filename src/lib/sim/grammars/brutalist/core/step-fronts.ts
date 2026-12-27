@@ -9,8 +9,8 @@ import { voidSpan } from './brutalist-ring.ts';
 import { outline } from './brutalist-writer.ts';
 import { facetPoint } from './drum-shell.ts';
 import type { FoldSite } from './fold-site.ts';
-import { partyEdge, type StepRow, stepPoint } from './step-chart.ts';
-import type { StepCell } from './step-lattice.ts';
+import { partyEdge, runningOffset, type StepRow, stepPoint } from './step-chart.ts';
+import { isBeat, type StepCell } from './step-lattice.ts';
 import { type StepMap, type StepRectangle, stepRectangles } from './step-map.ts';
 
 /** Sill and lintel of a window as shares of its storey, and its narrowest clear width in meters. */
@@ -68,8 +68,8 @@ export function stepFronts(build: StepSite, index: number): number {
 
 function share(build: StepSite, index: number, bay: number, row: number): number {
 	const { map, storeys, opening, stride } = build;
-	if (bay % stride) return 0;
 	const wall = map.walls[index];
+	if (map.drum ? !isBeat(wall.first, map.count, stride) : bay % stride) return 0;
 	return opening({ ring: wall.first + bay, wall, bay, row: storeys[row] });
 }
 
@@ -129,8 +129,13 @@ function writeFront(
 	const grid = { depth, detail: lod, floor: site.floor, datum: site.datum, stride: 1 };
 	const panes = windows.map((rim) => aperturePane(rim, { ...grid, mullion }));
 	const square = facetPoint(setbackFrame(frame, step * map.unit), 0, frame.width, 0);
-	const point: PanelPoint = ({ x, y }, inward) => square(new Vector2(x + lean * inward, y), inward);
-	const front = shaded ? { ...WALL, pitch, key: frame.width } : WALL;
+	const offset = runningOffset(map, index);
+	const point: PanelPoint = ({ x, y }, inward) => {
+		const seat = square(new Vector2(x + lean * inward, y), inward);
+		return offset ? { ...seat, u: seat.u + offset } : seat;
+	};
+	const width = map.drum ? (map.count + 2) * pitch : frame.width;
+	const front = shaded ? { ...WALL, pitch, key: width } : WALL;
 	const finish = { depth, glass: site.walls[index].glass, front };
 	const outer = border(map, index, area, step);
 	writeAperturePanel(site.streams, outer, panes, point, finish, lod === 2);

@@ -15,9 +15,9 @@ import { foldRing } from './fold-wall.ts';
 /** Largest depth of the ground storey glass in meters. */
 const GLASS_DEPTH = 0.45;
 /** Narrowest ground opening in meters. */
-const MIN_OPENING = 0.8;
+export const MIN_OPENING = 0.8;
 /** Segments of an arched head per LOD. */
-const ARCH_STEPS = [10, 6, 0] as const;
+export const ARCH_STEPS = [10, 6, 0] as const;
 
 /** Upper edge and setback of the base storey. */
 interface PodiumSeat {
@@ -122,12 +122,13 @@ function groundOpenings(
 		.map((rect) => archRing(rect, arched ? ARCH_STEPS[lod] : 0));
 }
 
-function glassDepth(clearance: number): number {
+/** Depth of the ground storey glass in meters. */
+export function glassDepth(clearance: number): number {
 	return Math.min(GLASS_DEPTH, clearance * 0.1);
 }
 
 /** Rectangle with an elliptical head of `steps` segments, or a flat one without any. */
-function archRing({ left, right, low, high }: ChartRect, steps: number): Vector2[] {
+export function archRing({ left, right, low, high }: ChartRect, steps: number): Vector2[] {
 	const sill = [new Vector2(left, low), new Vector2(right, low)];
 	if (steps === 0) return [...sill, new Vector2(right, high), new Vector2(left, high)];
 	const half = (right - left) / 2;

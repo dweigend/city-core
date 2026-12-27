@@ -4,6 +4,7 @@ import { Vector3 } from 'three/src/math/Vector3.js';
 import type { FacadeLod, FacadeMesh } from '../../facade/facade-types.ts';
 import type { WallFrame } from '../core/brutalist-frame.ts';
 import type { BrutalistTier, TierDesign } from '../core/brutalist-tier.ts';
+import type { DrumFrame } from '../core/drum-shell.ts';
 import { type StepWall, stepLattice } from '../core/step-lattice.ts';
 import { solveSteps } from '../core/step-map.ts';
 import { buildStepShell } from '../core/step-shell.ts';
@@ -52,14 +53,20 @@ interface WallSun {
 }
 
 /**
- * Builds brise-soleil bays with hoods of `height · (sun · normal) / sun.y` meters. A positive
+ * Builds brise-soleil bays with hoods of `height · (sun · normal) / sun.y` meters. Every bay of a
+ * drum is a wall of its own here and answers the sun with its own normal. A positive
  * `gradient` steps the walls that face the winter sun back, a negative one the walls that turn away.
  */
-export function buildSolar(tier: BrutalistTier, design: TierDesign, lod: FacadeLod): FacadeMesh {
+export function buildSolar(
+	tier: BrutalistTier,
+	design: TierDesign,
+	lod: FacadeLod,
+	drum?: DrumFrame
+): FacadeMesh {
 	const { depth, gradient, latitude, azimuth } = design;
 	const site = solarSite(latitude, azimuth);
 	const unit = depth * TERRACE;
-	const lattice = stepLattice(tier, design, { unit });
+	const lattice = stepLattice(tier, design, { unit }, drum);
 	const { levels, walls } = lattice;
 	const suns = new Map(walls.map((wall) => [wall, wallSun(wall.frame, site)]));
 	const map = solveSteps(

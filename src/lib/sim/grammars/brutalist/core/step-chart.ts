@@ -12,17 +12,23 @@ export function stepCourses({ rows, foot, crown, count }: StepMap): StepRow[] {
 	return [uniform(count, foot), ...rows, uniform(count, crown)];
 }
 
-/** Station `index` of a free wall at a step; both ends lie on the mitre of their corner. */
+/** Station `index` of a free wall at a step; both ends lie on the mitre or radius of their corner. */
 export function stepPoint(
-	{ walls, unit }: StepMap,
+	map: StepMap,
 	wall: number,
 	index: number,
 	step: number,
 	y: number,
 	ao = 0
 ): SurfacePoint {
+	const { walls, unit, drum } = map;
 	const { frame, bays, pitch } = walls[wall];
 	const depth = step * unit;
+	if (drum) {
+		const { back } = mitre(frame.start, depth, depth);
+		const point = wallPoint(frame, index ? frame.width - back : back, y, depth, ao);
+		return { ...point, u: point.u + runningOffset(map, wall) };
+	}
 	const facing = (other: number) => (walls[other].frame.party ? 0 : depth);
 	if (index === 0) {
 		const start = mitre(frame.start, depth, facing((wall + walls.length - 1) % walls.length));
@@ -35,9 +41,17 @@ export function stepPoint(
 	return wallPoint(frame, index * pitch, y, depth, ao);
 }
 
+/**
+ * Finish coordinate at which a chord of a drum starts, so that the cast runs on around it; zero on
+ * straight walls. It leaves one bay before the seam, where the distant shader fades windows out.
+ */
+export function runningOffset({ walls, drum }: StepMap, wall: number): number {
+	return drum ? (walls[wall].first + 1) * walls[wall].pitch : 0;
+}
+
 /** Steps from one depth to another at a station, stopping wherever another face ends on that line. */
 export function stepsAlong(
-	{ walls }: StepMap,
+	{ walls, drum, count }: StepMap,
 	courses: readonly StepRow[],
 	wall: number,
 	index: number,
@@ -46,10 +60,11 @@ export function stepsAlong(
 	to: number
 ): number[] {
 	const { first, bays } = walls[wall];
-	if (index === 0 || index === bays) return [from, to];
-	const right = first + index;
+	if (!drum && (index === 0 || index === bays)) return [from, to];
+	const right = (first + index) % count;
+	const left = (right + count - 1) % count;
 	const [low, high] = [courses[line], courses[line + 1]];
-	const used = new Set([low[right - 1], low[right], high[right - 1], high[right]]);
+	const used = new Set([low[left], low[right], high[left], high[right]]);
 	const inside = [...used].filter(
 		(step) => step >= Math.min(from, to) && step <= Math.max(from, to)
 	);

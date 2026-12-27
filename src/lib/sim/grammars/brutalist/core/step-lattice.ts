@@ -3,6 +3,8 @@
 import { foldBounds, type Turn, type WallFrame } from './brutalist-frame.ts';
 import { cornerSlope, wallFrames } from './brutalist-ring.ts';
 import type { BrutalistTier, TierDesign } from './brutalist-tier.ts';
+import { drumChords } from './drum-chords.ts';
+import type { DrumFrame } from './drum-shell.ts';
 
 /** One wall of the lattice; party walls hold a single bay that never steps. */
 export interface StepWall {
@@ -27,6 +29,8 @@ export interface StepCell {
 /** Bays, storeys and step limits shared by a law and the shell. */
 export interface StepLattice {
 	readonly walls: readonly StepWall[];
+	/** Round chart of a drum, whose walls are chords of one bay that step along their shared radii. */
+	readonly drum?: DrumFrame;
 	/** Bays around the whole ring. */
 	readonly count: number;
 	/** Storey boundaries from the base to the crown in meters above the foundation. */
@@ -45,14 +49,18 @@ const CORNER_SHARE = 0.8;
 const MAX_SLOPE = 4;
 /** Shortest storey, as a share of the floor height, that keeps its own row. */
 const MIN_ROW = 0.55;
+/** Smallest number of chords around a drum. */
+const MIN_CHORDS = 6;
 
 /** Divides every wall into bays and the body into whole storeys, and bounds the steps of each bay. */
 export function stepLattice(
 	tier: BrutalistTier,
 	design: TierDesign,
-	depth: { readonly unit: number } | { readonly steps: number }
+	depth: { readonly unit: number } | { readonly steps: number },
+	drum?: DrumFrame
 ): StepLattice {
-	const frames = wallFrames(tier);
+	const chords = drum && Math.max(MIN_CHORDS, Math.round(drum.width / design.bay));
+	const frames = chords ? drumChords(drum, chords) : wallFrames(tier);
 	const { base, head, floor, datum } = foldBounds(tier, design);
 	const unit = 'unit' in depth ? depth.unit : stepUnit(frames, design.depth, depth.steps);
 	const levels = [base];
@@ -63,18 +71,34 @@ export function stepLattice(
 	levels.push(head);
 	let count = 0;
 	const walls = frames.map((frame): StepWall => {
-		const bays = frame.party ? 1 : Math.max(1, Math.round(frame.width / design.bay));
+		const bays = frame.party || drum ? 1 : Math.max(1, Math.round(frame.width / design.bay));
 		const first = count;
 		count += bays;
 		return { frame, first, bays, pitch: frame.width / bays };
 	});
 	const limits = walls.flatMap((_, i) => wallLimits(walls, i, unit));
-	joinCorners(limits, cornerBays(walls), Math.min);
-	return { walls, count, levels, unit, limits };
+	const lattice = { walls, drum, count, levels, unit, limits };
+	joinCorners(limits, cornerBays(lattice), Math.min);
+	return lattice;
 }
 
-/** Pairs of bays that meet in a corner without a party wall. */
-export function cornerBays(walls: readonly StepWall[]): (readonly [last: number, first: number])[] {
+/** Stretches of bays without a corner: every straight wall, or a whole drum as one closed run. */
+export function stepRuns({ walls, drum, count }: StepLattice): readonly StepWall[] {
+	return drum ? [{ frame: drum, first: 0, bays: count, pitch: drum.width / count }] : walls;
+}
+
+/** Whether a bay belongs to an even rhythm of at most `spacing` bays, also across a closed seam. */
+export function isBeat(index: number, count: number, spacing: number): boolean {
+	const beats = Math.ceil(count / spacing);
+	return (index * beats) % count < beats;
+}
+
+/** Pairs of bays that share a mitre: they meet in a corner without a party wall, but not on a drum. */
+export function cornerBays({
+	walls,
+	drum
+}: Pick<StepLattice, 'walls' | 'drum'>): (readonly [last: number, first: number])[] {
+	if (drum) return [];
 	return walls.flatMap((wall, i) => {
 		const next = walls[(i + 1) % walls.length];
 		if (wall.frame.party || next.frame.party) return [];
