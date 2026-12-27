@@ -7,8 +7,15 @@ import { PLINTH, WALL } from '../core/brutalist-patch.ts';
 import { ringClearance, wallFrames } from '../core/brutalist-ring.ts';
 import { type BrutalistTier, hasRecessedFoot, type TierDesign } from '../core/brutalist-tier.ts';
 import type { DrumFrame } from '../core/drum-shell.ts';
-import { closeCurtain, finishFold, foldSite, soffitRing } from '../core/fold-roof.ts';
-import type { FoldRing, FoldSite, FoldStation, FoldWall } from '../core/fold-site.ts';
+import { closeCurtain, soffitRing } from '../core/fold-roof.ts';
+import {
+	type FoldRing,
+	type FoldSite,
+	type FoldStation,
+	type FoldWall,
+	finishFold,
+	foldSite
+} from '../core/fold-site.ts';
 import { foldBand, foldRing } from '../core/fold-wall.ts';
 import { glazingStyle } from '../core/glazing-seat.ts';
 import { buildPodium } from '../core/podium.ts';

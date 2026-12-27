@@ -18,8 +18,13 @@ import type { BrutalistTier, TierDesign } from '../core/brutalist-tier.ts';
 import { outline } from '../core/brutalist-writer.ts';
 import { carveContour } from '../core/carved-contour.ts';
 import { facetPoint } from '../core/drum-shell.ts';
-import { finishFold, foldSite } from '../core/fold-roof.ts';
-import { type FoldSite, type FoldWall, flatStations } from '../core/fold-site.ts';
+import {
+	type FoldSite,
+	type FoldWall,
+	finishFold,
+	flatStations,
+	foldSite
+} from '../core/fold-site.ts';
 import { foldRing } from '../core/fold-wall.ts';
 import { glazingStyle } from '../core/glazing-seat.ts';
 import { buildPodium } from '../core/podium.ts';

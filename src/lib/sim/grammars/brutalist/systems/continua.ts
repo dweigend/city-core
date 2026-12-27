@@ -7,14 +7,8 @@ import { curvedSeat, WALL } from '../core/brutalist-patch.ts';
 import { wallFrames } from '../core/brutalist-ring.ts';
 import type { BrutalistTier, TierDesign } from '../core/brutalist-tier.ts';
 import type { DrumFrame } from '../core/drum-shell.ts';
-import {
-	closeCurtain,
-	curtainPlinth,
-	distantCurtain,
-	finishFold,
-	foldSite
-} from '../core/fold-roof.ts';
-import type { FoldSite, FoldWall } from '../core/fold-site.ts';
+import { closeCurtain, curtainPlinth, distantCurtain } from '../core/fold-roof.ts';
+import { type FoldSite, type FoldWall, finishFold, foldSite } from '../core/fold-site.ts';
 import { foldRing } from '../core/fold-wall.ts';
 import { glazingStyle, rectangle } from '../core/glazing-seat.ts';
 import { closeTile } from './continua-collar.ts';

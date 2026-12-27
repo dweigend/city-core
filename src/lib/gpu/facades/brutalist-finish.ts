@@ -6,7 +6,10 @@ import {
 	LinearMipmapLinearFilter,
 	RepeatWrapping
 } from 'three/webgpu';
-import type { BrutalistFinish } from '../../sim/grammars/index.ts';
+import {
+	BRUTALIST_FINISHES,
+	type BrutalistFinish
+} from '../../sim/grammars/brutalist/brutalist-params.ts';
 import { rng } from '../../sim/seeded-random.ts';
 import * as swatches from './brutalist-swatches.ts';
 
@@ -60,8 +63,8 @@ const LAYERS = {
 	weathering: { albedo: swatches.weathering, width: STREAK_SPAN, contrast: 0.36 }
 } as const satisfies Record<BrutalistFinish, FinishLayer>;
 
-/** Layer order for the live finish uniform (A8). */
-export const BRUTALIST_FINISHES = Object.keys(LAYERS) as readonly BrutalistFinish[];
+/** Layer order for the live finish uniform (A8), as authored in the parameters. */
+export { BRUTALIST_FINISHES };
 
 /** Uniform values of one finish: repeats per meter across and up (0 = per storey), contrast. */
 export function finishScale(finish: BrutalistFinish): readonly [number, number, number] {

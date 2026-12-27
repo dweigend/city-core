@@ -3,11 +3,12 @@
 import { hashSeed } from '../../../seeded-random.ts';
 import type { FacadeLod, FacadeMesh } from '../../facade/facade-types.ts';
 import { type FoldBounds, foldBounds, type SurfacePoint } from './brutalist-frame.ts';
+import { fitsMesh } from './brutalist-limits.ts';
 import { DOWN, PLINTH, patch, ROOF, UP, WALL } from './brutalist-patch.ts';
 import type { BrutalistTier, TierDesign } from './brutalist-tier.ts';
 import { outline } from './brutalist-writer.ts';
-import { finishFold, foldSite, levelCrown } from './fold-roof.ts';
-import { type FoldWall, flatStations } from './fold-site.ts';
+import { levelCrown } from './fold-roof.ts';
+import { type FoldWall, finishFold, flatStations, foldSite } from './fold-site.ts';
 import { foldRing } from './fold-wall.ts';
 import { glazingStyle } from './glazing-seat.ts';
 import { buildPodium, joinRings } from './podium.ts';
@@ -49,13 +50,10 @@ export function buildStepShell(
 	lod: FacadeLod,
 	shell: StepShell
 ): FacadeMesh {
-	const [vertices, triangles] = design.limits;
-	const fits = ({ stats }: FacadeMesh) =>
-		stats.vertices <= vertices && stats.triangles <= triangles;
 	const simpler = SIMPLER[lod];
 	let mesh = assemble(tier, design, lod, shell, simpler[0]);
 	for (const detail of simpler.slice(1)) {
-		if (fits(mesh)) break;
+		if (fitsMesh(mesh, design.limits)) break;
 		mesh = assemble(tier, design, lod, shell, detail);
 	}
 	return mesh;

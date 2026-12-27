@@ -3,8 +3,9 @@
 import { hashSeed } from '../../../seeded-random.ts';
 import type { FacadeLod } from '../../facade/facade-types.ts';
 import type { FoldBounds, WallFrame } from './brutalist-frame.ts';
+import type { MeshLimits } from './brutalist-limits.ts';
 import { cornerSlope } from './brutalist-ring.ts';
-import type { MeshLimits, TierDesign } from './brutalist-tier.ts';
+import type { TierDesign } from './brutalist-tier.ts';
 import type { FoldRing, FoldSite, FoldStation, FoldWall } from './fold-site.ts';
 import { glazingStyle } from './glazing-seat.ts';
 

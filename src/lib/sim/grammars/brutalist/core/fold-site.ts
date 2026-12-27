@@ -1,7 +1,20 @@
-/** Wall stations, glazing and courses shared by the fold shell and its panes. */
+/** Opens and finishes a folded shell, and owns the stations and courses its parts share. */
 
-import type { SurfacePoint, WallFrame } from './brutalist-frame.ts';
-import type { BrutalistStreams, SurfaceStyle } from './brutalist-writer.ts';
+import type { FacadeMesh } from '../../facade/facade-types.ts';
+import {
+	type FoldBounds,
+	roundedPartyPlanes,
+	type SurfacePoint,
+	type WallFrame
+} from './brutalist-frame.ts';
+import { ringClearance } from './brutalist-ring.ts';
+import type { BrutalistTier } from './brutalist-tier.ts';
+import {
+	type BrutalistStreams,
+	brutalistStreams,
+	finishBrutalist,
+	type SurfaceStyle
+} from './brutalist-writer.ts';
 
 /** Metric station inside a wall chart. An opening starts at the marked station. */
 export interface FoldStation {
@@ -53,6 +66,32 @@ export interface FoldSite {
 
 /** Corresponding wall station rows sampled at one course elevation. */
 export type FoldRing = readonly (readonly SurfacePoint[])[];
+
+/** Shares the wall charts, foundation datum and mesh reservations of a folded shell. */
+export function foldSite(
+	tier: BrutalistTier,
+	walls: readonly FoldWall[],
+	opaque: number,
+	glass: number
+): FoldSite {
+	const { floorHeight: floor, datum, volume } = tier;
+	const frames = walls.map(({ frame }) => frame);
+	const streams = brutalistStreams(tier, opaque, glass, roundedPartyPlanes(frames));
+	const scale = Math.min(1, ringClearance(frames) / 4);
+	return { walls, streams, floor, datum: datum - volume.bottomY, scale };
+}
+
+/** Finishes a folded shell with its wall and storey counts. */
+export function finishFold(
+	site: FoldSite,
+	bounds: FoldBounds,
+	bays: number,
+	openings: number
+): FacadeMesh {
+	const walls = site.walls.filter(({ frame }) => !frame.party).length;
+	const floors = walls * Math.floor(bounds.height / bounds.floor);
+	return finishBrutalist(site.streams, { walls, bays, openings, floors });
+}
 
 /** Uniform rail stations with the final endpoint pinned to the chart boundary. */
 export function flatStations(width: number, bays: number, pitch: number): FoldStation[] {

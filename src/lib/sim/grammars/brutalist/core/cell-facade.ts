@@ -9,8 +9,8 @@ import { type FoldBounds, foldBounds, type WallFrame } from './brutalist-frame.t
 import { voidSpan, wallFrames } from './brutalist-ring.ts';
 import type { BrutalistTier, TierDesign } from './brutalist-tier.ts';
 import { type DrumFrame, facetPoint } from './drum-shell.ts';
-import { closeCurtain, curtainPlinth, finishFold, foldSite } from './fold-roof.ts';
-import type { FoldRing, FoldSite, FoldWall } from './fold-site.ts';
+import { closeCurtain, curtainPlinth } from './fold-roof.ts';
+import { type FoldRing, type FoldSite, type FoldWall, finishFold, foldSite } from './fold-site.ts';
 import { foldRing } from './fold-wall.ts';
 import { glazingStyle } from './glazing-seat.ts';
 import { buildPodium } from './podium.ts';

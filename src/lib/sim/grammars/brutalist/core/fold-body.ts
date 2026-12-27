@@ -8,8 +8,8 @@ import { type BrutalistTier, hasRecessedFoot, type TierDesign } from './brutalis
 import { outline, type SurfaceStyle } from './brutalist-writer.ts';
 import type { DrumFrame } from './drum-shell.ts';
 import { DRUM_SIDES, type FoldProfile, fitFold, storeyStep } from './fold-fit.ts';
-import { finishFold, foldSite, soffitDrum } from './fold-roof.ts';
-import type { FoldRing, FoldSite } from './fold-site.ts';
+import { soffitDrum } from './fold-roof.ts';
+import { type FoldRing, type FoldSite, finishFold, foldSite } from './fold-site.ts';
 import { foldBand, foldRing } from './fold-wall.ts';
 
 interface Body {

@@ -2,14 +2,7 @@
 
 import { Vector2 } from 'three/src/math/Vector2.js';
 import { insetToShare, type ModulePlan, type ModuleSize, repeatModules } from './module-lattice.ts';
-import type { PatternChart, PatternDesign } from './pattern-types.ts';
-
-/** Apertures of a pattern whose modules join `merge` lattice steps in both directions. */
-export type ModularPattern = (
-	chart: PatternChart,
-	design: PatternDesign,
-	merge: number
-) => Vector2[][];
+import type { ModularPattern } from './pattern-types.ts';
 
 /** Half length of the ridge between the two pentagon corners inside a lattice cell. */
 const CAIRO_RIDGE = 0.21;

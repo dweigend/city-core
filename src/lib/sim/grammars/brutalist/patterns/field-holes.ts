@@ -1,9 +1,16 @@
 /** Turns scalar fields into apertures whose concrete stays in one piece. */
 
 import type { Vector2 } from 'three/src/math/Vector2.js';
-import { type DisjointSet, disjointSet } from '../core/disjoint-set.ts';
 import { simplifyRings } from '../core/simplify-ring.ts';
 import { contourRings, type ScalarRaster } from './contour-rings.ts';
+
+/** Partition of the integers from 0 to `size - 1`. */
+interface DisjointSet {
+	/** Returns the element that represents the set of `index`. */
+	find(index: number): number;
+	/** Merges the sets of two elements. */
+	union(first: number, second: number): void;
+}
 
 /** Solid islands of fewer samples vanish; larger ones get a strut. */
 const MIN_ISLAND = 6;
@@ -67,4 +74,32 @@ function joinSteps(parts: DisjointSet, values: Float64Array, step: number): void
 	for (let cell = step; cell < values.length; cell++) {
 		if (values[cell] <= 0 && values[cell - step] <= 0) parts.union(cell, cell - step);
 	}
+}
+
+/**
+ * Creates a partition in which every element forms its own set.
+ *
+ * @source https://github.com/networkx/networkx/blob/main/networkx/utils/union_find.py (UnionFind, BSD-3-Clause)
+ * Adapted from city-reference/graph-disjoint-set.ts.
+ */
+// deviation: keeps only find and union, always weighted, because rasters need nothing else.
+function disjointSet(size: number): DisjointSet {
+	const parents = Uint32Array.from({ length: size }, (_, i) => i);
+	const weights = new Uint32Array(size).fill(1);
+	const find = (index: number): number => {
+		let current = index;
+		while (parents[current] !== current) {
+			parents[current] = parents[parents[current]];
+			current = parents[current];
+		}
+		return current;
+	};
+	const union = (first: number, second: number): void => {
+		const [a, b] = [find(first), find(second)];
+		if (a === b) return;
+		const [root, child] = weights[a] < weights[b] ? [b, a] : [a, b];
+		parents[child] = root;
+		weights[root] += weights[child];
+	};
+	return { find, union };
 }

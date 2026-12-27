@@ -3,7 +3,7 @@
 import { Vector2 } from 'three/src/math/Vector2.js';
 import { rng } from '../../../seeded-random.ts';
 import { type ModulePlace, repeatModules } from './module-lattice.ts';
-import type { ModularPattern } from './tilings.ts';
+import type { ModularPattern } from './pattern-types.ts';
 
 /** Segments of one quarter arc per LOD. */
 const ARC_STEPS = [5, 3, 2] as const;

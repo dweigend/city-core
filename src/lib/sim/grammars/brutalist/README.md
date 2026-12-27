@@ -187,12 +187,12 @@ renderer.envelopeStyle.analyticFallback; // null, or why the mesh is still drawn
 - `systems/continua-field.ts` ports the primitive nodal field from Gandy et al. through `city-reference/surface-sample-primitive-nodal-field.ts`. [Gandy et al.](https://doi.org/10.1016/S0009-2614(00)01418-4)
 - `systems/isostatic-field.ts` uses Airy stress and isostatic line tracing from the continuum mechanics references. [Continuum Mechanics for Engineers, §7.6.1](https://ocw.camins.upc.edu/repositori/ocw/materials/250952/2025/Continuum_Mechanics_for_Engineers_Second_Edition.pdf#page=368), [Applied Mechanics of Solids, §5.2](https://solidmechanics.org/Text/Chapter5_2/Chapter5_2.htm)
 - `core/simplify-ring.ts` adapts Vladimir Agafonkin's Simplify.js under BSD-2-Clause. [Simplify.js source](https://github.com/mourner/simplify-js/blob/master/simplify.js)
-- `systems/residue-wells.ts` adapts `city-reference/surface-residue-diffuser.ts` after Schroeder. [Schroeder 1979](https://doi.org/10.1121/1.382601), [Schroeder 1980](https://doi.org/10.1063/1.2913787)
+- `systems/acoustic.ts` adapts `city-reference/surface-residue-diffuser.ts` after Schroeder. [Schroeder 1979](https://doi.org/10.1121/1.382601), [Schroeder 1980](https://doi.org/10.1063/1.2913787)
 - `systems/origami.ts` adapts `city-reference/geometry-fold-miura-ori.ts` after Schenk and Guest. [Schenk and Guest 2013](https://doi.org/10.1073/pnas.1217998110)
-- `systems/solar-rays.ts` adapts `city-reference/geometry-sun-direction.ts` after Spencer 1971, "Fourier series representation of the position of the sun", Search 2(5), 172.
+- `systems/solar.ts` adapts `city-reference/geometry-sun-direction.ts` after Spencer 1971, "Fourier series representation of the position of the sun", Search 2(5), 172.
 - `patterns/multigrid.ts` adapts `city-reference/grid-dual-multigrid.ts` after de Bruijn, and Beenker (EUT Report 82-WSK-04) for four directions. [de Bruijn 1981](https://doi.org/10.1016/1385-7258(81)90016-0)
 - `patterns/power-cells.ts` adapts `city-reference/geometry-power-cell.ts` after Aurenhammer. [Aurenhammer 1987](https://doi.org/10.1137/0216006)
 - `core/convex-solid.ts` adapts `city-reference/geometry-clip-polyhedron.ts` after Rycroft's Voro++ under BSD-3-Clause. [Rycroft 2009](https://doi.org/10.1063/1.3215722)
 - `patterns/gray-scott.ts` adapts `city-reference/growth-step-gray-scott.ts` after Pearson. [Pearson 1993](https://arxiv.org/abs/patt-sol/9304003)
 - `patterns/contour-rings.ts` adapts `city-reference/grid-trace-contour-rings.ts` after Mike Bostock's d3-contour under ISC. [d3-contour source](https://github.com/d3/d3-contour/blob/main/src/contours.js#L83)
-- `core/disjoint-set.ts` adapts `city-reference/graph-disjoint-set.ts` after NetworkX under BSD-3-Clause. [NetworkX source](https://github.com/networkx/networkx/blob/main/networkx/utils/union_find.py)
+- `patterns/field-holes.ts` adapts `city-reference/graph-disjoint-set.ts` after NetworkX under BSD-3-Clause. [NetworkX source](https://github.com/networkx/networkx/blob/main/networkx/utils/union_find.py)

@@ -3,13 +3,9 @@
 import { hashSeed } from '../../../seeded-random.ts';
 import { type FacadeLod, type FacadeMesh, MaterialRole } from '../../facade/facade-types.ts';
 import { type FoldBounds, foldBounds, type SurfacePoint, wallPoint } from './brutalist-frame.ts';
+import { BRUTALIST_LIMITS } from './brutalist-limits.ts';
 import { PLINTH, WALL } from './brutalist-patch.ts';
-import {
-	BRUTALIST_LIMITS,
-	type BrutalistTier,
-	hasRecessedFoot,
-	type TierDesign
-} from './brutalist-tier.ts';
+import { type BrutalistTier, hasRecessedFoot, type TierDesign } from './brutalist-tier.ts';
 import {
 	type BrutalistStreams,
 	brutalistStreams,
@@ -39,6 +35,9 @@ type DrumCourses = (
 	radius: number
 ) => readonly Section[];
 
+/** Inset in meters of a section at one phase of a bay. */
+type DrumRelief = (section: Section, phase: number, bay: number) => number;
+
 type DrumProfile = ReturnType<typeof drumProfile>;
 
 /** Builds one cylindrical variant; Continua shares the chart with its analytic saddle builder. */
@@ -63,7 +62,7 @@ export function buildDrum(
 	let openings = 0;
 	for (const section of rows.slice(1)) {
 		const row = drumRow(profile, section);
-		if (section.ribbon || section.relief || design.system === 'overhang')
+		if (section.ribbon || section.relief || profile.trays)
 			openings += drumCourse(streams, profile, last, row, section.ribbon ? glass : undefined);
 		else drumBand(streams.opaque, frame, last, row, section.y <= bounds.base ? plinth : WALL);
 		last = row;
@@ -80,16 +79,19 @@ function drumProfile(
 	lod: FacadeLod,
 	rows: readonly Section[]
 ) {
-	const knots = azimuths(design, lod);
+	const trays = design.system === 'overhang';
+	const knots = azimuths(design.solid, trays, lod);
 	const share = design.limits[0] / BRUTALIST_LIMITS[lod][0];
-	const patches = PATCHES[design.system === 'overhang' ? 'fitted' : 'storeys'][lod] * share;
+	const patches = PATCHES[trays ? 'fitted' : 'storeys'][lod] * share;
 	const maxSpans = Math.floor(patches / (rows.length + 5));
 	const bays = Math.max(
 		4,
 		Math.min(Math.floor(maxSpans / knots.length), Math.round(frame.width / design.bay))
 	);
 	const pitch = frame.width / bays;
-	return { bounds, frame, design, pitch, rows, knots, lod };
+	const range = Math.min(design.depth, frame.circle.radius * 0.25, pitch * 0.48);
+	const relief = trays ? trayRelief : shellRelief(design, bounds, range);
+	return { frame, pitch, rows, knots, lod, trays, relief };
 }
 
 function drumSections(bounds: FoldBounds, design: TierDesign, lod: FacadeLod): Section[] {
@@ -125,52 +127,51 @@ function storeyCourses({ base, head, floor, datum }: FoldBounds, half: number): 
 	return [...rows, { y: head, inset: 0, ribbon }];
 }
 
-function azimuths({ system, solid }: TierDesign, lod: FacadeLod): readonly number[] {
+function azimuths(solid: number, trays: boolean, lod: FacadeLod): readonly number[] {
 	const jamb = 0.12 + solid * 0.16;
-	if (lod === 2) return system === 'overhang' ? [0, 0.33, 0.67] : [0, jamb, 0.5, 1 - jamb];
+	if (lod === 2) return trays ? [0, 0.33, 0.67] : [0, jamb, 0.5, 1 - jamb];
 	return lod === 1
 		? [0, jamb, 0.5, 1 - jamb]
 		: [0, jamb * 0.76, jamb, 0.47, 0.53, 1 - jamb, 1 - jamb * 0.76];
 }
 
 function drumRow(profile: DrumProfile, section: Section): SurfacePoint[] {
-	const { frame, pitch, knots } = profile;
+	const { frame, pitch, knots, relief } = profile;
 	const count = Math.round(frame.width / pitch) * knots.length;
 	return Array.from({ length: count + 1 }, (_, i) => {
 		const bay = Math.floor(i / knots.length);
 		const phase = knots[i % knots.length];
 		const u = i === count ? frame.width : (bay + phase) * pitch;
-		const inset = Math.min(frame.circle.radius * 0.65, radialInset(profile, section, bay, phase));
+		const inset = Math.min(frame.circle.radius * 0.65, relief(section, phase, bay));
 		return wallPoint(frame, u, section.y, inset, (section.recess ?? 0) * 0.2);
 	});
 }
 
-function radialInset(
-	{ design, frame, bounds, pitch }: DrumProfile,
-	{ y, inset, relief = 0, recess = 0, terrace = 0 }: Section,
-	bay: number,
-	phase: number
-): number {
-	const { system, depth, gradient, order } = design;
-	const across = Math.min(phase, 1 - phase);
-	if (system === 'overhang') return inset + recess + terrace * Math.sin(Math.PI * phase) ** 2;
-	const range = Math.min(depth, frame.circle.radius * 0.25, pitch * 0.48);
-	if (system === 'pleat') {
-		const up = y / bounds.height;
-		const taper = gradient < 0 ? 1 - (1 - up) ** 2 : (1 - up) ** 2;
-		return (
-			inset + range * Math.min(1, 4 * across) * (0.25 + 0.75 * Math.abs(gradient) * taper) * relief
-		);
-	}
-	if (system === 'hypar') {
-		if (phase === 0) return inset;
-		const turn = Math.cos((Math.PI * (y - bounds.base)) / (bounds.floor * order));
-		const handed = (bay % 2 ? -1 : 1) * (2 * phase - 1);
-		return (
-			inset + range * (0.57 + 0.4 * handed * (turn + gradient * (1 - Math.abs(turn)))) * relief
-		);
-	}
-	return inset + range * relief * Math.min(1, Math.max(0, (across - 0.12) / 0.14));
+function trayRelief({ inset, recess = 0, terrace = 0 }: Section, phase: number): number {
+	return inset + recess + terrace * Math.sin(Math.PI * phase) ** 2;
+}
+
+/** Chooses the relief of a glazed storey shell: pleats, twisted ruled bays or plain pilasters. */
+function shellRelief(design: TierDesign, bounds: FoldBounds, range: number): DrumRelief {
+	const { system, gradient, order } = design;
+	const { base, floor, height } = bounds;
+	if (system === 'pleat')
+		return ({ y, inset, relief = 0 }, phase) => {
+			const fade = (1 - y / height) ** 2;
+			const taper = gradient < 0 ? 1 - fade : fade;
+			const swell = 0.25 + 0.75 * Math.abs(gradient) * taper;
+			return inset + range * Math.min(1, 4 * Math.min(phase, 1 - phase)) * swell * relief;
+		};
+	if (system === 'hypar')
+		return ({ y, inset, relief = 0 }, phase, bay) => {
+			if (phase === 0) return inset;
+			const turn = Math.cos((Math.PI * (y - base)) / (floor * order));
+			const handed = (bay % 2 ? -1 : 1) * (2 * phase - 1);
+			const twist = 0.57 + 0.4 * handed * (turn + gradient * (1 - Math.abs(turn)));
+			return inset + range * twist * relief;
+		};
+	return ({ inset, relief = 0 }, phase) =>
+		inset + range * relief * Math.min(1, Math.max(0, (Math.min(phase, 1 - phase) - 0.12) / 0.14));
 }
 
 function drumCourse(

@@ -6,6 +6,7 @@ import { sampleProfileRing } from '../../../envelope/volume-profile.ts';
 import { hashSeed } from '../../../seeded-random.ts';
 import type { FacadeLod, FacadeMesh } from '../../facade/facade-types.ts';
 import { roundedPartyPlanes, type SurfacePoint, type WallFrame } from './brutalist-frame.ts';
+import { fitsMesh } from './brutalist-limits.ts';
 import { ARRIS, DOWN, PLINTH, patch, ROOF, UP, WALL } from './brutalist-patch.ts';
 import { STRAIGHT, wallFrames } from './brutalist-ring.ts';
 import type { BrutalistTier, TierDesign } from './brutalist-tier.ts';
@@ -45,13 +46,12 @@ const PARAPET = { width: 0.45, height: 0.55, share: 0.15 } as const;
  * tier at LOD 2 yields its bare outline, the last resort for rings with very many walls.
  */
 export function buildProfile(tier: BrutalistTier, design: TierDesign, lod: FacadeLod): FacadeMesh {
-	const [vertices, triangles] = design.limits;
 	const trials = ([0, 1, 2] as const)
 		.slice(lod)
 		.flatMap((level) => COARSENESS.map((coarse) => ({ lod: level, coarse })));
 	let mesh = loft(tier, design, trials[0]);
 	for (const detail of trials.slice(1)) {
-		if (mesh.stats.vertices <= vertices && mesh.stats.triangles <= triangles) break;
+		if (fitsMesh(mesh, design.limits)) break;
 		mesh = loft(tier, design, detail);
 	}
 	return mesh;

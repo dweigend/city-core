@@ -42,6 +42,16 @@ export const BRUTALIST_PATTERNS = Object.freeze([
 	'meander'
 ] as const);
 
+/** Cast concrete surface finishes, in menu order and in the layer order of the renderer. */
+export const BRUTALIST_FINISHES = Object.freeze([
+	'smooth',
+	'board',
+	'hammered',
+	'weave',
+	'aggregate',
+	'weathering'
+] as const);
+
 /** Governing architectural system. */
 export type BrutalistSystem = (typeof BRUTALIST_SYSTEMS)[number];
 
@@ -49,13 +59,7 @@ export type BrutalistSystem = (typeof BRUTALIST_SYSTEMS)[number];
 export type BrutalistPattern = (typeof BRUTALIST_PATTERNS)[number];
 
 /** Cast concrete surface finish. */
-export type BrutalistFinish =
-	| 'smooth'
-	| 'board'
-	| 'hammered'
-	| 'weave'
-	| 'aggregate'
-	| 'weathering';
+export type BrutalistFinish = (typeof BRUTALIST_FINISHES)[number];
 
 /** Dark opaque panes, or a mix of sky-reflecting panes and recessed rooms behind glazing bars. */
 export type BrutalistGlass = 'opaque' | 'mixed';

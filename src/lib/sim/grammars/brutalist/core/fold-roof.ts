@@ -1,46 +1,14 @@
 /** Closes the ground and crown of folded and level concrete shells. */
 
-import type { FacadeLod, FacadeMesh } from '../../facade/facade-types.ts';
-import { type FoldBounds, roundedPartyPlanes, type SurfacePoint } from './brutalist-frame.ts';
+import type { FacadeLod } from '../../facade/facade-types.ts';
+import type { FoldBounds, SurfacePoint } from './brutalist-frame.ts';
 import { ARRIS, DOWN, PLINTH, patch, WALL } from './brutalist-patch.ts';
-import { ringClearance } from './brutalist-ring.ts';
-import { type BrutalistTier, hasRecessedFoot, type TierDesign } from './brutalist-tier.ts';
-import {
-	brutalistStreams,
-	finishBrutalist,
-	outline,
-	type SurfaceStyle
-} from './brutalist-writer.ts';
+import { hasRecessedFoot, type TierDesign } from './brutalist-tier.ts';
+import { outline, type SurfaceStyle } from './brutalist-writer.ts';
 import { type DrumFrame, drumCaps } from './drum-shell.ts';
 import type { FoldCourse, FoldRing, FoldSite, FoldWall } from './fold-site.ts';
 import { foldBand, foldRing } from './fold-wall.ts';
 import { roofDeck } from './roof-deck.ts';
-
-/** Shares the wall charts, foundation datum and mesh reservations of a folded shell. */
-export function foldSite(
-	tier: BrutalistTier,
-	walls: readonly FoldWall[],
-	opaque: number,
-	glass: number
-): FoldSite {
-	const { floorHeight: floor, datum, volume } = tier;
-	const frames = walls.map(({ frame }) => frame);
-	const streams = brutalistStreams(tier, opaque, glass, roundedPartyPlanes(frames));
-	const scale = Math.min(1, ringClearance(frames) / 4);
-	return { walls, streams, floor, datum: datum - volume.bottomY, scale };
-}
-
-/** Finishes a folded shell with its wall and storey counts. */
-export function finishFold(
-	site: FoldSite,
-	bounds: FoldBounds,
-	bays: number,
-	openings: number
-): FacadeMesh {
-	const walls = site.walls.filter(({ frame }) => !frame.party).length;
-	const floors = walls * Math.floor(bounds.height / bounds.floor);
-	return finishBrutalist(site.streams, { walls, bays, openings, floors });
-}
 
 /** Crown sample and the cast finish on the course feeding into it. */
 export interface CrownCourse extends FoldCourse {

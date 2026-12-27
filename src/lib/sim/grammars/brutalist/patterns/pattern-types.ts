@@ -28,3 +28,10 @@ export type PatternDesign = Omit<BrutalistParams, 'base'>;
  * by the ribs. The field clips every hole that leaves it.
  */
 export type WallPattern = (chart: PatternChart, design: PatternDesign) => Vector2[][];
+
+/** Apertures of a pattern whose modules join `merge` lattice steps in both directions. */
+export type ModularPattern = (
+	chart: PatternChart,
+	design: PatternDesign,
+	merge: number
+) => Vector2[][];

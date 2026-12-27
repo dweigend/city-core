@@ -6,7 +6,7 @@ import { cellCentroid } from '../core/convex-cell.ts';
 import { fieldHoles, shareLevel } from './field-holes.ts';
 import { type ModuleSize, repeatModules } from './module-lattice.ts';
 import { type RecentValues, recall } from './pattern-cache.ts';
-import type { ModularPattern } from './tilings.ts';
+import type { ModularPattern } from './pattern-types.ts';
 
 /** Scalar field over one module in module units; apertures lie where it is high. */
 type WaveField = (u: number, v: number) => number;

@@ -23,6 +23,16 @@ interface SideStation {
 	readonly open: boolean;
 }
 
+/** Folds of a system across one bay. */
+interface BayFolds {
+	/** Stations of one bay; the first one also sets the fold of the even facets of a round tier. */
+	readonly bay: readonly SideStation[];
+	/** Largest depth as shares of the authored depth and of the bay; flat when omitted. */
+	readonly reach?: readonly [depth: number, pitch: number];
+	/** Whether the phases swap from storey to storey. */
+	readonly ruled?: boolean;
+}
+
 /** Sides, bays and relief shared by all sections of one tier. */
 export interface ProfileChart {
 	readonly stations: readonly ProfileStation[];
@@ -34,6 +44,7 @@ export interface ProfileChart {
 	/** Whether the sides approximate a curve, so that relief and bays run across them. */
 	readonly round: boolean;
 	readonly design: TierDesign;
+	readonly folds: BayFolds;
 }
 
 /** Points of one course, side by side; neighbors share their corner exactly. */
@@ -69,11 +80,12 @@ export function profileChart(
 		const count = Math.round(Math.hypot(nextX - x, nextZ - z) / (design.bay * coarse));
 		return Math.max(1, Math.min(MAX_BAYS, count));
 	});
+	const folds = bayFolds(design);
 	const sides = corners.map((_, i) => {
 		if (party[i] || lod === 2) return sideStations(1, [{ at: 0, fold: 0, open: !party[i] }]);
-		return round ? roundSide(design, i) : sideStations(bays[i], bayPattern(design));
+		return round ? roundSide(folds, i) : sideStations(bays[i], folds.bay);
 	});
-	return { stations, corners, party, bays, sides, round, design };
+	return { stations, corners, party, bays, sides, round, design, folds };
 }
 
 /** Samples one course; the section may be lowered to `y` to form a deck inside the parapet. */
@@ -89,7 +101,7 @@ export function profileSection(
 	if (ringMeanRadius(ring) < POLE_RADIUS) return poleSection(chart, ring, y);
 	const clear = CLEAR_SHARE * inscribedRadius(ring);
 	const points = ring.map((_, i) => {
-		const fold = chart.round ? foldAt(chart, sides[i][0], row, ring, i) : 0;
+		const fold = chart.round ? foldAt(chart, sides[i][0].fold, row, chart.design.bay) : 0;
 		const inset = Math.min(clear, row.inset + fold);
 		const before = party[(i + ring.length - 1) % ring.length];
 		return corner(ring, i, y, party[i] && !inner ? 0 : inset, before && !inner ? 0 : inset);
@@ -97,13 +109,14 @@ export function profileSection(
 	return sides.map((side, i) => {
 		const width = edge(ring, i).length();
 		const start = chart.round ? i * width : 0;
+		const pitch = chart.round ? chart.design.bay : width / chart.bays[i];
 		const next = points[(i + 1) % points.length];
 		const [x, z] = edgeNormal(ring, i);
 		return side.map((station, j) => {
 			const u = start + station.at * width;
 			if (j === 0) return { point: points[i], u };
 			if (j === side.length - 1) return { point: next, u };
-			const depth = Math.min(clear, foldAt(chart, station, row, ring, i));
+			const depth = Math.min(clear, foldAt(chart, station.fold, row, pitch));
 			const point = points[i].clone().lerp(next, station.at);
 			return { point: point.set(point.x - x * depth, y, point.z - z * depth), u };
 		});
@@ -144,32 +157,31 @@ function corner(ring: readonly Vec2[], i: number, y: number, own: number, other:
 }
 
 /** Depth of the pleated or doubly ruled relief at one station, fitted to the narrowing bay. */
-function foldAt(
-	{ design, bays, round }: ProfileChart,
-	{ fold }: SideStation,
-	{ relief, level }: ProfileRow,
-	ring: readonly Vec2[],
-	i: number
-): number {
-	if (!relief || fold === 0) return 0;
-	const pitch = round ? design.bay : edge(ring, i).length() / bays[i];
-	if (design.system === 'pleat') return Math.min(design.depth * 0.6, pitch * 0.19);
-	return (fold + level) % 2 === 0 ? Math.min(design.depth * 0.5, pitch * 0.13) : 0;
+function foldAt(chart: ProfileChart, fold: number, row: ProfileRow, pitch: number): number {
+	const { reach, ruled } = chart.folds;
+	if (!row.relief || !reach || fold === 0) return 0;
+	if (ruled && (fold + row.level) % 2 !== 0) return 0;
+	return Math.min(chart.design.depth * reach[0], pitch * reach[1]);
 }
 
-function bayPattern({ system }: TierDesign): SideStation[] {
-	if (system === 'pleat')
-		return [
+/** Chooses the folds of a system once for the whole tier. */
+function bayFolds({ system }: TierDesign): BayFolds {
+	if (system === 'pleat') {
+		const bay = [
 			{ at: 0, fold: 0, open: false },
 			{ at: 0.27, fold: 1, open: true },
 			{ at: 0.73, fold: 1, open: false }
 		];
-	if (system === 'hypar')
-		return [
+		return { bay, reach: [0.6, 0.19] };
+	}
+	if (system === 'hypar') {
+		const bay = [
 			{ at: 0, fold: 1, open: true },
 			{ at: 0.5, fold: 2, open: true }
 		];
-	return [{ at: 0, fold: 0, open: true }];
+		return { bay, reach: [0.5, 0.13], ruled: true };
+	}
+	return { bay: [{ at: 0, fold: 0, open: true }] };
 }
 
 function sideStations(bays: number, pattern: readonly SideStation[]): SideStation[] {
@@ -180,8 +192,7 @@ function sideStations(bays: number, pattern: readonly SideStation[]): SideStatio
 }
 
 /** One facet of a round tier: folds alternate at its corners, and piers interrupt the glazing. */
-function roundSide({ system }: TierDesign, i: number): SideStation[] {
-	const folded = system === 'pleat' || system === 'hypar';
-	const fold = system === 'hypar' ? 1 + (i % 2) : i % 2;
-	return sideStations(1, [{ at: 0, fold: folded ? fold : 0, open: folded || i % 4 !== 0 }]);
+function roundSide({ bay, reach }: BayFolds, i: number): SideStation[] {
+	const fold = reach ? bay[0].fold + (i % 2) : 0;
+	return sideStations(1, [{ at: 0, fold, open: reach !== undefined || i % 4 !== 0 }]);
 }

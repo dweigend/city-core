@@ -4,7 +4,7 @@ import type { Vector2 } from 'three/src/math/Vector2.js';
 import type { FacadeLod } from '../../facade/facade-types.ts';
 import { type AperturePane, aperturePane } from './aperture-panel.ts';
 import type { FoldBounds } from './brutalist-frame.ts';
-import type { MeshLimits } from './brutalist-tier.ts';
+import type { MeshLimits } from './brutalist-limits.ts';
 import { signedArea } from './convex-cell.ts';
 
 /** Glazing detail, mullion stride (detail 0) and hole cap, from the richest fit down, per LOD. */

@@ -8,7 +8,12 @@ import {
 	numberParam,
 	validateCoordinates
 } from '../facade/facade-schema.ts';
-import { BRUTALIST_PATTERNS, BRUTALIST_SYSTEMS, type BrutalistParams } from './brutalist-params.ts';
+import {
+	BRUTALIST_FINISHES,
+	BRUTALIST_PATTERNS,
+	BRUTALIST_SYSTEMS,
+	type BrutalistParams
+} from './brutalist-params.ts';
 import { BRUTALIST_PRESETS } from './brutalist-presets.ts';
 
 /** Label, range and update cadence of each authored coordinate. */
@@ -29,11 +34,7 @@ export const BRUTALIST_SCHEMA = Object.freeze({
 		latitude: numberParam('Latitude (°)', [-60, 60], 'geometry', 1),
 		azimuth: numberParam('Azimuth (°)', [0, 360], 'geometry', 1),
 		pattern: choiceParam('Pattern', BRUTALIST_PATTERNS, 'layout'),
-		finish: choiceParam(
-			'Finish',
-			['smooth', 'board', 'hammered', 'weave', 'aggregate', 'weathering'],
-			'uniform'
-		),
+		finish: choiceParam('Finish', BRUTALIST_FINISHES, 'uniform'),
 		tone: numberParam('Tone', [0, 1], 'uniform'),
 		glow: numberParam('Lit floors', [0, 0.3], 'uniform'),
 		glass: choiceParam('Glass', ['opaque', 'mixed'], 'uniform')

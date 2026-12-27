@@ -14,8 +14,15 @@ import type { BrutalistTier, TierDesign } from '../core/brutalist-tier.ts';
 import { type BrutalistWriter, outline } from '../core/brutalist-writer.ts';
 import { buildDrum } from '../core/drum.ts';
 import type { DrumFrame } from '../core/drum-shell.ts';
-import { finishFold, foldSite, levelCrown } from '../core/fold-roof.ts';
-import type { FoldRing, FoldSite, FoldWall, TrayCourse } from '../core/fold-site.ts';
+import { levelCrown } from '../core/fold-roof.ts';
+import {
+	type FoldRing,
+	type FoldSite,
+	type FoldWall,
+	finishFold,
+	foldSite,
+	type TrayCourse
+} from '../core/fold-site.ts';
 import { foldBand } from '../core/fold-wall.ts';
 import { glazingStyle } from '../core/glazing-seat.ts';
 import { trayCourses } from './overhang-courses.ts';
