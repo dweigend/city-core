@@ -26,6 +26,8 @@ const HEXAGON = [
 
 /** Largest height of a hexagon row pair in widths; beyond 13.07 its tips are too sharp to inset. */
 const MAX_HEXAGON_ASPECT = 13;
+/** Narrowest wall field in meters that holds hexagons; the row pairs multiply as it shrinks. */
+const MIN_HEXAGON_FIELD = 0.2;
 
 /** Cairo pentagons, one across every edge of the bay and storey lattice. */
 export const cairo: ModularPattern = (chart, design, merge) => {
@@ -82,6 +84,7 @@ export const weave: ModularPattern = (chart, design, merge) => {
  * that would stretch them too far hold several row pairs.
  */
 export const hexagon: ModularPattern = (chart, design, merge) => {
+	if (chart.right - chart.left < MIN_HEXAGON_FIELD) return [];
 	const size = { width: (design.bay * merge) / 2, height: chart.floor * design.order * merge };
 	const centers = [new Vector2(0.5, 0.25), new Vector2(1, 0.75)];
 	const tiles = centers.map((center) => HEXAGON.map(([x, y]) => new Vector2(x, y).add(center)));

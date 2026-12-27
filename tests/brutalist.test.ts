@@ -136,14 +136,14 @@ test('curated screens and grown pores keep closed walls with their concrete in o
 	const site = { name: 'p0', datum: 0.145, floorHeight: 3.333 };
 	const drum = variant('trabecular', { bay: 3.607, depth: 1.097, solid: 0.565 }, cylinder, site);
 	const dense = { base: 'battered', bay: 3.2, depth: 2.4, solid: 0.35, gradient: 1, crown: 1.2 };
-	const large = { width: 42.2, depth: 30.3, height: 52.25 };
-	const tower = variant('trabecular', dense, large, { ...site, lod: 1 });
+	const podium = tier('-30,22 30,22 30,-22 -30,-22', 0, 24);
+	const stepped = { tiers: [podium, tier('-21,15 21,15 21,-15 -21,-15', 24, 76)] };
+	const tower = variant('trabecular', dense, stepped, { ...site, lod: 1 });
 	expect([drum, tower].map((mesh) => slabCrossings(mesh, site))).toEqual([0, 0]);
-	for (const lod of [0, 1, 2] as const) {
-		const stretched = { ...dense, pattern: 'hexagon', order: 6 };
-		const { stats } = variant('cobogo', stretched, large, { lod, floorHeight: 4 });
-		expect(stats.openings).toBeGreaterThan(0);
-	}
+	const hexagons = { ...dense, pattern: 'hexagon', order: 6 };
+	for (const volume of [stepped, { width: 0.9000000000000004, depth: 14, height: 17 }])
+		for (const at of ([0, 1, 2] as const).map((lod) => ({ lod, floorHeight: 4 })))
+			expect(variant('cobogo', hexagons, volume, at).stats.openings).toBeGreaterThan(0);
 	// Four walls of 14 m by about 3.5 storeys between base and crown need a pore per two bay-storeys.
 	expect(bone.stats.openings).toBeGreaterThanOrEqual((4 * (13.1 / 3.6) * 3.5) / 2);
 }, 20_000);

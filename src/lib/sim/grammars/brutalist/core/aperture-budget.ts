@@ -7,6 +7,8 @@ import type { FoldBounds } from './brutalist-frame.ts';
 import type { MeshLimits } from './brutalist-limits.ts';
 import { signedArea } from './convex-cell.ts';
 
+type GlazingFit = readonly [detail: number, stride: number, cap: number];
+
 /** Glazing detail, mullion stride (detail 0) and hole cap, from the richest fit down, per LOD. */
 const FITS = [
 	[
@@ -19,7 +21,9 @@ const FITS = [
 	[64, 52, 42, 32, 22, 12, 6, 0].map((cap) => [2, 1, cap] as const)
 ] as const;
 /** Hole caps at LOD 1 for walls that overfill every fit above; LOD 2 would drop their slab bands. */
-const SPARE_CAPS = [96, 72, 48, 24, 12];
+const SPARE_CAPS = [96, 72, 48, 24, 12] as const;
+/** The same caps down to a blank wall, for meshes that are built and measured. */
+export const MEASURED_CAPS = [...SPARE_CAPS, 8, 4, 0] as const;
 /** Vertices and triangles reserved for each glazed ground bay per LOD. */
 const GROUND_BAY = [150, 80, 0] as const;
 /** Vertices and triangles that every facet writes at least around its holes. */
@@ -68,6 +72,8 @@ interface FittedApertures<Field> {
 	readonly vertices: number;
 	/** Whether every hole kept the full detail of its LOD. */
 	readonly complete: boolean;
+	/** Plans the same fields again with at most `cap` holes, for a mesh that turns out too large. */
+	readonly thinned: (cap: number) => FittedApertures<Field>;
 }
 
 /** Size of the shell around the apertures. */
@@ -89,24 +95,27 @@ export function fitApertures<Field extends ApertureField>(
 	strict = false
 ): FittedApertures<Field> {
 	const count = fields.reduce((sum, { holes }) => sum + holes.length, 0);
-	let fitted: FittedApertures<Field> = { plans: [], vertices: 0, complete: false };
+	const planned = (fit: GlazingFit) => {
+		const plans = plannedFields(fields, bounds, fit);
+		return { plans, ...shellCost(plans, shell, limits, lod), complete: false, thinned };
+	};
+	const thinned = (cap: number): FittedApertures<Field> => planned([1, 1, cap]);
+	let fitted: FittedApertures<Field> = { plans: [], vertices: 0, complete: false, thinned };
 	let crowded = false;
 	for (const fit of FITS[lod]) {
 		const [detail, , cap] = fit;
 		const full = detail === lod && count <= cap;
 		if (strict && !full) continue;
-		const plans = plannedFields(fields, bounds, fit);
-		const { vertices, fits, overfull } = shellCost(plans, shell, limits, lod);
-		fitted = { plans, vertices, complete: fits && full };
+		const { fits, overfull, ...plan } = planned(fit);
+		fitted = { ...plan, complete: fits && full };
 		if (fits) return fitted;
 		crowded = overfull;
 	}
 	if (strict || lod !== 1 || !crowded) return fitted;
 	// Fewer holes than facets would leave most chords of a drum blank.
 	for (const cap of SPARE_CAPS.filter((cap) => cap >= shell.facets)) {
-		const plans = plannedFields(fields, bounds, [1, 1, cap]);
-		const { vertices, fits } = shellCost(plans, shell, limits, lod);
-		if (fits) return { plans, vertices, complete: false };
+		const { fits, overfull: _, ...plan } = planned([1, 1, cap]);
+		if (fits) return plan;
 	}
 	return fitted;
 }
@@ -114,7 +123,7 @@ export function fitApertures<Field extends ApertureField>(
 function plannedFields<Field extends ApertureField>(
 	fields: readonly Field[],
 	{ floor, datum }: FoldBounds,
-	[detail, stride, cap]: readonly [detail: number, stride: number, cap: number]
+	[detail, stride, cap]: GlazingFit
 ): (Field & FittedField)[] {
 	return largestHoles(fields, cap).map((field) => {
 		const { depth, mullion, blind, splay } = field;

@@ -3,9 +3,15 @@
 import { hashSeed } from '../../../seeded-random.ts';
 import type { FacadeLod, FacadeMesh } from '../../facade/facade-types.ts';
 import type { PatternChart, WallPattern } from '../patterns/pattern-types.ts';
-import { type ApertureField, type FittedField, fitApertures } from './aperture-budget.ts';
+import {
+	type ApertureField,
+	type FittedField,
+	fitApertures,
+	MEASURED_CAPS
+} from './aperture-budget.ts';
 import { writeAperturePanel } from './aperture-panel.ts';
 import { type FoldBounds, foldBounds, type WallFrame } from './brutalist-frame.ts';
+import { fitsMesh } from './brutalist-limits.ts';
 import { voidSpan, wallFrames } from './brutalist-ring.ts';
 import type { BrutalistTier, TierDesign } from './brutalist-tier.ts';
 import { type DrumFrame, facetPoint } from './drum-shell.ts';
@@ -66,8 +72,29 @@ export function buildCellFacade(
 	let fitted = plan(patterns[0], patterns.length > 1);
 	for (let i = 1; i < patterns.length && !fitted.complete; i++)
 		fitted = plan(patterns[i], i < patterns.length - 1);
-	const { plans, vertices } = fitted;
-	const site = foldSite(tier, walls, Math.ceil(vertices * 0.75), Math.ceil(vertices * 0.25));
+	const build = ({ plans, vertices }: typeof fitted) => {
+		const site = foldSite(tier, walls, Math.ceil(vertices * 0.75), Math.ceil(vertices * 0.25));
+		return writeShell(site, bounds, design, lod, plans, drum);
+	};
+	const mesh = build(fitted);
+	if (lod !== 1 || fitsMesh(mesh, design.limits)) return mesh;
+	// The estimate cannot rule out every overrun, and LOD 2 would drop the slab bands.
+	for (const cap of MEASURED_CAPS) {
+		const thinned = build(fitted.thinned(cap));
+		if (fitsMesh(thinned, design.limits)) return thinned;
+	}
+	return mesh;
+}
+
+/** Writes the ground, the perforated walls and the crown around the planned panes. */
+function writeShell(
+	site: FoldSite,
+	bounds: FoldBounds,
+	design: TierDesign,
+	lod: FacadeLod,
+	plans: readonly FacetPlan[],
+	drum?: DrumFrame
+): FacadeMesh {
 	const foot = foldRing(site, { y: bounds.base });
 	const top = foldRing(site, { y: bounds.head });
 	const { ground, openings } = drum
@@ -75,6 +102,7 @@ export function buildCellFacade(
 		: buildPodium(site, bounds, design, lod, { top: foot, inset: 0 });
 	for (const plan of plans) writeFacet(site, plan, foot, top, lod);
 	closeCurtain(site, bounds, ground, top, design, drum);
+	const bays = site.walls.reduce((sum, wall) => sum + bayCount(wall), 0);
 	return finishFold(site, bounds, bays, openings + plans.flatMap(({ panes }) => panes).length);
 }
 
