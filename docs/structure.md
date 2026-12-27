@@ -19,7 +19,7 @@ city-core/
 │   ├── grammar-panel.ts       Grammar controls, preset menu and View folder shared by the grammar labs
 │   ├── city-viewer.ts         Shared orbit views, panels and frames of the city and skyways labs
 │   ├── code-editor.ts         CodeMirror TypeScript editor
-│   ├── script-imports.ts      TypeScript transpiler and per-run virtual module bindings
+│   ├── script-imports.ts      Shared script compiler and per-run virtual module bindings
 │   ├── script-runner.ts       Script runner and cleanup queue
 │   ├── default-scene-script.txt Default playground script
 │   ├── lab/grid/     Grid verification page, editable script and WebGPU inspection viewer
@@ -104,6 +104,8 @@ city-core/
 ### `preview/` — Preview & playground app
 - **Belongs here:** the SvelteKit preview routes (`+layout.svelte`, `+page.svelte`, `lab/<name>/`), shared split-view shell (`playground-shell.ts`, `playground-shell.css`), CodeMirror editor (`code-editor.ts`), viewport template (`viewport-template.ts`), grammar controls (`grammar-panel.ts`), script compiler/runner and editable scene scripts (`script-imports.ts`, `script-runner.ts`, `default-scene-script.txt`), `app.html`, `app.d.ts`, `OrbitControls`, `Stats`, and `lil-gui` wiring. Imports the library strictly through `#lib` (`src/lib/index.ts`).
 - **Must NOT go here:** reusable core simulation or rendering logic (move it to `src/lib/`), or imports from `experiments/`.
+
+Preview pages import their editable TypeScript as `*.txt?playground`. Vite calls `compileScript` to ship each original source together with its JavaScript and static import locations. The runner binds the virtual modules for each run. It loads TypeScript only for edits or raw experiment scripts, and the shell loads CodeMirror when the editor first opens. The server-rendered Brutalist status and the startup handler in `app.html` cover failures before hydration.
 
 Every demo under `preview/` and `preview/lab/<name>/`, and every experiment under `experiments/<name>/`, must mount `preview/playground-shell.ts`. Above 820 CSS pixels the shell opens the CodeMirror TypeScript editor on the left and the live WebGPU viewport on the right. At 820 pixels and below the viewport fills the screen. The editor opens over it without resizing the canvas. The shell switches modes automatically when the window crosses this breakpoint. Bespoke HTML layouts, custom HUDs, and per-experiment UIs are prohibited. The shell mounts `#viewport` for `createCityTemplate()` from the `city-template` script module. This element hosts the canvas, stats, and `lil-gui` panel for each run. Define scene controls in the editable script using `lil-gui`. Custom viewers use `mountViewportPanels()` from `viewport-template.ts` for Stats and a GUI that starts collapsed and scrollable on mobile and opens on desktop. Call the returned `dispose()` on teardown to remove both panels and the breakpoint listener. The same module shares the viewer lifecycle: `startRenderer(renderer, release, isWebGPU?)` initializes a mounted `CityRenderer` or bare three.js renderer, returns the canvas host and releases the renderer when the start fails, a newer run removed the canvas or a required WebGPU backend is missing. `releaseOnce(release)` makes a teardown idempotent and drops its closure afterwards.
 

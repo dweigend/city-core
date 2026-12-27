@@ -3,15 +3,28 @@
 import adapter from '@sveltejs/adapter-auto';
 import { sveltekit } from '@sveltejs/kit/vite';
 import { defineConfig } from 'vite';
+import { compileScript } from './preview/script-imports.ts';
 
 export default defineConfig({
 	server: {
 		allowedHosts: ['.ts.net'],
 		watch: { ignored: ['**/experiments/**'] }
 	},
+	preview: { allowedHosts: ['.ts.net'] },
 	// SvelteKit supplies the positive route entries.
 	optimizeDeps: { entries: ['!experiments/**'] },
 	plugins: [
+		{
+			name: 'playground-script',
+			enforce: 'pre',
+			async load(id) {
+				if (!id.endsWith('.txt?playground')) return;
+				const path = id.split('?')[0];
+				this.addWatchFile(path);
+				const source = await this.fs.readFile(path, { encoding: 'utf8' });
+				return `export default ${JSON.stringify(await compileScript(source))};`;
+			}
+		},
 		sveltekit({
 			files: {
 				routes: 'preview',

@@ -1,6 +1,18 @@
 /** Compiles editable TypeScript and provides temporary module bindings for a single run. */
 
-import typescript from 'typescript';
+/** Editable source and runnable JavaScript with module specifiers in reverse source order. */
+export interface CompiledScript {
+	/** Original TypeScript displayed by CodeMirror. */
+	readonly source: string;
+	/** Transpiled module including the frame bindings. */
+	readonly code: string;
+	/** Offsets in code, including the quotes of each static import or re-export. */
+	readonly imports: readonly {
+		readonly name: string;
+		readonly start: number;
+		readonly end: number;
+	}[];
+}
 
 type PlaygroundModule = Readonly<Record<string, unknown>>;
 /** Virtual import specifiers mapped to their named and default exports. */
@@ -16,8 +28,12 @@ const VALID_IDENTIFIER = /^[A-Za-z_$][\w$]*$/;
 const registries = new Map<number, PlaygroundModules>();
 let nextRegistry = 0;
 
-/** Transpiles one editor buffer, reporting the first syntax error before replacing the live scene. */
-export function transpileTypeScript(source: string): string {
+/**
+ * Runs in Vite for built-in scenes and in the browser only for edits and raw experiment scripts.
+ * Parse the emitted JavaScript so type-only imports are already gone.
+ */
+export async function compileScript(source: string): Promise<CompiledScript> {
+	const { default: typescript } = await import('typescript');
 	const result = typescript.transpileModule(source, {
 		fileName: 'script.ts',
 		reportDiagnostics: true,
@@ -32,17 +48,27 @@ export function transpileTypeScript(source: string): string {
 	);
 	if (error)
 		throw new SyntaxError(typescript.flattenDiagnosticMessageText(error.messageText, '\n'));
-	return result.outputText;
+	const prelude = "import { requestAnimationFrame, cancelAnimationFrame } from 'city-frames';";
+	const code = `${prelude}\n${result.outputText}`;
+	const file = typescript.createSourceFile('script.js', code, typescript.ScriptTarget.ESNext);
+	const imports = [];
+	for (const statement of file.statements) {
+		if (!typescript.isImportDeclaration(statement) && !typescript.isExportDeclaration(statement))
+			continue;
+		const specifier = statement.moduleSpecifier;
+		if (!specifier || !typescript.isStringLiteral(specifier)) continue;
+		imports.push({ name: specifier.text, start: specifier.getStart(file), end: specifier.end });
+	}
+	return { source, code, imports: imports.reverse() };
 }
 
 /** Binds the run's frame callbacks before evaluation and revokes temporary URLs on every exit. */
 export async function importScript(
-	source: string,
+	script: CompiledScript,
 	modules: PlaygroundModules
 ): Promise<ScriptModule> {
 	const registry = nextRegistry++;
-	const prelude = "import { requestAnimationFrame, cancelAnimationFrame } from 'city-frames';";
-	const { code, urls } = rewriteImports(`${prelude}\n${source}`, registry, modules);
+	const { code, urls } = rewriteImports(script, registry, modules);
 	Object.assign(globalThis, { [REGISTRY_KEY]: registries });
 	registries.set(registry, modules);
 	try {
@@ -56,24 +82,17 @@ export async function importScript(
 }
 
 function rewriteImports(
-	source: string,
+	script: CompiledScript,
 	registry: number,
 	modules: PlaygroundModules
 ): { code: string; urls: string[] } {
-	const file = typescript.createSourceFile('script.js', source, typescript.ScriptTarget.ESNext);
 	const shims = new Map<string, string>();
-	let code = source;
-	for (const statement of [...file.statements].reverse()) {
-		if (!typescript.isImportDeclaration(statement) && !typescript.isExportDeclaration(statement))
-			continue;
-		const specifier = statement.moduleSpecifier;
-		if (!specifier || !typescript.isStringLiteral(specifier)) continue;
-		const name = specifier.text;
+	let code = script.code;
+	for (const { name, start, end } of script.imports) {
 		if (!Object.hasOwn(modules, name)) continue;
 		const url = shims.get(name) ?? buildShimUrl(registry, name, modules[name]);
 		shims.set(name, url);
-		code =
-			code.slice(0, specifier.getStart(file)) + JSON.stringify(url) + code.slice(specifier.end);
+		code = code.slice(0, start) + JSON.stringify(url) + code.slice(end);
 	}
 	return { code, urls: [...shims.values()] };
 }

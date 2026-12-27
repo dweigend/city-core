@@ -9,5 +9,25 @@
 	</head>
 	<body data-sveltekit-preload-data="hover">
 		<div style="display: contents">%sveltekit.body%</div>
+		<!-- Runs independently of the SvelteKit entry chunk, even when hydration never starts. -->
+		<script>
+			(function watchStartup() {
+				const startup = document.getElementById('playground-startup');
+				if (!startup) return;
+				const controller = new AbortController();
+				const options = { signal: controller.signal };
+				const report = (detail) => {
+					controller.abort();
+					clearTimeout(timer);
+					if (startup.isConnected) startup.textContent = `Playground startup failed. ${detail}`;
+				};
+				const timer = setTimeout(
+					() => report('Still waiting for the app after 30 seconds. Check your connection.'),
+					30000
+				);
+				window.addEventListener('error', (event) => report(event.message), options);
+				window.addEventListener('unhandledrejection', (event) => report(String(event.reason)), options);
+			})();
+		</script>
 	</body>
 </html>

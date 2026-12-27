@@ -3,7 +3,7 @@
 	import { mountPlaygroundShell } from '../../playground-shell.ts';
 	import { cityDistricts } from '../city-flow/city-districts.ts';
 	import { sampleRequests } from './skyways-requests.ts';
-	import script from './skyways-script.txt?raw';
+	import script from './skyways-script.txt?playground';
 	import { createSkywaysLab } from './skyways-viewer.ts';
 
 	const title = 'Skyways Core · City Core';

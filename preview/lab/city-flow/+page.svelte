@@ -2,7 +2,7 @@
 <script lang="ts">
 	import { mountPlaygroundShell } from '../../playground-shell.ts';
 	import { cityDistricts } from './city-districts.ts';
-	import script from './city-flow-script.txt?raw';
+	import script from './city-flow-script.txt?playground';
 	import { createCityFlowLab } from './city-flow-viewer.ts';
 
 	const title = 'City Flow · City Core';

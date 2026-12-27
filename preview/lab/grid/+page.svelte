@@ -2,7 +2,7 @@
 
 <script lang="ts">
 	import { mountPlaygroundShell } from '../../playground-shell.ts';
-	import script from './grid-lab-script.txt?raw';
+	import script from './grid-lab-script.txt?playground';
 	import { createGridViewer } from './grid-lab-viewer.ts';
 
 	const title = 'Adaptive Grid · City Core';

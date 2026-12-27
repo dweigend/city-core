@@ -1,7 +1,8 @@
-/** Reserves the application type namespace for the preview. */
+/** Preview application types and the Vite loader for editable scenes. */
 
-declare global {
-	namespace App {}
+declare namespace App {}
+
+declare module '*.txt?playground' {
+	const script: import('./script-imports.ts').CompiledScript;
+	export default script;
 }
-
-export {};

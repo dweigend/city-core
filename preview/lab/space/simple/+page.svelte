@@ -2,7 +2,7 @@
 <script lang="ts">
 	import { mountPlaygroundShell } from '../../../playground-shell.ts';
 	import { createSpaceLab } from '../space-lab-viewer.ts';
-	import script from '../space-simple-script.txt?raw';
+	import script from '../space-simple-script.txt?playground';
 
 	const title = 'Space · Hello World';
 

@@ -2,7 +2,7 @@
 
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import script from './default-scene-script.txt?raw';
+	import script from './default-scene-script.txt?playground';
 	import { mountPlaygroundShell } from './playground-shell.ts';
 
 	const title = 'city-core playground';

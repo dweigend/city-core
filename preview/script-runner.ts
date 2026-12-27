@@ -1,6 +1,5 @@
 /** Compiles and runs editable scene modules, including import and frame cleanup. */
 
-import * as THREE from 'three';
 import * as OrbitControls from 'three/addons/controls/OrbitControls.js';
 import * as Gui from 'three/addons/libs/lil-gui.module.min.js';
 import * as Stats from 'three/addons/libs/stats.module.js';
@@ -8,14 +7,19 @@ import * as TSL from 'three/tsl';
 import * as ThreeWebGPU from 'three/webgpu';
 import * as CityCore from '#lib';
 import * as GrammarPanel from './grammar-panel.ts';
-import { importScript, type PlaygroundModules, transpileTypeScript } from './script-imports.ts';
+import {
+	type CompiledScript,
+	compileScript,
+	importScript,
+	type PlaygroundModules
+} from './script-imports.ts';
 import { type CityTemplateOptions, createCityTemplate, defaults } from './viewport-template.ts';
 
 export type { PlaygroundModules };
 
 export interface PlaygroundRunner {
 	/** Queues a replacement and returns its error message or null on success or supersession. */
-	run(code: string): Promise<string | null>;
+	run(script: string | CompiledScript): Promise<string | null>;
 	/** Invalidates queued runs and schedules teardown after any in-flight import. */
 	stop(): void;
 }
@@ -23,7 +27,6 @@ export interface PlaygroundRunner {
 const MODULES: PlaygroundModules = {
 	'city-core': CityCore,
 	'grammar-panel': GrammarPanel,
-	three: THREE,
 	'three/webgpu': ThreeWebGPU,
 	'three/tsl': TSL,
 	'three/addons/controls/OrbitControls.js': OrbitControls,
@@ -41,36 +44,33 @@ export function createPlaygroundRunner(
 	let pending: Promise<string | null> = Promise.resolve(null);
 	let revision = 0;
 
-	function enqueue(code?: string): Promise<string | null> {
+	async function enqueue(source?: string | CompiledScript): Promise<string | null> {
 		const token = ++revision;
+		let script: CompiledScript | undefined;
+		try {
+			// A syntax error leaves the last working scene in place.
+			script = typeof source === 'string' ? await compileScript(source) : source;
+		} catch (error) {
+			return token === revision ? errorMessage(error) : null;
+		}
+		if (token !== revision) return null;
 		pending = pending.then(async () => {
 			await active?.cleanup();
 			active = undefined;
-			container.replaceChildren();
-			if (token !== revision || code === undefined) return null;
+			if (token !== revision || !script) return null;
 			active = createRun(container, modules);
 			try {
-				await active.evaluate(code);
+				await active.evaluate(script);
 				return null;
 			} catch (error) {
 				await active.cleanup();
 				active = undefined;
-				container.replaceChildren();
 				return token === revision ? errorMessage(error) : null;
 			}
 		});
 		return pending;
 	}
-
-	async function run(source: string): Promise<string | null> {
-		try {
-			return enqueue(transpileTypeScript(source));
-		} catch (error) {
-			return errorMessage(error);
-		}
-	}
-
-	return { run, stop: () => void enqueue() };
+	return { run: enqueue, stop: () => void enqueue() };
 }
 
 function createRun(container: HTMLElement, modules: PlaygroundModules) {
@@ -84,7 +84,10 @@ function createRun(container: HTMLElement, modules: PlaygroundModules) {
 		return template;
 	}
 
-	async function evaluate(code: string): Promise<void> {
+	async function evaluate(code: CompiledScript): Promise<void> {
+		if (!modules.three && code.imports.some(({ name }) => name === 'three')) {
+			modules = { ...modules, three: await import('three') };
+		}
 		const script = await importScript(code, {
 			'city-template': { createCityTemplate: mount, defaults },
 			...modules,
@@ -99,6 +102,7 @@ function createRun(container: HTMLElement, modules: PlaygroundModules) {
 		await release(dispose);
 		for (const teardown of templates) await release(teardown);
 		frames.cancelAll();
+		container.replaceChildren();
 	}
 
 	return { evaluate, cleanup };

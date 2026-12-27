@@ -1,7 +1,7 @@
 <!-- Hosts the editable recipes grammar scene and releases it on navigation. -->
 <script lang="ts">
 	import { mountPlaygroundShell } from '../../playground-shell.ts';
-	import script from './recipes-script.txt?raw';
+	import script from './recipes-script.txt?playground';
 
 	const title = 'Recipes · City Core';
 	const options = {

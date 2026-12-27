@@ -1,7 +1,7 @@
 <!-- Hosts the editable spectrum grammar scene and releases it on navigation. -->
 <script lang="ts">
 	import { mountPlaygroundShell } from '../../playground-shell.ts';
-	import script from './spectrum-script.txt?raw';
+	import script from './spectrum-script.txt?playground';
 
 	const title = 'Spectrum · City Core';
 	const options = {

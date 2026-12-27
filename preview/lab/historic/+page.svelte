@@ -2,7 +2,7 @@
 <script lang="ts">
 	import { mountPlaygroundShell } from '../../playground-shell.ts';
 	import * as district from './historic-district.ts';
-	import script from './historic-script.txt?raw';
+	import script from './historic-script.txt?playground';
 
 	const title = 'Historic · City Core';
 	const options = {

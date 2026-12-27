@@ -1,7 +1,7 @@
 /** Mounts the shared split-view layout and connects its editor, toolbar, and runner. */
 
 import type { EditorView } from 'codemirror';
-import { createCodeEditor } from './code-editor.ts';
+import type { CompiledScript } from './script-imports.ts';
 import {
 	createPlaygroundRunner,
 	errorMessage,
@@ -13,7 +13,7 @@ import './playground-shell.css';
 
 export interface PlaygroundOptions {
 	/** Initial TypeScript source, run immediately after mounting. */
-	readonly script: string;
+	readonly script: string | CompiledScript;
 	/** Editor tab label, defaulting to script.ts. */
 	readonly filename?: string;
 	/** Optional document title applied on mount. */
@@ -22,10 +22,8 @@ export interface PlaygroundOptions {
 	readonly extraModules?: PlaygroundModules;
 }
 
-const defaults = {
-	debounceMs: 500,
-	editorWidth: { min: 22, max: 75 }
-} as const;
+const debounceMs = 500;
+const editorWidth = { min: 22, max: 75 };
 
 /** Appends the editor and viewport to target. The returned function stops runs and removes both. */
 export function mountPlaygroundShell(target: HTMLElement, options: PlaygroundOptions): () => void {
@@ -38,30 +36,43 @@ export function mountPlaygroundShell(target: HTMLElement, options: PlaygroundOpt
 		errorBar.textContent = message;
 		errorBar.hidden = message === null;
 	};
-	const { run, scheduleRun, cancelRun } = createDebouncedRun(runner, showError);
-
+	const runs = createDebouncedRun(runner, options.script, showError);
+	const editor = lazyEditor(shell, runs, showError);
 	bindSplitter(shell, pane, splitter);
 	if (options.title !== undefined) document.title = options.title;
-
-	const editor = createCodeEditor(
-		requiredElement(shell, '.editor-host'),
-		options.script,
-		run,
-		scheduleRun
-	);
+	requiredElement(shell, '.filename').textContent = options.filename ?? 'script.ts';
 	target.append(shell);
 	const stopErrors = watchRuntimeErrors(showError);
-	const filename = options.filename ?? 'script.ts';
-	const stopLayout = bindToolbar(shell, pane, splitter, filename, () => void run(editor));
-	void run(editor);
+	const stopLayout = bindToolbar(shell, pane, splitter, editor.open);
+	void runs.run();
 	return () => {
 		stopLayout();
 		stopErrors();
-		cancelRun();
-		runner.stop();
+		runs.stop();
 		editor.destroy();
 		shell.remove();
 	};
+}
+
+function lazyEditor(
+	shell: HTMLElement,
+	runs: ReturnType<typeof createDebouncedRun>,
+	showError: (message: string) => void
+) {
+	let editor: EditorView | undefined;
+	requiredElement(shell, '.run').onclick = () => void runs.run(editor);
+	async function open() {
+		if (editor) return;
+		try {
+			const { createCodeEditor } = await import('./code-editor.ts');
+			if (!shell.isConnected || editor) return;
+			const host = requiredElement(shell, '.editor-host');
+			editor = createCodeEditor(host, runs.source, runs.run, runs.schedule);
+		} catch (error) {
+			if (shell.isConnected) showError(errorMessage(error));
+		}
+	}
+	return { open, destroy: () => editor?.destroy() };
 }
 
 function createLayout(): HTMLElement {
@@ -100,13 +111,13 @@ function bindToolbar(
 	shell: HTMLElement,
 	pane: HTMLElement,
 	splitter: HTMLElement,
-	filename: string,
-	onRun: () => void
+	openEditor: () => Promise<void>
 ): () => void {
 	const viewport = requiredElement(shell, '#viewport');
 	let overlay = false;
 	const toggle = requiredElement(shell, '.toggle-btn');
 	function setEditorOpen(open: boolean): void {
+		if (open) void openEditor();
 		pane.hidden = !open;
 		splitter.hidden = overlay || !open;
 		viewport.inert = overlay && open;
@@ -114,12 +125,10 @@ function bindToolbar(
 		toggle.setAttribute('aria-expanded', String(open));
 	}
 
-	requiredElement(shell, '.filename').textContent = filename;
 	requiredElement(shell, '.close').onclick = () => {
 		setEditorOpen(false);
 		toggle.focus();
 	};
-	requiredElement(shell, '.run').onclick = onRun;
 	toggle.onclick = () => setEditorOpen(pane.hidden === true);
 	return watchMobileLayout((mobile) => {
 		overlay = mobile;
@@ -136,7 +145,7 @@ function bindSplitter(shell: HTMLElement, pane: HTMLElement, splitter: HTMLEleme
 		if (!splitter.hasPointerCapture(event.pointerId)) return;
 		const { left, width } = shell.getBoundingClientRect();
 		const percent = ((event.clientX - left) / width) * 100;
-		const { min, max } = defaults.editorWidth;
+		const { min, max } = editorWidth;
 		pane.style.setProperty('--editor-width', `${Math.min(max, Math.max(min, percent))}%`);
 	};
 	splitter.onlostpointercapture = () => shell.classList.remove('dragging');
@@ -144,42 +153,44 @@ function bindSplitter(shell: HTMLElement, pane: HTMLElement, splitter: HTMLEleme
 
 /** Shows errors thrown after a successful start and clears them once frames draw again. */
 function watchRuntimeErrors(show: (message: string | null) => void): () => void {
+	const controller = new AbortController();
+	const options = { signal: controller.signal };
 	const onError = ({ error }: ErrorEvent) => {
 		// Browser notices such as ResizeObserver loops carry no error object.
 		if (error) show(errorMessage(error));
 	};
+	window.addEventListener('error', onError, options);
+	window.addEventListener(frameRecovered, () => show(null), options);
 	const onRejection = ({ reason }: PromiseRejectionEvent) => show(errorMessage(reason));
-	const onRecovery = () => show(null);
-	window.addEventListener('error', onError);
-	window.addEventListener(frameRecovered, onRecovery);
-	window.addEventListener('unhandledrejection', onRejection);
-	return () => {
-		window.removeEventListener('error', onError);
-		window.removeEventListener(frameRecovered, onRecovery);
-		window.removeEventListener('unhandledrejection', onRejection);
-	};
+	window.addEventListener('unhandledrejection', onRejection, options);
+	return () => controller.abort();
 }
 
-function createDebouncedRun(runner: PlaygroundRunner, showError: (message: string | null) => void) {
+function createDebouncedRun(
+	runner: PlaygroundRunner,
+	script: PlaygroundOptions['script'],
+	showError: (message: string | null) => void
+) {
+	const source = typeof script === 'string' ? script : script.source;
 	let timer: ReturnType<typeof setTimeout>;
-	let revision = 0;
 
-	async function run(editor: EditorView): Promise<void> {
+	async function run(editor?: EditorView): Promise<void> {
 		clearTimeout(timer);
-		const current = ++revision;
-		const error = await runner.run(editor.state.doc.toString());
-		if (current === revision) showError(error);
+		showError(null);
+		const text = editor?.state.doc.toString() ?? source;
+		const error = await runner.run(text === source ? script : text);
+		if (error !== null) showError(error);
 	}
 
-	function scheduleRun(editor: EditorView): void {
+	function schedule(editor: EditorView): void {
 		clearTimeout(timer);
-		timer = setTimeout(() => void run(editor), defaults.debounceMs);
+		timer = setTimeout(() => void run(editor), debounceMs);
 	}
 
-	function cancelRun(): void {
+	function stop(): void {
 		clearTimeout(timer);
-		revision += 1;
+		runner.stop();
 	}
 
-	return { run, scheduleRun, cancelRun };
+	return { source, run, schedule, stop };
 }

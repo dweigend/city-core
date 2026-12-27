@@ -1,7 +1,7 @@
 <!-- Hosts the editable Space lab and tears down its playground on navigation. -->
 <script lang="ts">
 	import { mountPlaygroundShell } from '../../playground-shell.ts';
-	import script from './space-lab-script.txt?raw';
+	import script from './space-lab-script.txt?playground';
 	import { createSpaceLab } from './space-lab-viewer.ts';
 
 	const title = 'Space · City Core';

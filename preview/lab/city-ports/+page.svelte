@@ -2,7 +2,7 @@
 <script lang="ts">
 	import { mountPlaygroundShell } from '../../playground-shell.ts';
 	import { cityDistricts } from '../city-flow/city-districts.ts';
-	import script from './city-ports-script.txt?raw';
+	import script from './city-ports-script.txt?playground';
 	import { createCityPortsLab } from './city-ports-viewer.ts';
 
 	const title = 'City Massing & Ports · City Core';

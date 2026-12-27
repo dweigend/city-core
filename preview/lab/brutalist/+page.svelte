@@ -1,41 +1,33 @@
 <!-- Keeps the study visible during hydration and releases its playground on navigation. -->
 <script lang="ts">
-	import script from './brutalist-script.txt?raw';
+	import { mountPlaygroundShell } from '../../playground-shell.ts';
+	import { errorMessage } from '../../script-runner.ts';
+	import * as district from './brutalist-district.ts';
+	import script from './brutalist-script.txt?playground';
+	import * as stage from './brutalist-stage.ts';
+	import * as volumes from './brutalist-volumes.ts';
 
 	const title = 'Brutalist · City Core';
 	let status = $state('Loading the Brutalist playground…');
 
-	/** Load the editor and renderer after the server-rendered status is visible. */
-	function start(host: HTMLElement): () => void {
-		let stopped = false;
-		let dispose: (() => void) | undefined;
-		Promise.all([
-			import('../../playground-shell.ts'),
-			import('./brutalist-district.ts'),
-			import('./brutalist-stage.ts'),
-			import('./brutalist-volumes.ts')
-		])
-			.then(([{ mountPlaygroundShell }, district, stage, volumes]) => {
-				if (stopped) return;
-				dispose = mountPlaygroundShell(host, {
-					title,
-					script,
-					filename: 'brutalist.ts',
-					extraModules: {
-						'brutalist-district': district,
-						'brutalist-stage': stage,
-						'brutalist-volumes': volumes
-					}
-				});
-				status = '';
-			})
-			.catch((error: unknown) => {
-				status = `Cannot load the playground. ${error instanceof Error ? error.message : error}`;
+	/** Replace the server status with the shared shell and release it on navigation. */
+	function start(host: HTMLElement): (() => void) | undefined {
+		try {
+			const dispose = mountPlaygroundShell(host, {
+				title,
+				script,
+				filename: 'brutalist.ts',
+				extraModules: {
+					'brutalist-district': district,
+					'brutalist-stage': stage,
+					'brutalist-volumes': volumes
+				}
 			});
-		return () => {
-			stopped = true;
-			dispose?.();
-		};
+			status = '';
+			return dispose;
+		} catch (error) {
+			status = `Cannot load the playground. ${errorMessage(error)}`;
+		}
 	}
 </script>
 
@@ -46,7 +38,7 @@
 <div {@attach start}></div>
 {#if status}
 	<div class="startup" role="status">
-		<p>{status} <a href="/lab/brutalist" data-sveltekit-reload>Reload</a></p>
+		<p><span id="playground-startup">{status}</span> <a href="/lab/brutalist" data-sveltekit-reload>Reload</a></p>
 		<noscript>Enable JavaScript to run this playground.</noscript>
 	</div>
 {/if}
