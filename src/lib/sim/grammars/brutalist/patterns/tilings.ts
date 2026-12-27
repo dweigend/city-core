@@ -1,4 +1,4 @@
-/** Lays periodic tiles on the bay and storey lattice: Cairo pentagons, girih stars and weave. */
+/** Lays periodic tiles on the bay and storey lattice: Cairo pentagons, girih stars, hexagons and weave. */
 
 import { Vector2 } from 'three/src/math/Vector2.js';
 import { insetToShare, type ModulePlan, type ModuleSize, repeatModules } from './module-lattice.ts';
@@ -14,6 +14,15 @@ const NOTCH = STAR * (Math.SQRT2 - 1);
 /** Splay of the cross arms, so that opposite ones have no collinear edges. */
 const SPLAY = 0.008;
 const SLATS = 3;
+/** Upright hexagon in units of its row pair; it meets the neighbors of its own and the next rows. */
+const HEXAGON = [
+	[0.5, 1 / 6],
+	[0, 1 / 3],
+	[-0.5, 1 / 6],
+	[-0.5, -1 / 6],
+	[0, -1 / 3],
+	[0.5, -1 / 6]
+] as const;
 
 /** Cairo pentagons, one across every edge of the bay and storey lattice. */
 export const cairo: ModularPattern = (chart, design, merge) => {
@@ -63,6 +72,14 @@ export const weave: ModularPattern = (chart, design, merge) => {
 	]);
 	const level = upright.map((ring) => ring.map(({ x, y }) => new Vector2(1 - y, x)));
 	return repeatModules(chart, size, alternating([upright, level], design.solid), true);
+};
+
+/** Honeycomb bond: two rows of upright hexagons per storey, staggered by half a hexagon. */
+export const hexagon: ModularPattern = (chart, design, merge) => {
+	const size = { width: (design.bay * merge) / 2, height: chart.floor * design.order * merge };
+	const centers = [new Vector2(0.5, 0.25), new Vector2(1, 0.75)];
+	const tiles = centers.map((center) => HEXAGON.map(([x, y]) => new Vector2(x, y).add(center)));
+	return repeatModules(chart, size, alternating([tiles, tiles], design.solid));
 };
 
 const ORIGIN = new Vector2();

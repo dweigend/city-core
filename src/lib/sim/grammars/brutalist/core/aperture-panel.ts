@@ -4,7 +4,7 @@ import { ShapeUtils } from 'three/src/extras/ShapeUtils.js';
 import type { Vector2 } from 'three/src/math/Vector2.js';
 import type { Vector3 } from 'three/src/math/Vector3.js';
 import { MaterialRole } from '../../facade/facade-types.ts';
-import { bevelSeat } from './bevel-seat.ts';
+import { bevelSeat, splaySeat } from './bevel-seat.ts';
 import { chartEdgeCuts, type SurfacePoint } from './brutalist-frame.ts';
 import { ARRIS, patch, WALL } from './brutalist-patch.ts';
 import type { BrutalistStreams, BrutalistWriter, SurfaceStyle } from './brutalist-writer.ts';
@@ -32,7 +32,10 @@ interface PaneTile {
 /** One hole and its corresponding reveal and glass topology. */
 export interface AperturePane {
 	readonly rim: Vector2[];
+	/** Ring behind the chamfer, where the reveal starts. */
 	readonly seat: Vector2[];
+	/** Ring of the glass, smaller than the seat where the reveal is splayed. */
+	readonly back: Vector2[];
 	readonly bevel: boolean;
 	readonly tiles: PaneTile[];
 	readonly cuts: Vector2[][];
@@ -53,6 +56,8 @@ interface GlazingGrid {
 	readonly blind?: boolean;
 	/** Chamfers rims that are not star-shaped by an even inset instead of leaving them sharp. */
 	readonly mitred?: boolean;
+	/** Narrows the reveal toward the glass like a funnel, [0, 1]; straight when omitted. */
+	readonly splay?: number;
 }
 
 /** Shared depth and materials of the apertures in one panel. */
@@ -67,23 +72,24 @@ interface PanelFinish {
 
 /** Plans the glass and opaque slab edges before committing to a mesh budget. */
 export function aperturePane(rim: Vector2[], grid: GlazingGrid): AperturePane {
-	const { depth, detail, floor, datum, stride, mullion = 1.65, blind = false } = grid;
+	const { depth, detail, floor, datum, stride, mullion = 1.65, blind = false, splay = 0 } = grid;
 	const arris = bevelDepth(depth);
 	const seat = detail === 0 ? bevelSeat(rim, arris, grid.mitred ?? false) : rim;
-	const pane = { rim, seat, bevel: seat !== rim };
-	const faces = paneTriangles(seat);
+	const back = splaySeat(seat, depth, splay);
+	const pane = { rim, seat, back, bevel: seat !== rim };
+	const faces = paneTriangles(back);
 	if (detail === 2 || blind) {
 		const tiles = faces.map((ring) => ({ ring, style: blind ? WALL : GLAZING_ROLES[0] }));
-		return { ...pane, tiles, cuts: seat.map(() => []) };
+		return { ...pane, tiles, cuts: back.map(() => []) };
 	}
-	const rows = slabRows(seat, faces, datum, floor);
-	const storeys = detail === 1 ? storeyTiles(seat, rows) : null;
+	const rows = slabRows(back, faces, datum, floor);
+	const storeys = detail === 1 ? storeyTiles(back, rows) : null;
 	const pitch = detail === 0 && Number.isFinite(mullion) ? mullion * stride : null;
 	const { tiles, columns } = storeys
 		? { tiles: storeys, columns: [] }
 		: divideFaces(faces, rows, pitch);
-	const cuts = seat.map((start, i) =>
-		chartEdgeCuts(start, seat[(i + 1) % seat.length], rows, columns)
+	const cuts = back.map((start, i) =>
+		chartEdgeCuts(start, back[(i + 1) % back.length], rows, columns)
 	);
 	return { ...pane, tiles, cuts };
 }
@@ -117,13 +123,13 @@ function divideFaces(faces: Vector2[][], rows: GridLine[], pitch: number | null)
  * Slices a whole pane into one tile per storey and slab band, which spares the seams between its
  * triangles. Returns null for a rim that rises more than once or holds aligned corners.
  */
-function storeyTiles(seat: Vector2[], rows: readonly GridLine[]): PaneTile[] | null {
-	const climbs = seat
-		.map(({ y }, i) => Math.sign(seat[(i + 1) % seat.length].y - y))
+function storeyTiles(pane: Vector2[], rows: readonly GridLine[]): PaneTile[] | null {
+	const climbs = pane
+		.map(({ y }, i) => Math.sign(pane[(i + 1) % pane.length].y - y))
 		.filter((climb) => climb !== 0);
 	const turns = climbs.filter((climb, i) => climb !== climbs[(i + 1) % climbs.length]);
 	if (turns.length !== 2) return null;
-	const tiles = cutTiles(seat, 'y', rows).map(({ ring, solid }) => ({
+	const tiles = cutTiles(pane, 'y', rows).map(({ ring, solid }) => ({
 		ring,
 		style: solid ? SLAB : GLAZING_ROLES[0],
 		triangles: ShapeUtils.triangulateShape(ring, [])
@@ -156,13 +162,13 @@ export function writeAperturePanel(
 function writeReveal(
 	opaque: BrutalistWriter,
 	front: SurfacePoint[],
-	{ seat, cuts, bevel }: AperturePane,
+	{ seat, back: ring, cuts, bevel }: AperturePane,
 	point: PanelPoint,
 	depth: number
 ): void {
 	const arris = bevelDepth(depth);
 	const throat = bevel ? seat.map((station) => point(station, arris)) : front;
-	const back = seat.map((station) => point(station, depth));
+	const back = ring.map((station) => point(station, depth));
 	for (const [i, from] of throat.entries()) {
 		const j = (i + 1) % throat.length;
 		if (bevel) opaque.strip([front[i], front[j], throat[j], from], ARRIS);

@@ -124,7 +124,7 @@ function wallFacets(
 			right: Math.min(chart.right, u - edge)
 		};
 		const holes = rings.flatMap((ring) => clippedHoles(ring, field));
-		return { wall, index, depth, holes, mullion, blind };
+		return { wall, index, depth, holes, mullion, blind, splay: design.splay };
 	});
 }
 

@@ -1,7 +1,14 @@
 /** Builds Brutalist volumes and audits their budgets, party planes and closed edges. */
 
 import { expect } from 'bun:test';
-import { Envelope, type FacadeMesh, grammars, type Vec2, type VolumeInput } from '#lib';
+import {
+	Envelope,
+	type FacadeLod,
+	type FacadeMesh,
+	grammars,
+	type Vec2,
+	type VolumeInput
+} from '#lib';
 
 type EdgeRole = 'street' | 'party' | 'side' | 'court';
 
@@ -35,10 +42,18 @@ export const extended: readonly VolumeInput[] = [
 	{ shape: 'sphere', radius: 11, segments: 48, rings: 24 }
 ];
 
-/** Builds the preset of a system with a patch, by default on a plain block. */
-export function variant(system: string, patch: object, volume: VolumeInput = block): FacadeMesh {
+/** Builds the preset of a system with a patch, by default at LOD 0 on a plain block. */
+export function variant(
+	system: string,
+	patch: object,
+	volume: VolumeInput = block,
+	{
+		lod = 0,
+		...site
+	}: { lod?: FacadeLod; name?: string; datum?: number; floorHeight?: number } = {}
+): FacadeMesh {
 	const design = { ...brutalist.presets[system as 'cobogo'], ...patch };
-	return brutalist.build(new Envelope({ volume, ...brutalist.resolve(design) }));
+	return brutalist.build(new Envelope({ volume, ...site, ...brutalist.resolve(design) }), { lod });
 }
 
 /** Expects every LOD of a design to keep its budget and party planes, and its shell to close. */

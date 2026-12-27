@@ -230,7 +230,7 @@ const preview = brutalist.build(library, { lod: 1 });
 - **Screens and cells:** `continua`, `isostatic`, `cobogo`, `quasicrystal`, `foam`, `trabecular`
 - **Bodies and climate:** `solar`, `carved`, `ziggurat`, `metabolist`
 
-Eighteen named studies such as `organ-tower` bring the total to 35 presets. Every Envelope volume works: boxes, angled rings and courts, `tiers`, drums, prisms, pyramids, cones and spheres. Party walls stay blank. A party wall on a drum and fractional `order`, `cores` or `cut` throw `RangeError`. So does a build whose total over all tiers exceeds the mesh budget of its LOD, at LOD 0, 1 or 2.
+Forty named studies such as `organ-tower` bring the total to 57 presets. Every Envelope volume works: boxes, angled rings and courts, `tiers`, drums, prisms, pyramids, cones and spheres. Party walls stay blank. A party wall on a drum and fractional `order`, `cores` or `cut` throw `RangeError`. So does a build whose total over all tiers exceeds the mesh budget of its LOD, at LOD 0, 1 or 2.
 
 ```ts
 const { presets } = brutalist;
@@ -240,7 +240,7 @@ library.setValues(brutalist.resolve({ ...presets.cobogo, pattern: 'girih', cut: 
 library.setValues({ params: { ...library.params, finish: 'weathering', glass: 'mixed' } }); // Uniforms only.
 ```
 
-`cobogo` accepts eleven curated `pattern` values: `chladni`, `moire`, `voronoi`, `karst`, `crystal`, `cairo`, `girih`, `truchet`, `weave`, `braid` and `meander`. Its own cassettes also come as `funnel` and `capsule`. `acoustic` knows `root`, `quasicrystal` knows `octagonal` and `foam` knows `a15`. Any other pairing builds the system's `auto` law.
+`cobogo` accepts thirteen curated `pattern` values: `chladni`, `moire`, `voronoi`, `karst`, `crystal`, `cairo`, `girih`, `truchet`, `weave`, `braid`, `meander`, `hexagon` and `mondrian`. Its own cassettes also come as `funnel` and `capsule`. `acoustic` knows `root`, `quasicrystal` knows `octagonal` and `foam` knows `a15`. Any other pairing builds the system's `auto` law. `splay` in [0, 1] turns the reveals of `cobogo`, `quasicrystal`, `foam` and `trabecular` into funnels.
 
 `finish` (`smooth`, `board`, `hammered`, `weave`, `aggregate`, `weathering`), `tone`, `glow` and `glass` (`opaque`, `mixed`) persist in scene JSON and update shader uniforms without rebuilding geometry. All other parameters rebuild the affected mesh. Placement `tone` gives each copy of an `EnvelopeSet` prototype a concrete tint.
 

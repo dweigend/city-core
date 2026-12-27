@@ -1,12 +1,16 @@
-/** Named architectural studies: three complete designs for each Brutalist system. */
+/** Named architectural studies of the systems that shape a whole body, and the maker of a study. */
 
 import type { BrutalistParams, BrutalistSystem } from './brutalist-params.ts';
 
 type Relief = Pick<BrutalistParams, 'bay' | 'order' | 'depth' | 'solid' | 'gradient'>;
 type Massing = Pick<BrutalistParams, 'base' | 'crown' | 'cores' | 'cut'>;
 type Surface = Pick<BrutalistParams, 'finish' | 'tone' | 'glow' | 'glass'>;
+type Detail = Pick<BrutalistParams, 'pattern' | 'splay' | 'latitude' | 'azimuth'>;
 
-/** Complete designs by name; every finish, base and glazing mode appears. */
+/** Site, aperture pattern and reveal of a study that names no others. */
+const PLAIN: Detail = { latitude: 52, azimuth: 0, pattern: 'auto', splay: 0 };
+
+/** Complete designs by name: three of each of the first six systems, two of each stepped or cut one. */
 export const BRUTALIST_STUDIES = {
 	'coastal-bunker': study(
 		'monolith',
@@ -115,15 +119,66 @@ export const BRUTALIST_STUDIES = {
 		{ bay: 4.8, order: 2, depth: 1, solid: 0.62, gradient: 0.4 },
 		{ base: 'battered', crown: 2, cores: 2, cut: 0 },
 		{ finish: 'weave', tone: 0.64, glow: 0.12, glass: 'opaque' }
+	),
+	'noon-ministry': study(
+		'solar',
+		{ bay: 4.8, order: 1, depth: 1.8, solid: 0.6, gradient: 0.8 },
+		{ base: 'arcade', crown: 2.4, cores: 1, cut: 0 },
+		{ finish: 'board', tone: 0.58, glow: 0.12, glass: 'mixed' },
+		{ latitude: 38, azimuth: 30 }
+	),
+	'polar-institute': study(
+		'solar',
+		{ bay: 3.6, order: 1, depth: 1, solid: 0.7, gradient: -0.5 },
+		{ base: 'battered', crown: 1.4, cores: 2, cut: 0 },
+		{ finish: 'weathering', tone: 0.18, glow: 0.24, glass: 'opaque' },
+		{ latitude: 60, azimuth: 315 }
+	),
+	'quarry-museum': study(
+		'carved',
+		{ bay: 7.2, order: 2, depth: 2.2, solid: 0.85, gradient: -0.2 },
+		{ base: 'battered', crown: 3, cores: 0, cut: 3 },
+		{ finish: 'hammered', tone: 0.5, glow: 0.06, glass: 'opaque' }
+	),
+	'split-courthouse': study(
+		'carved',
+		{ bay: 4.8, order: 4, depth: 1.2, solid: 0.7, gradient: 0.5 },
+		{ base: 'piers', crown: 1.8, cores: 2, cut: 1 },
+		{ finish: 'smooth', tone: 0.76, glow: 0.16, glass: 'mixed' }
+	),
+	'terraced-campus': study(
+		'ziggurat',
+		{ bay: 6, order: 1, depth: 1.6, solid: 0.5, gradient: 1 },
+		{ base: 'arcade', crown: 1.4, cores: 1, cut: 0 },
+		{ finish: 'board', tone: 0.68, glow: 0.2, glass: 'mixed' }
+	),
+	'inverted-granary': study(
+		'ziggurat',
+		{ bay: 4.2, order: 2, depth: 0.9, solid: 0.72, gradient: -0.8 },
+		{ base: 'battered', crown: 2.6, cores: 0, cut: 0 },
+		{ finish: 'weathering', tone: 0.32, glow: 0.08, glass: 'opaque' }
+	),
+	'capsule-hotel': study(
+		'metabolist',
+		{ bay: 3.2, order: 1, depth: 1.4, solid: 0.35, gradient: 0 },
+		{ base: 'piers', crown: 3.2, cores: 2, cut: 2 },
+		{ finish: 'smooth', tone: 0.22, glow: 0.28, glass: 'mixed' }
+	),
+	'plug-in-laboratory': study(
+		'metabolist',
+		{ bay: 4.8, order: 2, depth: 1, solid: 0.65, gradient: 0.4 },
+		{ base: 'arcade', crown: 1.8, cores: 1, cut: 0 },
+		{ finish: 'aggregate', tone: 0.6, glow: 0.14, glass: 'mixed' }
 	)
 };
 
-function study(
+/** Completes one design; `detail` names what differs from the plain site, pattern and reveal. */
+export function study(
 	system: BrutalistSystem,
 	relief: Relief,
 	massing: Massing,
-	surface: Surface
+	surface: Surface,
+	detail: Partial<Detail> = {}
 ): BrutalistParams {
-	const site = { latitude: 52, azimuth: 0, pattern: 'auto' } as const;
-	return { system, ...relief, ...massing, ...site, ...surface };
+	return { system, ...relief, ...massing, ...PLAIN, ...detail, ...surface };
 }

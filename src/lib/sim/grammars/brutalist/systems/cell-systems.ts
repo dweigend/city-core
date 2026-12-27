@@ -11,13 +11,14 @@ import { cassettePattern } from '../patterns/cassette.ts';
 import { braid, chladni, moire } from '../patterns/fields.ts';
 import { crystalFoam, relaxedFoam } from '../patterns/foam-sites.ts';
 import { crystal, karst, voronoi } from '../patterns/mineral-cells.ts';
+import { mondrian } from '../patterns/mondrian.ts';
 import { multigridRhombs } from '../patterns/multigrid.ts';
 import { sharedPlans } from '../patterns/pattern-cache.ts';
 import type { ModularPattern, WallPattern } from '../patterns/pattern-types.ts';
 import { powerCells } from '../patterns/power-cells.ts';
 import { ribbedHoles } from '../patterns/ribbed-cells.ts';
 import { meander, truchet } from '../patterns/strands.ts';
-import { cairo, girih, weave } from '../patterns/tilings.ts';
+import { cairo, girih, hexagon, weave } from '../patterns/tilings.ts';
 import { trabecularPores } from '../patterns/trabecular-pores.ts';
 
 /** Cassettes joined in both directions, from the authored module to the last resort, per LOD. */
@@ -32,8 +33,13 @@ const RIB_VARIATION = 0.15;
 /** Tolerance factors of the pore borders, tried in order while the mesh budget is exceeded. */
 const PORE_DETAIL = [1, 1.6];
 
-/** Seeded cells, which keep their module and drop their smallest apertures on large walls. */
-const CELL_PATTERNS: Partial<Record<BrutalistPattern, WallPattern>> = { voronoi, karst, crystal };
+/** Seeded cells and spans, which keep their module and drop their smallest apertures on large walls. */
+const CELL_PATTERNS: Partial<Record<BrutalistPattern, WallPattern>> = {
+	voronoi,
+	karst,
+	crystal,
+	mondrian
+};
 
 /** Repeated modules, which join neighbors on large or distant walls. */
 const MODULAR_PATTERNS: Partial<Record<BrutalistPattern, ModularPattern>> = {
@@ -44,7 +50,8 @@ const MODULAR_PATTERNS: Partial<Record<BrutalistPattern, ModularPattern>> = {
 	truchet,
 	weave,
 	braid,
-	meander
+	meander,
+	hexagon
 };
 
 /** Lattice steps joined into one module, from the authored one to the last resort, per LOD. */

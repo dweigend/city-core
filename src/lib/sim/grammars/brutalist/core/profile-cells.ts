@@ -32,6 +32,8 @@ const MIN_REVEAL = 0.12;
 /** Steepest outward normal that still carries a window. */
 const MAX_SLOPE = 0.9;
 const PANE_SCALE = 0.95;
+/** Share of its size that the pane of a fully splayed reveal loses. */
+const MAX_SPLAY = 0.5;
 const PANE_AO = 0.18;
 
 /** Writes a glazed cell and returns its opening count, or a blank face. */
@@ -48,7 +50,7 @@ export function writeCell(
 	}
 	const aperture = APERTURES[design.system];
 	const panels = aperture.shape === 'triangles' ? braced(corners, site) : [corners];
-	for (const panel of panels) carve(streams, panel, aperture, design.depth, site);
+	for (const panel of panels) carve(streams, panel, aperture, design, site);
 	return panels.length;
 }
 
@@ -82,7 +84,7 @@ function carve(
 	{ opaque, glass }: BrutalistStreams,
 	panel: readonly SurfacePoint[],
 	aperture: Aperture,
-	depth: number,
+	{ depth, splay }: TierDesign,
 	site: CellSite
 ): void {
 	const mouth = apertureCorners(panel, aperture, site.framed);
@@ -93,7 +95,8 @@ function carve(
 	const pier = (Math.min(...edges) * (1 - aperture.across)) / 2;
 	const reveal = Math.min(depth * aperture.depth, site.clearance, Math.max(MIN_REVEAL, pier));
 	const scale = site.framed ? PANE_SCALE : aperture.across;
-	const pane = seat(rim, normal, reveal, scale);
+	const funnel = aperture.splayed ? 1 - MAX_SPLAY * splay : 1;
+	const pane = seat(rim, normal, reveal, scale * funnel);
 	if (site.framed) frame(opaque, panel, mouth, site.finish);
 	for (const [i, from] of rim.entries()) {
 		const j = (i + 1) % rim.length;

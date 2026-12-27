@@ -39,7 +39,9 @@ export const BRUTALIST_PATTERNS = Object.freeze([
 	'truchet',
 	'weave',
 	'braid',
-	'meander'
+	'meander',
+	'hexagon',
+	'mondrian'
 ] as const);
 
 /** Cast concrete surface finishes, in menu order and in the layer order of the renderer. */
@@ -92,6 +94,8 @@ export interface BrutalistParams {
 	readonly azimuth: number;
 	/** Aperture pattern. */
 	readonly pattern: BrutalistPattern;
+	/** Funnel shape of the reveals of the four cell systems, from straight to steepest, [0, 1]. */
+	readonly splay: number;
 	/** Cast concrete surface finish. */
 	readonly finish: BrutalistFinish;
 	/** Cool gray to warm buff, [0, 1]. */
@@ -117,6 +121,7 @@ export const MONOLITH = {
 	latitude: 52,
 	azimuth: 0,
 	pattern: 'auto',
+	splay: 0,
 	finish: 'smooth',
 	tone: 0.35,
 	glow: 0.1,

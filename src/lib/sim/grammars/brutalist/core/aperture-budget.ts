@@ -35,6 +35,8 @@ export interface ApertureField {
 	readonly blind: boolean;
 	/** Mullion spacing in meters; `Infinity` leaves the panes undivided. */
 	readonly mullion?: number;
+	/** Funnel share of the reveals, [0, 1]. */
+	readonly splay: number;
 }
 
 /** Panes planned for the holes that fit the budget. */
@@ -88,8 +90,8 @@ export function fitApertures<Field extends ApertureField>(
 		const full = detail === lod && count <= cap;
 		if (strict && !full) continue;
 		const plans = largestHoles(fields, cap).map((field) => {
-			const { depth, mullion, blind } = field;
-			const grid = { depth, mullion, blind, detail, floor, datum, stride, mitred: true };
+			const { depth, mullion, blind, splay } = field;
+			const grid = { depth, mullion, blind, splay, detail, floor, datum, stride, mitred: true };
 			const panes = field.holes.map((hole) => aperturePane(hole, grid));
 			return { ...field, panes };
 		});

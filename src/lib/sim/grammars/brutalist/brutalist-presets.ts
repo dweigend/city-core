@@ -2,6 +2,7 @@
 
 import { freezePresets } from '../facade/facade-schema.ts';
 import { type BrutalistParams, type BrutalistSystem, MONOLITH } from './brutalist-params.ts';
+import { BRUTALIST_SKIN_STUDIES } from './brutalist-skin-studies.ts';
 import { BRUTALIST_STUDIES } from './brutalist-studies.ts';
 import { SKIN_PLATES } from './systems/brutalist-skin-plates.ts';
 
@@ -134,7 +135,11 @@ const REFERENCE_PLATES = {
 } satisfies Record<BrutalistSystem, BrutalistParams>;
 
 /** Complete frozen designs: the reference plates, then the named studies. */
-export const BRUTALIST_PRESETS = freezePresets({ ...REFERENCE_PLATES, ...BRUTALIST_STUDIES });
+export const BRUTALIST_PRESETS = freezePresets({
+	...REFERENCE_PLATES,
+	...BRUTALIST_STUDIES,
+	...BRUTALIST_SKIN_STUDIES
+});
 
 /** Name of a built-in Brutalist preset. */
 export type BrutalistPresetName = keyof typeof BRUTALIST_PRESETS;

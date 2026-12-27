@@ -34,6 +34,7 @@ export const BRUTALIST_SCHEMA = Object.freeze({
 		latitude: numberParam('Latitude (°)', [-60, 60], 'geometry', 1),
 		azimuth: numberParam('Azimuth (°)', [0, 360], 'geometry', 1),
 		pattern: choiceParam('Pattern', BRUTALIST_PATTERNS, 'layout'),
+		splay: numberParam('Splayed reveals', [0, 1], 'geometry'),
 		finish: choiceParam('Finish', BRUTALIST_FINISHES, 'uniform'),
 		tone: numberParam('Tone', [0, 1], 'uniform'),
 		glow: numberParam('Lit floors', [0, 0.3], 'uniform'),

@@ -1,12 +1,20 @@
-/** Insets aperture rings corner by corner, for chamfers and for ribs of even width. */
+/** Insets aperture rings corner by corner, for chamfers, funnels and ribs of even width. */
 
 import { Vector2 } from 'three/src/math/Vector2.js';
+import { signedArea } from './convex-cell.ts';
 import { isSimpleRing } from './ring-clearance.ts';
 
 /** Shortest edge, in meters, that an inset may leave. */
 const MIN_EDGE = 0.01;
 /** Smallest sum of one and the cosine between two edge normals; sharper corners have no inset. */
 const MIN_TURN = 0.1;
+/** Least distance in meters from the center to every edge of a ring that shrinks toward it. */
+const MIN_CLEARANCE = 0.04;
+/** Largest shares of the way to its center that a corner moves for a chamfer and for a full splay. */
+const MAX_BEVEL = 0.13;
+const MAX_SPLAY = 0.5;
+/** Shares of a splay tried in turn before the reveal of a winding ring stays straight. */
+const SPLAY_TRIALS = [1, 0.5, 0.25, 0.1];
 
 /**
  * Seat behind the chamfer of an aperture, with one corner per rim corner. Star-shaped rims shrink
@@ -14,17 +22,24 @@ const MIN_TURN = 0.1;
  * is returned unchanged.
  */
 export function bevelSeat(ring: Vector2[], limit: number, mitred: boolean): Vector2[] {
-	const center = ring
-		.reduce((sum, point) => sum.add(point), new Vector2())
-		.divideScalar(ring.length);
-	const clearance = ring.reduce((minimum, a, i) => {
-		const edge = ring[(i + 1) % ring.length].clone().sub(a);
-		return Math.min(minimum, edge.cross(center.clone().sub(a)) / edge.length());
-	}, Infinity);
-	if (clearance < 0.04) return (mitred && mitreInset(ring, limit)) || ring;
-	const radius = Math.max(...ring.map((point) => point.distanceTo(center)));
-	const fraction = Math.min(0.13, limit / radius);
-	return ring.map((point) => point.clone().lerp(center, fraction));
+	return shrunkRing(ring, limit, MAX_BEVEL) ?? ((mitred && mitreInset(ring, limit)) || ring);
+}
+
+/**
+ * Glass ring at the narrow end of a funnel-shaped reveal, with one corner per rim corner. A corner
+ * moves inward by at most `splay` times the depth. A ring without room for a funnel is returned
+ * unchanged, which leaves its reveal straight.
+ *
+ * @param depth - Reveal depth in meters.
+ * @param splay - Share of the steepest funnel, [0, 1].
+ */
+export function splaySeat(ring: Vector2[], depth: number, splay: number): Vector2[] {
+	if (splay === 0) return ring;
+	const shrunk = shrunkRing(ring, splay * depth, splay * MAX_SPLAY);
+	if (shrunk) return shrunk;
+	const least = (1 - MAX_SPLAY) ** 2 * signedArea(ring);
+	const funnels = SPLAY_TRIALS.map((share) => mitreInset(ring, share * splay * depth));
+	return funnels.find((inner) => inner && signedArea(inner) >= least) ?? ring;
 }
 
 /**
@@ -45,4 +60,22 @@ export function mitreInset(ring: readonly Vector2[], distance: number): Vector2[
 		return next.clone().sub(point).dot(edges[i]) >= MIN_EDGE;
 	});
 	return valid && isSimpleRing(inner) ? inner : undefined;
+}
+
+/**
+ * Moves the corners of a star-shaped ring toward its center by at most `limit` meters and `share` of
+ * the way. Returns undefined where the center lies too close to an edge or behind it.
+ */
+function shrunkRing(ring: readonly Vector2[], limit: number, share: number): Vector2[] | undefined {
+	const center = ring
+		.reduce((sum, point) => sum.add(point), new Vector2())
+		.divideScalar(ring.length);
+	const clearance = ring.reduce((minimum, a, i) => {
+		const edge = ring[(i + 1) % ring.length].clone().sub(a);
+		return Math.min(minimum, edge.cross(center.clone().sub(a)) / edge.length());
+	}, Infinity);
+	if (clearance < MIN_CLEARANCE) return undefined;
+	const radius = Math.max(...ring.map((point) => point.distanceTo(center)));
+	const fraction = Math.min(share, limit / radius);
+	return ring.map((point) => point.clone().lerp(center, fraction));
 }

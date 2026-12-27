@@ -21,13 +21,12 @@ import {
 } from './brutalist-audit.ts';
 
 const { brutalist } = grammars;
-const screens = 'chladni moire voronoi karst crystal cairo girih truchet weave braid meander'.split(
-	' '
-);
+const curated = 'chladni moire voronoi karst crystal cairo girih truchet weave braid meander';
+const screens = `${curated} hexagon mondrian`.split(' ');
 
 test('every preset keeps its drum and attached walls within the three mesh budgets', () => {
 	const presets = Object.values(brutalist.presets);
-	expect(presets.length).toBeGreaterThanOrEqual(24);
+	expect(presets.length).toBeGreaterThanOrEqual(57);
 	for (const key of ['system', 'finish', 'glass', 'base'] as const) {
 		const used = presets.map((preset): string => preset[key]);
 		expect(new Set(used)).toEqual(new Set(brutalist.parameters[key].options));
@@ -116,9 +115,7 @@ test('foreign patterns build the own law of a system and cuts keep their meaning
 		return other.map((pattern) => `${system}/${pattern}`);
 	});
 	expect(own).toEqual([
-		'cobogo/funnel',
-		'cobogo/capsule',
-		...screens.map((pattern) => `cobogo/${pattern}`),
+		...['funnel', 'capsule', ...screens].map((pattern) => `cobogo/${pattern}`),
 		'acoustic/root',
 		'quasicrystal/octagonal',
 		'foam/a15'
@@ -127,7 +124,7 @@ test('foreign patterns build the own law of a system and cuts keep their meaning
 	expect(new Set([1, 2, 3].map((cut) => hash('carved', { cut }))).size).toBe(3);
 });
 
-// Eleven screens on three volumes can pass the default limit of 5 s on a busy machine.
+// Thirteen screens on three volumes can pass the default limit of 5 s on a busy machine.
 test('curated screens and grown pores keep closed walls with their concrete in one piece', () => {
 	const { cobogo, trabecular } = brutalist.presets;
 	for (const pattern of screens) {
@@ -139,26 +136,28 @@ test('curated screens and grown pores keep closed walls with their concrete in o
 		expect([blind, open].map((mesh) => frontParts(mesh, 7))).toEqual([1, 1]);
 		expect(slabCrossings(open)).toBe(0);
 	}
-	for (const [system, pattern] of [
-		['quasicrystal', 'auto'],
-		['quasicrystal', 'octagonal'],
-		['foam', 'auto'],
-		['foam', 'a15']
-	])
-		expect(slabCrossings(variant(system, { pattern }))).toBe(0);
 	const bone = variant('trabecular', { ...trabecular, base: 'battered' });
-	expect(frontParts(bone, 7)).toBe(1);
-	expect(slabCrossings(bone)).toBe(0);
-	const drum = new Envelope({
-		name: 'p0',
-		volume: cylinder,
-		datum: 0.145,
-		floorHeight: 3.333,
-		...brutalist.resolve({ ...trabecular, bay: 3.607, depth: 1.097, solid: 0.565 })
-	});
-	expect(slabCrossings(brutalist.build(drum), 0.145, 3.333)).toBe(0);
+	expect([frontParts(bone, 7), slabCrossings(bone)]).toEqual([1, 0]);
+	const site = { name: 'p0', datum: 0.145, floorHeight: 3.333 };
+	const drum = variant('trabecular', { bay: 3.607, depth: 1.097, solid: 0.565 }, cylinder, site);
+	expect(slabCrossings(drum, site.datum, site.floorHeight)).toBe(0);
 	// Four walls of 14 m by about 3.5 storeys between base and crown need a pore per two bay-storeys.
 	expect(bone.stats.openings).toBeGreaterThanOrEqual((4 * (13.1 / 3.6) * 3.5) / 2);
+}, 20_000);
+
+test('splayed reveals change every LOD of the cell systems and keep shells, slabs and budgets', () => {
+	const laws = 'cobogo/hexagon cobogo/mondrian quasicrystal/auto quasicrystal/octagonal';
+	for (const law of `${laws} foam/auto foam/a15 trabecular/auto`.split(' ')) {
+		const [system, pattern] = law.split('/');
+		const funnels = { ...brutalist.presets[system as 'foam'], pattern: pattern as 'a15', splay: 1 };
+		for (const volume of [partyVolume, cylinder, extended[2]]) checkVolume(volume, funnels, true);
+		const meshes = ([0, 1, 2] as const).flatMap((lod) =>
+			[0, 1].map((splay) => variant(system, { pattern, splay }, undefined, { lod }))
+		);
+		expect(new Set(meshes.map((mesh) => meshHash(mesh).join())).size).toBe(6);
+		// Only the plain panes of LOD 2 may cross a slab.
+		expect(meshes.slice(0, 4).map((mesh) => slabCrossings(mesh))).toEqual([0, 0, 0, 0]);
+	}
 }, 20_000);
 
 test('fractional integer controls and party-wall drums are rejected', () => {
@@ -167,23 +166,21 @@ test('fractional integer controls and party-wall drums are rejected', () => {
 	}
 	const edgeRoles = circle.map((_, i) => (i === 0 ? 'party' : 'street'));
 	const volume = { ring: circle, bottomY: 0, topY: 23.8, edgeRoles };
-	const attached = new Envelope({ volume, ...brutalist.resolve('isostatic') });
-	expect(() => brutalist.build(attached)).toThrow(/drum cannot have a party wall/);
+	expect(() => variant('isostatic', {}, volume)).toThrow(/drum cannot have a party wall/);
 });
 
 test('analytic fields accept plain boxes only and stay out of params and saved scenes', () => {
 	const verdict = (volume: VolumeInput, field?: AnalyticField) =>
 		analyticSpec(new Envelope({ volume, ...brutalist.resolve() }), field);
-	const [width, depth, height] = [24, 17, 20.4];
-	const box = { width, depth, height };
+	const box = { width: 24, depth: 17, height: 20.4 };
 	for (const field of ANALYTIC_FIELDS) expect(verdict(box, field)).toHaveProperty('spec');
 	const twist = verdict(box, 'twist');
 	if (!('spec' in twist)) throw new Error('Missing twist inputs');
 	// Vectors 2 and 8 start with the half widths of the turned walls, vector 12 with the turn per meter.
 	const [length, across, rate] = [8, 32, 48].map((i) => twist.spec.payload[i]);
-	const [cos, sin] = [Math.cos, Math.sin].map((ratio) => ratio((rate * height) / 2));
-	expect(across * cos + length * sin).toBeLessThan(width / 2);
-	expect(across * sin + length * cos).toBeLessThan(depth / 2);
+	const [cos, sin] = [Math.cos, Math.sin].map((ratio) => ratio((rate * box.height) / 2));
+	expect(across * cos + length * sin).toBeLessThan(box.width / 2);
+	expect(across * sin + length * cos).toBeLessThan(box.depth / 2);
 	expect(verdict(partyVolume)).toEqual({ reason: 'has a party wall' });
 	expect(verdict(extended[0])).toEqual({ reason: 'needs a single tier' });
 	for (const volume of [cylinder, extended[2]])
