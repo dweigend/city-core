@@ -10,6 +10,7 @@ export type {
 	BrutalistFinish,
 	BrutalistGlass,
 	BrutalistParams,
+	BrutalistPattern,
 	BrutalistPresetName,
 	BrutalistSystem
 } from './brutalist/index.ts';

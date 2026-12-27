@@ -69,6 +69,10 @@ Three named studies of each of the first six systems vary its proportions, base,
 
 On drums, Monolith, Pleat, Hypar and Overhang use their corresponding circumferential relief and glazing profiles. Continua, Isostatic, Cobogo, Quasicrystal, Foam and Trabecular build their curtain, rib and cell fields on the periodic chart, and Fabric and Acoustic wrap their straight-wall relief around it. Origami buckles a drum into Yoshimura rings: inscribed polygons, alternately turned by half a pitch, whose downward-facing triangles hold the windows. Solar, Carved, Ziggurat and Metabolist have no drum law of their own and build the Monolith profile there. On tapered tiers each system keeps its signature: sparse deep slots (Monolith), continuous vertical ribs (Pleat), alternating ruled bays (Hypar), octagonal openings (Continua), projecting floor trays (Overhang), triangulated bracing (Isostatic, Origami and Quasicrystal), square cassettes (Cobogo), octagonal pillow mouths (Fabric), octagonal cells (Foam and Trabecular), narrow slots (Acoustic), wide openings (Solar), upright windows (Carved and Ziggurat) and octagonal portholes (Metabolist).
 
+### Floor grid of the glazing
+
+Fifteen systems cut their glazing on the authored storey grid `datum + k · floorHeight`, at LOD 0 and LOD 1. Overhang and Continua fit whole courses evenly between base and crown, so their glazing follows those fitted courses and can cross an authored floor level. Two cases among the fifteen also leave a pane undivided: the straight walls of Monolith at LOD 1, and an Isostatic tower so tall that only its plain last-resort shell fits the budget (for example a 200 m drum at LOD 1).
+
 ### Laws of the newer systems
 
 - **Cobogo:** `solid` insets the cassette until its open share is `1 - solid`. `pattern` selects a rectangle (`auto`), an octagon (`funnel`) or a storey-high stadium (`capsule`). `cut: 0` closes every cassette with a blind concrete back. Distant or very large walls join neighboring cassettes instead of dropping some.
@@ -124,7 +128,13 @@ Fractional values for `order`, `cores` and `cut` throw `RangeError`. Monolith's 
 
 ## Volumes and rendering
 
-Every Envelope volume builds in all seventeen systems at every LOD. The one limit is the LOD 2 budget, which a non-circular ring exceeds at about 400 walls; `build()` then throws `RangeError`.
+Every Envelope volume builds in all seventeen systems at every LOD. The one limit is the mesh budget. Every LOD has its own, summed over all tiers and both streams, and `build()` throws `RangeError` at any LOD whose total exceeds it. LOD 2 is usually the first to do so, for a non-circular ring at about 400 walls.
+
+| LOD | Vertices | Triangles |
+| --- | -------- | --------- |
+| 0   | 60,000   | 48,000    |
+| 1   | 20,000   | 14,000    |
+| 2   | 3,200    | 1,600     |
 
 | Volume                                      | Result                                                                                                           |
 | ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
@@ -160,6 +170,7 @@ renderer.envelopeStyle.analyticFallback; // null, or why the mesh is still drawn
 
 - The relief reads the authored bays, orders, depth, solid share, base, crown and surface parameters. It has its own form, so `system`, `pattern`, `cut` and `cores` have no effect. `menger` also ignores `bay`, `order` and `gradient`. For `twist`, the sign of `gradient` sets the direction of the turn.
 - The first supported Envelope in scene order is drawn. It needs the Brutalist facade, a single upright axis-aligned box without party walls, room for one storey and one bay, and a perspective camera. Members of an `EnvelopeSet` keep their mesh. Every other case draws the mesh, and `analyticFallback` names the reason after the next render.
+- `finish`, `tone`, `glow` and `glass` are live uniforms (A8): an edit rebuilds neither the hull nor the shadow proxy. The view also applies entries of these names in `envelopeStyle.overrides` as uniforms, but that table accepts only `warmth` and `chroma` so far, so set the four values on the Envelope.
 - The marched pass renders at most the listed number of pixels and is upsampled with its depth, so silhouettes look coarser than the mesh. A coarse shell casts the shadow.
 - Each field is its own program, compiled on its first frame. Changing the field or returning to `'mesh'` releases it.
 

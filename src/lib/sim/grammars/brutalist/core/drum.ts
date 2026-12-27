@@ -20,7 +20,13 @@ import { type DrumFrame, drumBand, drumCaps } from './drum-shell.ts';
 import type { TrayCourse } from './fold-site.ts';
 import { glazingStyle } from './glazing-seat.ts';
 
+/** Wall patches per LOD of a drum with fitted courses, and of one that keeps every floor slab. */
+const PATCHES = { fitted: [5400, 2600, 550], storeys: [10800, 3800, 550] } as const;
 const METAL = { role: MaterialRole.metal } as const;
+/** Distance in meters within which a floor level coincides with the base or the crown. */
+const CONTACT = 1e-4;
+/** Lowest glazed course in meters; anything lower becomes part of the slab band. */
+const MIN_RIBBON = 0.05;
 
 interface Section extends TrayCourse {
 	readonly relief?: number;
@@ -76,7 +82,8 @@ function drumProfile(
 ) {
 	const knots = azimuths(design, lod);
 	const share = design.limits[0] / BRUTALIST_LIMITS[lod][0];
-	const maxSpans = Math.floor(([5400, 2600, 550][lod] * share) / (rows.length + 5));
+	const patches = PATCHES[design.system === 'overhang' ? 'fitted' : 'storeys'][lod] * share;
+	const maxSpans = Math.floor(patches / (rows.length + 5));
 	const bays = Math.max(
 		4,
 		Math.min(Math.floor(maxSpans / knots.length), Math.round(frame.width / design.bay))
@@ -85,39 +92,37 @@ function drumProfile(
 	return { bounds, frame, design, pitch, rows, knots, lod };
 }
 
-function drumSections(
-	{ base, head, floor, datum }: FoldBounds,
-	design: TierDesign,
-	lod: FacadeLod
-): Section[] {
-	const grounded = hasRecessedFoot(design.base);
-	const foot = grounded ? 0.05 : 0;
+function drumSections(bounds: FoldBounds, design: TierDesign, lod: FacadeLod): Section[] {
+	const { base, head, floor, datum } = bounds;
+	const [heel, foot] = hasRecessedFoot(design.base) ? [0.13, 0.05] : [0, 0];
+	const battered = design.base === 'battered';
+	const half = Math.min(0.18, floor * 0.08);
+	// The ground ribbon starts above a floor level that lies below the transfer.
+	const level = datum + Math.floor((base - CONTACT - datum) / floor) * floor;
+	const sill = Math.max(base * 0.3, battered ? 0 : Math.min(base * 0.82, level + half));
 	const rows: Section[] = [
-		{ y: 0, inset: grounded ? 0.13 : 0 },
-		{ y: base * 0.3, inset: design.base === 'battered' ? 0.25 : foot }
+		{ y: 0, inset: heel },
+		{ y: sill, inset: battered ? 0.25 : foot }
 	];
-	if (lod === 2)
-		return [
-			...rows,
-			{ y: base, inset: 0, relief: 0.75 },
-			{ y: head, inset: 0, relief: 0.75, ribbon: true }
-		];
-	if (design.base !== 'battered') rows.push({ y: base * 0.82, inset: foot, ribbon: true });
+	const shell = { inset: 0, relief: 0.75 };
+	if (lod === 2) return [...rows, { y: base, ...shell }, { y: head, ...shell, ribbon: true }];
+	if (!battered && base * 0.82 - sill > MIN_RIBBON)
+		rows.push({ y: base * 0.82, inset: foot, ribbon: true });
 	rows.push({ y: base, inset: 0, relief: 0.28 });
-	const first = Math.floor((base - datum) / floor) + 1;
-	const last = Math.ceil((head - datum) / floor);
-	const stride = Math.max(1, Math.ceil((last - first) / 22));
-	const edge = Math.min(0.18, floor * 0.08);
-	for (let level = first; level < last; level += stride) {
-		const y = datum + level * floor;
-		if (y - edge <= base || y + edge >= head) continue;
-		rows.push(
-			{ y: y - edge, inset: 0, relief: 1, ribbon: true },
-			{ y: y + edge, inset: 0, relief: 1 }
-		);
+	return [...rows, ...storeyCourses(bounds, half)];
+}
+
+/** Bounds every storey ribbon by slab bands. A band at the base or the crown merges with it. */
+function storeyCourses({ base, head, floor, datum }: FoldBounds, half: number): Section[] {
+	const rows: Section[] = [];
+	let ribbon = true;
+	let y = datum + (Math.floor((base + CONTACT - datum) / floor) + 1) * floor;
+	for (; y < head - CONTACT; y += floor) {
+		if (y - half > base + MIN_RIBBON) rows.push({ y: y - half, inset: 0, relief: 1, ribbon: true });
+		ribbon = y + half < head - MIN_RIBBON;
+		if (ribbon) rows.push({ y: y + half, inset: 0, relief: 1 });
 	}
-	rows.push({ y: head, inset: 0, ribbon: true });
-	return rows;
+	return [...rows, { y: head, inset: 0, ribbon }];
 }
 
 function azimuths({ system, solid }: TierDesign, lod: FacadeLod): readonly number[] {

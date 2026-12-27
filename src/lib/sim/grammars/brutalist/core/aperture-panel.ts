@@ -1,5 +1,6 @@
 /** Seats a perforated concrete panel against its recessed, floor-aligned glazing. */
 
+import { ShapeUtils } from 'three/src/extras/ShapeUtils.js';
 import type { Vector2 } from 'three/src/math/Vector2.js';
 import type { Vector3 } from 'three/src/math/Vector3.js';
 import { MaterialRole } from '../../facade/facade-types.ts';
@@ -24,6 +25,8 @@ export type PanelPoint = (point: Vector2, depth: number) => SurfacePoint;
 interface PaneTile {
 	readonly ring: Vector2[];
 	readonly style: SurfaceStyle;
+	/** Triangles of a tile that may be concave; a fan when omitted. */
+	readonly triangles?: number[][];
 }
 
 /** One hole and its corresponding reveal and glass topology. */
@@ -42,7 +45,7 @@ interface GlazingGrid {
 	readonly detail: number;
 	readonly floor: number;
 	readonly datum: number;
-	/** Storeys and mullion bays per glazing cut. */
+	/** Mullion bays per vertical cut. Slab bands always follow every storey. */
 	readonly stride: number;
 	/** Mullion spacing, 1.65 unless a facade aligns it to its bays; `Infinity` omits mullions. */
 	readonly mullion?: number;
@@ -72,13 +75,14 @@ export function aperturePane(rim: Vector2[], grid: GlazingGrid): AperturePane {
 		const tiles = faces.map((ring) => ({ ring, style: blind ? WALL : GLAZING_ROLES[0] }));
 		return { rim, seat, bevel: seat !== rim, tiles, cuts: seat.map(() => []) };
 	}
-	const rows = slabRows(seat, faces, datum, floor * stride);
+	const rows = slabRows(seat, faces, datum, floor);
 	const courses = faces.flatMap((face) => cutTiles(face, 'y', rows));
 	// Avoid thin triangles where a mullion would nearly coincide with a slab cut.
 	const points = courses.flatMap(({ ring }) => ring);
 	const mullioned = detail === 0 && Number.isFinite(mullion);
 	const columns = mullioned ? mullionColumns(points, 0, mullion * stride, 0.065) : [];
-	const tiles = courses.flatMap(({ ring, solid }) =>
+	const storeys = detail === 1 ? storeyTiles(seat, rows) : null;
+	const panes = courses.flatMap(({ ring, solid }) =>
 		cutTiles(ring, 'x', columns).map(({ ring, solid: mullion }) => ({
 			ring,
 			style: solid ? SLAB : GLAZING_ROLES[Number(mullion)]
@@ -87,7 +91,25 @@ export function aperturePane(rim: Vector2[], grid: GlazingGrid): AperturePane {
 	const cuts = seat.map((start, i) =>
 		chartEdgeCuts(start, seat[(i + 1) % seat.length], rows, columns)
 	);
-	return { rim, seat, bevel: seat !== rim, tiles, cuts };
+	return { rim, seat, bevel: seat !== rim, tiles: storeys ?? panes, cuts };
+}
+
+/**
+ * Slices a whole pane into one tile per storey and slab band, which spares the seams between its
+ * triangles. Returns null for a rim that rises more than once or holds aligned corners.
+ */
+function storeyTiles(seat: Vector2[], rows: Parameters<typeof cutTiles>[2]): PaneTile[] | null {
+	const climbs = seat
+		.map(({ y }, i) => Math.sign(seat[(i + 1) % seat.length].y - y))
+		.filter((climb) => climb !== 0);
+	const turns = climbs.filter((climb, i) => climb !== climbs[(i + 1) % climbs.length]);
+	if (turns.length !== 2) return null;
+	const tiles = cutTiles(seat, 'y', rows).map(({ ring, solid }) => ({
+		ring,
+		style: solid ? SLAB : GLAZING_ROLES[0],
+		triangles: ShapeUtils.triangulateShape(ring, [])
+	}));
+	return tiles.every(({ ring, triangles }) => triangles.length === ring.length - 2) ? tiles : null;
 }
 
 /** Writes one facade facet with the pane boundaries shared by glass and concrete. */
@@ -104,10 +126,10 @@ export function writeAperturePanel(
 	patch(streams.opaque, outer, [...holes, ...voids], normal, front, 0.000002);
 	for (const [i, pane] of panes.entries()) {
 		writeReveal(streams.opaque, holes[i], pane, point, depth);
-		for (const { ring, style } of pane.tiles) {
+		for (const { ring, style, triangles = fan(ring.length) } of pane.tiles) {
 			const back = ring.map((station) => point(station, depth));
 			const target = style.role === MaterialRole.glass && !distant ? streams.glass : streams.opaque;
-			target.face(back, fan(back.length), normal, target === streams.glass ? glass : style);
+			target.face(back, triangles, normal, target === streams.glass ? glass : style);
 		}
 	}
 }

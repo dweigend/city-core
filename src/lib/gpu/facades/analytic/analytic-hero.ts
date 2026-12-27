@@ -7,11 +7,15 @@ import {
 	type AnalyticVerdict,
 	analyticSpec
 } from '../../../sim/grammars/brutalist/core/analytic-spec.ts';
+import { grammars } from '../../../sim/grammars/index.ts';
 import type { EnvelopeStyle } from '../../envelope-style-options.ts';
 import { AnalyticView } from './analytic-view.ts';
 
-/** Verdict with the immutable Envelope inputs and the field it was derived from. */
+/** Verdict with the structural inputs it was derived from; surface params are no part of them. */
 interface CachedVerdict {
+	/** Last seen params object, whose identity spares the structure key of unchanged frames. */
+	readonly params: Envelope['params'];
+	readonly structure: unknown;
 	readonly inputs: readonly unknown[];
 	readonly verdict: AnalyticVerdict;
 }
@@ -45,7 +49,7 @@ export class AnalyticHero {
 			const verdict = this.verdictOf(node, style.analyticField);
 			if ('spec' in verdict) {
 				const view = this.viewFor(stage, style.analyticField, camera);
-				view.sync(node, verdict.spec);
+				view.sync(node, verdict.spec, style.overrides);
 				view.show(style.visible && style.parts);
 				this.reason = null;
 				return node;
@@ -83,11 +87,18 @@ export class AnalyticHero {
 
 	private verdictOf(node: Envelope, field: AnalyticField): AnalyticVerdict {
 		const { volume, params, seed, datum, floorHeight, facade } = node;
-		const inputs = [volume, params, seed, datum, floorHeight, facade, field];
 		const cached = this.verdicts.get(node);
-		if (cached && inputs.every((value, i) => value === cached.inputs[i])) return cached.verdict;
-		const verdict = analyticSpec(node, field);
-		this.verdicts.set(node, { inputs, verdict });
+		const structure = params === cached?.params ? cached.structure : structureOf(node);
+		const inputs = [volume, structure, seed, datum, floorHeight, facade, field];
+		const known = cached && inputs.every((value, i) => value === cached.inputs[i]);
+		const verdict = known ? cached.verdict : analyticSpec(node, field);
+		if (!known || params !== cached.params)
+			this.verdicts.set(node, { params, structure, inputs, verdict });
 		return verdict;
 	}
+}
+
+/** Key of the params that shape the relief and its proxy, or the params of a foreign grammar. */
+function structureOf({ facade, params }: Envelope): unknown {
+	return facade === 'brutalist' ? grammars.brutalist.geometryKey(params, 0) : params;
 }

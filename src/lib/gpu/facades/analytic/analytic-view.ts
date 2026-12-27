@@ -20,15 +20,16 @@ import {
 	type WebGPURenderer
 } from 'three/webgpu';
 import type { Envelope } from '../../../sim/envelope/envelope.ts';
+import type { EnvelopeAttributes } from '../../../sim/envelope/envelope-scope.ts';
 import type {
 	AnalyticField,
 	AnalyticSpec
 } from '../../../sim/grammars/brutalist/core/analytic-spec.ts';
-import { grammars } from '../../../sim/grammars/index.ts';
+import { type BrutalistParams, grammars } from '../../../sim/grammars/index.ts';
 import { SHADOW_CASTER_LAYER } from '../../envelope-set-shadow.ts';
 import { createBrutalistFinish } from '../brutalist-finish.ts';
 import { createCompositeMaterial } from './analytic-composite.ts';
-import { AnalyticInputs } from './analytic-inputs.ts';
+import { AnalyticInputs, type SurfaceOverrides } from './analytic-inputs.ts';
 import { createReliefMaterial } from './analytic-material.ts';
 import { writeShadowProxy } from './analytic-proxy.ts';
 
@@ -55,6 +56,8 @@ export class AnalyticView {
 	private readonly direction = new Vector3();
 	private readonly lights: readonly Light[];
 	private source?: AnalyticSpec;
+	private params?: EnvelopeAttributes;
+	private design: BrutalistParams = grammars.brutalist.defaults;
 	private disposed = false;
 
 	/** Compiles nothing yet: the programs of `field` build on the first visible frame. */
@@ -87,17 +90,15 @@ export class AnalyticView {
 		stage.add(this.hull, this.composite, this.proxy);
 	}
 
-	/** Scene cadence: rewrites uniforms, box and proxy when `spec` is a new object. */
-	sync(node: Envelope, spec: AnalyticSpec): void {
-		if (spec === this.source) return;
-		const design = grammars.brutalist.extract(node.params);
-		this.inputs.write(spec, design, node.floorHeight);
-		const box = new BoxGeometry(...spec.size).translate(...spec.center);
-		this.geometry.dispose();
-		this.geometry.copy(box);
-		writeShadowProxy(this.proxy.geometry, this.field, node, spec);
-		this.proxy.geometry.boundingBox = new Box3().setFromArray(box.getAttribute('position').array);
-		this.source = spec;
+	/**
+	 * Frame cadence: writes the surface uniforms from authored values and `overrides`. Box and proxy
+	 * are rebuilt only when `spec` is a new object.
+	 */
+	sync(node: Envelope, spec: AnalyticSpec, overrides: SurfaceOverrides): void {
+		if (spec !== this.source) this.rebuild(node, spec);
+		if (node.params !== this.params) this.design = grammars.brutalist.extract(node.params);
+		this.params = node.params;
+		this.inputs.writeSurface(this.design, overrides, node.floorHeight);
 	}
 
 	/** Frame cadence: shows the building or keeps its programs for the next visible frame. */
@@ -130,6 +131,16 @@ export class AnalyticView {
 		this.geometry.dispose();
 		this.finish.dispose();
 		this.pass.dispose();
+	}
+
+	private rebuild(node: Envelope, spec: AnalyticSpec): void {
+		this.inputs.writeRelief(spec);
+		const box = new BoxGeometry(...spec.size).translate(...spec.center);
+		this.geometry.dispose();
+		this.geometry.copy(box);
+		writeShadowProxy(this.proxy.geometry, this.field, node, spec);
+		this.proxy.geometry.boundingBox = new Box3().setFromArray(box.getAttribute('position').array);
+		this.source = spec;
 	}
 
 	private sunDirection(): Vector3 {
