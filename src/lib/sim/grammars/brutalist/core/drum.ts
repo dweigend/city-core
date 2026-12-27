@@ -21,7 +21,7 @@ import type { TrayCourse } from './fold-site.ts';
 import { glazingStyle } from './glazing-seat.ts';
 
 /** Wall patches per LOD of a drum with fitted courses, and of one that keeps every floor slab. */
-const PATCHES = { fitted: [5400, 2600, 550], storeys: [10800, 3800, 550] } as const;
+const PATCHES = { fitted: [5400, 2600, 550], storeys: [10800, 5600, 550] } as const;
 const METAL = { role: MaterialRole.metal } as const;
 /** Distance in meters within which a floor level coincides with the base or the crown. */
 const CONTACT = 1e-4;

@@ -18,7 +18,6 @@ import {
 } from '../../../sim/grammars/brutalist/core/analytic-spec.ts';
 import type { BrutalistParams } from '../../../sim/grammars/index.ts';
 import { BRUTALIST_FINISHES, finishScale } from '../brutalist-finish.ts';
-import type { EnvelopeOverrides } from '../facade-overrides.ts';
 
 export type Scalar = Node<'float'>;
 export type Pair = Node<'vec2'>;
@@ -55,10 +54,6 @@ export interface FaceChart extends RayFrame {
 
 /** Authored values that shade the relief without changing its shape. */
 type Surface = Pick<BrutalistParams, 'finish' | 'tone' | 'glow' | 'glass'>;
-/** Live renderer overrides; a surface value that is missing or `null` keeps the authored one. */
-export type SurfaceOverrides = Readonly<EnvelopeOverrides> & {
-	readonly [Key in keyof Surface]?: Surface[Key] | null;
-};
 
 /** Three axes of a ray frame. */
 type Axes = Pick<RayFrame, 'along' | 'up' | 'outward'>;
@@ -90,17 +85,15 @@ export class AnalyticInputs {
 		this.values[ANALYTIC_VECTORS + 3].set(size[0] / 2, size[1] / 2, size[2] / 2, rise);
 	}
 
-	/** Frame cadence: writes the authored surface values under the live overrides. */
-	writeSurface(authored: Surface, overrides: SurfaceOverrides, floorHeight: number): void {
-		const finish = overrides.finish ?? authored.finish;
-		const glass = overrides.glass ?? authored.glass;
-		const [across, upward, contrast] = finishScale(finish);
-		const layer = BRUTALIST_FINISHES.indexOf(finish);
+	/** Frame cadence: writes the authored surface values without rebuilding the hull (A8). */
+	writeSurface(authored: Surface, floorHeight: number): void {
+		const [across, upward, contrast] = finishScale(authored.finish);
+		const layer = BRUTALIST_FINISHES.indexOf(authored.finish);
 		this.values[ANALYTIC_VECTORS].set(layer, across, upward || 1 / floorHeight, contrast);
 		const optics = this.values[ANALYTIC_VECTORS + 1];
-		optics.x = overrides.tone ?? authored.tone;
-		optics.y = overrides.glow ?? authored.glow;
-		optics.z = glass === 'mixed' ? 1 : 0;
+		optics.x = authored.tone;
+		optics.y = authored.glow;
+		optics.z = authored.glass === 'mixed' ? 1 : 0;
 	}
 
 	/** Frame cadence: pixel footprint in radians and the unit direction to the sun. */

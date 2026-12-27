@@ -29,7 +29,7 @@ import { type BrutalistParams, grammars } from '../../../sim/grammars/index.ts';
 import { SHADOW_CASTER_LAYER } from '../../envelope-set-shadow.ts';
 import { createBrutalistFinish } from '../brutalist-finish.ts';
 import { createCompositeMaterial } from './analytic-composite.ts';
-import { AnalyticInputs, type SurfaceOverrides } from './analytic-inputs.ts';
+import { AnalyticInputs } from './analytic-inputs.ts';
 import { createReliefMaterial } from './analytic-material.ts';
 import { writeShadowProxy } from './analytic-proxy.ts';
 
@@ -91,14 +91,14 @@ export class AnalyticView {
 	}
 
 	/**
-	 * Frame cadence: writes the surface uniforms from authored values and `overrides`. Box and proxy
-	 * are rebuilt only when `spec` is a new object.
+	 * Frame cadence: writes the authored surface uniforms. Box and proxy are rebuilt only when
+	 * `spec` is a new object.
 	 */
-	sync(node: Envelope, spec: AnalyticSpec, overrides: SurfaceOverrides): void {
+	sync(node: Envelope, spec: AnalyticSpec): void {
 		if (spec !== this.source) this.rebuild(node, spec);
 		if (node.params !== this.params) this.design = grammars.brutalist.extract(node.params);
 		this.params = node.params;
-		this.inputs.writeSurface(this.design, overrides, node.floorHeight);
+		this.inputs.writeSurface(this.design, node.floorHeight);
 	}
 
 	/** Frame cadence: shows the building or keeps its programs for the next visible frame. */

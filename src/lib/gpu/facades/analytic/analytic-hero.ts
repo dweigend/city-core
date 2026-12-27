@@ -49,7 +49,7 @@ export class AnalyticHero {
 			const verdict = this.verdictOf(node, style.analyticField);
 			if ('spec' in verdict) {
 				const view = this.viewFor(stage, style.analyticField, camera);
-				view.sync(node, verdict.spec, style.overrides);
+				view.sync(node, verdict.spec);
 				view.show(style.visible && style.parts);
 				this.reason = null;
 				return node;

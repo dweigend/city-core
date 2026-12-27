@@ -71,7 +71,7 @@ On drums, Monolith, Pleat, Hypar and Overhang use their corresponding circumfere
 
 ### Floor grid of the glazing
 
-Fifteen systems cut their glazing on the authored storey grid `datum + k · floorHeight`, at LOD 0 and LOD 1. Overhang and Continua fit whole courses evenly between base and crown, so their glazing follows those fitted courses and can cross an authored floor level. Two cases among the fifteen also leave a pane undivided: the straight walls of Monolith at LOD 1, and an Isostatic tower so tall that only its plain last-resort shell fits the budget (for example a 200 m drum at LOD 1).
+Fifteen systems cut their glazing on the authored storey grid `datum + k · floorHeight`, at LOD 0 and LOD 1; on very large screen walls, LOD 1 caps the hole count (`450`, `300`, `150`) to keep every slab band within budget. Overhang and Continua fit whole courses evenly between base and crown, so their glazing follows those fitted courses and can cross an authored floor level. Two cases among the fifteen also leave a pane undivided: the straight walls of Monolith at LOD 1, and an Isostatic tower so tall that only its plain last-resort shell fits the budget (for example a 200 m drum at LOD 1).
 
 ### Laws of the newer systems
 
@@ -170,7 +170,7 @@ renderer.envelopeStyle.analyticFallback; // null, or why the mesh is still drawn
 
 - The relief reads the authored bays, orders, depth, solid share, base, crown and surface parameters. It has its own form, so `system`, `pattern`, `cut` and `cores` have no effect. `menger` also ignores `bay`, `order` and `gradient`. For `twist`, the sign of `gradient` sets the direction of the turn.
 - The first supported Envelope in scene order is drawn. It needs the Brutalist facade, a single upright axis-aligned box without party walls, room for one storey and one bay, and a perspective camera. Members of an `EnvelopeSet` keep their mesh. Every other case draws the mesh, and `analyticFallback` names the reason after the next render.
-- `finish`, `tone`, `glow` and `glass` are live uniforms (A8): an edit rebuilds neither the hull nor the shadow proxy. The view also applies entries of these names in `envelopeStyle.overrides` as uniforms, but that table accepts only `warmth` and `chroma` so far, so set the four values on the Envelope.
+- `finish`, `tone`, `glow` and `glass` are live uniforms (A8): editing them on the Envelope updates the shader table with zero hull or shadow-proxy rebuilds.
 - The marched pass renders at most the listed number of pixels and is upsampled with its depth, so silhouettes look coarser than the mesh. A coarse shell casts the shadow.
 - Each field is its own program, compiled on its first frame. Changing the field or returning to `'mesh'` releases it.
 

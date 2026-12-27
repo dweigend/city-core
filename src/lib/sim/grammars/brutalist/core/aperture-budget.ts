@@ -7,19 +7,19 @@ import type { FoldBounds } from './brutalist-frame.ts';
 import type { MeshLimits } from './brutalist-tier.ts';
 import { signedArea } from './convex-cell.ts';
 
-/** Glazing detail, storeys per slab cut and the hole cap, from the richest fit down, per LOD. */
+/** Glazing detail, mullion stride (detail 0) and hole cap, from the richest fit down, per LOD. */
 const FITS = [
 	[
 		[0, 1, Infinity],
 		[0, 2, Infinity],
 		[1, 1, Infinity],
-		[1, 2, 400]
+		[1, 1, 400]
 	],
 	[
-		[1, 2, Infinity],
-		[1, 4, Infinity],
-		[1, 6, 300],
-		[1, 6, 150]
+		[1, 1, Infinity],
+		[1, 1, 450],
+		[1, 1, 300],
+		[1, 1, 150]
 	],
 	[64, 52, 42, 32, 22, 12, 6, 0].map((cap) => [2, 1, cap] as const)
 ] as const;

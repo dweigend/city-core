@@ -76,12 +76,18 @@ export function aperturePane(rim: Vector2[], grid: GlazingGrid): AperturePane {
 		return { rim, seat, bevel: seat !== rim, tiles, cuts: seat.map(() => []) };
 	}
 	const rows = slabRows(seat, faces, datum, floor);
+	const storeys = detail === 1 ? storeyTiles(seat, rows) : null;
+	if (storeys) {
+		const cuts = seat.map((start, i) =>
+			chartEdgeCuts(start, seat[(i + 1) % seat.length], rows, [])
+		);
+		return { rim, seat, bevel: seat !== rim, tiles: storeys, cuts };
+	}
 	const courses = faces.flatMap((face) => cutTiles(face, 'y', rows));
 	// Avoid thin triangles where a mullion would nearly coincide with a slab cut.
 	const points = courses.flatMap(({ ring }) => ring);
 	const mullioned = detail === 0 && Number.isFinite(mullion);
 	const columns = mullioned ? mullionColumns(points, 0, mullion * stride, 0.065) : [];
-	const storeys = detail === 1 ? storeyTiles(seat, rows) : null;
 	const panes = courses.flatMap(({ ring, solid }) =>
 		cutTiles(ring, 'x', columns).map(({ ring, solid: mullion }) => ({
 			ring,
@@ -91,7 +97,7 @@ export function aperturePane(rim: Vector2[], grid: GlazingGrid): AperturePane {
 	const cuts = seat.map((start, i) =>
 		chartEdgeCuts(start, seat[(i + 1) % seat.length], rows, columns)
 	);
-	return { rim, seat, bevel: seat !== rim, tiles: storeys ?? panes, cuts };
+	return { rim, seat, bevel: seat !== rim, tiles: panes, cuts };
 }
 
 /**
