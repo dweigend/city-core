@@ -34,12 +34,14 @@ const MODULES: PlaygroundModules = {
 	'three/addons/libs/lil-gui.module.min.js': Gui
 };
 
-/** Runs one script at a time in the viewport container. Call stop when unmounting it. */
+/**
+ * Runs one script at a time in the viewport. Syntax errors leave the last scene running.
+ * Call stop when unmounting the container.
+ */
 export function createPlaygroundRunner(
 	container: HTMLElement,
 	extraModules?: PlaygroundModules
 ): PlaygroundRunner {
-	const modules = { ...MODULES, ...extraModules };
 	let active: ReturnType<typeof createRun> | undefined;
 	let pending: Promise<string | null> = Promise.resolve(null);
 	let revision = 0;
@@ -48,7 +50,6 @@ export function createPlaygroundRunner(
 		const token = ++revision;
 		let script: CompiledScript | undefined;
 		try {
-			// A syntax error leaves the last working scene in place.
 			script = typeof source === 'string' ? await compileScript(source) : source;
 		} catch (error) {
 			return token === revision ? errorMessage(error) : null;
@@ -58,7 +59,7 @@ export function createPlaygroundRunner(
 			await active?.cleanup();
 			active = undefined;
 			if (token !== revision || !script) return null;
-			active = createRun(container, modules);
+			active = createRun(container, { ...MODULES, ...extraModules });
 			try {
 				await active.evaluate(script);
 				return null;
