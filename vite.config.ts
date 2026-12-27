@@ -1,11 +1,16 @@
+/** Runs the preview independently of the standalone Vite roots under experiments/. */
+
 import adapter from '@sveltejs/adapter-auto';
 import { sveltekit } from '@sveltejs/kit/vite';
 import { defineConfig } from 'vite';
 
 export default defineConfig({
 	server: {
-		allowedHosts: ['.ts.net']
+		allowedHosts: ['.ts.net'],
+		watch: { ignored: ['**/experiments/**'] }
 	},
+	// SvelteKit supplies the positive route entries.
+	optimizeDeps: { entries: ['!experiments/**'] },
 	plugins: [
 		sveltekit({
 			files: {

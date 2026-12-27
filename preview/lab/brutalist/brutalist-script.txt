@@ -9,6 +9,9 @@ import { volumeNames, type StudyVolume } from 'brutalist-volumes';
 const { brutalist } = grammars;
 const viewport = await createCityTemplate({
 	title: 'Brutalist', antialias: true, renderOnDemand: true, stage: monographStage
+}).catch((error: unknown) => {
+	const detail = error instanceof Error ? error.message : String(error);
+	throw new Error(`Cannot start the 3D view. Enable WebGPU or WebGL2 and run again. ${detail}`);
 });
 const { scene, renderer, gui } = viewport;
 renderer.autoUpdateShadows = false;

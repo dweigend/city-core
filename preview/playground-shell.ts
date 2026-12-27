@@ -39,11 +39,9 @@ export function mountPlaygroundShell(target: HTMLElement, options: PlaygroundOpt
 		errorBar.hidden = message === null;
 	};
 	const { run, scheduleRun, cancelRun } = createDebouncedRun(runner, showError);
-	const stopErrors = watchRuntimeErrors(showError);
 
 	bindSplitter(shell, pane, splitter);
 	if (options.title !== undefined) document.title = options.title;
-	target.append(shell);
 
 	const editor = createCodeEditor(
 		requiredElement(shell, '.editor-host'),
@@ -51,6 +49,8 @@ export function mountPlaygroundShell(target: HTMLElement, options: PlaygroundOpt
 		run,
 		scheduleRun
 	);
+	target.append(shell);
+	const stopErrors = watchRuntimeErrors(showError);
 	const filename = options.filename ?? 'script.ts';
 	const stopLayout = bindToolbar(shell, pane, splitter, filename, () => void run(editor));
 	void run(editor);
