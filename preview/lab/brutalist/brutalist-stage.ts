@@ -100,19 +100,8 @@ export function mountBrutalistStage(renderer: CityRenderer, gui: GUI): Brutalist
 	court.receiveShadow = true;
 	court.renderOrder = 5;
 	const sky = skyDome();
-	const clay = new MeshLambertNodeMaterial({ name: 'monograph-clay' });
-	clay.colorNode = vec3(0.68);
-	clay.receivedShadowPositionNode = renderer.shadowReceiver.positionNode();
-	const silhouette = new MeshBasicNodeMaterial({ color: 0, toneMapped: false });
 	scene.add(court, sky);
-	const materials = { standard: null, clay, silhouette };
-	const state: { Mode: keyof typeof materials } = { Mode: 'standard' };
-	gui
-		.add(state, 'Mode', ['standard', 'clay', 'silhouette'])
-		.onChange((view: keyof typeof materials) => {
-			scene.overrideMaterial = materials[view];
-			court.visible = sky.visible = view !== 'silhouette';
-		});
+	const modes = addStudyModes(renderer, gui, court, sky);
 	function setCampus(active: boolean): void {
 		court.material = active ? campusPaving : stagePaving;
 		sky.scale.setScalar(active ? 2.5 : 1);
@@ -125,9 +114,25 @@ export function mountBrutalistStage(renderer: CityRenderer, gui: GUI): Brutalist
 		scene.remove(court, sky);
 		court.geometry.dispose();
 		sky.geometry.dispose();
-		for (const material of [stagePaving, campusPaving, sky.material, clay, silhouette])
-			material.dispose();
+		for (const material of [stagePaving, campusPaving, sky.material, ...modes]) material.dispose();
 	}
+}
+
+/** Attaches the study modes. The stage releases both override materials with its surfaces. */
+function addStudyModes(renderer: CityRenderer, gui: GUI, court: Mesh, sky: Mesh) {
+	const clay = new MeshLambertNodeMaterial({ name: 'monograph-clay' });
+	clay.colorNode = vec3(0.68);
+	clay.receivedShadowPositionNode = renderer.shadowReceiver.positionNode();
+	const silhouette = new MeshBasicNodeMaterial({ color: 0, toneMapped: false });
+	const materials = { standard: null, clay, silhouette };
+	const state: { Mode: keyof typeof materials } = { Mode: 'standard' };
+	gui
+		.add(state, 'Mode', ['standard', 'clay', 'silhouette'])
+		.onChange((view: keyof typeof materials) => {
+			renderer.threeScene.overrideMaterial = materials[view];
+			court.visible = sky.visible = view !== 'silhouette';
+		});
+	return [clay, silhouette];
 }
 
 const contactFilter = Fn((inputs: Readonly<Record<string, unknown>>) => {
