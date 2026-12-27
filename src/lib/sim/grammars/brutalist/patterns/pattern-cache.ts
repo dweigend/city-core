@@ -3,7 +3,7 @@
 import type { Vector2 } from 'three/src/math/Vector2.js';
 import { hashSeed } from '../../../seeded-random.ts';
 import type { BrutalistTier } from '../core/brutalist-tier.ts';
-import type { PatternChart, WallPattern } from './pattern-types.ts';
+import type { WallPattern } from './pattern-types.ts';
 
 /** Values by key, oldest first. */
 export type RecentValues<Value> = Map<string, Value>;
@@ -19,7 +19,8 @@ export function sharedPlans(tier: BrutalistTier, pattern: WallPattern): WallPatt
 	const plans = new Map<string, Vector2[][]>();
 	const seed = hashSeed(tier.seed, 'cell-walls', tier.key);
 	return (chart, design) => {
-		const key = planKey(chart);
+		// All other chart values are equal within one tier.
+		const key = `${chart.width}/${chart.left}/${chart.right}`;
 		const known = plans.get(key);
 		if (known) return known;
 		const plan = pattern({ ...chart, seed }, design);
@@ -39,9 +40,4 @@ export function recall<Value>(store: RecentValues<Value>, key: string, create: (
 	}
 	store.set(key, value);
 	return value;
-}
-
-/** All other chart values are equal within one tier. */
-function planKey({ width, left, right }: PatternChart): string {
-	return `${width}/${left}/${right}`;
 }

@@ -1,8 +1,6 @@
 /** Shades every wall for its own summer noon and steps it back toward the winter noon. */
 
 import type { FacadeLod, FacadeMesh } from '../../facade/facade-types.ts';
-import { foldBounds } from '../core/brutalist-frame.ts';
-import { wallFrames } from '../core/brutalist-ring.ts';
 import type { BrutalistTier, TierDesign } from '../core/brutalist-tier.ts';
 import { type StepWall, stepLattice } from '../core/step-lattice.ts';
 import { solveSteps } from '../core/step-map.ts';
@@ -29,10 +27,10 @@ const UNSHADED = 0.6;
  * `gradient` steps the walls that face the winter sun back, a negative one the walls that turn away.
  */
 export function buildSolar(tier: BrutalistTier, design: TierDesign, lod: FacadeLod): FacadeMesh {
-	const { bay, depth, gradient, latitude, azimuth } = design;
+	const { depth, gradient, latitude, azimuth } = design;
 	const site = solarSite(latitude, azimuth);
 	const unit = depth * TERRACE;
-	const lattice = stepLattice(wallFrames(tier), foldBounds(tier, design), { bay, unit });
+	const lattice = stepLattice(tier, design, { unit });
 	const { levels, walls } = lattice;
 	const suns = new Map(walls.map((wall) => [wall, wallSun(wall.frame, site)]));
 	const map = solveSteps(
