@@ -25,6 +25,9 @@ const ARRIS_HALF = 0.075;
 /** Both jambs of a pane, and the pane recess with a concrete web at a corner, in meters. */
 const JAMBS = 0.12;
 const PANE_WEB = 0.4;
+/** Smallest width in meters of a folded flank or flat valley strip. */
+const MIN_FLANK = 0.04;
+const MIN_VALLEY = 0.12;
 /** Reduction steps that keep the authored crease rows. */
 const KEPT_DETAIL = 3;
 /** Largest seeded loss of depth of a bay, and seeded shift of its valley as a share of the room. */
@@ -119,18 +122,23 @@ function columnStations(
 	[lift, side]: readonly [number, number]
 ): FoldStation[] {
 	const shear = shift(pitch, design);
-	const glass = Math.max(0.2, pitch * (1 - design.solid) * 0.42);
-	const strip = Math.min(pitch * 0.62, shear + JAMBS + glass);
 	const edge = (corner: boolean) => (corner ? shear + ARRIS_HALF : ARRIS_HALF);
 	const left = edge(index === 0);
 	const right = pitch - edge(index === count - 1);
+	const span = right - left - 2 * MIN_FLANK;
+	if (span < MIN_VALLEY) return [];
+	const glass = Math.max(0.2, pitch * (1 - design.solid) * 0.42);
+	const strip = Math.min(pitch * 0.62, shear + JAMBS + glass, span);
 	const middle = (pitch - strip) / 2;
 	const room = Math.min(foldDepth(pitch, design) + PANE_WEB + shear, pitch - strip - 0.4);
 	const offset = Math.max(0, room - middle);
 	const corner = Number(index === 0) - Number(index === count - 1);
 	const inner = index > 0 && index < count - 1;
 	const drift = inner ? (middle - ARRIS_HALF) * DRIFT * (2 * side - 1) : 0;
-	const valley = middle + corner * offset + drift;
+	const valley = Math.max(
+		left + MIN_FLANK,
+		Math.min(right - MIN_FLANK - strip, middle + corner * offset + drift)
+	);
 	const fold = 1 - SHALLOW * lift;
 	return [
 		{ u: left, fold: 0 },

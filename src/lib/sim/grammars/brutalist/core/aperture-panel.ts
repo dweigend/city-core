@@ -61,7 +61,7 @@ function writeHood(
 	const crest = ring.map((station, i) => point(station, -rises[i]));
 	// The hood across the joint darkens the foot of every facet.
 	const ao = cavity(rimDistance(rim) / 2, height);
-	const foot = rim.map((station) => ({ ...station, ao }));
+	const foot = rim.map((station) => ({ ...station, ao: combineOcclusion(station.ao, ao) }));
 	for (const [i, from] of foot.entries()) {
 		const j = (i + 1) % foot.length;
 		opaque.ruled([from, foot[j], crest[j], crest[i]], WALL);
@@ -69,12 +69,17 @@ function writeHood(
 	return crest;
 }
 
-/** Darkens a reveal with its depth in meters behind the crest, the sooner the narrower its rim. */
+/** Darkens a reveal with its depth in meters behind the crest, preserving any inherited shade. */
 function shaded(point: PanelPoint, distance: number, crest = 0): PanelPoint {
-	return (station, depth) => ({
-		...point(station, depth),
-		ao: apertureCavity(distance, depth + crest)
-	});
+	return (station, depth) => {
+		const sample = point(station, depth);
+		const local = apertureCavity(distance, depth + crest);
+		return { ...sample, ao: combineOcclusion(sample.ao, local) };
+	};
+}
+
+function combineOcclusion(inherited = 0, local = 0): number {
+	return 1 - (1 - inherited) * (1 - local);
 }
 
 function writeReveal(

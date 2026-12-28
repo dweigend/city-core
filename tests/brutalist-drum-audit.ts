@@ -45,7 +45,16 @@ export function checkCastParts(): void {
 	const edgeRoles = ['street', 'party', 'street', 'street'] as const;
 	const slender = [0.35, 0.9].map((width) => ({ ...block, width, edgeRoles }));
 	const drums = [cylinder, { ...cylinder, radius: 0.7 }, small];
-	for (const system of ['solar', 'ziggurat', 'overhang', 'metabolist', 'carved', 'fabric'] as const)
+	for (const system of [
+		'solar',
+		'ziggurat',
+		'overhang',
+		'metabolist',
+		'carved',
+		'fabric',
+		'origami',
+		'crease-tower'
+	] as const)
 		for (const volume of [block, partyVolume, low, ...slender, ...drums])
 			checkVolume(volume, brutalist.presets[system], 'manifold');
 	// Every wedge must stay visible in the coarse shell of a carved drum.
