@@ -8,6 +8,7 @@ import type { EnvelopeStyle } from './envelope-style.ts';
 import { buildWireGeometry } from './envelope-view-geometry.ts';
 import { buildAxisGeometry } from './envelope-view-parts.ts';
 import { BrutalistShading } from './facades/brutalist-material.ts';
+import { EcoShading } from './facades/eco-material.ts';
 import type { FacadeShading, FacadeShadingContext } from './facades/facade-shading.ts';
 import { FacadeStream } from './facades/facade-stream.ts';
 import { HistoricShading } from './facades/historic-material.ts';
@@ -37,6 +38,12 @@ const FACADES: Readonly<Record<string, FacadeKind>> = Object.freeze({
 		instancedParams: (params) => ({ ...grammars.brutalist.extract(params) }),
 		shadowProxy: 'lod2',
 		createShading: (instanced, context) => new BrutalistShading(instanced, context)
+	},
+	eco: {
+		grammar: grammars.eco,
+		instancedParams: (params) => ({ ...grammars.eco.extract(params) }),
+		shadowProxy: 'lod2',
+		createShading: (instanced, context) => new EcoShading(instanced, context)
 	},
 	historic: {
 		grammar: grammars.historic,

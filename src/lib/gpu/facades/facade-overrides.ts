@@ -19,11 +19,16 @@ const UNIFORM_RANGES = {
 
 /** Grammar parameters that exist but rebuild geometry, so they cannot be overridden live. */
 const STRUCTURAL_KEYS = new Set(
-	[grammars.brutalist, grammars.historic, grammars.industrial, grammars.spectrum].flatMap(
-		({ parameters }) =>
-			Object.entries(parameters)
-				.filter(([, { cadence }]) => cadence !== 'uniform')
-				.map(([key]) => key)
+	[
+		grammars.brutalist,
+		grammars.eco,
+		grammars.historic,
+		grammars.industrial,
+		grammars.spectrum
+	].flatMap(({ parameters }) =>
+		Object.entries(parameters)
+			.filter(([, { cadence }]) => cadence !== 'uniform')
+			.map(([key]) => key)
 	)
 );
 

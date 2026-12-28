@@ -1,0 +1,176 @@
+/** Explore twenty Eco systems. Try ?view=single&volume=drum&preset=algae-pbr&finish=solarpunk */
+import { grammars, EnvelopeSet, type EcoParams, type EcoPresetName } from 'city-core';
+import { createCityTemplate } from 'city-template';
+import { createStudy, views, volumes } from 'eco-studies';
+import { addGrammarControls, addMeshView, addPresetMenu, refreshPanel } from 'grammar-panel';
+import { Mesh, MeshStandardNodeMaterial, PlaneGeometry } from 'three/webgpu';
+
+const { eco } = grammars;
+const query = new URLSearchParams(window.location.search);
+const presets = Object.keys(eco.presets) as EcoPresetName[];
+const seed = Number(query.get('seed') ?? 7);
+const state = {
+	view: option('view', views),
+	volume: option('volume', volumes),
+	seed: Number.isInteger(seed) && seed >= 0 && seed <= 0xffffffff ? seed : 7
+};
+let selected = option('preset', presets);
+const params = { ...eco.presets[selected] };
+const finish = query.get('finish');
+if (finish && eco.parameters.finish.options.includes(finish)) Object.assign(params, { finish });
+
+function option<T extends string>(key: string, choices: readonly T[]): T {
+	return choices.find((value) => value === query.get(key)) ?? choices[0];
+}
+
+const template = await createCityTemplate({
+	title: 'Eco Architecture', renderOnDemand: true, seed: state.seed,
+	stage: { ground: false, hemi: { intensity: 1.35, groundColor: 0x878179 } }
+});
+const { scene, renderer, camera, controls, gui } = template;
+renderer.autoUpdateShadows = false;
+Object.assign(renderer.envelopeStyle.lod, { near: 108, mid: 118 });
+const ground = new Mesh(
+	new PlaneGeometry(1, 1),
+	new MeshStandardNodeMaterial({ color: 0x929996, roughness: 0.94 })
+);
+ground.rotation.x = -Math.PI / 2;
+ground.receiveShadow = true;
+renderer.threeScene.add(ground);
+
+const panel = gui.addFolder('Scene');
+panel.add(state, 'view', [...views]).name('View').onChange(layout);
+panel.add(state, 'volume', [...volumes]).name('Volume').onChange(layout);
+panel.add(state, 'seed', 0, Math.max(state.seed, 99), 1).name('Seed').onChange(setSeed);
+addPresetMenu(panel, eco.presets, params, () => {
+	selected = presets.find((name) => Object.entries(eco.presets[name])
+		.every(([key, value]) => Reflect.get(params, key) === value)) ?? selected;
+	single();
+});
+const actions = { next: () => step(1), previous: () => step(-1), random };
+panel.add(actions, 'next').name('Next preset');
+panel.add(actions, 'previous').name('Previous preset');
+panel.add(actions, 'random').name('Random design');
+addGrammarControls(gui.addFolder('Design'), eco.parameters, params, (key) => changed([key]));
+addMeshView(gui, renderer.envelopeStyle);
+
+let study = createStudy(state.view, state.volume, params);
+scene.add(...study.buildings);
+shade();
+const resize = new ResizeObserver(frame);
+resize.observe(renderer.domElement);
+frame();
+
+/** Replace only the authored scene nodes when the gallery changes. */
+function layout(): void {
+	const next = createStudy(state.view, state.volume, params);
+	scene.remove(...study.buildings);
+	study = next;
+	scene.add(...study.buildings);
+	shade();
+	frame();
+}
+
+function setSeed(): void {
+	scene.setValues({ seed: state.seed });
+}
+
+/** Apply the shared finish to all lots without changing their geometry keys. */
+function shade(): void {
+	const { finish, tone, glow } = params;
+	for (const node of study.buildings) {
+		node.setValues({ params: { ...node.params, finish, tone, glow } });
+	}
+	refreshPanel(gui);
+}
+
+function changed(keys: string[]): void {
+	if (keys.every((key) => eco.parameters[key as keyof EcoParams].cadence === 'uniform')) return shade();
+	if (keys.includes('system') && (state.view === 'family' || state.view === 'studies')) return layout();
+	single();
+}
+
+function single(): void {
+	if (state.view !== 'single') {
+		state.view = 'single';
+		return layout();
+	}
+	study.buildings[0].setValues({ params: { ...params } });
+	refreshPanel(gui);
+}
+
+function preset(name: EcoPresetName): void {
+	selected = name;
+	Object.assign(params, eco.presets[name]);
+	single();
+}
+
+function step(delta: number): void {
+	preset(presets[(presets.indexOf(selected) + delta + presets.length) % presets.length]);
+}
+
+/** A reproducible sequence of designs on the seed slider. */
+function random(): EcoParams {
+	state.seed = (state.seed * 21 + 11) % 100;
+	setSeed();
+	Object.assign(params, eco.sample(state.seed), { finish: params.finish });
+	single();
+	return { ...params };
+}
+
+/** Fit all lot corners in the space beside the open control panel. */
+function frame(): void {
+	const { x, z, height } = study;
+	const width = renderer.domElement.clientWidth;
+	if (!width) return;
+	const panelWidth = gui.domElement.classList.contains('closed')
+		? 0 : Math.min(width * 0.32, gui.domElement.offsetWidth);
+	const aspect = camera.aspect * (1 - panelWidth / width);
+	const slope = Math.tan((camera.fov * Math.PI) / 360);
+	const azimuth = state.view === 'single' ? 0.62 : 0.19;
+	const pitch = state.view === 'single' ? 0.21 : 0.68;
+	const across = x * Math.cos(azimuth) + z * Math.sin(azimuth);
+	const depth = z * Math.cos(azimuth) + x * Math.sin(azimuth);
+	const rise = height * 1.15 * Math.cos(pitch) + depth * Math.sin(pitch);
+	const near = depth * Math.cos(pitch) + height * 1.15 * Math.sin(pitch);
+	const distance = near + (1.04 * Math.max(across / aspect, rise)) / slope;
+	ground.scale.set(2 * x + 12, 2 * z + 12, 1);
+	controls.target.set(0, height, 0);
+	camera.setViewOffset(width, width / camera.aspect, panelWidth / 2, 0, width, width / camera.aspect);
+	camera.position.setFromSphericalCoords(distance, Math.PI / 2 - pitch, azimuth).add(controls.target);
+	camera.far = distance * 4;
+	Object.assign(renderer.threeScene.fog ?? {}, { near: distance * 1.6, far: distance * 3.2 });
+	camera.updateProjectionMatrix();
+	controls.update();
+}
+
+const debug = {
+	template, random, preset,
+	stats: () => ({ ...renderer.stats, buildings: study.buildings.reduce((count, node) =>
+		count + (node instanceof EnvelopeSet ? node.placements.length : 1), 0) }),
+	set(patch: Partial<typeof state>): void {
+		Object.assign(state, patch);
+		setSeed();
+		layout();
+	},
+	edit(patch: Partial<EcoParams>): void {
+		eco.validate(patch);
+		Object.assign(params, patch);
+		changed(Object.keys(patch));
+	}
+};
+Object.assign(window, { __ecoDebug: debug });
+
+/** Disconnect framing and release the study ground and viewport on rerun or navigation. */
+function dispose(): Promise<void> {
+	resize.disconnect();
+	if (ground.parent) {
+		ground.removeFromParent();
+		ground.geometry.dispose();
+		ground.material.dispose();
+	}
+	if (Reflect.get(window, '__ecoDebug') === debug) Reflect.deleteProperty(window, '__ecoDebug');
+	return template.dispose();
+}
+
+export { dispose };
