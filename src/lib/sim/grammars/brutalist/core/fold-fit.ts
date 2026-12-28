@@ -12,7 +12,12 @@ import { glazingStyle } from './glazing-seat.ts';
 /** Sampling rules of one architectural system at a chosen LOD. */
 export interface FoldProfile {
 	readonly bays: (width: number, limit: number) => number;
-	readonly stations: (pitch: number, index: number, count: number) => readonly FoldStation[];
+	readonly stations: (
+		pitch: number,
+		index: number,
+		count: number,
+		key: string
+	) => readonly FoldStation[];
 	readonly depth: (station: FoldStation, wall: FoldWall, y: number) => number;
 	/** Cavity occlusion at one elevation, for recesses that no pane seat shades. */
 	readonly shade?: (station: FoldStation, wall: FoldWall, y: number) => number;
@@ -109,9 +114,9 @@ function fitWall(
 	const pitch = frame.width / Math.max(1, count);
 	const stations: FoldStation[] = [{ u: 0, fold: 0 }];
 	for (let i = 0; i < count; i++) {
-		for (const station of rule.stations(pitch, i + beyond, count + 2 * beyond)) {
+		for (const station of rule.stations(pitch, i + beyond, count + 2 * beyond, frame.key)) {
 			const opening = station.opening && !(cut && i === count - 1);
-			stations.push({ ...station, u: i * pitch + station.u, opening });
+			stations.push({ ...station, u: i * pitch + station.u, opening, bay: i });
 		}
 	}
 	stations.push({ u: frame.width, fold: 0 });

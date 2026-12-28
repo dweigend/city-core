@@ -4,7 +4,7 @@ import { Vector2 } from 'three/src/math/Vector2.js';
 import { signedArea } from '../core/convex-cell.ts';
 
 /** Largest raster side in samples. */
-export const MAX_SAMPLES = 96;
+export const MAX_SAMPLES = 128;
 
 /** Row-major samples from the lower left; sample `i` lies at `i + 0.5` raster cells. */
 export interface ScalarRaster {

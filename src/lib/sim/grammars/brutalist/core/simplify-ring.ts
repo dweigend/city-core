@@ -32,6 +32,23 @@ export function simplifyRings(rings: readonly Vector2[][], tolerance: number): V
 	return result;
 }
 
+/** Removes corners that form a triangle less than `least` meters high with both of their neighbors. */
+export function dropFlatCorners(ring: readonly Vector2[], least: number): Vector2[] {
+	const kept: Vector2[] = [];
+	for (const [i, point] of ring.entries()) {
+		const before = kept[kept.length - 1] ?? ring[ring.length - 1];
+		const after = ring[(i + 1) % ring.length];
+		const area = after.clone().sub(before).cross(point.clone().sub(before));
+		const longest = Math.max(
+			before.distanceTo(after),
+			before.distanceTo(point),
+			point.distanceTo(after)
+		);
+		if (Math.abs(area) >= least * longest) kept.push(point);
+	}
+	return kept;
+}
+
 /** Starts at the corner farthest from the first one, so that a true corner closes the ring. */
 function simplifyRing(ring: readonly Vector2[], tolerance: number): Vector2[] {
 	const distances = ring.map((point) => point.distanceToSquared(ring[0]));

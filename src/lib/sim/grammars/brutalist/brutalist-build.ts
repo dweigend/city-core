@@ -58,7 +58,7 @@ const SYSTEMS: Record<BrutalistParams['system'], TierBuilder> = {
 	foam: buildFoam,
 	trabecular: buildTrabecular,
 	solar: buildSolar,
-	carved: withDrum(buildCarved),
+	carved: buildCarved,
 	ziggurat: buildZiggurat,
 	metabolist: buildMetabolist
 };

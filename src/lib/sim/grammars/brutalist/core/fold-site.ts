@@ -22,6 +22,8 @@ export interface FoldStation {
 	readonly fold: number;
 	readonly opening?: boolean;
 	readonly arris?: boolean;
+	/** Index of the bay that owns the station, for relief that varies from bay to bay. */
+	readonly bay?: number;
 }
 
 /** Fold profile and glazing coordinates of one wall, including the corner stations. */

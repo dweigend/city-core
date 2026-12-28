@@ -1,4 +1,4 @@
-/** Perforates the walls with screens, aperiodic rhombs, foam cells or bone pores. */
+/** Perforates the walls with screens, aperiodic rhombs, foam cells or a labyrinth of bone struts. */
 
 import { rng } from '../../../seeded-random.ts';
 import type { FacadeLod, FacadeMesh } from '../../facade/facade-types.ts';
@@ -30,8 +30,8 @@ const CASSETTE_MERGES = [
 
 /** Largest seeded deviation of one rhomb's ribs from their common width. */
 const RIB_VARIATION = 0.15;
-/** Tolerance factors of the pore borders, tried in order while the mesh budget is exceeded. */
-const PORE_DETAIL = [1, 1.6];
+/** Tolerance factors of the corridor borders, tried in order while the mesh budget is exceeded. */
+const PORE_DETAIL = [1, 1.8, 3];
 
 /** Seeded cells and spans, which keep their module and drop their smallest apertures on large walls. */
 const CELL_PATTERNS: Partial<Record<BrutalistPattern, WallPattern>> = {
@@ -99,7 +99,7 @@ export function buildFoam(
 	return buildCellFacade(tier, design, lod, law, drum);
 }
 
-/** Builds the bone-like shell, whose pores lose corners before they lose number. */
+/** Builds the bone-like shell, whose corridors lose corners before they lose number. */
 export function buildTrabecular(
 	tier: BrutalistTier,
 	design: TierDesign,

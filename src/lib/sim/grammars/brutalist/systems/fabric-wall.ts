@@ -5,14 +5,15 @@ import { radialNormal, type SurfacePoint } from '../core/brutalist-frame.ts';
 import { UP, WALL } from '../core/brutalist-patch.ts';
 import { foldPane } from '../core/fold-pane.ts';
 import type { FoldRing, FoldSite, FoldWall } from '../core/fold-site.ts';
-import { bulgeSlope } from './fabric-membrane.ts';
-import type { Course, FabricRows } from './fabric-rows.ts';
+import { bulgeSlope, type PillowShape } from './fabric-membrane.ts';
+import { type Course, courseShape, type FabricCast, type FabricRows } from './fabric-rows.ts';
 
 /** One pillow: its first station and its rows between two ties. */
 interface Pillow extends Course {
 	readonly first: number;
 	readonly samples: number;
 	readonly depth: number;
+	readonly shape: PillowShape;
 	readonly rows: readonly (readonly SurfacePoint[])[];
 }
 
@@ -22,7 +23,7 @@ export function writeFabricWall(
 	index: number,
 	rings: readonly FoldRing[],
 	plan: FabricRows,
-	depth: number
+	{ depth, seed }: FabricCast
 ): number {
 	const wall = site.walls[index];
 	const rows = rings.map((ring) => ring[index]);
@@ -32,8 +33,11 @@ export function writeFabricWall(
 	const courses = plan.pillows.map((course) => ({ course, rows: between(plan, rows, course) }));
 	let openings = 0;
 	for (const first of starts.filter((i) => i + samples < wall.stations.length)) {
-		for (const { course, rows } of courses)
-			writePillow(site, wall, { ...course, first, samples, depth, rows });
+		const { bay = 0 } = wall.stations[first];
+		for (const { course, rows } of courses) {
+			const shape = courseShape(plan, course, seed, wall.frame.key, bay);
+			writePillow(site, wall, { ...course, first, samples, depth, shape, rows });
+		}
 		const slot = first + samples;
 		if (wall.stations[slot].opening) openings += writeSlot(site, wall, slot, rows, plan);
 	}
@@ -65,13 +69,13 @@ function writePillow({ streams }: FoldSite, wall: FoldWall, pillow: Pillow): voi
 
 function pillowNormal(
 	{ frame }: FoldWall,
-	{ first, samples, depth, low, high, rows }: Pillow,
+	{ first, samples, depth, shape, low, high, rows }: Pillow,
 	{ point, u }: SurfacePoint,
 	x: number
 ): Vector3 {
 	const width = rows[0][first + samples].u - rows[0][first].u;
 	const y = point.y - frame.origin.y;
-	const [across, up] = bulgeSlope(x, (y - low) / (high - low));
+	const [across, up] = bulgeSlope(shape, x, (y - low) / (high - low));
 	const normal = radialNormal(frame, u);
 	const along = new Vector3().crossVectors(UP, normal);
 	return normal
@@ -92,7 +96,7 @@ function writeSlot(
 	let tail = 0;
 	for (const window of plan.windows) {
 		const span = between(plan, rows, window).map((row) => [row[slot], row[slot + 1]] as const);
-		if (!foldPane(site, wall, span, false)) continue;
+		if (!foldPane(site, wall, span)) continue;
 		const low = plan.rows.indexOf(window.low);
 		solidBand(site, rows.slice(tail, low + 1), slot);
 		tail = low + span.length - 1;

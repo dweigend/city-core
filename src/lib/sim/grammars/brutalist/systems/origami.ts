@@ -8,6 +8,7 @@
  * stay flat parallelograms.
  */
 
+import { hashSeed, rng } from '../../../seeded-random.ts';
 import type { FacadeLod, FacadeMesh } from '../../facade/facade-types.ts';
 import type { FoldBounds } from '../core/brutalist-frame.ts';
 import type { BrutalistTier, TierDesign } from '../core/brutalist-tier.ts';
@@ -15,6 +16,7 @@ import { buildFold } from '../core/fold-body.ts';
 import { type FoldProfile, foldBays, foldDepth } from '../core/fold-fit.ts';
 import { soffitCrown } from '../core/fold-roof.ts';
 import type { FoldStation } from '../core/fold-site.ts';
+import { apertureCavity } from '../core/glazing-seat.ts';
 
 /** Shear of a full gradient as a share of the column step. */
 const SHEAR = 0.35;
@@ -25,6 +27,11 @@ const JAMBS = 0.12;
 const PANE_WEB = 0.4;
 /** Reduction steps that keep the authored crease rows. */
 const KEPT_DETAIL = 3;
+/** Largest seeded loss of depth of a bay, and seeded shift of its valley as a share of the room. */
+const SHALLOW = 0.5;
+const DRIFT = 0.75;
+/** Distance at which both facets of a valley shade each other, as a share of the bay. */
+const CREASE_SHADE = 0.12;
 /** Rows that a distant wall keeps. */
 const DISTANT_ROWS = 3;
 
@@ -37,23 +44,28 @@ interface Crease {
 /** Builds the folded walls; the sign of `gradient` mirrors the lean of the zigzag. */
 export function buildOrigami(tier: BrutalistTier, design: TierDesign, lod: FacadeLod): FacadeMesh {
 	return buildFold(tier, design, lod, (bounds, detail) =>
-		origamiProfile(bounds, design, lod, detail)
+		origamiProfile(bounds, { ...design, seed: tier.seed }, lod, detail)
 	);
 }
 
 function origamiProfile(
 	bounds: FoldBounds,
-	design: TierDesign,
+	design: TierDesign & { readonly seed: number },
 	lod: FacadeLod,
 	detail: number
 ): FoldProfile {
 	const creases = creaseRows(bounds, rowRise(bounds, design, detail), lod);
 	const rows = creases.slice(1, -1).map(({ y }) => y);
+	const depth: FoldProfile['depth'] = ({ fold }, { frame, pitch, reach = Infinity }) =>
+		fold * Math.min(foldDepth(pitch, design), frame.clearance * 0.29, reach);
 	return {
 		bays: foldBays(design),
-		stations: (pitch, index, count) => columnStations(pitch, index, count, design),
-		depth: ({ fold }, { frame, pitch, reach = Infinity }) =>
-			fold * Math.min(foldDepth(pitch, design), frame.clearance * 0.29, reach),
+		stations: (pitch, index, count, key) => {
+			const random = rng(hashSeed(design.seed, 'origami', key), `bay/${index}`);
+			return columnStations(pitch, index, count, design, [random(), random()]);
+		},
+		depth,
+		shade: (station, wall, y) => apertureCavity(wall.pitch * CREASE_SHADE, depth(station, wall, y)),
 		shear: (_, { pitch }, y) =>
 			Math.sign(design.gradient) * shift(pitch, design) * leanAt(creases, y),
 		lean: (pitch) => shift(pitch, design),
@@ -95,12 +107,16 @@ function leanAt(creases: readonly Crease[], y: number): number {
 	return from.lean + ((to.lean - from.lean) * (y - from.y)) / (to.y - from.y);
 }
 
-/** Ridge, flat valley strip and next ridge; bays at the wall ends leave room for the corner. */
+/**
+ * Ridge, flat valley strip and next ridge; bays at the wall ends leave room for the corner. Seeded
+ * shares in [0, 1) set the depth and drift of the valley, so that every bay tilts its facets anew.
+ */
 function columnStations(
 	pitch: number,
 	index: number,
 	count: number,
-	design: TierDesign
+	design: TierDesign,
+	[lift, side]: readonly [number, number]
 ): FoldStation[] {
 	const shear = shift(pitch, design);
 	const glass = Math.max(0.2, pitch * (1 - design.solid) * 0.42);
@@ -111,11 +127,15 @@ function columnStations(
 	const middle = (pitch - strip) / 2;
 	const room = Math.min(foldDepth(pitch, design) + PANE_WEB + shear, pitch - strip - 0.4);
 	const offset = Math.max(0, room - middle);
-	const valley = middle + (Number(index === 0) - Number(index === count - 1)) * offset;
+	const corner = Number(index === 0) - Number(index === count - 1);
+	const inner = index > 0 && index < count - 1;
+	const drift = inner ? (middle - ARRIS_HALF) * DRIFT * (2 * side - 1) : 0;
+	const valley = middle + corner * offset + drift;
+	const fold = 1 - SHALLOW * lift;
 	return [
 		{ u: left, fold: 0 },
-		{ u: valley, fold: 1, opening: true },
-		{ u: valley + strip, fold: 1 },
+		{ u: valley, fold, opening: true },
+		{ u: valley + strip, fold },
 		{ u: right, fold: 0, arris: true }
 	];
 }

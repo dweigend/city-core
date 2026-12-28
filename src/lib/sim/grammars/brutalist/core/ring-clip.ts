@@ -4,6 +4,10 @@ import type { Vector2 } from 'three/src/math/Vector2.js';
 import type { ChartRect } from './brutalist-frame.ts';
 import { MIN_SPAN, openingSpan } from './convex-cell.ts';
 import { castableHole } from './planar-holes.ts';
+import { dropFlatCorners } from './simplify-ring.ts';
+
+/** Deviation in meters below which a corner next to a chord edge would only cut slivers of glass. */
+const FLAT = 0.002;
 
 type Axis = 'x' | 'y';
 
@@ -33,7 +37,9 @@ export function clippedHoles(ring: readonly Vector2[], field: ChartRect): Vector
 	let parts = [ring.slice()];
 	for (const [axis, station, direction] of cuts)
 		parts = parts.flatMap((part) => splitRing(part, axis, station, direction));
-	return parts.map(castableHole).filter((hole) => hole !== undefined);
+	return parts
+		.map((part) => castableHole(dropFlatCorners(part, FLAT)))
+		.filter((hole) => hole !== undefined);
 }
 
 /** Castable parts of a ribbed aperture on one drum chord, dropping slivers below the least span. */

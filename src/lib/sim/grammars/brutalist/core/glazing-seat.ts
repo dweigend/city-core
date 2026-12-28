@@ -16,6 +16,9 @@ export const REBATE = 0.05;
 
 /** Least distance in meters between facing walls, which keeps a collapsed rim from full occlusion. */
 const MIN_DISTANCE = 0.001;
+/** Largest depth of a ground storey loggia in meters, and as a share of the wall clearance. */
+const LOGGIA_DEPTH = 1.7;
+const LOGGIA_SHARE = 0.28;
 const SILL = 0.175;
 const FRAME = 0.06;
 const SPANDREL = { role: MaterialRole.spandrel } as const;
@@ -42,6 +45,11 @@ export function expand(rect: Rect, margin: number): Rect {
 		low: rect.low - margin,
 		high: rect.high + margin
 	};
+}
+
+/** Depth in meters of the shaded loggia between the ground piers. */
+export function loggiaDepth(clearance: number): number {
+	return Math.min(LOGGIA_DEPTH, clearance * LOGGIA_SHARE);
 }
 
 /** Four canonical wall stations, starting at the bottom of the leading jamb. */

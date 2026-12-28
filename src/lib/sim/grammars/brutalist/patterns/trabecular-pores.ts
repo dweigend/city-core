@@ -1,8 +1,8 @@
-/** Grows bone-like pores along the principal stresses of a wall. */
+/** Grows a labyrinth of corridors between bone-like struts along the principal stresses of a wall. */
 
 import { Vector2 } from 'three/src/math/Vector2.js';
 import { cellCentroid, signedArea } from '../core/convex-cell.ts';
-import { simplifyRings } from '../core/simplify-ring.ts';
+import { dropFlatCorners, simplifyRings } from '../core/simplify-ring.ts';
 import { type BoneChart, type BoneField, growBone } from './bone-field.ts';
 import { fieldHoles, shareLevel } from './field-holes.ts';
 import { relaxedFoam } from './foam-sites.ts';
@@ -13,22 +13,27 @@ import { ribbedHoles } from './ribbed-cells.ts';
 
 /** Change of the opening level between mid-height and the crown at full `gradient`. */
 const GRADE = 0.5;
-/** Smallest pore in square meters, and the bay-storeys that must hold at least one pore. */
+/** Smallest opening in square meters, and the bay-storeys that must hold at least one. */
 const MIN_PORE = 0.25;
-const PORE_SHARE = 2;
-/** Shrinks the open share while merged pores are too few. */
+const PORE_SHARE = 5;
+/** Shrinks the open share while corridors merge into too few openings. */
 const SHRINK = 0.85;
 const TRIALS = 7;
 /** Largest deviation from the traced border per LOD, in meters. */
-const TOLERANCE = [0.04, 0.1, 0.28] as const;
+const TOLERANCE = [0.025, 0.08, 0.24] as const;
 
-/** Traced pores by wall size, seed and relevant parameters; all LODs of a wall share one entry. */
+/** Deviation in meters below which a corner would only cut slivers of glass. */
+const FLAT = 0.004;
+
+/** Traced openings by wall size, seed and relevant parameters; all LODs of a wall share one entry. */
 const tracedPores: RecentValues<Vector2[][]> = new Map();
 
-/** Pores as smooth rings; `coarseness` multiplies their tolerance to fit a mesh budget. */
+/** Winding openings as smooth rings; `coarseness` multiplies their tolerance to fit a mesh budget. */
 export function trabecularPores(coarseness: number): WallPattern {
 	return (chart, design) =>
-		simplifyRings(cachedPores(chart, design), TOLERANCE[chart.lod] * coarseness);
+		simplifyRings(cachedPores(chart, design), TOLERANCE[chart.lod] * coarseness).map((ring) =>
+			dropFlatCorners(ring, FLAT)
+		);
 }
 
 function cachedPores({ lod: _, ...chart }: PatternChart, design: PatternDesign): Vector2[][] {
@@ -40,7 +45,7 @@ function cachedPores({ lod: _, ...chart }: PatternChart, design: PatternDesign):
 	});
 }
 
-/** Traces the pores at the authored open share or below, or nothing when they stay too few. */
+/** Traces the corridors at the authored open share or below, or nothing when they stay too few. */
 function tracePores(
 	field: BoneField,
 	{ low, high, floor }: BoneChart,

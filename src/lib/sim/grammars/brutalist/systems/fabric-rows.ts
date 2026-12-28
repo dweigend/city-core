@@ -3,6 +3,7 @@
 import type { FacadeLod } from '../../facade/facade-types.ts';
 import type { FoldBounds } from '../core/brutalist-frame.ts';
 import type { TierDesign } from '../core/brutalist-tier.ts';
+import { type PillowShape, pillowShape } from './fabric-membrane.ts';
 
 /** Elevation range in meters. */
 export interface Course {
@@ -19,6 +20,12 @@ export interface FabricRows {
 	/** Pillows from bottom to top without gaps. */
 	readonly pillows: readonly Course[];
 	readonly windows: readonly Course[];
+}
+
+/** Depth of the ties in meters and the seed of all pillows. */
+export interface FabricCast {
+	readonly depth: number;
+	readonly seed: number;
 }
 
 /** Number of pillows and window slots around the whole tier. */
@@ -50,6 +57,8 @@ const FITS = [
 ] as const;
 /** Closest distance of a free sample to a window edge, as a share of the sample spacing. */
 const CLEAR = 0.4;
+/** Fewest samples across a pillow that show an anchor. */
+const ANCHOR_SAMPLES = 4;
 /** Lowest pillow in storeys. */
 const MIN_PILLOW = 0.4;
 /** Level courses of the base, soffit and crown. */
@@ -72,6 +81,18 @@ export function fabricRows(
 		if (vertices <= vertexCap && triangles <= triangleCap) break;
 	}
 	return plan;
+}
+
+/** Form of the pillow that spans one course of a bay. */
+export function courseShape(
+	{ pillows, samples }: FabricRows,
+	{ low }: Course,
+	seed: number,
+	wall: string,
+	bay: number
+): PillowShape {
+	const course = pillows.findIndex((pillow) => pillow.low === low);
+	return pillowShape(seed, `${wall}/${bay}/${course}`, samples >= ANCHOR_SAMPLES);
 }
 
 function planRows(bounds: FoldBounds, order: number, samples: number, storeys: number): FabricRows {

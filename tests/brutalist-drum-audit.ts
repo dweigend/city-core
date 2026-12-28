@@ -45,9 +45,12 @@ export function checkCastParts(): void {
 	const edgeRoles = ['street', 'party', 'street', 'street'] as const;
 	const slender = [0.35, 0.9].map((width) => ({ ...block, width, edgeRoles }));
 	const drums = [cylinder, { ...cylinder, radius: 0.7 }, small];
-	for (const system of ['solar', 'ziggurat', 'overhang', 'metabolist'] as const)
+	for (const system of ['solar', 'ziggurat', 'overhang', 'metabolist', 'carved', 'fabric'] as const)
 		for (const volume of [block, partyVolume, low, ...slender, ...drums])
 			checkVolume(volume, brutalist.presets[system], 'manifold');
+	// Every wedge must stay visible in the coarse shell of a carved drum.
+	const carved = [0, 1, 2, 3].map((cut) => variant('carved', { cut }, cylinder, { lod: 2 }));
+	expect(new Set(carved.map(({ stats }) => stats.triangles)).size).toBe(4);
 	const { positions } = variant('overhang', {}, low).opaque;
 	expect(Math.min(...positions.filter((_, i) => i % 3 === 1))).toBe(0);
 	// Two storeys of seven bays hold 14 windows, which only shaded walls divide into slots.

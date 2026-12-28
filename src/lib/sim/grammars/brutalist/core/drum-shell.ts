@@ -110,7 +110,7 @@ export function drumCaps(
 }
 
 /** Straight chart of the square service area inscribed in the drum. */
-function deckFrame(frame: DrumFrame, half: number): WallFrame {
+export function deckFrame(frame: DrumFrame, half: number): WallFrame {
 	const origin = frame.circle.center
 		.clone()
 		.addScaledVector(frame.along, -half)

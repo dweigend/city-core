@@ -65,7 +65,7 @@ function creased(
 	return wallPoint(wall.frame, u, height, depth, ao);
 }
 
-type Apertures = 'windows' | 'arcade' | 'distant' | undefined;
+type Apertures = 'windows' | 'loggia' | 'arcade' | 'distant' | undefined;
 
 /** Joins sampled courses, replacing opening cells with a single seated pane per bay. */
 export function foldBand(
@@ -91,11 +91,12 @@ function wallBand(
 	apertures: Apertures
 ): number {
 	let openings = 0;
-	const seated = apertures === 'windows' || apertures === 'arcade';
+	const seated = apertures !== undefined && apertures !== 'distant';
+	const place = apertures === 'loggia' || apertures === 'arcade' ? apertures : undefined;
 	for (let i = 0; i < wall.stations.length - 1; i++) {
 		const station = wall.stations[i];
 		const span = rows.map((row) => [row[i], row[i + 1]] as const);
-		if (seated && station.opening && foldPane(site, wall, span, apertures === 'arcade')) {
+		if (seated && station.opening && foldPane(site, wall, span, place)) {
 			openings++;
 			continue;
 		}

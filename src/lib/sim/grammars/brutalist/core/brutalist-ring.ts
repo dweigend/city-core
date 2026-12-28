@@ -19,7 +19,7 @@ const EPSILON = 1e-8;
 /** Longest mitre as a multiple of the course inset; sharper corners are blunted on both walls. */
 const MITRE_LIMIT = 4;
 /** Concrete left between the voids of two walls at their shared corner, in meters. */
-const CORNER_WEB = 0.12;
+export const CORNER_WEB = 0.12;
 /** Reveals keep clear of the neighboring wall within this pier of an acute corner. */
 const ACUTE = { cos: -0.17, pier: 1.8, share: 0.22, factor: 2.5 } as const;
 

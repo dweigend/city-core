@@ -1,4 +1,4 @@
-/** Grows spots with the Gray–Scott reaction–diffusion model along a stress field. */
+/** Grows a labyrinth of stripes with the Gray–Scott reaction–diffusion model along a stress field. */
 
 /** Raster of a wall whose diffusion follows one axis per cell. */
 interface DiffusionField {
@@ -20,9 +20,9 @@ interface DiffusionStencil {
 	readonly weight: Float64Array;
 }
 
-/** Feed and kill rates of slowly growing, isolated spots, both 1 per unit time. */
-const FEED = 0.034;
-const KILL = 0.0625;
+/** Feed and kill rates of winding stripes that branch and fill the wall, both 1 per unit time. */
+const FEED = 0.037;
+const KILL = 0.06;
 /** Diffusion of V divided by the one of U. */
 const RATIO = 0.5;
 /** Half of the eight neighbors; the other half mirrors them. */
@@ -40,7 +40,7 @@ const SLOTS = 2 * OFFSETS.length;
  * @param spots - Start cells of the substance V, as row-major cell numbers.
  * @returns Row-major concentration of V per cell.
  */
-export function growSpots(
+export function growStripes(
 	field: DiffusionField,
 	spots: readonly number[],
 	steps: number

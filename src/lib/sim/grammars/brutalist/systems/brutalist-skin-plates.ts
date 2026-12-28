@@ -86,9 +86,9 @@ export const SKIN_PLATES = {
 	trabecular: {
 		...MONOLITH,
 		system: 'trabecular',
-		depth: 0.8,
-		solid: 0.6,
-		gradient: 0.5,
+		depth: 1.4,
+		solid: 0.5,
+		gradient: 0.2,
 		base: 'piers',
 		crown: 1.8,
 		cut: 0,

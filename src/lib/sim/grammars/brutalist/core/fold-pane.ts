@@ -1,10 +1,16 @@
 /** Seats floor-owned glass between the rails of a recessed fold bay. */
 
-import { radialNormal, type SurfacePoint, type WallFrame } from './brutalist-frame.ts';
+import {
+	type ChartRect,
+	radialNormal,
+	type SurfacePoint,
+	type WallFrame
+} from './brutalist-frame.ts';
 import { patch, WALL } from './brutalist-patch.ts';
+import { CORNER_WEB, cornerSlope } from './brutalist-ring.ts';
 import type { BrutalistWriter } from './brutalist-writer.ts';
 import type { FoldSite, FoldWall } from './fold-site.ts';
-import { archSeat, cavity, glaze, rectangle } from './glazing-seat.ts';
+import { archSeat, cavity, glaze, loggiaDepth, rectangle } from './glazing-seat.ts';
 
 /** Narrowest pane in meters that a bay still seats; a tighter one stays solid. */
 const MIN_PANE = 0.12;
@@ -20,8 +26,16 @@ function clearSpan(span: Span): { left: number; right: number } {
 	return { left: left + jamb, right: right - jamb };
 }
 
-/** Seats one plumb pane between two station rails; a bay without room for it returns false. */
-export function foldPane(site: FoldSite, wall: FoldWall, span: Span, arcade: boolean): boolean {
+/**
+ * Seats one plumb pane between two station rails; a bay without room for it returns false. A `loggia`
+ * sets the glass as deep as the ground storey allows, an arcade also clips its shoulders.
+ */
+export function foldPane(
+	site: FoldSite,
+	wall: FoldWall,
+	span: Span,
+	place?: 'loggia' | 'arcade'
+): boolean {
 	const clear = clearSpan(span);
 	if (clear.right - clear.left < MIN_PANE) return false;
 	const { frame, glass } = wall;
@@ -36,16 +50,29 @@ export function foldPane(site: FoldSite, wall: FoldWall, span: Span, arcade: boo
 	const recess = span
 		.flat()
 		.reduce((most, station) => Math.max(most, chartDepth(frame, station)), 0);
-	const depth = recess + Math.min(0.28, frame.clearance * 0.065);
+	const seat = Math.min(0.28, frame.clearance * 0.065);
+	const depth = place ? Math.max(recess + seat, loggiaRoom(frame, rect)) : recess + seat;
 	const occlusion = cavity((rect.right - rect.left) * 0.4, depth);
-	const rim = arcade
-		? archSeat(frame, rect, depth, occlusion)
-		: rectangle(frame, rect, depth, occlusion);
+	const rim =
+		place === 'arcade'
+			? archSeat(frame, rect, depth, occlusion)
+			: rectangle(frame, rect, depth, occlusion);
 	paneReturns(site.streams.opaque, span, rim);
 	const facing = radialNormal(frame, (rect.left + rect.right) / 2);
-	if (arcade) patch(site.streams.glass, rim, [], facing, glass);
+	if (place === 'arcade') patch(site.streams.glass, rim, [], facing, glass);
 	else glaze({ frame, streams: site.streams, plan: site, lod: 1, glass }, rect, depth, occlusion);
 	return true;
+}
+
+/** Depth in meters of a loggia that stays clear of the loggias around both wall corners. */
+function loggiaRoom(
+	{ start, end, width, clearance }: WallFrame,
+	{ left, right }: ChartRect
+): number {
+	const room = (span: number, slope: number) =>
+		slope > 0 ? (span - CORNER_WEB) / slope : Infinity;
+	const before = room(left, cornerSlope(start, false));
+	return Math.min(loggiaDepth(clearance), before, room(width - right, cornerSlope(end, false)));
 }
 
 /** Depth of a station behind the wall plane or behind the circle of a drum. */

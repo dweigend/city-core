@@ -1,6 +1,6 @@
 /** Casts the walls as fabric-formed pillows between recessed storey windows. */
 
-import { hashSeed } from '../../../seeded-random.ts';
+import { hashSeed, rng } from '../../../seeded-random.ts';
 import type { FacadeLod, FacadeMesh } from '../../facade/facade-types.ts';
 import { type FoldBounds, foldBounds, type WallFrame } from '../core/brutalist-frame.ts';
 import { PLINTH, WALL } from '../core/brutalist-patch.ts';
@@ -19,16 +19,18 @@ import {
 import { foldBand, foldRing } from '../core/fold-wall.ts';
 import { glazingStyle } from '../core/glazing-seat.ts';
 import { buildPodium } from '../core/podium.ts';
-import { crossSection, hydrostaticSection, MEAN_BULGE } from './fabric-membrane.ts';
-import { type FabricRows, fabricRows } from './fabric-rows.ts';
+import { MEAN_BULGE, pillowBulge } from './fabric-membrane.ts';
+import { courseShape, type FabricCast, type FabricRows, fabricRows } from './fabric-rows.ts';
 import { writeFabricWall } from './fabric-wall.ts';
 
 /** Largest pillow depth as a share of the bay. */
 const BAY_DEPTH = 0.3;
 /** Fewest facets of a distant drum. */
 const MIN_SECTORS = 16;
+/** Largest seeded loss of width of a pillow against the widest one. */
+const NARROW = 0.45;
 
-/** Builds pillows whose bellies touch the wall plane while their ties lie at the authored depth. */
+/** Builds pillows of seeded forms that swell toward the wall plane from ties at the authored depth. */
 export function buildFabric(
 	tier: BrutalistTier,
 	design: TierDesign,
@@ -46,13 +48,15 @@ export function buildFabric(
 	const clearance = Math.min(ringClearance(frames) * 0.18, design.bay * BAY_DEPTH);
 	const depth = Math.min(design.depth, clearance) * (plan ? 1 : 1 - MEAN_BULGE);
 	const rings = plan
-		? plan.rows.map((y) => pillowRing(site, plan, y, depth))
+		? plan.rows.map((y) => pillowRing(site, plan, y, { depth, seed: tier.seed }))
 		: [bounds.base, bounds.head].map((y) => tieRing(site, y, depth));
 	const podium = drum
 		? { ground: drumPlinth(site, bounds, design, rings[0], depth), openings: 0 }
 		: buildPodium(site, bounds, design, lod, { top: rings[0], inset: depth });
 	let { openings } = podium;
-	if (plan) for (const i of walls.keys()) openings += writeFabricWall(site, i, rings, plan, depth);
+	if (plan)
+		for (const i of walls.keys())
+			openings += writeFabricWall(site, i, rings, plan, { depth, seed: tier.seed });
 	else foldBand(site, rings, WALL, 'distant');
 	const rim = soffitRing(site, rings[rings.length - 1], bounds);
 	closeCurtain(site, bounds, podium.ground, rim, design, drum);
@@ -84,18 +88,33 @@ function fabricWall(
 	if (frame.party) return { frame, pitch, glass, stations: [{ u: 0, fold: 0 }, end] };
 	const pillows = bays + (frame.circle ? 0 : 1);
 	const slot = pitch * (1.1 - solid) * 0.75;
-	const width = (frame.width - bays * slot) / pillows;
-	const stations = Array.from({ length: pillows }, (_, i) =>
-		pillowStations(i * (width + slot), width, plan.samples, i < bays)
-	).flat();
+	const widths = pillowWidths(
+		pillows,
+		frame.width - bays * slot,
+		hashSeed(seed, 'fabric-widths', frame.key)
+	);
+	let start = 0;
+	const stations = widths.flatMap((width, i) => {
+		const pillow = pillowStations(start, width, plan.samples, i < bays);
+		start += width + slot;
+		return pillow.map((station) => ({ ...station, bay: i }));
+	});
 	return { frame, pitch, glass, stations: frame.circle ? [...stations, end] : stations };
 }
 
-/** Samples one pillow; `fold` holds its bulge across, and the last station starts the slot. */
+/** Splits the length of all pillows into seeded widths. */
+function pillowWidths(count: number, total: number, seed: number): number[] {
+	const random = rng(seed, 'fabric-widths');
+	const shares = Array.from({ length: count }, () => 1 - NARROW * random());
+	const sum = shares.reduce((all, share) => all + share, 0);
+	return shares.map((share) => (share * total) / sum);
+}
+
+/** Samples one pillow; `fold` holds the share of its width, and the last station starts the slot. */
 function pillowStations(start: number, width: number, samples: number, slot: boolean) {
 	return Array.from({ length: samples + 1 }, (_, i): FoldStation => {
 		const x = i / samples;
-		return { u: start + x * width, fold: crossSection(x), opening: slot && i === samples };
+		return { u: start + x * width, fold: x, opening: slot && i === samples };
 	});
 }
 
@@ -103,11 +122,13 @@ function tieRing(site: FoldSite, y: number, depth: number, step = 0): FoldRing {
 	return foldRing(site, { y, inset: (depth + step) / site.scale });
 }
 
-function pillowRing(site: FoldSite, { pillows }: FabricRows, y: number, depth: number): FoldRing {
-	const { low, high } = pillows.find((pillow) => y <= pillow.high) ?? pillows[pillows.length - 1];
-	const bulge = depth * hydrostaticSection((y - low) / (high - low));
-	const relief = ({ fold }: FoldStation) => -fold * bulge;
-	return foldRing(site, { y, inset: depth / site.scale, relief });
+function pillowRing(site: FoldSite, plan: FabricRows, y: number, cast: FabricCast): FoldRing {
+	const { pillows } = plan;
+	const course = pillows.find((pillow) => y <= pillow.high) ?? pillows[pillows.length - 1];
+	const rise = (y - course.low) / (course.high - course.low);
+	const relief = ({ fold, bay = 0 }: FoldStation, { frame }: FoldWall) =>
+		-cast.depth * pillowBulge(courseShape(plan, course, cast.seed, frame.key, bay), fold, rise);
+	return foldRing(site, { y, inset: cast.depth / site.scale, relief });
 }
 
 /** Grounds a drum on a solid plinth below the ties. */

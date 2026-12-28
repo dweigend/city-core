@@ -1,8 +1,8 @@
-/** Solves a stress-aligned reaction on a wall, whose dense spots become the pores of a bone. */
+/** Solves a stress-aligned reaction on a wall, whose dense stripes become the corridors of a bone. */
 
 import { rng } from '../../../seeded-random.ts';
 import { MAX_SAMPLES } from './contour-rings.ts';
-import { growSpots } from './gray-scott.ts';
+import { growStripes } from './gray-scott.ts';
 import type { PatternChart } from './pattern-types.ts';
 import { stressDirection } from './stress-direction.ts';
 
@@ -20,12 +20,11 @@ export interface BoneField {
 	readonly values: Float64Array;
 }
 
-/** Raster cells between two spots; the default bay and storey give cells of about 0.4 m. */
-const SPOT_CELLS = 9;
-/** Diffusion of U that suits this spacing, its limits and the steps to settle. */
-const RATE = 0.08;
+/** Raster cells between two start spots; the default bay and storey give cells of about 0.24 m. */
+const SPOT_CELLS = 15;
+/** Diffusion of U for stripes about nine cells apart, and the least one that still forms them. */
+const RATE = 0.12;
 const MIN_RATE = 0.045;
-const MAX_RATE = 0.12;
 const STEPS = 900;
 /** Diffusion along the stress line divided by the one across it. */
 const STRETCH = 2.2;
@@ -39,7 +38,7 @@ const MIN_SPACING = 6;
 export function growBone(chart: BoneChart, bay: number): BoneField {
 	const { periodic, low, high, seed, floor } = chart;
 	const [left, right] = periodic ? [0, chart.width] : [chart.left, chart.right];
-	// One spot per bay and storey, spread evenly even where the bay is much wider than high.
+	// Stripes grow from one spot per bay and storey, spread evenly even where bays are wide.
 	const spacing = Math.sqrt(bay * floor);
 	const parts = Math.ceil(((right - left) * SPOT_CELLS) / (spacing * MAX_SAMPLES));
 	const width = (right - left) / parts;
@@ -50,15 +49,15 @@ export function growBone(chart: BoneChart, bay: number): BoneField {
 	);
 	const lattice = [spotCount(width / spacing, columns), spotCount(height / spacing, rows)] as const;
 	const spots = startSpots(columns, rows, lattice, seed);
-	const pitch = Math.sqrt((columns * rows) / (lattice[0] * lattice[1]));
-	const rate = Math.max(MIN_RATE, Math.min(MAX_RATE, RATE * (pitch / SPOT_CELLS) ** 2));
+	// Coarser cells on tall walls diffuse less, so that the stripes keep their width in meters.
+	const rate = Math.max(MIN_RATE, RATE * (spacing / (cell * SPOT_CELLS)) ** 2);
 	const radius = periodic ? width / (2 * Math.PI) : undefined;
 	const axis = (column: number, row: number) => {
 		const x = ((column + 0.5) / columns) * width;
 		return stressDirection({ width, head: height, radius }, x, ((row + 0.5) / rows) * height);
 	};
 	const field = { columns, rows, periodic, axis, stretch: STRETCH, rate };
-	return { columns, rows, parts, left, width, values: growSpots(field, spots, STEPS) };
+	return { columns, rows, parts, left, width, values: growStripes(field, spots, STEPS) };
 }
 
 /** Cells of one jittered square spot per lattice place. */

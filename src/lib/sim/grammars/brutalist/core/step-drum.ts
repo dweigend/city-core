@@ -8,7 +8,8 @@ import { ARRIS, PLINTH, WALL } from './brutalist-patch.ts';
 import { hasRecessedFoot, type TierDesign } from './brutalist-tier.ts';
 import { circleRow, circleSegment, circleStation, insetDrum } from './drum-chords.ts';
 import { type DrumFrame, drumBand, drumCaps, facetPoint } from './drum-shell.ts';
-import { ARCH_STEPS, archRing, glassDepth, MIN_OPENING } from './podium.ts';
+import { loggiaDepth } from './glazing-seat.ts';
+import { ARCH_STEPS, archRing, MIN_OPENING } from './podium.ts';
 import { stepPoint } from './step-chart.ts';
 import type { StepSite } from './step-fronts.ts';
 import type { StepMap } from './step-map.ts';
@@ -139,7 +140,7 @@ function glazedBase(
 	drumBand(site.streams.opaque, drum, ground, foot, finish);
 	const arched = base === 'arcade';
 	const field = { low: heel + 0.1, high: height * (arched ? 0.9 : 0.8) };
-	const depth = glassDepth(drum.clearance);
+	const depth = loggiaDepth(drum.clearance);
 	const { floor, datum } = site;
 	const mullion = drum.width / count / 2;
 	const grid = { depth, detail: lod, floor, datum, stride: 1, mullion };

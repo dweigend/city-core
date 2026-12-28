@@ -84,7 +84,7 @@ function buildBase(body: Body, ground: FoldRing, transfer: FoldRing, glaze: bool
 	const high = bodyRing(body, head);
 	foldBand(site, [ground, low], finish);
 	foldBand(site, [high, transfer], arcade ? ARRIS : finish);
-	return foldBand(site, [low, high], finish, arcade ? 'arcade' : 'windows');
+	return foldBand(site, [low, high], finish, arcade ? 'arcade' : 'loggia');
 }
 
 function storeys(body: Body, transfer: FoldRing): [FoldRing, number] {

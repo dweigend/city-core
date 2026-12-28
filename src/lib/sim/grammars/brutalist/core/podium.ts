@@ -12,9 +12,8 @@ import { outline, type SurfaceStyle } from './brutalist-writer.ts';
 import { facetPoint } from './drum-shell.ts';
 import type { FoldRing, FoldSite } from './fold-site.ts';
 import { foldRing } from './fold-wall.ts';
+import { loggiaDepth } from './glazing-seat.ts';
 
-/** Largest depth of the ground storey glass in meters. */
-const GLASS_DEPTH = 0.45;
 /** Narrowest ground opening in meters. */
 export const MIN_OPENING = 0.8;
 /** Segments of an arched head per LOD. */
@@ -90,7 +89,7 @@ function perforated(
 	lod: FacadeLod
 ): void {
 	const { frame, glass, pitch } = site.walls[index];
-	const depth = glassDepth(frame.clearance);
+	const depth = loggiaDepth(frame.clearance);
 	const { floor, datum } = site;
 	const grid = { depth, detail: lod, floor, datum, stride: 1, mullion: pitch / 2 };
 	const panes = holes.map((hole) => aperturePane(hole, grid));
@@ -109,7 +108,7 @@ function groundOpenings(
 ): Vector2[][] {
 	const { frame, pitch } = walls[index];
 	if (frame.party || high - low < MIN_OPENING) return [];
-	const depth = inset + glassDepth(frame.clearance);
+	const depth = inset + loggiaDepth(frame.clearance);
 	const frames = walls.map((wall) => wall.frame);
 	const [first, last] = voidSpan(frames, index, depth);
 	const pier = Math.max(0.24, pitch * 0.12);
@@ -121,11 +120,6 @@ function groundOpenings(
 	}))
 		.filter(({ left, right }) => right - left >= MIN_OPENING)
 		.map((rect) => archRing(rect, arched ? ARCH_STEPS[lod] : 0));
-}
-
-/** Depth of the ground storey glass in meters. */
-export function glassDepth(clearance: number): number {
-	return Math.min(GLASS_DEPTH, clearance * 0.1);
 }
 
 /** Rectangle with an elliptical head of `steps` segments, or a flat one without any. */

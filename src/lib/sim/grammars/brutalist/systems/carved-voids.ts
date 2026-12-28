@@ -36,7 +36,7 @@ interface Zone {
 }
 
 /** Triangle of a void in plan: counterclockwise from above, with its outward direction. */
-interface VoidPlan {
+export interface VoidPlan {
 	readonly corners: readonly [Vector3, Vector3, Vector3];
 	/** Point of the triangle that lies furthest out. */
 	readonly tip: Vector3;
@@ -120,7 +120,7 @@ function sidePlanes({ corners }: VoidPlan): Plane[] {
 }
 
 /** Floor and ceiling that close toward the back, or the roof plane; none where too little fits. */
-function levelPlanes(
+export function levelPlanes(
 	{ corners, tip, outward }: VoidPlan,
 	{ base, head, height, floor }: FoldBounds,
 	{ order, covered }: TierDesign,

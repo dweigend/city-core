@@ -16,13 +16,13 @@ interface CarvedContour {
 /**
  * Removes counterclockwise, mutually disjoint mouths that lie inside a counterclockwise contour or
  * share a part of its boundary. Their corners stay stations of the contour, so that the neighboring
- * face meets it exactly.
+ * face meets it exactly. A mouth as wide as the contour leaves one part below and one above it.
  */
 export function carveContour(
 	contour: readonly SurfacePoint[],
 	mouths: readonly (readonly SurfacePoint[])[],
 	normal: Vector3
-): CarvedContour {
+): CarvedContour[] {
 	const corners = mouths.flat();
 	const stations = contour.flatMap((from, i) => [
 		from,
@@ -40,9 +40,10 @@ export function carveContour(
 	for (const [from, to] of edges) if (next.get(from) === to) next.delete(from);
 	for (const [from, to] of inner) next.set(to, from);
 	const loops = traceLoops(next).map((loop) => loop.map((id) => points[id]));
-	const outer = loops.find((loop) => turning(loop, normal) > 0);
-	if (!outer) throw new RangeError('Brutalist void removes a whole face');
-	return { outer, holes: loops.filter((loop) => loop !== outer) };
+	const parts = loops.filter((loop) => turning(loop, normal) > 0);
+	if (parts.length === 0) throw new RangeError('Brutalist void removes a whole face');
+	const holes = loops.filter((loop) => !parts.includes(loop));
+	return parts.map((outer, i) => ({ outer, holes: i === 0 ? holes : [] }));
 }
 
 /** Stations strictly inside an edge, in its direction. */

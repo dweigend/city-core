@@ -11,6 +11,8 @@ export interface GridLine {
 
 /** Panes per storey between the transoms of a lattice. */
 const TRANSOMS = 6;
+/** Narrowest cut in meters whose two ends stay apart as Float32 stations. */
+const MIN_CUT = 0.0002;
 
 /** Shifts slab band edges off near-grazing vertices so no glass crosses a floor level. */
 export function slabRows(
@@ -158,5 +160,5 @@ function narrowGlazingCut(face: readonly Vector2[], y: number): boolean {
 		left = Math.min(left, x);
 		right = Math.max(right, x);
 	}
-	return right >= left && right - left < 0.00004;
+	return right >= left && right - left < MIN_CUT;
 }

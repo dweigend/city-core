@@ -79,7 +79,7 @@ export function curtainPlinth(
 	});
 	const foot = foldRing(site, { y: base * 0.23, inset: style === 'battered' ? 0.22 : 0 });
 	const top = foldRing(site, { y: base });
-	const apertures = style === 'arcade' ? 'arcade' : 'windows';
+	const apertures = style === 'arcade' ? 'arcade' : 'loggia';
 	const solid = style === 'battered' || lod === 2 || site.walls[0].frame.circle;
 	const finish = style === 'flush' ? WALL : PLINTH;
 	foldBand(site, [ground, foot], finish);
