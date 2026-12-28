@@ -7,14 +7,18 @@ import { wallPoint } from '../core/brutalist-frame.ts';
 import { cornerSlope, voidSpan } from '../core/brutalist-ring.ts';
 import { type BlockFace, castBlock, EMBED } from '../core/cast-block.ts';
 import { runningOffset } from '../core/step-chart.ts';
-import type { StepSite } from '../core/step-fronts.ts';
-import type { StepCell } from '../core/step-lattice.ts';
+import { MIN_WINDOW, type StepSite } from '../core/step-fronts.ts';
+import type { StepCell, StepLattice } from '../core/step-lattice.ts';
 
 /** Clear gap in meters below and above a capsule, and beside it as a share of its bay. */
 const GAP = 0.17;
 const SIDE_GAP = 0.05;
-/** Depth of the glass and width of the frame around it in meters. */
+/** Depth of the glass in meters, and its largest share of the depth in front of the shaft. */
 const REVEAL = 0.4;
+const GLASS_SHARE = 0.75;
+/** Smallest depth in front of the shaft in meters that holds a capsule. */
+const MIN_DEPTH = 0.4;
+/** Width of the frame around the glass in meters. */
 const FRAME = 0.34;
 /** Share of the shorter window side that every clipped corner takes. */
 const CLIP = 0.24;
@@ -34,15 +38,21 @@ interface BlockRect {
 	readonly high: number;
 }
 
-/** Whether a cell has room for a capsule between its neighbors, the corners and party planes. */
-export function holdsCapsule({ map }: Pick<StepSite, 'map'>, { ring, wall, bay }: StepCell) {
-	if (map.limits[ring] < 1) return false;
-	// The sides of a capsule follow the radii of a drum.
-	if (map.drum) return true;
+/**
+ * Whether a cell has room for a capsule with a window between its neighbors, the shaft, the corners
+ * and party planes. On a drum, the step limits keep its converging sides apart.
+ */
+export function holdsCapsule(lattice: StepLattice, { ring, wall, bay, row }: StepCell): boolean {
+	const { limits, unit, levels, walls, drum } = lattice;
 	const { frame, pitch } = wall;
-	const index = map.walls.indexOf(wall);
-	const frames = map.walls.map((item) => item.frame);
-	const [first, last] = voidSpan(frames, index, map.unit + EMBED);
+	if (limits[ring] < 1 || unit < MIN_DEPTH) return false;
+	const width = pitch * (1 - 2 * SIDE_GAP);
+	const height = levels[row + 1] - levels[row] - 2 * GAP;
+	if (Math.min(width, height) - 2 * FRAME < MIN_WINDOW) return false;
+	// The sides of a capsule follow the radii of a drum.
+	if (drum) return true;
+	const frames = walls.map((item) => item.frame);
+	const [first, last] = voidSpan(frames, walls.indexOf(wall), unit + EMBED);
 	const gap = pitch * SIDE_GAP;
 	return bay * pitch + gap >= first && Math.min((bay + 1) * pitch, frame.width) - gap <= last;
 }
@@ -84,19 +94,22 @@ function capsule(build: StepSite, cell: StepCell): void {
 		low: map.levels[row] + GAP,
 		high: map.levels[row + 1] - GAP
 	};
+	const room = map.rows[row][ring] * map.unit;
+	const depth = Math.min(REVEAL, room * GLASS_SHARE);
 	const front = blockFace(build, cell, rect, 0);
-	const back = blockFace(build, cell, rect, map.rows[row][ring] * map.unit + EMBED);
-	castBlock(site.streams.opaque, front, back, true);
+	castBlock(site.streams.opaque, front, blockFace(build, cell, rect, room + EMBED), {
+		front: true
+	});
 	const index = map.walls.indexOf(wall);
 	const offset = runningOffset(map, index);
-	const point: PanelPoint = ({ x, y }, depth) => {
-		const station = wallPoint(wall.frame, x, y, depth);
+	const point: PanelPoint = ({ x, y }, inward) => {
+		const station = wallPoint(wall.frame, x, y, inward);
 		return { ...station, u: station.u + offset };
 	};
 	const { floor, datum } = site;
-	const grid = { depth: REVEAL, detail: lod, floor, datum, stride: 1, mullion: Infinity };
+	const grid = { depth, detail: lod, floor, datum, stride: 1, mullion: Infinity };
 	const pane = aperturePane(porthole(rect), grid);
-	const finish = { depth: REVEAL, glass: site.walls[index].glass };
+	const finish = { depth, glass: site.walls[index].glass };
 	writeAperturePanel(site.streams, [...front], [pane], point, finish, false);
 }
 

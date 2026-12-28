@@ -61,7 +61,7 @@ export function variant(
 export function checkVolume(
 	volume: VolumeInput,
 	preset: Partial<typeof brutalist.defaults>,
-	closed = false
+	closed: boolean | 'manifold' = false
 ): void {
 	const envelope = new Envelope({ volume, ...brutalist.resolve(preset) });
 	for (const lod of [0, 1, 2] as const) {
@@ -71,7 +71,7 @@ export function checkVolume(
 		expect(vertices).toBeLessThanOrEqual(budgets[lod][0]);
 		expect(triangles).toBeLessThanOrEqual(budgets[lod][1]);
 		expect(partyOverhang(envelope, mesh)).toBeLessThanOrEqual(0);
-		if (closed) expect(openEdges(mesh)).toBe(0);
+		if (closed) expect(openEdges(mesh, closed === 'manifold')).toBe(0);
 	}
 }
 
@@ -95,10 +95,11 @@ function overhang(positions: Float32Array, [x, z]: Vec2, [endX, endZ]: Vec2): nu
 	return area / Math.hypot(endX - x, endZ - z);
 }
 
-/** Counts welded edges whose two directions do not cancel, over both streams together. */
-function openEdges({ opaque, glass }: FacadeMesh): number {
+/** Counts welded edges whose directions do not cancel, or that more than two `manifold` faces share. */
+function openEdges({ opaque, glass }: FacadeMesh, manifold: boolean): number {
 	const weld = welder(0.00002);
 	const balance = new Map<string, number>();
+	const uses = new Map<string, number>();
 	for (const { positions, indices } of [opaque, glass]) {
 		const ids = Array.from({ length: positions.length / 3 }, (_, i) =>
 			weld(positions.subarray(i * 3, i * 3 + 3))
@@ -108,9 +109,12 @@ function openEdges({ opaque, glass }: FacadeMesh): number {
 			const to = ids[indices[i % 3 === 2 ? i - 2 : i + 1]];
 			const edge = from < to ? `${from}/${to}` : `${to}/${from}`;
 			balance.set(edge, (balance.get(edge) ?? 0) + Math.sign(to - from));
+			uses.set(edge, (uses.get(edge) ?? 0) + 1);
 		}
 	}
-	return [...balance.values()].filter((count) => count !== 0).length;
+	const isOpen = ([edge, count]: [string, number]) =>
+		count !== 0 || (manifold && uses.get(edge) !== 2);
+	return [...balance].filter(isOpen).length;
 }
 
 /** Numbers points by the filled cells, so that all points within a tolerance share one id. */

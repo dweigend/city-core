@@ -5,10 +5,11 @@ import { voidSpan } from '../core/brutalist-ring.ts';
 import { type BlockFace, castBlock, EMBED } from '../core/cast-block.ts';
 import { runningOffset, stepPoint } from '../core/step-chart.ts';
 import { FIN, type StepSite } from '../core/step-fronts.ts';
-import { type StepRectangle, stepRectangles } from '../core/step-map.ts';
 
 /** Underside and top of a hood plate around its storey line in meters. */
 const PLATE = { below: 0.16, above: 0.08 } as const;
+/** Shadow joint in meters between a plate and a neighbor of another depth. */
+const JOINT = 0.03;
 /** Thickness of a fin, and its setback behind the edge of the plates in meters. */
 const FIN_WIDTH = 0.13;
 const FIN_SETBACK = 0.12;
@@ -27,84 +28,132 @@ export interface WallShade {
 	readonly share: number;
 }
 
+/** Steps of the hood edge and of the wall behind it, null without a shade. */
+type ShadeSpan = readonly [front: number, back: number] | null;
+
+/** Neighboring cells from `from` up to `to` with one common shade. */
+interface ShadeRun {
+	readonly from: number;
+	readonly to: number;
+	readonly span: NonNullable<ShadeSpan>;
+}
+
 /** Shades every wall with its own depth; `shades` follows the walls of the map. */
 export function castShades(build: StepSite, shades: readonly WallShade[]): number {
-	const { map } = build;
-	for (const [index, wall] of map.walls.entries()) {
-		const { steps } = shades[index];
-		if (wall.frame.party || steps === 0) continue;
-		const step = (bay: number, row: number) => map.rows[row][wall.first + bay];
-		stepRectangles(wall.bays, map.rows.length, step).forEach((area) => {
-			const back = step(area.bay, area.row);
-			const front = Math.max(0, back - steps);
-			if ((back - front) * map.unit < MIN_SHADE) return;
-			hoodPlates(build, index, area, [front, back]);
-			fins(build, index, area, [front, back], shades[index]);
-		});
+	const { walls, rows, unit } = build.map;
+	const steps = walls.flatMap(({ bays }, i) => Array<number>(bays).fill(shades[i].steps));
+	const spans = rows.map((row) =>
+		row.map((back, ring): ShadeSpan => {
+			const front = Math.max(0, back - steps[ring]);
+			return (back - front) * unit < MIN_SHADE ? null : [front, back];
+		})
+	);
+	for (const [index, { first, bays }] of walls.entries()) {
+		// The roof itself shades the highest storey.
+		for (const [row, ring] of spans.slice(0, -1).entries())
+			shadeRuns(ring.slice(first, first + bays)).forEach((run) => {
+				hoodPlate(build, index, row + 1, run, ring);
+			});
+		fins(build, index, spans, shades[index]);
 	}
 	return 0;
 }
 
-/** Lays one plate over every storey of an area; the roof itself shades the highest one. */
-function hoodPlates(
+function shadeRuns(spans: readonly ShadeSpan[]): ShadeRun[] {
+	const runs: ShadeRun[] = [];
+	for (const [i, span] of spans.entries()) {
+		const last = runs[runs.length - 1];
+		if (!span) continue;
+		if (last?.to === i && isEqual(last.span, span)) runs[runs.length - 1] = { ...last, to: i + 1 };
+		else runs.push({ from: i, to: i + 1, span });
+	}
+	return runs;
+}
+
+function isEqual(a: ShadeSpan, b: ShadeSpan): boolean {
+	return a?.[0] === b?.[0] && a?.[1] === b?.[1];
+}
+
+/** Lays a plate over one storey line; plates of equal depth join, others keep a joint. */
+function hoodPlate(
 	{ map, site }: StepSite,
 	index: number,
-	{ bay, bays, row, rows }: StepRectangle,
-	[front, back]: readonly [number, number]
+	line: number,
+	{ from, to, span }: ShadeRun,
+	ring: readonly ShadeSpan[]
 ): void {
-	for (let line = row + 1; line <= Math.min(row + rows, map.rows.length - 1); line++) {
-		const low = map.levels[line] - PLATE.below;
-		const high = map.levels[line] + PLATE.above;
-		const face = (step: number): BlockFace => [
-			stepPoint(map, index, bay, step, low),
-			stepPoint(map, index, bay + bays, step, low),
-			stepPoint(map, index, bay + bays, step, high),
-			stepPoint(map, index, bay, step, high)
-		];
-		castBlock(site.streams.opaque, face(front), face(back + EMBED / map.unit));
-	}
+	const { frame, first } = map.walls[index];
+	const [before, after] = [from - 1, to].map((bay) => ring[(first + bay + map.count) % map.count]);
+	const [start, end] = [before, after].map((beside) => isEqual(beside, span));
+	const at = (station: number, shift: number, step: number, y: number): SurfacePoint => {
+		const { point, u } = stepPoint(map, index, station, step, y);
+		return { point: point.addScaledVector(frame.along, shift), u: u + shift };
+	};
+	const left = before && !start ? JOINT : 0;
+	const right = after && !end ? -JOINT : 0;
+	const low = map.levels[line] - PLATE.below;
+	const high = map.levels[line] + PLATE.above;
+	const face = (step: number): BlockFace => [
+		at(from, left, step, low),
+		at(to, right, step, low),
+		at(to, right, step, high),
+		at(from, left, step, high)
+	];
+	const back = face(span[1] + EMBED / map.unit);
+	castBlock(site.streams.opaque, face(span[0]), back, { start, end });
 }
 
-/** Stands fins on the bay axes and on the webs between the slots of every window. */
+/** Stands fins on the inner bay axes and on the webs between the slots of every window. */
 function fins(
-	{ map, site, seats, lod }: StepSite,
+	build: StepSite,
 	index: number,
-	area: StepRectangle,
-	[front, back]: readonly [number, number],
+	spans: readonly (readonly ShadeSpan[])[],
 	{ lean, share }: WallShade
 ): void {
-	const { frame, pitch } = map.walls[index];
-	const near = front * map.unit + FIN_SETBACK;
-	const far = back * map.unit + EMBED;
-	const low = map.levels[area.row] - FIN_FOOT;
-	const high = map.levels[area.row + area.rows] + FIN_FOOT;
-	const offset = runningOffset(map, index);
-	const frames = map.walls.map((wall) => wall.frame);
-	const [nearSpan, farSpan] = [near, far].map((depth) => voidSpan(frames, index, depth));
+	const { map, seats, lod } = build;
+	const { first, bays, pitch } = map.walls[index];
 	const slots = lod === 2 ? 1 : (seats[index].slots ?? 1);
-	for (const station of finStations(area, pitch, share, slots)) {
-		if (station < farSpan[0] || station > farSpan[1]) continue;
-		const tip = Math.max(nearSpan[0], Math.min(nearSpan[1], station + lean * (far - near)));
-		const face = (u: number, depth: number): BlockFace => {
-			const at = (side: number, y: number): SurfacePoint => {
-				const point = wallPoint(frame, u + (side * FIN_WIDTH) / 2, y, depth);
-				return { ...point, u: point.u + offset };
-			};
-			return [at(-1, low), at(1, low), at(1, high), at(-1, high)];
-		};
-		castBlock(site.streams.opaque, face(tip, near), face(station, far));
+	const spacing = (pitch * share + FIN) / slots;
+	const column = (station: number, shade: (row: readonly ShadeSpan[]) => ShadeSpan) => {
+		for (const run of shadeRuns(spans.map(shade))) fin(build, index, station, run, lean);
+	};
+	for (let bay = 0; bay < bays; bay++) {
+		const ring = first + bay;
+		const window = (bay + (1 - share) / 2) * pitch;
+		if (bay > 0) column(bay * pitch, (row) => outermost(row[ring - 1], row[ring]));
+		for (let i = 1; i < slots; i++) column(window + i * spacing - FIN / 2, (row) => row[ring]);
 	}
 }
 
-function finStations({ bay, bays }: StepRectangle, pitch: number, share: number, slots: number) {
-	const spacing = (pitch * share + FIN) / slots;
-	return Array.from({ length: bays + 1 }, (_, i) => {
-		const axis = (bay + i) * pitch;
-		const window = axis + (pitch * (1 - share)) / 2;
-		const webs = Array.from(
-			{ length: i < bays ? slots - 1 : 0 },
-			(_, j) => window + (j + 1) * spacing - FIN / 2
-		);
-		return [axis, ...webs];
-	}).flat();
+/** Shade of the wall that stands further out, which owns the fin between two bays. */
+function outermost(left: ShadeSpan, right: ShadeSpan): ShadeSpan {
+	if (!left || !right) return left ?? right;
+	return left[1] <= right[1] ? left : right;
+}
+
+/** Stands one fin over all storeys of a run unless it would meet the shades around a corner. */
+function fin(
+	{ map, site }: StepSite,
+	index: number,
+	station: number,
+	{ from, to, span: [front, back] }: ShadeRun,
+	lean: number
+): void {
+	const near = front * map.unit + FIN_SETBACK;
+	const far = back * map.unit + EMBED;
+	const frames = map.walls.map((wall) => wall.frame);
+	const [nearSpan, farSpan] = [near, far].map((depth) => voidSpan(frames, index, depth));
+	if (station < farSpan[0] || station > farSpan[1]) return;
+	const tip = Math.max(nearSpan[0], Math.min(nearSpan[1], station + lean * (far - near)));
+	const low = map.levels[from] - FIN_FOOT;
+	const high = map.levels[to] + FIN_FOOT;
+	const offset = runningOffset(map, index);
+	const face = (u: number, depth: number): BlockFace => {
+		const at = (side: number, y: number): SurfacePoint => {
+			const point = wallPoint(frames[index], u + (side * FIN_WIDTH) / 2, y, depth);
+			return { ...point, u: point.u + offset };
+		};
+		return [at(-1, low), at(1, low), at(1, high), at(-1, high)];
+	};
+	castBlock(site.streams.opaque, face(tip, near), face(station, far));
 }

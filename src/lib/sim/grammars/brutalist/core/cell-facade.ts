@@ -62,12 +62,18 @@ export function buildCellFacade(
 	};
 	const mesh = build(fitted);
 	if (lod !== 1 || fitsMesh(mesh, design.limits)) return mesh;
-	// The estimate cannot rule out every overrun, and LOD 2 would drop the slab bands.
+	return thinnedMesh((cap) => build(fitted.thinned(cap)), design) ?? mesh;
+}
+
+/** Drops holes until a mesh fits that the estimate let through; LOD 2 would drop the slab bands. */
+function thinnedMesh(
+	build: (cap: number) => FacadeMesh,
+	{ limits }: TierDesign
+): FacadeMesh | undefined {
 	for (const cap of MEASURED_CAPS) {
-		const thinned = build(fitted.thinned(cap));
-		if (fitsMesh(thinned, design.limits)) return thinned;
+		const mesh = build(cap);
+		if (fitsMesh(mesh, limits)) return mesh;
 	}
-	return mesh;
 }
 
 /** Writes the ground, the perforated walls and the crown around the planned panes. */

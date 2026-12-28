@@ -1,6 +1,6 @@
 /** Carves the apertures of each architectural system into the cells of a tapered tier. */
 
-import type { Vector3 } from 'three/src/math/Vector3.js';
+import { Vector3 } from 'three/src/math/Vector3.js';
 import { hashSeed } from '../../../seeded-random.ts';
 import type { SurfacePoint } from './brutalist-frame.ts';
 import { WALL } from './brutalist-patch.ts';
@@ -106,8 +106,9 @@ function carve(
 		opaque.ruled([from, rim[j], pane[j], pane[i]], WALL);
 	}
 	const fan = pane.slice(2).map((_, i) => [0, i + 1, i + 2]);
-	if (system === 'cobogo' && cut === 0) opaque.face(pane, fan, normal, WALL);
-	else glass.face(pane, fan, normal, site.glass);
+	const facing = ringNormal(pane);
+	if (system === 'cobogo' && cut === 0) opaque.face(pane, fan, facing, WALL);
+	else glass.face(pane, fan, facing, site.glass);
 }
 
 /** Pane scale of a splayed reveal, whose corners move by at most `splay` times its depth. */
@@ -155,6 +156,16 @@ function seat(
 		const forward = (depth * BROW * brow * (top - station.point.y)) / span;
 		return { point: point.addScaledVector(normal, forward - height - back), u, ao };
 	});
+}
+
+/** Mean normal of a counterclockwise ring, which a brow tilts away from its cell. */
+function ringNormal(ring: readonly SurfacePoint[]): Vector3 {
+	const origin = ring[0].point;
+	const arms = ring.slice(1).map(({ point }) => point.clone().sub(origin));
+	return arms
+		.slice(1)
+		.reduce((sum, arm, i) => sum.add(arms[i].clone().cross(arm)), new Vector3())
+		.normalize();
 }
 
 function cellNormal(corners: readonly SurfacePoint[]): Vector3 {

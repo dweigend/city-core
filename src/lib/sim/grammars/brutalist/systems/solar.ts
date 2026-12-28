@@ -5,7 +5,7 @@ import type { FacadeLod, FacadeMesh } from '../../facade/facade-types.ts';
 import type { WallFrame } from '../core/brutalist-frame.ts';
 import type { BrutalistTier, TierDesign } from '../core/brutalist-tier.ts';
 import type { DrumFrame } from '../core/drum-shell.ts';
-import { type StepWall, stepLattice } from '../core/step-lattice.ts';
+import { type StepCell, type StepWall, stepLattice } from '../core/step-lattice.ts';
 import { type StepMap, solveSteps } from '../core/step-map.ts';
 import { buildStepShell } from '../core/step-shell.ts';
 import { castShades, type WallShade } from './solar-shades.ts';
@@ -66,27 +66,23 @@ export function buildSolar(
 	lod: FacadeLod,
 	drum?: DrumFrame
 ): FacadeMesh {
-	const { depth, gradient, latitude, azimuth } = design;
-	const site = solarSite(latitude, azimuth);
-	const unit = depth * TERRACE;
-	const lattice = stepLattice(tier, design, { unit }, drum);
-	const { levels, walls } = lattice;
+	const site = solarSite(design.latitude, design.azimuth);
+	// Slender bodies cast shallower shades, so that every sunlit wall keeps at least one step.
+	const step = { unit: design.depth * TERRACE, share: SHADE_SHARE };
+	const lattice = stepLattice(tier, design, step, drum);
+	const { levels, walls, unit } = lattice;
 	const share = 1.3 - design.solid;
 	const suns = walls.map((wall) => wallSun(wall.frame, site));
 	const shades = suns.map(({ hood, lean }, i): WallShade => {
-		const wished = Math.min(depth, hood * CLEAR * tier.floorHeight) / unit;
-		const room = Math.floor((walls[i].frame.clearance * SHADE_SHARE) / unit);
-		return { steps: Math.min(room, Math.ceil(Math.max(0, wished - SPARE))), lean, share };
+		const wished = Math.min(design.depth, hood * CLEAR * tier.floorHeight);
+		return { steps: hoodSteps(wished, walls[i].frame.clearance, unit), lean, share };
 	});
-	const map = solveSteps(
-		lattice,
-		({ wall, row }) => {
-			const index = walls.indexOf(wall);
-			const run = Math.max(0, suns[index].terrace * gradient);
-			return shades[index].steps + (run * (levels[row] - levels[0])) / unit;
-		},
-		design.covered
-	);
+	const law = ({ wall, row }: StepCell) => {
+		const index = walls.indexOf(wall);
+		const run = Math.max(0, suns[index].terrace * design.gradient);
+		return shades[index].steps + (run * (levels[row] - levels[0])) / unit;
+	};
+	const map = solveSteps(lattice, law, design.covered);
 	const isShaded = (wall: StepWall) => shades[walls.indexOf(wall)].steps > 0;
 	return buildStepShell(tier, design, lod, {
 		map: { ...map, crown: roofStep(map, shades) },
@@ -98,6 +94,12 @@ export function buildSolar(
 		opening: ({ wall }) => (isShaded(wall) ? share : share * UNSHADED),
 		dress: (build) => castShades(build, shades)
 	});
+}
+
+/** Rounds a hood of `wished` meters up to whole steps within its share of the free depth. */
+function hoodSteps(wished: number, clearance: number, unit: number): number {
+	const room = Math.floor((clearance * SHADE_SHARE) / unit + 1e-9);
+	return Math.min(room, Math.ceil(Math.max(0, wished / unit - SPARE)));
 }
 
 /** Step of a flat roof that shades the highest storey like a hood of its own. */

@@ -14,10 +14,11 @@ import { partyEdge, runningOffset, type StepRow, stepPoint } from './step-chart.
 import { isBeat, type StepCell } from './step-lattice.ts';
 import { type StepMap, type StepRectangle, stepRectangles } from './step-map.ts';
 
-/** Sill and lintel of a window as shares of its storey, and its narrowest clear width in meters. */
+/** Sill and lintel of a window as shares of its storey. */
 const SILL = 0.24;
 const LINTEL = 0.12;
-const MIN_WINDOW = 0.5;
+/** Narrowest clear width of a window in meters. */
+export const MIN_WINDOW = 0.5;
 /** Width of the concrete fin between two slots of one window in meters. */
 export const FIN = 0.2;
 

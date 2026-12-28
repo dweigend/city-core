@@ -63,12 +63,10 @@ export function brutalistGlassColor({ glow, glass }: GlazingUniforms, pixel: Vec
 	const horizon = view.y.mul(-3.2).add(0.48).clamp().toVar();
 	const reflected = mix(vec3(0.063, 0.073, 0.08), vec3(0.26, 0.3, 0.35), horizon);
 	const pane = reflected.toVar();
-	// The wall runs along `up × normal`; a view ray enters the room against `view`.
-	const across = view.z.mul(normal.x).sub(view.x.mul(normal.z));
 	If(glass.lessThan(0.5), () => {
 		pane.assign(mix(interior(glow, view.y, facing), pane, fresnel));
 	}).Else(() => {
-		pane.assign(mixedPane(pane, { glow, pixel, across, rayY: view.y, facing, fresnel, horizon }));
+		pane.assign(mixedPane(pane, { glow, pixel, ray: roomRay(normal, view), fresnel, horizon }));
 	});
 	return pane;
 }
@@ -99,17 +97,27 @@ function interior(glow: Scalar, rayY: Scalar, facing: Scalar): Vec3 {
 interface PaneOptics {
 	readonly glow: Scalar;
 	readonly pixel: Vec2;
-	/** Entering ray along the wall, view ray upward and its cosine against the pane. */
-	readonly across: Scalar;
-	readonly rayY: Scalar;
-	readonly facing: Scalar;
+	/** Entering ray along the wall, up the pane and inward. */
+	readonly ray: Vec3;
 	readonly fresnel: Scalar;
 	readonly horizon: Scalar;
 }
 
+/**
+ * Turns a view ray around and into the orthonormal frame of a pane: `right = up × normal`, or world
+ * X on a level pane, `normal × right` up the pane, and inward.
+ */
+function roomRay(normal: Vec3, view: Vec3): Vec3 {
+	const level = normal.xz.dot(normal.xz).lessThan(1e-6);
+	const right = level.select(vec3(1, 0, 0), vec3(normal.z, 0, normal.x.negate())).normalize();
+	// The triple product spares a register for the second tangent.
+	const up = right.dot(normal.cross(view));
+	return vec3(right.dot(view).negate(), up, normal.dot(view).max(0));
+}
+
 /** One hash per bay and storey picks a sky pane or a room; bars cover every cell boundary. */
 function mixedPane(reflected: Vec3, optics: PaneOptics): Vec3 {
-	const { glow, pixel, across, rayY, facing, fresnel, horizon } = optics;
+	const { glow, pixel, ray, fresnel, horizon } = optics;
 	// Integers settle in the vertex stage, so interpolation cannot flip a cell between pixels.
 	const pitch = meta.z.max(0.1);
 	const lights = pitch.div(LIGHT_WIDTH).round().max(1);
@@ -120,7 +128,6 @@ function mixedPane(reflected: Vec3, optics: PaneOptics): Vec3 {
 	const blur = smoothstep(0.3, 0.8, pixel.y.max(pixel.x.mul(0.25)));
 	const daylight = mix(roll.lessThan(DAYLIGHT).toFloat(), DAYLIGHT, blur).toVar();
 	const lit = mix(glow.greaterThan(roll.mul(37).fract()).toFloat(), glow, blur);
-	const ray = vec3(across, rayY.negate(), facing);
 	const shade = mix(roomShade(vec2(bay.fract(), uv().y.fract()), ray, pitch), FACE.mean, blur);
 	// Every lit room burns at its own warmth between a dim and a full lamp.
 	const lamp = LAMP.mul(lit.mul(roll.mul(91).fract().add(0.5)).mul(ROOM_LAMP));

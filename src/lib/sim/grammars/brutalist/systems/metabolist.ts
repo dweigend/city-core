@@ -86,14 +86,11 @@ export function buildMetabolist(
 		return states[lattice.walls.indexOf(wall)][group * wall.bays + bay];
 	};
 	if (lod < 2) {
-		const isCapsule = (cell: StepCell) => state(cell) === POD && holdsCapsule({ map: shaft }, cell);
-		const shaft = solveSteps(
-			lattice,
-			(cell) => STEPS[state(cell) === POD ? FLUSH : state(cell)],
-			covered
-		);
+		const isCapsule = (cell: StepCell) => state(cell) === POD && holdsCapsule(lattice, cell);
+		// A bay without room for a capsule projects as a part of the shaft.
+		const law = (cell: StepCell) => STEPS[isCapsule(cell) ? FLUSH : state(cell)];
 		const mesh = buildStepShell(tier, design, lod, {
-			map: shaft,
+			map: solveSteps(lattice, law, covered),
 			opening: (cell) => (isCapsule(cell) ? 0 : OPENINGS[state(cell)]),
 			dress: (build) => hangCapsules(build, isCapsule),
 			whole: true

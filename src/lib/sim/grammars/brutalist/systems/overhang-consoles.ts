@@ -4,8 +4,10 @@ import { wallPoint } from '../core/brutalist-frame.ts';
 import { type BlockFace, castBlock, EMBED } from '../core/cast-block.ts';
 import type { FoldSite, FoldWall, TrayCourse } from '../core/fold-site.ts';
 
-/** Height of a console below its slab and its largest width in meters. */
+/** Height of a console below its slab, and the least one between slab and sill, in meters. */
 const RISE = 1.15;
+const MIN_RISE = 0.5;
+/** Largest width of a console in meters. */
 const WIDTH = 0.42;
 /** Distance in meters of its tip behind the slab edge, and of its foot before the wall. */
 const TIP = 0.22;
@@ -25,20 +27,28 @@ export function castConsoles(site: FoldSite, rows: readonly TrayCourse[]): void 
 		if (wall.frame.party) continue;
 		const consoles = piers(wall);
 		rows.forEach((course, j) => {
-			if (course.ribbon && rows[j + 1]?.edge) consoles.forEach(carry(site, i, course, rows[j + 1]));
+			const edge = rows[j + 1];
+			if (!course.ribbon || !edge?.edge) return;
+			const rise = Math.min(RISE, edge.y - rows[j - 1].y);
+			if (rise >= MIN_RISE) consoles.forEach(carry(site, i, course, { ...edge, rise }));
 		});
 	}
 }
 
-function carry({ walls, streams }: FoldSite, index: number, head: TrayCourse, edge: TrayCourse) {
+/** Slab edge with the height of the consoles below it in meters. */
+interface CarriedEdge extends TrayCourse {
+	readonly rise: number;
+}
+
+function carry({ walls, streams }: FoldSite, index: number, head: TrayCourse, edge: CarriedEdge) {
 	const { frame } = walls[index];
 	const { recess = 0, terrace = 0 } = head;
 	return ({ u, width }: Pier): void => {
 		if (recess < MIN_REACH) return;
 		const wall = head.inset + recess + (index === 0 && u > frame.width / 2 ? terrace : 0);
 		const face = (low: number, high: number): BlockFace => [
-			wallPoint(frame, u - width / 2, edge.y - RISE, low),
-			wallPoint(frame, u + width / 2, edge.y - RISE, low),
+			wallPoint(frame, u - width / 2, edge.y - edge.rise, low),
+			wallPoint(frame, u + width / 2, edge.y - edge.rise, low),
 			wallPoint(frame, u + width / 2, edge.y, high),
 			wallPoint(frame, u - width / 2, edge.y, high)
 		];

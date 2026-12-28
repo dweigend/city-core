@@ -36,13 +36,8 @@ export function trayCourses(
 	// Balconies give way before two storeys would have to share one tray.
 	const balcony = lod < 2 && fitted(true) >= count;
 	const groups = fitted(balcony);
-	const step = lod === 2 ? Math.ceil(count / 5) : 1;
-	const end =
-		groups < Math.ceil(count / step)
-			? (group: number) => Math.round((group * count) / groups)
-			: (group: number) => Math.min(count, group * step);
 	for (let i = 0, group = 1; i < count; group++) {
-		const next = end(group);
+		const next = groupEnd(group, groups, count, lod === 2 ? Math.ceil(count / 5) : 1);
 		const low = base + (span * i) / count;
 		const high = base + (span * next) / count;
 		const terrace = design.cut && i > 0 ? recess * 0.8 : 0;
@@ -52,6 +47,12 @@ export function trayCourses(
 		i = next;
 	}
 	return rows;
+}
+
+/** Last storey of a group: `step` storeys each, or an even share where fewer groups fit. */
+function groupEnd(group: number, groups: number, count: number, step: number): number {
+	if (groups < Math.ceil(count / step)) return Math.round((group * count) / groups);
+	return Math.min(count, group * step);
 }
 
 /** What one tray costs: its edges and bays, and whether it overhangs or carries a balcony. */
@@ -126,6 +127,7 @@ function tray(
 			{ y: floor, ...wall, crest: foot }
 		);
 	} else if (lod === 0) rows.unshift({ y: foot - Math.min(rise * 0.045, 0.075), inset });
-	if (lod === 0) rows.unshift({ y: low + Math.min(rise * 0.04, 0.075), inset, recess: 0.08 });
+	const groove = { y: low + Math.min(rise * 0.04, 0.075), inset, recess: Math.min(0.08, recess) };
+	if (lod === 0) rows.unshift(groove);
 	return [...rows, { y: head, ...wall, ribbon: true }, { y: high, inset, edge: balcony }];
 }

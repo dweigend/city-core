@@ -20,7 +20,12 @@ import {
 	tier,
 	variant
 } from './brutalist-audit.ts';
-import { checkStepDrum, solarDeviation } from './brutalist-drum-audit.ts';
+import {
+	checkCastParts,
+	checkStepDrum,
+	paneAlignment,
+	solarDeviation
+} from './brutalist-drum-audit.ts';
 
 const { brutalist } = grammars;
 const curated = 'chladni moire voronoi karst crystal cairo girih truchet weave braid meander';
@@ -46,6 +51,11 @@ test('extended volumes stay closed, within budget and behind party planes', () =
 		for (const system of ['ziggurat', 'metabolist', 'solar'] as const)
 			checkStepDrum(volume, system);
 }, 40_000);
+
+test(
+	'cast parts stay manifold and inside slender lots, small drums and low blocks',
+	checkCastParts
+);
 
 test('a saved isostatic facade restores byte-identical inputs and mesh buffers', () => {
 	const scene = new CityScene({ seed: 387 });
@@ -165,9 +175,10 @@ test('hoods and splayed reveals change every LOD of the cell systems and keep sh
 			[-1, 0, 1].map((splay) => variant(system, { pattern, splay }, undefined, { lod }))
 		);
 		expect(new Set(meshes.map((mesh) => meshHash(mesh).join())).size).toBe(9);
-		// Only the plain panes of LOD 2 may cross a slab.
-		expect(meshes.slice(0, 6).map((mesh) => slabCrossings(mesh))).toEqual(Array(6).fill(0));
+		// Only the panes of LOD 2 without hoods may cross a slab.
+		expect(meshes.slice(0, 7).map((mesh) => slabCrossings(mesh))).toEqual(Array(7).fill(0));
 	}
+	expect(paneAlignment(variant('cobogo', { splay: -1 }, extended[7]))).toBeGreaterThan(0.9999);
 	expect(splayShift({ pattern: 'meander', depth: 0.9, splay: 0.01 })).toBeLessThan(0.00901);
 	expect(splayShift({ bay: 9.6, depth: 0.4, splay: 1 }, extended[8])).toBeLessThan(0.40001);
 }, 20_000);

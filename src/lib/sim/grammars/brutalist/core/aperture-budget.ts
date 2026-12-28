@@ -20,6 +20,8 @@ const FITS = [
 	[Infinity, 450, 300, 150].map((cap) => [1, 1, cap] as const),
 	[64, 52, 42, 32, 22, 12, 6, 0].map((cap) => [2, 1, cap] as const)
 ] as const;
+/** Distant fits of hooded panes, which stand far enough out to show the storeys in their glass. */
+const HOODED_FITS = FITS[2].map(([, stride, cap]) => [1, stride, cap] as const);
 /** Hole caps at LOD 1 for walls that overfill every fit above; LOD 2 would drop their slab bands. */
 const SPARE_CAPS = [96, 72, 48, 24, 12] as const;
 /** The same caps down to a blank wall, for meshes that are built and measured. */
@@ -107,9 +109,9 @@ export function fitApertures<Field extends ApertureField>(
 	const thinned = (cap: number): FittedApertures<Field> => planned([1, 1, cap]);
 	let fitted: FittedApertures<Field> = { plans: [], vertices: 0, complete: false, thinned };
 	let crowded = false;
-	for (const fit of FITS[lod]) {
+	for (const fit of glazingFits(fields, lod)) {
 		const [detail, , cap] = fit;
-		const full = detail === lod && count <= cap;
+		const full = detail <= lod && count <= cap;
 		if (strict && !full) continue;
 		const { fits, overfull, ...plan } = planned(fit);
 		fitted = { ...plan, complete: fits && full };
@@ -123,6 +125,11 @@ export function fitApertures<Field extends ApertureField>(
 		if (fits) return plan;
 	}
 	return fitted;
+}
+
+function glazingFits(fields: readonly ApertureField[], lod: FacadeLod): readonly GlazingFit[] {
+	const hooded = lod === 2 && fields.some(({ hood }) => hood > 0);
+	return hooded ? HOODED_FITS : FITS[lod];
 }
 
 function plannedFields<Field extends ApertureField>(

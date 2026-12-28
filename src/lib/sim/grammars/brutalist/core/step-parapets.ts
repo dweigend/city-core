@@ -1,7 +1,6 @@
 /** Raises solid parapets along the free edges of the terraces of a stepped shell. */
 
-import type { SurfacePoint } from './brutalist-frame.ts';
-import { type BlockFace, castBlock } from './cast-block.ts';
+import { castOutline } from './cast-block.ts';
 import { stepPoint } from './step-chart.ts';
 import type { StepSite } from './step-fronts.ts';
 
@@ -24,8 +23,16 @@ interface Terrace {
 	readonly high: number;
 }
 
-/** Point of a wall at a station moved by `shift` meters along it, at a step and an elevation. */
-type EdgePoint = (station: number, shift: number, step: number, y: number) => SurfacePoint;
+/** What lies beside one end of a terrace. */
+interface ParapetEnd {
+	/** Step up to which the side is open to a deeper neighbor; the low step of the terrace if closed. */
+	readonly drop: number;
+	/** Whether the parapet of the neighbor continues in the same plane. */
+	readonly shared: boolean;
+}
+
+/** Corner of a parapet in plan: `shift` meters beside a station, at a step. */
+type PlanCorner = readonly [station: number, shift: number, step: number];
 
 /** Lines every terrace of the shell; the crown carries a parapet of its own. */
 export function terraceParapets(build: StepSite): number {
@@ -60,58 +67,50 @@ function parapet(build: StepSite, index: number, line: number, terrace: Terrace)
 	const { levels, unit, walls } = map;
 	const { along } = walls[index].frame;
 	const { from, to, low } = terrace;
-	const rise = levels[line + 1] - levels[line];
-	const heights = [levels[line] - FOOT, levels[line] + Math.min(HEIGHT, rise * STOREY_SHARE)];
-	const at: EdgePoint = (station, shift, step, y) => {
-		const { point, u } = stepPoint(map, index, station, step, y);
-		return { point: point.addScaledVector(along, shift), u: u + shift };
-	};
-	const ends = [
-		dropBeside(build, index, line, terrace, -1),
-		dropBeside(build, index, line, terrace, 1)
-	];
-	const [start, end] = ends.map((drop, i) => (drop > low ? JOINT * (i ? -1 : 1) : 0));
+	const [left, right] = [from - 1, to].map((bay) => parapetEnd(build, index, line, terrace, bay));
 	const outer = low + JOINT / unit;
 	const inner = outer + WIDTH / unit;
-	const face = (step: number) => rectangle(at, [from, start], [to, end], step, heights);
-	castBlock(site.streams.opaque, face(outer), face(inner));
-	for (const [i, drop] of ends.entries()) {
-		if (drop <= inner) continue;
-		// A return runs along the open side of the terrace from the front parapet to the wall.
-		const [left, right] = i ? [end - WIDTH, end] : [start, start + WIDTH];
-		const station = i ? to : from;
-		const side = (step: number) => rectangle(at, [station, left], [station, right], step, heights);
-		castBlock(site.streams.opaque, side(inner), side(drop));
-	}
-}
-
-function rectangle(
-	at: EdgePoint,
-	left: readonly [station: number, shift: number],
-	right: readonly [station: number, shift: number],
-	step: number,
-	[low, high]: readonly number[]
-): BlockFace {
-	return [
-		at(...left, step, low),
-		at(...right, step, low),
-		at(...right, step, high),
-		at(...left, step, high)
+	// A return runs along an open side of the terrace from the front parapet to the wall.
+	const side = ({ drop }: ParapetEnd, station: number, shift: number, web: number): PlanCorner[] =>
+		drop > inner
+			? [
+					[station, shift, drop],
+					[station, shift + web, drop],
+					[station, shift + web, inner]
+				]
+			: [[station, shift, inner]];
+	const [start, end] = [left, right].map(({ drop }, i) => (drop > low ? JOINT * (i ? -1 : 1) : 0));
+	const plan: PlanCorner[] = [
+		[from, start, outer],
+		[to, end, outer],
+		...side(right, to, end, -WIDTH),
+		...side(left, from, start, WIDTH).reverse()
 	];
+	const height = Math.min(HEIGHT, (levels[line + 1] - levels[line]) * STOREY_SHARE);
+	const [foot, crest] = [levels[line] - FOOT, levels[line] + height].map((y) =>
+		plan.map(([station, shift, step]) => {
+			const { point, u } = stepPoint(map, index, station, step, y);
+			return { point: point.addScaledVector(along, shift), u: u + shift };
+		})
+	);
+	// The second corner starts the right end of the front, and the last one its left end.
+	const shared = (i: number) => (i === 1 && right.shared) || (i === plan.length - 1 && left.shared);
+	castOutline(site.streams.opaque, foot, crest, shared);
 }
 
-/** Step up to which a side of a terrace is open to a deeper neighbor; its own low step if closed. */
-function dropBeside(
+/** Reads the bay beside a terrace, which may lie on the next wall or across the seam of a drum. */
+function parapetEnd(
 	{ map, courses }: StepSite,
 	index: number,
 	line: number,
-	{ from, to, low, high }: Terrace,
-	side: -1 | 1
-): number {
+	{ low, high }: Terrace,
+	bay: number
+): ParapetEnd {
 	const { first, bays } = map.walls[index];
-	const bay = side < 0 ? from - 1 : to;
-	// Both walls of a corner step alike, so that their parapets meet in the mitre.
-	if (!map.drum && (bay < 0 || bay >= bays)) return low;
 	const ring = (first + bay + map.count) % map.count;
-	return Math.max(low, Math.min(high, courses[line][ring], courses[line + 1][ring]));
+	const [foot, head] = [courses[line][ring], courses[line + 1][ring]];
+	const shared = foot === low && (head - foot) * map.unit >= MIN_TERRACE;
+	// Both walls of a corner step alike, so that their parapets meet in the mitre.
+	if (!map.drum && (bay < 0 || bay >= bays)) return { drop: low, shared };
+	return { drop: Math.max(low, Math.min(high, foot, head)), shared };
 }

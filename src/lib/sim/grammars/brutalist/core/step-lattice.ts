@@ -52,17 +52,23 @@ const MIN_ROW = 0.55;
 /** Smallest number of chords around a drum. */
 const MIN_CHORDS = 6;
 
+/** Depth of one step in meters, at most a `share` of the free depth, or a number of steps that fit. */
+type StepDepth = { readonly unit: number; readonly share?: number } | { readonly steps: number };
+
 /** Divides every wall into bays and the body into whole storeys, and bounds the steps of each bay. */
 export function stepLattice(
 	tier: BrutalistTier,
 	design: TierDesign,
-	depth: { readonly unit: number } | { readonly steps: number },
+	depth: StepDepth,
 	drum?: DrumFrame
 ): StepLattice {
 	const chords = drum && Math.max(MIN_CHORDS, Math.round(drum.width / design.bay));
 	const frames = chords ? drumChords(drum, chords) : wallFrames(tier);
 	const { base, head, floor, datum } = foldBounds(tier, design);
-	const unit = 'unit' in depth ? depth.unit : stepUnit(frames, design.depth, depth.steps);
+	const unit =
+		'unit' in depth
+			? stepUnit(frames, depth.unit, depth.share ?? Infinity, 1)
+			: stepUnit(frames, design.depth, DEPTH_SHARE, depth.steps);
 	const levels = [base];
 	for (let i = Math.floor((base - datum) / floor) + 1; datum + i * floor < head; i++) {
 		const y = datum + i * floor;
@@ -117,11 +123,16 @@ export function joinCorners(
 	}
 }
 
-/** Depth of one step in meters, reduced where the free depth would not hold `count` authored ones. */
-function stepUnit(frames: readonly WallFrame[], depth: number, count: number): number {
+/** Depth of one step in meters, reduced where a share of the free depth would not hold `count` ones. */
+function stepUnit(
+	frames: readonly WallFrame[],
+	depth: number,
+	share: number,
+	count: number
+): number {
 	const rooms = frames
 		.filter(({ party }) => !party)
-		.map(({ clearance, reach }) => Math.min(clearance, reach) * DEPTH_SHARE);
+		.map(({ clearance, reach }) => Math.min(clearance, reach) * share);
 	return Math.min(depth, ...rooms.map((room) => room / count));
 }
 

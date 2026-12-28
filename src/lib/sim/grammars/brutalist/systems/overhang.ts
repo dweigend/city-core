@@ -110,8 +110,10 @@ function trayRing({ walls }: FoldSite, course: TrayCourse): FoldRing {
 		const right = frame.party || after ? 0 : offset;
 		const first = mitre(frame.start, left, left);
 		const last = mitre(frame.end, right, right);
-		const start = wallPoint(frame, first.back, y, first.depth);
-		const end = wallPoint(frame, frame.width - last.back, y, last.depth);
+		// A balcony runs out toward a party wall, whose own plane never dips behind the parapet.
+		const pinned = (beside: boolean) => (frame.party || beside ? Math.max(y, crest) : y);
+		const start = wallPoint(frame, first.back, pinned(before), first.depth);
+		const end = wallPoint(frame, frame.width - last.back, pinned(after), last.depth);
 		if (frame.party) return [start, end];
 		const middle = stations.slice(1, -1).map(({ u, fold }) => {
 			const cut = i === 0 && u > frame.width / 2 ? terrace : 0;
