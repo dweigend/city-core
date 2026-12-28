@@ -56,7 +56,7 @@ export function checkCastParts(): void {
 		variant('solar', { latitude: 26, gradient: 0, azimuth }, small)
 	);
 	expect(tropical.every(({ stats: { openings } }) => openings > 14)).toBe(true);
-	expect(new Set(tropical.map((mesh) => meshHash(mesh))).size).toBe(3);
+	expect(new Set(tropical.map(({ glass }) => Bun.hash(glass.positions))).size).toBe(3);
 }
 
 /** Counts downward triangles whose centroid lies in an upward triangle of the same level plane. */
