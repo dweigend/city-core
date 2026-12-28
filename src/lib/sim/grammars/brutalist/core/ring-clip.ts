@@ -1,8 +1,7 @@
 /** Clips simple aperture rings to a rectangular field, also where a cut splits them. */
 
 import type { Vector2 } from 'three/src/math/Vector2.js';
-import type { ChartRect } from './brutalist-frame.ts';
-import { MIN_SPAN, openingSpan } from './convex-cell.ts';
+import { type ChartRect, MIN_SPAN, openingSpan } from '../../facade/convex-cell.ts';
 import { castableHole } from './planar-holes.ts';
 import { dropFlatCorners } from './simplify-ring.ts';
 

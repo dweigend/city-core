@@ -2,7 +2,7 @@
 
 import { Vector2 } from 'three/src/math/Vector2.js';
 import { rng } from '../../../seeded-random.ts';
-import type { ChartRect } from '../core/brutalist-frame.ts';
+import type { ChartRect } from '../../facade/convex-cell.ts';
 
 /** One tile in wall meters. */
 interface Rhomb {

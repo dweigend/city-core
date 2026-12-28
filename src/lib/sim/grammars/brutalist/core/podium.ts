@@ -1,10 +1,11 @@
 /** Builds the grounded base storey that cell and step shells stand on. */
 
 import { Vector2 } from 'three/src/math/Vector2.js';
+import type { ChartRect } from '../../facade/convex-cell.ts';
 import type { FacadeLod } from '../../facade/facade-types.ts';
 import { aperturePane } from './aperture-pane.ts';
 import { writeAperturePanel } from './aperture-panel.ts';
-import { type ChartRect, type FoldBounds, setbackFrame } from './brutalist-frame.ts';
+import { type FoldBounds, setbackFrame } from './brutalist-frame.ts';
 import { ARRIS, PLINTH, patch, WALL } from './brutalist-patch.ts';
 import { voidSpan } from './brutalist-ring.ts';
 import { hasRecessedFoot, type TierDesign } from './brutalist-tier.ts';

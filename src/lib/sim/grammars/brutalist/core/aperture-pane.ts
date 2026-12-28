@@ -2,12 +2,12 @@
 
 import { ShapeUtils } from 'three/src/extras/ShapeUtils.js';
 import type { Vector2 } from 'three/src/math/Vector2.js';
+import { signedArea } from '../../facade/convex-cell.ts';
 import { MaterialRole } from '../../facade/facade-types.ts';
 import { bevelSeat, type HoodCrest, hoodCrest, splaySeat } from './bevel-seat.ts';
 import { chartEdgeCuts } from './brutalist-frame.ts';
 import { WALL } from './brutalist-patch.ts';
 import type { SurfaceStyle } from './brutalist-writer.ts';
-import { signedArea } from './convex-cell.ts';
 import { cutTiles, type GridLine, gridBars, slabRows, transomRows } from './glazing-grid.ts';
 import { paneTriangles } from './panel-triangles.ts';
 

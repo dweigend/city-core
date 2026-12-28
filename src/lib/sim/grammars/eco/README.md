@@ -28,7 +28,7 @@ const { opaque, glass, stats } = eco.build(house, { lod: 1 });
 
 ## Systems and presets
 
-Every system has a primary preset of the same name and two studies. `auto` selects the first pattern of the row, and so does a pattern that the system does not support. `ECO_FAMILIES` and `ECO_SYSTEM_PATTERNS` export both tables.
+Every system has a primary preset of the same name and two studies. `auto` selects the first pattern of the row, and so does a pattern that the system does not support. `eco.families` and `eco.systemPatterns` hold both tables.
 
 | System            | Family      | Construction                                                              | Patterns                                    | Studies                                     |
 | ----------------- | ----------- | ------------------------------------------------------------------------- | ------------------------------------------- | ------------------------------------------- |
@@ -87,13 +87,13 @@ Use `grammars.eco` through the [package entry point](../../../index.ts). The fil
 - [`eco-grammar.ts`](eco-grammar.ts) exposes the public methods. [`eco-params.ts`](eco-params.ts) holds the option tables and defaults, [`eco-schema.ts`](eco-schema.ts) the descriptors, validation and interpolation, and [`eco-sample.ts`](eco-sample.ts) the seeded sampler with its ranges per family.
 - [`eco-presets.ts`](eco-presets.ts) combines the designs in [presets](presets/), one file per family plus `bamboo-tubes-presets.ts`.
 - [`eco-build.ts`](eco-build.ts) assembles caps, base, system and crown of every tier. Its header is the reference for the `matMeta` and UV channels shared with the shader.
-- [Core](core/) owns what several systems share: tiers, stories and bays (`eco-layout.ts`, `eco-bays.ts`), walls and their miters (`eco-wall.ts`, `eco-mitre.ts`), fields (`eco-field.ts`), the mesh stream and closed solids (`eco-mesh-writer.ts`, `eco-surface.ts`, `eco-member.ts`), the thermal shell (`eco-shell.ts`), bases (`eco-base.ts`), crowns (`eco-crown.ts` and `eco-roof-*.ts`), planters (`eco-organs.ts`, `eco-planter.ts`) and bio-bubbles (`eco-bio-bubbles.ts` with `eco-bubble-*.ts` and `eco-geodesic.ts`).
-- [Patterns](patterns/) supplies clipped tilings, auxetic mechanisms and weighted cells. Cell clipping and power cells come from the shared [`facade/`](../facade/) kit.
+- [Core](core/) owns what several systems share: tiers, stories and bays (`eco-layout.ts`, `eco-bays.ts`), walls and their miters (`eco-wall.ts`, `eco-mitre.ts`), fields (`eco-field.ts`), the mesh stream and closed solids (`eco-mesh-writer.ts`, `eco-surface.ts`, `eco-member.ts`, `eco-panel.ts`), the thermal shell (`eco-shell.ts`), bases (`eco-base.ts`), crowns (`eco-crown.ts` and `eco-roof-*.ts`), planters (`eco-organs.ts`, `eco-planter.ts`) and bio-bubbles (`eco-bio-bubbles.ts` with `eco-bubble-*.ts` and `eco-geodesic.ts`).
+- [Patterns](patterns/) supplies clipped tilings, auxetic mechanisms and weighted cells. Cell clipping and power cells come from [`convex-cell.ts`](../facade/convex-cell.ts) and [`power-cells.ts`](../facade/power-cells.ts) in the shared `facade/` kit.
 - [Systems](systems/) holds the twenty designs. `structure-builders.ts` and `envelope-builders.ts` register them. A file such as `brick-wave-masonry.ts` contains one part of the system it is named after.
 
 ## Rendering & Invariants
 
-- **GPU:** `facade-draw.ts` draws one Envelope with an opaque and a translucent stream, `envelope-set-prototype.ts` instances an `EnvelopeSet` with both streams merged. `facades/eco-material.ts` with `eco-material-patterns.ts` shade them. Placement `tone` replaces the authored tone of a copy. Placements outside LOD 0 cast shadows with the prototype's LOD 2 geometry.
+- **GPU:** `facade-draw.ts` draws one Envelope with an `opaque` and a `glass` stream; only bio-bubbles in `glass` are translucent, except in the `clay` finish. `envelope-set-prototype.ts` instances an `EnvelopeSet` with both streams merged. `facades/eco-material.ts` with `eco-material-patterns.ts` shade them. Placement `tone` replaces the authored tone of a copy. Placements outside LOD 0 cast shadows with the prototype's LOD 2 geometry.
 - **A3:** the plan sets `facade: 'eco'` and `params` and clears earlier rules. The Envelope retains its volume and other authored inputs. Meshes are derived.
 - **A6:** variation hashes `envelope.seed` with stable tier, bay and organ keys. Parameters never carry a seed. A new seed rebuilds geometry.
 - **A8:** `finish`, `tone` and `glow` only write uniforms and keep `geometryKey()`. Every other parameter rebuilds the streams.

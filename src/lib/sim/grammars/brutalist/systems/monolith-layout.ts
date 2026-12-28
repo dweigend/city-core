@@ -1,8 +1,9 @@
 /** Plans golden-proportion openings, a grounded base, and the corner room. */
 
 import { hashSeed } from '../../../seeded-random.ts';
+import type { ChartRect as Rect } from '../../facade/convex-cell.ts';
 import type { FacadeLod } from '../../facade/facade-types.ts';
-import type { ChartRect as Rect, WallFrame } from '../core/brutalist-frame.ts';
+import type { WallFrame } from '../core/brutalist-frame.ts';
 import type { TierDesign } from '../core/brutalist-tier.ts';
 import { cornerRoom } from './monolith-corner.ts';
 import {

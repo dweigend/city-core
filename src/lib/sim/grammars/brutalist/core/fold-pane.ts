@@ -1,11 +1,7 @@
 /** Seats floor-owned glass between the rails of a recessed fold bay. */
 
-import {
-	type ChartRect,
-	radialNormal,
-	type SurfacePoint,
-	type WallFrame
-} from './brutalist-frame.ts';
+import type { ChartRect } from '../../facade/convex-cell.ts';
+import { radialNormal, type SurfacePoint, type WallFrame } from './brutalist-frame.ts';
 import { patch, WALL } from './brutalist-patch.ts';
 import { CORNER_WEB, cornerSlope } from './brutalist-ring.ts';
 import type { BrutalistWriter } from './brutalist-writer.ts';

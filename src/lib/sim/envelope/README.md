@@ -1,6 +1,6 @@
 # Envelope
 
-`Envelope` derives local `(u, v, w)` wall and roof scopes from an authored volume without a canvas. [Recipes and Spectrum](../grammars/README.md) supply rules. Historic, Industrial and Brutalist generate meshes and honor `edgeRole: 'party'` on shared walls. `EnvelopeSet` places named mesh prototypes using a shared parameter overlay.
+`Envelope` derives local `(u, v, w)` wall and roof scopes from an authored volume without a canvas. [Recipes and Spectrum](../grammars/README.md) supply rules. Historic, Industrial, Brutalist and Eco generate meshes and honor `edgeRole: 'party'` on shared walls. `EnvelopeSet` places named mesh prototypes using a shared parameter overlay.
 
 For the broader multi-style architecture plan, see [docs/facade-grammars.md](../../../../docs/facade-grammars.md) and [docs/syntax.md](../../../../docs/syntax.md).
 

@@ -2,7 +2,7 @@
 
 import { Vector2 } from 'three/src/math/Vector2.js';
 import { rng } from '../../../seeded-random.ts';
-import { cellCentroid } from '../core/convex-cell.ts';
+import { cellCentroid } from '../../facade/convex-cell.ts';
 import { fieldHoles, shareLevel } from './field-holes.ts';
 import { type ModuleSize, repeatModules } from './module-lattice.ts';
 import { type RecentValues, recall } from './pattern-cache.ts';

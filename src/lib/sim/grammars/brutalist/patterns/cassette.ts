@@ -1,8 +1,8 @@
 /** Repeats one inset cassette on the bay and storey lattice of a wall. */
 
 import { Vector2 } from 'three/src/math/Vector2.js';
+import { insetCell, signedArea } from '../../facade/convex-cell.ts';
 import type { FacadeLod } from '../../facade/facade-types.ts';
-import { insetCell, signedArea } from '../core/convex-cell.ts';
 import type { PatternChart, PatternDesign, WallPattern } from './pattern-types.ts';
 
 /** Cassettes across one bay. */

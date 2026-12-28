@@ -132,7 +132,7 @@ export type FacadePlan = GrammarPlan & { readonly facade: string };
 export interface FacadeBuildOptions {
 	/** Level of detail (default `0`). */
 	readonly lod?: FacadeLod;
-	/** Replaces the parameter source for Historic and Industrial. Brutalist merges this patch. */
+	/** Replaces the parameter source for Historic and Industrial. Brutalist and Eco merge this patch. */
 	readonly params?: EnvelopeAttributes;
 }
 

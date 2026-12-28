@@ -1,7 +1,7 @@
 /** Traces the closed borders around the positive samples of a scalar raster. */
 
 import { Vector2 } from 'three/src/math/Vector2.js';
-import { signedArea } from '../core/convex-cell.ts';
+import { signedArea } from '../../facade/convex-cell.ts';
 
 /** Largest raster side in samples. */
 export const MAX_SAMPLES = 128;

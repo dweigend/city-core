@@ -2,10 +2,10 @@
 
 import { Vector2 } from 'three/src/math/Vector2.js';
 import { hashSeed } from '../../../seeded-random.ts';
-import type { ChartRect, FoldBounds } from '../core/brutalist-frame.ts';
+import { type ChartRect, insetCell, signedArea } from '../../facade/convex-cell.ts';
+import type { FoldBounds } from '../core/brutalist-frame.ts';
 import { voidSpan } from '../core/brutalist-ring.ts';
 import type { TierDesign } from '../core/brutalist-tier.ts';
-import { insetCell, signedArea } from '../core/convex-cell.ts';
 import type { FoldWall } from '../core/fold-site.ts';
 import { clippedHole, clipRect } from '../core/ring-clip.ts';
 

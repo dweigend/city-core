@@ -103,5 +103,5 @@ blocks nest deeper than 2 levels.
 
 Run `bun run lint && bun run check && bun run test` before handing off a change.
 The suites in [tests/](../tests/) cover scene serialization (A3), re-derivation
-(A4), stable seeds (A6) and Brutalist facade contracts.
+(A4), stable seeds (A6), and Brutalist and Eco facade contracts.
 Follow `test-audit` for any test additions.

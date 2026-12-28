@@ -13,7 +13,7 @@ export interface ChartRect {
 /** Shorter edges, in meters, collapse into one corner. */
 const MIN_EDGE = 1e-6;
 
-/** Least opening span in meters; pinholes and slots narrower than 0.3 m stay concrete. */
+/** Least opening span in meters; pinholes and slots narrower than 0.3 m stay closed. */
 export const MIN_SPAN = 0.15;
 
 /** Keeps the part of a cell where `normal · point <= offset`; an empty array when none remains. */

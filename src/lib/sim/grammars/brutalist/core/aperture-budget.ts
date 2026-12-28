@@ -1,11 +1,11 @@
 /** Estimates the mesh share of planned apertures and fits their glazing detail to a budget. */
 
 import type { Vector2 } from 'three/src/math/Vector2.js';
+import { signedArea } from '../../facade/convex-cell.ts';
 import type { FacadeLod } from '../../facade/facade-types.ts';
 import { type AperturePane, aperturePane } from './aperture-pane.ts';
 import type { FoldBounds } from './brutalist-frame.ts';
 import type { MeshLimits } from './brutalist-limits.ts';
-import { signedArea } from './convex-cell.ts';
 
 type GlazingFit = readonly [detail: number, stride: number, cap: number];
 

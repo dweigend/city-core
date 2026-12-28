@@ -219,7 +219,7 @@ Use `grammars.brutalist` through the [package entry point](../../../index.ts). T
 - `systems/origami.ts` adapts `city-reference/geometry-fold-miura-ori.ts` after Schenk and Guest. [Schenk and Guest 2013](https://doi.org/10.1073/pnas.1217998110)
 - `systems/solar.ts` adapts `city-reference/geometry-sun-direction.ts` after Spencer 1971, "Fourier series representation of the position of the sun", Search 2(5), 172.
 - `patterns/multigrid.ts` adapts `city-reference/grid-dual-multigrid.ts` after de Bruijn, and Beenker (EUT Report 82-WSK-04) for four directions. [de Bruijn 1981](https://doi.org/10.1016/1385-7258(81)90016-0)
-- `patterns/power-cells.ts` adapts `city-reference/geometry-power-cell.ts` after Aurenhammer. [Aurenhammer 1987](https://doi.org/10.1137/0216006)
+- [`facade/power-cells.ts`](../facade/power-cells.ts) adapts `city-reference/geometry-power-cell.ts` after Aurenhammer. [Aurenhammer 1987](https://doi.org/10.1137/0216006)
 - `src/lib/gpu/facades/brutalist-glass.ts` adapts `city-reference/surface-interior-map.ts` after van Dongen 2008, "Interior Mapping: A new technique for rendering realistic buildings".
 - `core/convex-solid.ts` adapts `city-reference/geometry-clip-polyhedron.ts` after Rycroft's Voro++ under BSD-3-Clause. [Rycroft 2009](https://doi.org/10.1063/1.3215722)
 - `patterns/gray-scott.ts` adapts `city-reference/growth-step-gray-scott.ts` after Pearson. [Pearson 1993](https://arxiv.org/abs/patt-sol/9304003)

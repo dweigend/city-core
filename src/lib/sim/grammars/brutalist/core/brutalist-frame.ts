@@ -4,8 +4,6 @@ import type { Vector2 } from 'three/src/math/Vector2.js';
 import { Vector3 } from 'three/src/math/Vector3.js';
 import type { BrutalistTier, TierDesign } from './brutalist-tier.ts';
 
-export type { ChartRect } from '../../facade/convex-cell.ts';
-
 /** Position in Envelope space and the along-surface finish coordinate in meters. */
 export interface SurfacePoint {
 	readonly point: Vector3;

@@ -17,7 +17,7 @@ Design notes, public syntax and engineering standards for `city-core`. Start wit
 | [terrain-principles.md](terrain-principles.md) | Terrain generation: pointwise fields vs. grid solvers, plateau-minus-drainage, noise and erosion, method comparison, `Terrain` parameters and a progressive example script. |
 | [grid.md](grid.md) | Adaptive `Grid` design lock: planar cell complex, seam validation, the five orthogonal axes, public queries, ownership and staged implementation plan. |
 | [skyways-plan.md](skyways-plan.md) | Multi-level `Skyways` layer: core architectural decisions and the completed transfer stages (PR 0–6), including the preview host. |
-| [facade-grammars.md](facade-grammars.md) | Five facade grammars, their shared contracts, renderer behavior and proposed extensions. |
+| [facade-grammars.md](facade-grammars.md) | Six facade grammars, their shared contracts, renderer behavior and proposed extensions. |
 
 ## Engineering Standards
 

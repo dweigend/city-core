@@ -149,7 +149,7 @@ Install [Bun](https://bun.sh). Use a WebGPU browser for the full preview. `CityR
 bun install
 bun run dev                     # start the preview playground
 bun run lint && bun run check   # Biome + svelte-check
-bun run test                    # scene and Brutalist contracts
+bun run test                    # scene, Brutalist and Eco contracts
 bun run build                   # production build of the preview app
 ```
 
@@ -171,6 +171,7 @@ Every page mounts the same playground. On desktop, an editable TypeScript scene 
 | `/lab/historic`     | Historicist facades: 14 presets, morphing, live warmth and a 1,000-house LOD city     |
 | `/lab/industrial`   | Six industrial presets, components, party walls and a 1,000-building LOD campus       |
 | `/lab/brutalist`    | 17 Brutalist systems, 60 presets, 11 scenarios, morphing and an analytic view         |
+| `/lab/eco`          | 20 Eco systems, 60 presets, five views and an instanced 100-building district         |
 | `/lab/spectrum`     | Continuous parametric cell facades: nine presets, morphing and live chroma            |
 | `/lab/recipes`      | Five recipe presets, five slots and five volumes with live palettes                   |
 

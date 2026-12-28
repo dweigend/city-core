@@ -2,6 +2,7 @@
 
 import { rng } from '../../../seeded-random.ts';
 import type { FacadeLod, FacadeMesh } from '../../facade/facade-types.ts';
+import { powerCells } from '../../facade/power-cells.ts';
 import type { BrutalistPattern } from '../brutalist-params.ts';
 import type { BrutalistTier, TierDesign } from '../core/brutalist-tier.ts';
 import { buildCellFacade } from '../core/cell-facade.ts';
@@ -15,7 +16,6 @@ import { mondrian } from '../patterns/mondrian.ts';
 import { multigridRhombs } from '../patterns/multigrid.ts';
 import { sharedPlans } from '../patterns/pattern-cache.ts';
 import type { ModularPattern, WallPattern } from '../patterns/pattern-types.ts';
-import { powerCells } from '../patterns/power-cells.ts';
 import { ribbedHoles } from '../patterns/ribbed-cells.ts';
 import { meander, truchet } from '../patterns/strands.ts';
 import { cairo, girih, hexagon, weave } from '../patterns/tilings.ts';

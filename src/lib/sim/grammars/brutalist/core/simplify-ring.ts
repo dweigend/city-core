@@ -1,7 +1,7 @@
 /** Reduces the corners of traced lines and aperture rings within a metric tolerance. */
 
 import type { Vector2 } from 'three/src/math/Vector2.js';
-import { signedArea } from './convex-cell.ts';
+import { signedArea } from '../../facade/convex-cell.ts';
 import { extentsMeet, isSimpleRing, ringExtent, ringsApart } from './ring-clearance.ts';
 
 /** Least concrete, in meters, that a simplified ring leaves beside another one. */

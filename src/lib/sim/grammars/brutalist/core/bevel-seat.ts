@@ -1,7 +1,7 @@
 /** Insets aperture rings corner by corner, for chamfers, funnels, hoods and ribs of even width. */
 
 import { Vector2 } from 'three/src/math/Vector2.js';
-import { signedArea } from './convex-cell.ts';
+import { signedArea } from '../../facade/convex-cell.ts';
 import { isSimpleRing } from './ring-clearance.ts';
 
 /** Shortest edge, in meters, that an inset may leave. */

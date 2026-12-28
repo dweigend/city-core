@@ -1,7 +1,8 @@
 /** Builds chamfered apertures, projective concrete reveals and floor-owned glazing. */
 
+import type { ChartRect as Rect } from '../../facade/convex-cell.ts';
 import type { FacadeLod } from '../../facade/facade-types.ts';
-import type { ChartRect as Rect, SurfacePoint, WallFrame } from '../core/brutalist-frame.ts';
+import type { SurfacePoint, WallFrame } from '../core/brutalist-frame.ts';
 import { ARRIS, WALL } from '../core/brutalist-patch.ts';
 import type { BrutalistStreams } from '../core/brutalist-writer.ts';
 import {

@@ -1,6 +1,6 @@
 /** Shared opening and floor plans of the Monolith walls and corner room. */
 
-import type { ChartRect as Rect } from '../core/brutalist-frame.ts';
+import type { ChartRect as Rect } from '../../facade/convex-cell.ts';
 
 /** One carved void and its nominal throat depth in meters. */
 export interface Opening extends Rect {

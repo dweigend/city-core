@@ -44,7 +44,7 @@ In a [browser view](syntax-world.md#render-and-save), assign `renderer.envelopeS
 
 The [analytic view](../src/lib/sim/grammars/brutalist/README.md#analytic-view) draws the first supported standalone Brutalist box with a `fillet`, `menger` or `twist` relief. The [headless specification](../src/lib/sim/grammars/brutalist/core/analytic-spec.ts) checks the volume and floor grid. The [GPU view](../src/lib/gpu/facades/analytic/) owns the rendering pass and its shadow proxy. Unsupported buildings keep their meshes.
 
-Instanced Brutalist and Eco buildings cast detailed shadows at LOD 0. Other placements use the prototype's LOD 2 geometry for shadows. Historic and Industrial use box proxies. Standalone Eco buildings draw algae, membranes and bio-bubbles in a translucent pass. Instances shade them in the merged opaque pass. These are renderer policies, independent of the scene inputs and `StageSpec`.
+Instanced Brutalist and Eco buildings cast detailed shadows at LOD 0. Other placements use the prototype's LOD 2 geometry for shadows. Historic and Industrial use box proxies. Standalone Eco buildings draw the `glass` stream in a separate pass, where only the geodesic bio-bubbles are translucent, except in the `clay` finish. Architectural panes, membranes and algae reactors render opaque. Instances shade both streams, including bio-bubbles, in one opaque pass. These are renderer policies, independent of the scene inputs and `StageSpec`.
 
 ## Proposed extensions
 

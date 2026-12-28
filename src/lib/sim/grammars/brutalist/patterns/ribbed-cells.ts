@@ -1,8 +1,14 @@
 /** Turns convex cells of a wall into apertures between ribs that meet a target concrete share. */
 
 import type { Vector2 } from 'three/src/math/Vector2.js';
-import type { ChartRect } from '../core/brutalist-frame.ts';
-import { insetCell, MIN_SPAN, openingSpan, perimeter, signedArea } from '../core/convex-cell.ts';
+import {
+	type ChartRect,
+	insetCell,
+	MIN_SPAN,
+	openingSpan,
+	perimeter,
+	signedArea
+} from '../../facade/convex-cell.ts';
 import { clippedHole } from '../core/ring-clip.ts';
 
 /** Convex tile and the width of its ribs relative to the other tiles of the wall. */

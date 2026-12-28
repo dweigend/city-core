@@ -1,10 +1,11 @@
 /** Writes the merged fronts of a stepped wall and seats one floor-owned window per open bay. */
 
 import { Vector2 } from 'three/src/math/Vector2.js';
+import type { ChartRect } from '../../facade/convex-cell.ts';
 import type { FacadeLod } from '../../facade/facade-types.ts';
 import { aperturePane } from './aperture-pane.ts';
 import { type PanelPoint, writeAperturePanel } from './aperture-panel.ts';
-import { type ChartRect, type SurfacePoint, setbackFrame } from './brutalist-frame.ts';
+import { type SurfacePoint, setbackFrame } from './brutalist-frame.ts';
 import { patch, WALL } from './brutalist-patch.ts';
 import { voidSpan } from './brutalist-ring.ts';
 import { outline } from './brutalist-writer.ts';

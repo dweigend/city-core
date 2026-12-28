@@ -1,14 +1,14 @@
 /** Grows a labyrinth of corridors between bone-like struts along the principal stresses of a wall. */
 
 import { Vector2 } from 'three/src/math/Vector2.js';
-import { cellCentroid, signedArea } from '../core/convex-cell.ts';
+import { cellCentroid, signedArea } from '../../facade/convex-cell.ts';
+import { powerCells } from '../../facade/power-cells.ts';
 import { dropFlatCorners, simplifyRings } from '../core/simplify-ring.ts';
 import { type BoneChart, type BoneField, growBone } from './bone-field.ts';
 import { fieldHoles, shareLevel } from './field-holes.ts';
 import { relaxedFoam } from './foam-sites.ts';
 import { type RecentValues, recall } from './pattern-cache.ts';
 import type { PatternChart, PatternDesign, WallPattern } from './pattern-types.ts';
-import { powerCells } from './power-cells.ts';
 import { ribbedHoles } from './ribbed-cells.ts';
 
 /** Change of the opening level between mid-height and the crown at full `gradient`. */

@@ -2,11 +2,11 @@
 
 import { Vector2 } from 'three/src/math/Vector2.js';
 import { rng } from '../../../seeded-random.ts';
+import { cellCentroid, clipHalfPlane, signedArea } from '../../facade/convex-cell.ts';
 import type { FacadeLod } from '../../facade/facade-types.ts';
-import { cellCentroid, clipHalfPlane, signedArea } from '../core/convex-cell.ts';
+import { powerCells } from '../../facade/power-cells.ts';
 import { type FoamLaw, relaxedFoam } from './foam-sites.ts';
 import type { PatternChart, PatternDesign, WallPattern } from './pattern-types.ts';
-import { powerCells } from './power-cells.ts';
 import { type RibbedCell, ribbedHoles } from './ribbed-cells.ts';
 
 /** Site spacing of each pattern as a share of the bay. */

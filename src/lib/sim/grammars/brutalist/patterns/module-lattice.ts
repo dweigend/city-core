@@ -1,8 +1,8 @@
 /** Repeats aperture modules over a wall, in whole columns and on its storey lines. */
 
 import { Vector2 } from 'three/src/math/Vector2.js';
+import { signedArea } from '../../facade/convex-cell.ts';
 import { mitreInset } from '../core/bevel-seat.ts';
-import { signedArea } from '../core/convex-cell.ts';
 import { clippedHoles } from '../core/ring-clip.ts';
 import type { PatternChart } from './pattern-types.ts';
 

@@ -1,13 +1,9 @@
 /** Fits floor-owned panes and concrete returns into wall and fold openings. */
 
 import { Vector3 } from 'three/src/math/Vector3.js';
+import type { ChartRect as Rect } from '../../facade/convex-cell.ts';
 import { type FacadeLod, MaterialRole } from '../../facade/facade-types.ts';
-import {
-	type ChartRect as Rect,
-	type SurfacePoint,
-	type WallFrame,
-	wallPoint
-} from './brutalist-frame.ts';
+import { type SurfacePoint, type WallFrame, wallPoint } from './brutalist-frame.ts';
 import { patch } from './brutalist-patch.ts';
 import type { BrutalistStreams, SurfaceStyle } from './brutalist-writer.ts';
 
