@@ -14,6 +14,7 @@ import type { AnalyticField } from './envelope-style-options.ts';
 import { createPanelMaterial } from './envelope-view-geometry.ts';
 import { FacadeDraw } from './facade-draw.ts';
 import { AnalyticHero } from './facades/analytic/index.ts';
+import { createBrutalistFinish } from './facades/brutalist-finish.ts';
 import type { FacadeShadingContext } from './facades/facade-shading.ts';
 
 /**
@@ -27,13 +28,19 @@ export class EnvelopeOverlay {
 	private materials: OverlayMaterials | null = null;
 	private source: CityScene | null = null;
 	private castersVisible = false;
-	private readonly analytic = new AnalyticHero();
+	private readonly context: FacadeShadingContext;
+	private finish: THREE.DataArrayTexture | null = null;
+	private readonly analytic = new AnalyticHero(() => this.sharedFinish());
+	/** Drawn Envelopes in scene order, which `draws` loses when a node moves. */
+	private envelopes: readonly Envelope[] = [];
 	private stage: THREE.Scene | null = null;
 	private hero: Envelope | null = null;
 	private heroField: AnalyticField | null = null;
 
 	/** Shares renderer resources with both individual and instanced facade materials. */
-	constructor(private readonly context?: FacadeShadingContext) {}
+	constructor(context: FacadeShadingContext) {
+		this.context = { ...context, brutalistFinish: () => this.sharedFinish() };
+	}
 
 	/** Reconciles ownership and reports changed shadow casters, including nested groups. */
 	sync(stage: THREE.Scene, scene: CityScene): boolean {
@@ -46,6 +53,7 @@ export class EnvelopeOverlay {
 			if (node instanceof EnvelopeSet) active.add(node);
 			else if (node instanceof Envelope && !(node.parent instanceof EnvelopeSet)) active.add(node);
 		});
+		this.envelopes = [...active].filter((node) => node instanceof Envelope);
 		changed ||= this.draws.size + this.sets.size !== active.size;
 		prune(this.draws, active);
 		prune(this.sets, active);
@@ -58,7 +66,7 @@ export class EnvelopeOverlay {
 
 	/** Applies A8 switches, overrides and camera LOD tiers; never rebuilds on overrides. */
 	track(camera: THREE.Camera): boolean {
-		const hero = this.analytic.track(this.stage, this.draws.keys(), this.style, camera);
+		const hero = this.analytic.track(this.stage, this.envelopes, this.style, camera);
 		this.style.analyticFallback = this.analytic.fallback;
 		for (const [node, draw] of this.draws) {
 			if (draw instanceof FacadeDraw) draw.track(this.style, node === hero);
@@ -89,6 +97,14 @@ export class EnvelopeOverlay {
 		this.source = null;
 		for (const material of Object.values(this.materials ?? {})) material.dispose();
 		this.materials = null;
+		this.finish?.dispose();
+		this.finish = null;
+	}
+
+	/** Creates the immutable finish array on first use; every Brutalist material samples it. */
+	private sharedFinish(): THREE.DataArrayTexture {
+		this.finish ??= createBrutalistFinish();
+		return this.finish;
 	}
 
 	private syncEnvelope(stage: THREE.Scene, node: Envelope): boolean {
@@ -127,6 +143,7 @@ export class EnvelopeOverlay {
 		for (const draw of [...this.draws.values(), ...this.sets.values()]) draw.dispose();
 		this.draws.clear();
 		this.sets.clear();
+		this.envelopes = [];
 	}
 
 	private createMaterials(): OverlayMaterials {

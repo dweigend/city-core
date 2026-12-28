@@ -1,7 +1,7 @@
 /** Headless contracts for Brutalist mesh budgets, closed shells, party planes and input replay. */
 
 import { expect, test } from 'bun:test';
-import { OrthographicCamera, Scene } from 'three/webgpu';
+import { DataArrayTexture, OrthographicCamera, Scene } from 'three/webgpu';
 import { type AnalyticField, CityScene, Envelope, grammars, type VolumeInput } from '#lib';
 import { EnvelopeUniforms } from '#lib/gpu/envelope-style.ts';
 import { ANALYTIC_FIELDS } from '#lib/gpu/envelope-style-options.ts';
@@ -83,6 +83,7 @@ test('blended and sampled designs are valid, repeatable and buildable', () => {
 	expect(crown).toBeCloseTo(4.032);
 	for (const t of [Number.NaN, Infinity])
 		expect(() => brutalist.lerp(tower, market, t)).toThrow(RangeError);
+	expect(() => brutalist.lerp(tower, null as never, 0.5)).toThrow(RangeError);
 	for (const seed of [-1, 0.5, 2 ** 32]) expect(() => brutalist.sample(seed)).toThrow(RangeError);
 	const designs = Array.from({ length: 12 }, (_, i) => brutalist.sample(i));
 	expect(new Set(designs.map((design) => JSON.stringify(design))).size).toBeGreaterThan(8);
@@ -212,7 +213,7 @@ test('analytic fields accept plain boxes only and stay out of params and saved s
 	const envelope = new Envelope({ volume: box, ...brutalist.resolve() });
 	expect(JSON.stringify(envelope.toJSON())).not.toMatch(/"(view|analyticField)"/);
 	const style = Object.assign(new EnvelopeUniforms(), { view: 'analytic' as const });
-	const hero = new AnalyticHero();
+	const hero = new AnalyticHero(() => new DataArrayTexture());
 	expect(hero.track(new Scene(), [envelope], style, new OrthographicCamera())).toBeNull();
 	expect(hero.fallback).toBe('needs a perspective camera');
 });

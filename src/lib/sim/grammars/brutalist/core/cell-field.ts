@@ -40,7 +40,7 @@ interface FieldLaw extends CellFinish {
 }
 
 /** One planar part of a wall: the whole straight wall, or one chord of a drum. */
-export interface Facet extends ApertureField {
+interface Facet extends ApertureField {
 	readonly wall: number;
 	readonly index: number;
 }

@@ -65,7 +65,7 @@ function upsample({ color, depth }: AnalyticTargets): { surface: Record4; covera
 	const nearest = depthAt(blend.round()).toVar();
 	const reference = viewDepth(nearest).toVar();
 	const sum = vec4(0).toVar();
-	const weight = float(1e-5).toVar();
+	const weight = float(0).toVar();
 	const coverage = float(0).toVar();
 	for (const [x, y] of CORNERS) {
 		const corner = vec2(x, y);
@@ -80,5 +80,5 @@ function upsample({ color, depth }: AnalyticTargets): { surface: Record4; covera
 		weight.addAssign(accepted);
 		coverage.addAssign(share);
 	}
-	return { surface: sum.div(weight), coverage };
+	return { surface: sum.div(weight.max(1e-5)), coverage };
 }

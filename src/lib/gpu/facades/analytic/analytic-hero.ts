@@ -1,6 +1,12 @@
 /** Picks the one building that the analytic view draws and owns the lifetime of that view (A8). */
 
-import { type Camera, PerspectiveCamera, type Scene, type WebGPURenderer } from 'three/webgpu';
+import {
+	type Camera,
+	type DataArrayTexture,
+	PerspectiveCamera,
+	type Scene,
+	type WebGPURenderer
+} from 'three/webgpu';
 import type { Envelope } from '../../../sim/envelope/envelope.ts';
 import { grammars } from '../../../sim/grammars/index.ts';
 import type { AnalyticField, EnvelopeStyle } from '../../envelope-style-options.ts';
@@ -22,6 +28,9 @@ export class AnalyticHero {
 	private stage: Scene | null = null;
 	private readonly verdicts = new WeakMap<Envelope, CachedVerdict>();
 	private reason: string | null = null;
+
+	/** Borrows the finish array from its owner when the first view needs it. */
+	constructor(private readonly finish: () => DataArrayTexture) {}
 
 	/** Why the last frame fell back to the mesh, or null while the analytic view draws or is off. */
 	get fallback(): string | null {
@@ -77,7 +86,7 @@ export class AnalyticHero {
 		if (this.view?.field === field && this.stage === stage) return this.view;
 		this.dispose();
 		this.stage = stage;
-		this.view = new AnalyticView(stage, camera, field);
+		this.view = new AnalyticView(stage, camera, field, this.finish());
 		return this.view;
 	}
 

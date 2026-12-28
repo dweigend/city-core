@@ -22,7 +22,14 @@ import {
 	vec3,
 	vec4
 } from 'three/tsl';
-import { BackSide, type Material, MeshLambertNodeMaterial, type Node, Vector3 } from 'three/webgpu';
+import {
+	BackSide,
+	type DataArrayTexture,
+	type Material,
+	MeshLambertNodeMaterial,
+	type Node,
+	Vector3
+} from 'three/webgpu';
 import type { EnvelopeAttributes } from '../../sim/envelope/envelope-scope.ts';
 import { grammars, MaterialRole } from '../../sim/grammars/index.ts';
 import { createBrutalistDistant } from './brutalist-distant.ts';
@@ -40,7 +47,10 @@ import {
 	meta
 } from './facade-shading.ts';
 
-/** Owns the finish array and material programs of one facade or instanced prototype. */
+/**
+ * Owns the material programs of one facade or instanced prototype, and their finish array unless
+ * the context shares one.
+ */
 export class BrutalistShading implements FacadeShading {
 	/** Lambert concrete, including the optical glazing in merged instance streams. */
 	readonly opaque: MeshLambertNodeMaterial;
@@ -48,7 +58,8 @@ export class BrutalistShading implements FacadeShading {
 	readonly glass: Material;
 	/** Filtered LOD 2 wall program for instances. */
 	readonly distant?: MeshLambertNodeMaterial;
-	private readonly map = createBrutalistFinish();
+	private readonly map: DataArrayTexture;
+	private readonly ownsMap: boolean;
 	private readonly finish = uniform(0);
 	/** Horizontal and vertical repeats per meter and the albedo contrast of the finish. */
 	private readonly scale = uniform(new Vector3(...finishScale('smooth')));
@@ -59,6 +70,9 @@ export class BrutalistShading implements FacadeShading {
 
 	/** Creates the material pair and, for instances, a filtered distant material. */
 	constructor(instanced: boolean, context?: FacadeShadingContext) {
+		const shared = context?.brutalistFinish?.();
+		this.map = shared ?? createBrutalistFinish();
+		this.ownsMap = !shared;
 		const mineral = concreteColor(this.tone, instanced);
 		this.opaque = this.concrete(mineral, instanced, context);
 		this.glass = instanced ? this.opaque : createBrutalistGlass(this.glazing);
@@ -86,11 +100,11 @@ export class BrutalistShading implements FacadeShading {
 	/** Brutalist uses authored appearance and instance tones. */
 	track(): void {}
 
-	/** Releases the finish array and each distinct material once. */
+	/** Releases an owned finish array and each distinct material once. */
 	dispose(): void {
 		if (this.disposed) return;
 		this.disposed = true;
-		this.map.dispose();
+		if (this.ownsMap) this.map.dispose();
 		for (const material of new Set([this.opaque, this.glass, this.distant])) material?.dispose();
 	}
 

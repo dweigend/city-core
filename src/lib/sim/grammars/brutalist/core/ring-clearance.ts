@@ -14,10 +14,11 @@ export function isSimpleRing(ring: readonly Vector2[]): boolean {
 
 /** Whether two rings keep at least `gap` meters of concrete between their borders. */
 export function ringsApart(a: readonly Vector2[], b: readonly Vector2[], gap: number): boolean {
-	const box = ringExtent(b);
+	const [left, right, low, high] = ringExtent(b);
 	return a.every((start, i) => {
 		const end = a[(i + 1) % a.length];
-		if (!extentsMeet(ringExtent([start, end]), box, gap)) return true;
+		if (!spansMeet(start.x, end.x, left, right, gap)) return true;
+		if (!spansMeet(start.y, end.y, low, high, gap)) return true;
 		return b.every((from, j) => {
 			const to = b[(j + 1) % b.length];
 			if (cross(start, end, from, to)) return false;
@@ -49,8 +50,13 @@ export function extentsMeet(a: RingExtent, b: RingExtent, gap: number): boolean 
 
 function cross(a: Vector2, b: Vector2, c: Vector2, d: Vector2): boolean {
 	// Collinear edges, as on opposite sides of a notch, only meet where their boxes do.
-	if (!extentsMeet(ringExtent([a, b]), ringExtent([c, d]), 0)) return false;
+	if (!spansMeet(a.x, b.x, c.x, d.x, 0) || !spansMeet(a.y, b.y, c.y, d.y, 0)) return false;
 	return side(a, b, c) * side(a, b, d) <= 0 && side(c, d, a) * side(c, d, b) <= 0;
+}
+
+/** Whether the spans between two pairs of unordered ends overlap or lie less than `gap` apart. */
+function spansMeet(a: number, b: number, c: number, d: number, gap: number): boolean {
+	return Math.min(a, b) - gap <= Math.max(c, d) && Math.min(c, d) - gap <= Math.max(a, b);
 }
 
 function side(from: Vector2, to: Vector2, point: Vector2): number {

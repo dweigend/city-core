@@ -69,7 +69,10 @@ export function lerpBrutalist(
 	b: Readonly<BrutalistParams>,
 	t: number
 ): BrutalistParams {
-	const mixed = coordinates.lerp(extractBrutalist({ ...a }), extractBrutalist({ ...b }), t);
+	const [from, to] = [a, b].map((design) =>
+		extractBrutalist(design as object as EnvelopeAttributes)
+	);
+	const mixed = coordinates.lerp(from, to, t);
 	const whole = INTEGER_KEYS.map((key) => [key, Math.round(mixed[key])]);
 	return { ...mixed, ...Object.fromEntries(whole) };
 }

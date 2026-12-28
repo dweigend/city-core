@@ -44,6 +44,7 @@ export class BoxShadowBatch {
 	private readonly geometry = new BoxGeometry();
 	private readonly material = new MeshBasicNodeMaterial();
 	private mesh?: InstancedMesh;
+	private disposed = false;
 
 	/** Keeps the proxy inside the same visibility group as the facade draws. */
 	constructor(private readonly group: Group) {}
@@ -76,8 +77,10 @@ export class BoxShadowBatch {
 		mesh.computeBoundingSphere();
 	}
 
-	/** Releases the retained buffer and its owned geometry and material. */
+	/** Idempotently releases the retained buffer and its owned geometry and material. */
 	dispose(): void {
+		if (this.disposed) return;
+		this.disposed = true;
 		this.mesh?.removeFromParent();
 		this.mesh?.dispose();
 		this.mesh = undefined;
@@ -104,6 +107,7 @@ export class LodShadowBatch {
 	private readonly mesh: InstancedMesh;
 	private readonly heroes = new Set<number>();
 	private transforms?: Float32Array;
+	private disposed = false;
 
 	/** The proxy borrows the LOD-2 batch's geometry and material. */
 	constructor(group: Group, detail: InstancedMesh, capacity: number) {
@@ -149,8 +153,10 @@ export class LodShadowBatch {
 		this.mesh.computeBoundingBox();
 	}
 
-	/** Releases the independent instance buffer. The visible batch owns the geometry. */
+	/** Idempotently releases the instance buffer. The visible batch owns the geometry. */
 	dispose(): void {
+		if (this.disposed) return;
+		this.disposed = true;
 		this.mesh.removeFromParent();
 		this.mesh.dispose();
 	}

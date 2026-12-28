@@ -1,7 +1,13 @@
 /** Contract between `FacadeDraw` and one grammar's TSL materials (A8), and their shared channels. */
 
 import { attribute, property } from 'three/tsl';
-import { FrontSide, type Material, MeshStandardNodeMaterial, type Node } from 'three/webgpu';
+import {
+	type DataArrayTexture,
+	FrontSide,
+	type Material,
+	MeshStandardNodeMaterial,
+	type Node
+} from 'three/webgpu';
 import type { EnvelopeAttributes } from '../../sim/envelope/envelope-scope.ts';
 import type { MaterialRole } from '../../sim/grammars/index.ts';
 import type { ShadowReceiver } from '../shadow-receiver.ts';
@@ -17,6 +23,8 @@ export const meta = attribute<'vec4'>('matMeta', 'vec4');
 export interface FacadeShadingContext {
 	/** Live orthographic shadow lookup for contact at the surface. */
 	readonly shadowReceiver: ShadowReceiver;
+	/** Borrows the shared Brutalist finish array; without it each shading owns one. */
+	readonly brutalistFinish?: () => DataArrayTexture;
 }
 
 /** Opaque and glass materials of one facade draw with their live uniforms. */

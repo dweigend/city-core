@@ -6,6 +6,7 @@ import {
 	BoxGeometry,
 	BufferGeometry,
 	type Camera,
+	type DataArrayTexture,
 	DirectionalLight,
 	Layers,
 	Light,
@@ -14,6 +15,7 @@ import {
 	NodeFrame,
 	PassNode,
 	type Scene,
+	Sphere,
 	Vector2,
 	Vector3,
 	type WebGPURenderer
@@ -23,7 +25,6 @@ import type { EnvelopeAttributes } from '../../../sim/envelope/envelope-scope.ts
 import { type BrutalistParams, grammars } from '../../../sim/grammars/index.ts';
 import { SHADOW_CASTER_LAYER } from '../../envelope-set-shadow.ts';
 import type { AnalyticField } from '../../envelope-style-options.ts';
-import { createBrutalistFinish } from '../brutalist-finish.ts';
 import { createCompositeMaterial } from './analytic-composite.ts';
 import { AnalyticInputs } from './analytic-inputs.ts';
 import { createReliefMaterial } from './analytic-material.ts';
@@ -42,7 +43,6 @@ const PIXEL_CAP: Readonly<Record<AnalyticField, number>> = {
 /** Owns the hull, its pass, the composite and the mesh shadow proxy of the active building. */
 export class AnalyticView {
 	private readonly inputs = new AnalyticInputs();
-	private readonly finish = createBrutalistFinish();
 	private readonly geometry = new BoxGeometry();
 	private readonly hull: Mesh;
 	private readonly composite: Mesh;
@@ -57,11 +57,15 @@ export class AnalyticView {
 	private design: BrutalistParams = grammars.brutalist.defaults;
 	private disposed = false;
 
-	/** Compiles nothing yet: the programs of `field` build on the first visible frame. */
+	/**
+	 * Compiles nothing yet: the programs of `field` build on the first visible frame. The caller
+	 * keeps ownership of `finish`.
+	 */
 	constructor(
 		private readonly stage: Scene,
 		camera: Camera,
-		readonly field: AnalyticField
+		readonly field: AnalyticField,
+		finish: DataArrayTexture
 	) {
 		this.pass = new PassNode(PassNode.COLOR, stage, camera, { samples: 0 });
 		const layers = new Layers();
@@ -70,7 +74,7 @@ export class AnalyticView {
 		this.pass.name = 'analytic-pass';
 		const { texture: color, depthTexture: depth } = this.pass.renderTarget;
 		if (!depth) throw new Error('The analytic pass needs a depth texture');
-		this.hull = new Mesh(this.geometry, createReliefMaterial(field, this.inputs, this.finish));
+		this.hull = new Mesh(this.geometry, createReliefMaterial(field, this.inputs, finish));
 		this.hull.layers.set(ANALYTIC_LAYER);
 		this.hull.receiveShadow = true;
 		this.composite = new Mesh(this.geometry, createCompositeMaterial({ color, depth }));
@@ -126,7 +130,6 @@ export class AnalyticView {
 			for (const item of [material].flat()) item.dispose();
 		this.proxy.geometry.dispose();
 		this.geometry.dispose();
-		this.finish.dispose();
 		this.pass.dispose();
 	}
 
@@ -136,7 +139,9 @@ export class AnalyticView {
 		this.geometry.dispose();
 		this.geometry.copy(box);
 		writeShadowProxy(this.proxy.geometry, this.field, node, spec);
-		this.proxy.geometry.boundingBox = new Box3().setFromArray(box.getAttribute('position').array);
+		const bounds = new Box3().setFromArray(box.getAttribute('position').array);
+		this.proxy.geometry.boundingBox = bounds;
+		this.proxy.geometry.boundingSphere = bounds.getBoundingSphere(new Sphere());
 		this.source = spec;
 	}
 
