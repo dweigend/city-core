@@ -230,7 +230,7 @@ const preview = brutalist.build(library, { lod: 1 });
 - **Screens and cells:** `continua`, `isostatic`, `cobogo`, `quasicrystal`, `foam`, `trabecular`
 - **Bodies and climate:** `solar`, `carved`, `ziggurat`, `metabolist`
 
-Forty named studies such as `organ-tower` bring the total to 57 presets. Every Envelope volume works: boxes, angled rings and courts, `tiers`, drums, prisms, pyramids, cones and spheres. On drums, `solar`, `ziggurat` and `metabolist` build periodic radially stepped bays between round base and crown rings; every `solar` bay evaluates the world sun against its own normal, so turning a `solar` lot or prototype by an angle requires adding the same angle to `azimuth`. Party walls stay blank. A party wall on a drum and fractional `order`, `cores` or `cut` throw `RangeError`. So does a build whose total over all tiers exceeds the mesh budget of its LOD, at LOD 0, 1 or 2.
+Forty-three named studies such as `organ-tower` and `hooded-ministry` bring the total to 60 presets. Every Envelope volume works: boxes, angled rings and courts, `tiers`, drums, prisms, pyramids, cones and spheres. On drums, `solar`, `ziggurat` and `metabolist` build periodic radially stepped bays between round base and crown rings, and `carved` facets the drum with up to three wedge incisions; every `solar` bay evaluates the world sun against its own normal, so turning a `solar` lot or prototype by an angle requires adding the same angle to `azimuth`. Party walls stay blank. A party wall on a drum and fractional `order`, `cores` or `cut` throw `RangeError`. So does a build whose total over all tiers exceeds the mesh budget of its LOD, at LOD 0, 1 or 2.
 
 ```ts
 const { presets } = brutalist;
@@ -240,9 +240,9 @@ library.setValues(brutalist.resolve({ ...presets.cobogo, pattern: 'girih', cut: 
 library.setValues({ params: { ...library.params, finish: 'weathering', glass: 'mixed' } }); // Uniforms only.
 ```
 
-`cobogo` accepts thirteen curated `pattern` values: `chladni`, `moire`, `voronoi`, `karst`, `crystal`, `cairo`, `girih`, `truchet`, `weave`, `braid`, `meander`, `hexagon` and `mondrian`. Its own cassettes also come as `funnel` and `capsule`. `acoustic` knows `root`, `quasicrystal` knows `octagonal` and `foam` knows `a15`. Any other pairing builds the system's `auto` law. `splay` in [0, 1] turns the reveals of `cobogo`, `quasicrystal`, `foam` and `trabecular` into funnels.
+`cobogo` accepts thirteen curated `pattern` values: `chladni`, `moire`, `voronoi`, `karst`, `crystal`, `cairo`, `girih`, `truchet`, `weave`, `braid`, `meander`, `hexagon` and `mondrian`. Its own cassettes also come as `funnel` and `capsule`. `acoustic` knows `root`, `quasicrystal` knows `octagonal` and `foam` knows `a15`. Any other pairing builds the system's `auto` law. `splay` in [−1, 1.5] raises prismatic hoods inside the wall depth (below 0) or turns reveals into funnels (above 0) on `cobogo`, `quasicrystal`, `foam` and `trabecular`.
 
-`finish` (`smooth`, `board`, `hammered`, `weave`, `aggregate`, `weathering`), `tone`, `glow` and `glass` (`opaque`, `mixed`) persist in scene JSON and update shader uniforms without rebuilding geometry. All other parameters rebuild the affected mesh. Placement `tone` gives each copy of an `EnvelopeSet` prototype a concrete tint.
+`finish` (`smooth`, `board`, `hammered`, `weave`, `aggregate`, `weathering`), `tone`, `glow` and `glass` (`opaque`, `mixed`, with live interior-parallax rooms behind `mixed` panes) persist in scene JSON and update shader uniforms without rebuilding geometry. All other parameters rebuild the affected mesh. Placement `tone` gives each copy of an `EnvelopeSet` prototype a concrete tint.
 
 ```ts
 renderer.envelopeStyle.view = 'analytic'; // Default 'mesh'.
