@@ -9,7 +9,7 @@ A root Space uses the first direct Grid in its scene, or a flat default Grid
 mesh when none exists. Read `space.complex` for the shared snapshot. Use
 `space.cellAt(x, y, z)` to find a key, `space.cell(key)` for the district, floor,
 ground relation, centroid and volume, and `space.neighbors(key)` for portals
-above, below and to the sides. A point outside the volume returns `undefined`.
+above, below and to the sides. A point outside the volume returns `undefined`. Start with the [simple lab](../../../../preview/lab/space/simple/) or use the [two-zone lab](../../../../preview/lab/space/) to edit a ceiling.
 
 ## Metric inputs
 

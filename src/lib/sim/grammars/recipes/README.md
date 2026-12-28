@@ -1,6 +1,6 @@
 # Recipes
 
-Discrete facades composed from five orthogonal slots, exposed as `grammars.recipes`. A **rule grammar**: it resolves to [`Envelope`](../../envelope/README.md) rules built from `panel`, `box`, `opening` and `band` parts. Every combination is valid, and `library.extend([...])` adds own recipes. Live uniform: `palette`. Interactive lab: [`/lab/recipes`](../../../../../preview/lab/recipes/).
+Discrete facades composed from five orthogonal slots, exposed as `grammars.recipes`. A **rule grammar**: it resolves to [`Envelope`](../../envelope/README.md) rules built from `panel`, `box`, `opening` and `band` parts. Every combination is valid, and `library.extend([...])` creates a new catalog with your additions. Live uniform: `palette`. Interactive lab: [`/lab/recipes`](../../../../../preview/lab/recipes/).
 
 ## Usage
 
@@ -17,8 +17,9 @@ const options = { seed: building.seed };
 building.setValues(recipes.resolve(slots, options));
 
 const { palette, picked } = recipes.pick(slots, options);
-renderer.envelopeStyle.palette = palette; // `renderer` is an initialized CityRenderer.
 ```
+
+In a [browser view](../../../../../docs/syntax-world.md#render-and-save), assign `renderer.envelopeStyle.palette = palette` to apply the selected finishes.
 
 ## Parameters
 
@@ -63,7 +64,7 @@ Presets fix all five slots. The seed still varies bay, pier and apron sizes.
 | `recipes-presets.ts`           | Five curated slot combinations of the built-in recipe catalog                          |
 | `recipes-schema.ts`            | Slot descriptors (A8 cadence) and validation of recipe choices against a library       |
 
-Only `index.ts` is public.
+Access `grammars.recipes` through the [package entry point](../../../index.ts).
 
 ## Rendering & Invariants
 
@@ -71,7 +72,7 @@ Only `index.ts` is public.
 - **A3:** the Envelope stores the resolved `params` and `rules`, not the slot choices. The palette belongs to the renderer and is not part of scene JSON.
 - **A6:** an `auto` slot scores each candidate by a hash of `options.seed`, slot and recipe name, so a new recipe in one slot never changes the pick of another. A sampled size hashes `options.seed` with its parameter name, so recipes that share a parameter draw the same share of their ranges. Pass `envelope.seed`.
 - **A8:** the first four slots derive new scopes. A palette change only needs `pick()` and writes uniforms while `parametersFor(library).palette.cadence` is `'uniform'`, as in the built-in catalog. Palettes of an extended catalog may carry `params` or `rules`; the slot then has cadence `layout` and needs `resolve()` too. Spectrum cells have their own shader and ignore the recipe palette.
-- **One palette per renderer:** `renderer.envelopeStyle.palette` styles all rule facades of a scene.
+- **One palette per renderer:** `renderer.envelopeStyle.palette` styles discrete parts across all Envelopes in the scene.
 - **Party walls:** the rules cover every wall, party edges included.
 - **Switching:** a plan clears the mesh grammar of the Envelope but carries no `floorHeight`. A value set by `spectrum` stays until you set another.
 - **Sets:** an `EnvelopeSet` instances mesh grammars only, so recipe facades need their own Envelope.

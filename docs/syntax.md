@@ -2,26 +2,26 @@
 
 The public API follows three.js conventions. Import runtime classes and types from `'city-core'`.
 
-See [Grid, terrain and rendering](syntax-world.md) for spatial queries, ceilings, terrain adaptation, renderer settings and streaming.
+See [Grid, terrain and rendering](syntax-world.md) for spatial queries, ceilings, terrain adaptation and streaming. In browser examples, `renderer` is an [initialized CityRenderer](syntax-world.md#render-and-save).
 
 ## Rules
 
-- **Classes** accept an optional options object. Examples include `new CityScene({ seed })`, `new Terrain()` and `new City()`.
+- **Scene nodes** accept an optional options object. Examples include `new CityScene({ seed })`, `new Terrain()` and `new City()`.
 - **Scene graph** operations include `scene.add(grid, paths, city)`, `grid.add(district)`, `remove`, `removeFromParent` and `traverse`. Each layer defines its own behavior for absent dependencies. Pass several nodes to one `add` call when you have them: the batch is checked once.
 - **No `load*` methods:** in three.js, `load` means reading a file. Procedural layers are added like any object: `scene.add(new Terrain())`.
 - **Values:** read directly (`paths.laneWidth`), change with `setValues(patch)`. Unknown keys or values out of range throw a `RangeError`.
-- **One name, one unit:** meters and radians, Y-up, no unit suffixes in keys and consistent meanings for each key.
+- **Units** are meters, Y-up, and radians for rotations. Brutalist `latitude` and `azimuth` are in degrees. `tickMs` is in milliseconds.
 - **References:** `name` or `key` for stable references set by the user. `id` is only a runtime number.
-- **Randomness:** `seed` is a number or `'random'` (resolved once to a number, readable as `scene.seed`). Child seeds come from `hashSeed(parentSeed, kind, key)`, so adding an object never changes another one. `reroll()` explores variations in place, and `terrain.variants(n)` returns the next `n` rerolls as detached terrains. Add one to the scene to see its landscape, because seeds depend on the parent.
-- **One clock:** `scene.tick(n)` advances in whole steps, independent of wall-clock time. `play()`, `pause()`, `reset()` pace it with `tickMs`. A scene always starts paused.
-- **Serializable:** `scene.toJSON()` holds only user inputs. `CityScene.fromJSON(json)` rebuilds the identical scene.
+- **Randomness** starts with an unsigned 32-bit `seed` or `'random'`, resolved once to a number. A child hashes its parent seed, kind and name. An unnamed child uses its index among same-kind siblings, so give nodes stable names before reordering them. `reroll()` advances a variation. `terrain.variants(n)` returns the next `n` variations as detached terrains.
+- **One clock:** `scene.tick(n)` advances a positive integer number of steps, even when paused. `play()` runs at `tickMs` intervals. `pause()` preserves the step and `reset()` returns to step zero.
+- **Serializable:** `scene.toJSON()` stores inputs, including the resolved seed. `CityScene.fromJSON(json)` restores a paused scene at step zero. Replay elapsed ticks separately to recover time-dependent terrain.
 - **Events:** `addEventListener('change', fn)` and `removeEventListener` report changes to a host UI.
-- **Rendering is separate:** domain classes never extend three.js classes. `new CityRenderer({ canvas })` owns the three.js scene and meshes. `renderer.render(scene, camera)` draws.
+- **Rendering is separate:** domain classes never extend three.js classes. `new CityRenderer({ canvas })` owns the three.js scene and meshes. Await `renderer.init()` before calling `renderer.render(scene, camera)`. Await `renderer.dispose()` at teardown.
 - **Names:** classes PascalCase, methods and options camelCase, US English.
 
 ## Layers
 
-CityScene owns the seed, clock and tree. Terrain supplies ground and water. Grid owns addresses and shared edges. Space derives cells, portals and an optional ceiling. Paths owns connections. City reads Paths and optional Space to fit blocks, squares and optional CPU massing. Skyways sits above City and Paths to route composable multi-level connections. Envelope derives declarative architectural facades on authored volumes using JSON-AST rules and orthogonal recipes.
+CityScene owns the seed, clock and tree. Terrain supplies ground and water. Grid owns addresses and shared edges. Space derives cells, portals and an optional ceiling. Paths owns connections. City reads Paths and optional Space to fit blocks, squares and optional CPU massing. Skyways sits above City and Paths to route composable multi-level connections. An Envelope can use rules or a mesh grammar on an authored volume independently of the world layers. EnvelopeSet instances named mesh prototypes.
 
 ## Plan streets, bridges and blocks
 
@@ -35,12 +35,12 @@ const grid = new Grid({
 	adapt: { terrain: 'height', shore: 'clip' }
 });
 const paths = new Paths({ laneWidth: 3.2, maxWidth: 10, bridgeSpan: 60, maxGrade: 0.08 });
-const city = new City();
+const city = new City({ massing: { floorHeight: 4, minFloors: 2, maxFloors: 12, setbacks: true } });
 scene.add(new Terrain({ size: 256, spacing: 4, relief: 28, sea: 3.5, runoff: 0.65 }), grid, paths, city);
 console.log(paths.network.edges.length, paths.plan.bridges.length, paths.plan.unreachable);
 const block = city.snapshot.blocks.find((item) => item.role === 'built');
-if (block) {
-	const street = paths.plan.fronts[block.cell][0];
+const street = block && paths.plan.fronts[block.cell][0];
+if (block && street) {
 	paths.setValues({ scope: { edges: [street.key], width: 7 } });
 	city.setValues({ blocks: { [block.key]: 'plaza' } });
 }
@@ -62,41 +62,49 @@ Read `snapshot.changes` only across consecutive revisions. A full change or a mi
 
 ## Composable skyways
 
+Continue with the street scene above. Massing supplies the building ports. The example uses port keys from the topology so a host can propose a connection without reading geometry.
+
 ```ts
+import { Skyways } from 'city-core';
+
 const skyways = new Skyways({ maxGrade: 0.06, headroom: 2.6, maxOutdoorRise: 1.5, width: 2.4 });
+const live = new Skyways({ name: 'live', pattern: 'requests' });
 skyways.add(
 	new Skyways({ name: 'gallery', pattern: 'gallery', galleryLevel: 1 }),
 	new Skyways({ name: 'spine', pattern: 'spine', spineLevel: 2 }),
 	new Skyways({ name: 'spiral', pattern: 'spiral' }),
 	new Skyways({ name: 'tags', pattern: 'tags', tagRule: { from: '*', to: '*', skyDeck: true } }),
-	new Skyways({ name: 'live', pattern: 'requests', requests: primaryLinks, loads })
+	live
 );
 scene.add(skyways);
 
-const { units, ground } = skyways.topology; // Coordinate-free UnitRef[] and GroundLink[].
-skyways.reports; // Feasibility and LinkReason per LinkRequest across layers.
-skyways.children[4].setValues({ loads: updatedLoads }); // Live A8 update without rebuilding geometry.
+const { units, ground } = skyways.topology;
+const from = units[0]?.ports[0];
+const to = units[1]?.ports[0];
+if (from && to) {
+	const key = 'crossing';
+	live.setValues({ requests: [{ key, from: from.key, to: to.key }] });
+	const [report] = live.reports;
+	if (report?.feasible) live.setValues({ loads: [{ key, flow: 6, used: 6, capacity: 10 }] });
+	else console.log(report?.reason);
+}
 ```
 
-One root `Skyways` holds shared physical defaults in meters (`maxGrade: 0.06`, `headroom: 2.6`, `maxOutdoorRise: 1.5`, `width: 2.4`, `thickness: 0.34`, `minSpan: 6`, `maxSpan: 60`, `clashGap: 3.5`). Named child `Skyways` layers inherit those defaults and execute in sibling order with shared port and 3D envelope reservations. Editing child `n` keeps earlier siblings bit-identical and updates only child `n`'s GPU slot. `skyways.audit()` counts violations of the clearance rules in the built plan; all counts of a sound plan are zero.
+One root `Skyways` holds shared defaults (lengths in meters, grade as rise over run) (`maxGrade: 0.06`, `headroom: 2.6`, `maxOutdoorRise: 1.5`, `width: 2.4`, `thickness: 0.34`, `minSpan: 6`, `maxSpan: 60`, `clashGap: 3.5`). Named child `Skyways` layers inherit those defaults and execute in sibling order with shared port and 3D envelope reservations. Editing child `n` preserves earlier siblings. A later layer is replanned if its inputs or the reservations it receives change. The renderer updates the affected layer ranges. `skyways.audit()` counts violations of the clearance rules in the built plan; all counts of a sound plan are zero.
 
 `pattern` is `'requests'` (default), `'tags'`, `'gallery'`, `'spine'`, or `'spiral'`:
 - `'requests'` routes host-authored `LinkRequest[]` (`strategy: 'probe'` checks feasibility without emitting geometry; `strategy: 'adapter'` fits a local-frame transition adapter).
-- `'tags'` links building pairs matching `tagRule` (`{ from, to, skyDeck }`) with vertical spacing `>= minVerticalGap` floors (default `3`), rounded sky-deck `Pad`s and `maxLinks` (default `24`).
+- `'tags'` links building pairs matching `tagRule` (`{ from, to, skyDeck }`) with vertical spacing `>= minVerticalGap` floors (default `3`), rounded `SkywayPad` decks and `maxLinks` (default `24`).
 - `'gallery'` fits facade-hugging perimeter ribbons at `galleryLevel` (default `1`) plus curved cross-street bridges.
 - `'spine'` lifts one dry street corridor per landmass to `spineLevel` (default `2`) with grounded ramps (`<= maxGrade`) and flared building shortcuts.
 - `'spiral'` winds a smooth facade-hugging 3D ramp (`width >= 1.5 m`) around each landmass's landmark tower up to `reachableSummitY`, pairing tangential street-flank off-ramps with internal vertical cores.
 
-Steep vertical rises beyond `maxOutdoorRise` and `maxGrade` reject with `'needs-core'` and emit an internal vertical core marker. `loads` are saved in `toJSON()` (A3), excluded from the geometric plan cache, and uploaded only via GPU uniforms (A8).
+Steep vertical rises beyond `maxOutdoorRise` and `maxGrade` reject with `'needs-core'` and emit an internal vertical core marker. `skyways.reports` combines reports across layers. `live.reports` covers that child only. `loads` persist in JSON (A3) and update a GPU uniform array without rebuilding geometry (A8). The [Skyways Live host](../preview/lab/skyways-live/live-sim.ts) uses this split to route trips.
 
 ## Declarative envelopes and recipes
 
 ```ts
-import {
-	CityScene,
-	Envelope,
-	grammars
-} from 'city-core';
+import { CityScene, Envelope, grammars } from 'city-core';
 
 const scene = new CityScene({ seed: 42 });
 const volume = { width: 15, height: 13.6, depth: 14 }; // or prism, cylinder, pyramid, sphere, ring, tiers
@@ -117,13 +125,14 @@ renderer.envelopeStyle.palette = grammars.recipes.pick(slots, options).palette; 
 
 `Envelope` is a headless `CityNode` storing only authored inputs (`volume`, `floorHeight`, `datum`, `roofs`, `params`, `rules`, optional `facade` grammar name; A3) and validating/deriving scopes eagerly on construction and `setValues()`. Its `roots`, `scopes`, `levels`, and `maxDepth` getters expose frozen local `(u, v, w)` trapezoid scopes keyed by the node's deterministic `seed` (A6, A9). `grammars.recipes.library` is an immutable 5-slot catalog (`typology × construction × detail × layer × palette`) with zero forbidden combinations. `resolve()` and `pick()` accept a preset name such as `'limestone-classic'` or a patch of slots. A slot takes a recipe name, a tag or `'auto'`, which follows `options.seed`. `pick()` reports the picked names, tags and the merged palette. `library.extend([...])` returns a new catalog for `options.library`. The [Recipes lab](../preview/lab/recipes/recipes-script.txt) combines all slots on five volumes.
 
-All five grammars share `name`, `defaults`, `parameters`, `presets`, `validate()` and `resolve()`. Their READMEs list every parameter and preset: [historic](../src/lib/sim/grammars/historic/README.md), [industrial](../src/lib/sim/grammars/industrial/README.md), [spectrum](../src/lib/sim/grammars/spectrum/README.md), [recipes](../src/lib/sim/grammars/recipes/README.md) and [brutalist](../src/lib/sim/grammars/brutalist/README.md).
+The [grammar overview](../src/lib/sim/grammars/README.md) compares rule and mesh output. All five grammars share `name`, `defaults`, `parameters`, `presets`, `validate()` and `resolve()`. Their READMEs list every parameter and preset: [historic](../src/lib/sim/grammars/historic/README.md), [industrial](../src/lib/sim/grammars/industrial/README.md), [spectrum](../src/lib/sim/grammars/spectrum/README.md), [recipes](../src/lib/sim/grammars/recipes/README.md) and [brutalist](../src/lib/sim/grammars/brutalist/README.md).
 
 ### Spectrum grammar
 
 ```ts
-import { Envelope, grammars } from 'city-core';
+import { CityScene, Envelope, grammars } from 'city-core';
 
+const scene = new CityScene();
 const { spectrum } = grammars;
 const shell = new Envelope({ roofs: true, ...spectrum.resolve('porthole-shell') });
 scene.add(shell);
@@ -137,15 +146,16 @@ renderer.envelopeStyle.overrides.chroma = null; // Restore each Envelope's chrom
 shell.setValues({ ...grammars.recipes.resolve('limestone-classic'), floorHeight: 3.2 });
 ```
 
-`spectrum.resolve()` accepts a preset name or a coordinate patch over `spectrum.defaults` and returns `floorHeight`, `params` and `rules`. `spectrum.parameters` describes the eleven controls. Edit coordinates through `resolve()`, because `floorHeight` follows `bayWidth` and the rules read a row offset derived from `stagger`. An Envelope keeps its previous `floorHeight` across a grammar switch unless the new plan sets one. Only Spectrum plans do (`floorHeight: bayWidth`), so that value persists after a switch to `historic`, `industrial` or `recipes` until you override it. Applying a recipe or Spectrum plan with `setValues()` also clears a `facade` set earlier. `roofs: true` adds Roof roots on closed quadrilateral caps. Custom rules can combine `{ part: 'spectrum' }` with discrete parts on the same Envelope.
+`spectrum.resolve()` accepts a preset name or a coordinate patch over `spectrum.defaults` and returns `floorHeight`, `params` and `rules`. `spectrum.parameters` describes the eleven controls. Edit coordinates through `resolve()`, because `floorHeight` follows `bayWidth` and the rules read a row offset derived from `stagger`. An Envelope keeps its previous `floorHeight` across a grammar switch unless the new plan sets one. Only Spectrum sets it (`floorHeight: bayWidth`), so it persists after a switch to any other grammar. Applying a recipe or Spectrum plan with `setValues()` also clears a `facade` set earlier. `roofs: true` adds Roof roots on closed quadrilateral caps. Custom rules can combine `{ part: 'spectrum' }` with discrete parts on the same Envelope.
 
 Use `renderer.envelopeStyle.overrides.chroma` (finite number in [0, 1] or `null`, default `null`) for live changes across all Spectrum draws. This skips CPU derivation and geometry uploads. Use `setValues()` to persist coordinates in scene JSON. The [Spectrum lab](../preview/lab/spectrum/spectrum-script.txt) demonstrates all nine presets and their morphs on five shapes.
 
 ### Historic grammar
 
 ```ts
-import { Envelope, grammars, type VolumeInput } from 'city-core';
+import { CityScene, Envelope, grammars, type VolumeInput } from 'city-core';
 
+const scene = new CityScene();
 const volume: VolumeInput = { width: 10, height: 17.2, depth: 12, edgeRoles: ['street', 'party', 'court', 'party'] };
 const house = new Envelope({ name: 'house', volume, ...grammars.historic.resolve('berliner-gruenderzeit') });
 scene.add(house);
@@ -164,9 +174,9 @@ renderer.envelopeStyle.overrides = { warmth: null }; // Restore authored values.
 
 `grammars.historic` is a continuous historicist facade grammar: 14 coordinates (`bayWidth`, `hierarchy`, `arch`, `orderSpan`, `surround`, `projection`, `balconyDepth`, `cornice`, `gable`, `lattice`, `craft`, `banding`, `warmth`, `variation`) plus the global controls `detailLevel`, `balconies` and `balconySpread`, with 14 presets. `resolve()` returns `{ facade: 'historic', params, rules: {} }`. `build()` returns indexed opaque and glass streams in world meters with `MaterialRole` slots in `matMeta.x`, at LOD `0` (full relief), `1` (reduced) or `2` (flat cells). Walls with `edgeRole: 'party'` stay blank, and no relief of a neighboring wall (cornices, friezes, verges, railings) crosses a party plane. Per-bay variation derives from the Envelope `seed`, never from params (A6). `parameters` lists label, range, step and A8 cadence (`layout`, `geometry`, `uniform`) for every coordinate.
 
-`CityRenderer` draws every Envelope with a `facade` through that grammar instead of its discrete parts and mass: an opaque stream and a glazing stream per Envelope. Walls render front faces only. Historic glazing and industrial parallax panes shade opaque procedural interiors. Industrial facades can also draw selected panes in a transparent pass. An unknown `facade` name throws `RangeError` on the next render and keeps the previous draw, so restoring a valid name recovers; `setValues({ facade: undefined })` clears the grammar. `envelopeStyle.overrides = { warmth: null }` replaces all overrides from a partial patch; omitted keys return to `null`. `envelopeStyle.visible`, `parts`, `wireframe` and `axes` apply; `mass` and `depth` do not. Layout and geometry params rebuild and upload the used buffer prefix. `uniform` params such as historic `warmth` only write shader uniforms.
+`CityRenderer` draws every Envelope with a `facade` through that grammar instead of its discrete parts and mass: an opaque stream and a glazing stream per Envelope. Walls render front faces only. Historic glazing and industrial parallax panes shade opaque procedural interiors. Industrial facades can also draw selected panes in a transparent pass. An unknown `facade` name throws `RangeError` on the next render and preserves the previous draw. Restore a valid name to recover or call `setValues({ facade: undefined })` to clear the grammar. `envelopeStyle.overrides = { warmth: null }` replaces all overrides from a partial patch; omitted keys return to `null`. `envelopeStyle.visible`, `parts`, `wireframe` and `axes` apply; `mass` and `depth` do not. Layout and geometry params rebuild and upload the used buffer prefix. `uniform` params such as historic `warmth` only write shader uniforms.
 
-`renderer.envelopeStyle.overrides` holds live renderer-only values for uniform-cadence params: `warmth` and `chroma`, each a finite number in [0, 1] or `null` (default) to use each Envelope's authored value. Assign one key or replace the table with a plain object; omitted keys return to `null`. Unknown keys, structural params such as `bayWidth`, and out-of-range values throw `RangeError`. Overrides never change `geometryVersion` and are not part of scene JSON. The [Historic lab](../preview/lab/historic/historic-script.txt) demonstrates all 14 presets, morphing and live warmth on five shapes, including a street row with party walls.
+`renderer.envelopeStyle.overrides` holds live renderer-only values for uniform-cadence params: `warmth` and `chroma`, each a finite number in [0, 1] or `null` (default) to use each Envelope's authored value. Assign one key or replace the table with a plain object; omitted keys return to `null`. Unknown keys, structural params such as `bayWidth`, and out-of-range values throw `RangeError`. Overrides never change `geometryVersion` and are not part of scene JSON. The [Historic lab](../preview/lab/historic/historic-script.txt) demonstrates all 14 presets, morphing and live warmth on five shapes, including a street row with party walls, plus the `city-1000` district.
 
 ### Industrial grammar
 
@@ -198,7 +208,7 @@ district.setValues({ params: { cladding: 'corrugated', palette: 'oxide' } });
 scene.setValues({ seed: 8 });
 ```
 
-`resolve()` accepts one of six presets or a partial industrial design and returns `{ facade: 'industrial', params, rules: {} }`. `sample(roll)` deterministically returns a complete design. `Envelope.floorHeight` owns the storey spacing in meters. The grammar's `parameters` describe each layout, geometry and uniform control. `detailLevel` in [0, 1] thins out near ornament below 0.85, 0.6 and 0.35. Pipes and trusses keep their wall anchors, and values within one step reuse the built meshes.
+`resolve()` accepts one of six presets or a partial industrial design and returns `{ facade: 'industrial', params, rules: {} }`. `sample(roll)` deterministically returns a complete design. `Envelope.floorHeight` owns the story spacing in meters. The grammar's `parameters` describe each layout, geometry and uniform control. `detailLevel` in [0, 1] thins out near ornament below 0.85, 0.6 and 0.35. Pipes and trusses keep their wall anchors, and values within one step reuse the built meshes.
 
 Change `cladding` and `palette` in the authored params or the set overlay to update shader uniforms without rebuilding facade geometry. Changing the scene's `seed` likewise updates industrial shader detail without rebuilding. Per-instance `placement.tone` in [0, 1] biases brightness and offsets the detail seed for varied weathering.
 
@@ -224,13 +234,15 @@ library.setValues({ params: { ...library.params, finish: 'board', tone: 0.65 } }
 const preview = brutalist.build(library, { lod: 1 });
 ```
 
-`resolve()` takes a preset or a partial design over the Monolith defaults and returns `{ facade: 'brutalist', params, rules: {} }`. `build()` derives indexed opaque and glass streams at LOD 0, 1 or 2. The seventeen systems share their names with their reference presets:
+`resolve()` takes a preset or a partial design over the Monolith defaults and returns `{ facade: 'brutalist', params, rules: {} }`. `build()` derives indexed opaque and glass streams at LOD 0, 1 or 2. A `params` patch passed to Brutalist `build()` is merged over the Envelope coordinates. Historic and Industrial use the supplied `params` as the entire coordinate source. The seventeen systems share their names with their reference presets:
 
 - **Walls and folds:** `monolith`, `pleat`, `hypar`, `overhang`, `origami`, `fabric`, `acoustic`
 - **Screens and cells:** `continua`, `isostatic`, `cobogo`, `quasicrystal`, `foam`, `trabecular`
 - **Bodies and climate:** `solar`, `carved`, `ziggurat`, `metabolist`
 
 Forty-three named studies such as `organ-tower` and `hooded-ministry` bring the total to 60 presets. Every Envelope volume works: boxes, angled rings and courts, `tiers`, drums, prisms, pyramids, cones and spheres. On drums, `solar`, `ziggurat` and `metabolist` build periodic radially stepped bays between round base and crown rings, and `carved` facets the drum with up to three wedge incisions; every `solar` bay evaluates the world sun against its own normal, so turning a `solar` lot or prototype by an angle requires adding the same angle to `azimuth`. Party walls stay blank. A party wall on a drum and fractional `order`, `cores` or `cut` throw `RangeError`. So does a build whose total over all tiers exceeds the mesh budget of its LOD, at LOD 0, 1 or 2.
+
+Continue with the `library` Envelope above to morph, sample or change the finish.
 
 ```ts
 const { presets } = brutalist;
@@ -249,13 +261,16 @@ renderer.envelopeStyle.view = 'analytic'; // Default 'mesh'.
 renderer.envelopeStyle.analyticField = 'menger'; // Or 'fillet' (default) and 'twist'.
 ```
 
-The analytic view marches one free-standing box building per pixel instead of drawing its mesh. It is a renderer setting and never part of `params` or scene JSON. Unsupported buildings keep their mesh, and `renderer.envelopeStyle.analyticFallback` gives the reason. The [Brutalist lab](../preview/lab/brutalist/brutalist-script.txt) shows nine single volumes, a party-wall row and `campus-100` with 100 instances of four prototypes. The [Brutalist README](../src/lib/sim/grammars/brutalist/README.md) lists every parameter, volume and view contract.
+The analytic view ray marches the first supported standalone Brutalist box in scene order. It needs a perspective camera, a single axis-aligned tier, no party walls and space for the relief between base and crown. It is a renderer setting and never part of `params` or scene JSON. Unsupported buildings keep their mesh, and `renderer.envelopeStyle.analyticFallback` gives the reason. The [Brutalist lab](../preview/lab/brutalist/brutalist-script.txt) shows nine single volumes, a party-wall row and `campus-100` with 100 instances of four prototypes. The [Brutalist README](../src/lib/sim/grammars/brutalist/README.md) lists every parameter, volume and view contract.
 
 ### Instanced envelope sets
 
 ```ts
-import { Envelope, EnvelopeSet, grammars } from 'city-core';
+import { CityScene, Envelope, EnvelopeSet, grammars } from 'city-core';
 
+const scene = new CityScene();
+const cornerLot = { width: 10, depth: 12, height: 17 };
+const innerLot = { width: 9, depth: 10, height: 17 };
 const district = new EnvelopeSet({ name: 'district', params: { detailLevel: 0.6 } });
 district.add(
 	new Envelope({ name: 'corner', volume: cornerLot, ...grammars.historic.resolve('haussmann-boulevard') }),
@@ -276,7 +291,7 @@ renderer.envelopeStyle.lod.near = 30; // Live camera tiers, no rebuild.
 
 `EnvelopeSet` instances its `Envelope` children (the prototypes, authored around the origin with `edgeRole: 'party'` on shared walls) at `placements`. A placement names a prototype, a world `position` in meters, an optional `rotationY` in radians, a positive `scale` per axis and an optional per-house `tone` in [0, 1], a neutral material tone mapped to historic warmth, industrial brightness or Brutalist concrete tint. `params` is merged over each prototype's own `params` when building (`resolvedParams(prototype)`). A `bayWidth` shared by historic and industrial prototypes has to stay within [2.2, 4.5]. Invalid placements, array holes, `null`, non-finite values, non-positive scales and unknown keys throw `RangeError` and leave the set unchanged. `toJSON()` holds the prototypes, placements and params only; `transforms` (16 floats per placement) and `spheres` (the circumsphere of the scaled prototype volume bounds widened by a 2.5 m relief margin and raised by 0.6 × the wider plan side for roofs) are derived from the placements and prototype volumes. Edits to the set’s parameter overlay reuse both arrays. A placement whose prototype is missing gets radius `0` and is not drawn.
 
-The renderer builds each prototype once per LOD and geometry key and draws it with one `InstancedMesh` per (prototype × LOD), with opaque and glazing geometry merged for those draws. The renderer caches each prototype sphere in world space at layout time and refreshes it if a built LOD grows the bounds. When the camera moves, it culls against these spheres and sorts only visible houses inside `mid` when they exceed the budget. The nearest `budget` houses get LOD 0 below `near` and LOD 1 below `mid`. All others use LOD 2 (flat procedural cells). A LOD is built only when a house first needs it. A placed prototype without `facade` or with an unknown one throws `RangeError` before any draw changes. The default shadow batch uses boxes. Brutalist uses detailed casters at LOD 0 and a batch per prototype sharing the LOD-2 geometry for its other placements, including culled placements that can cast into the view. A static camera and scene changes outside the set upload nothing; `envelopeStyle.overrides.warmth` keeps each house's tone offset from its prototype's warmth and only writes uniforms.
+The renderer caches each prototype by LOD and geometry key and draws it with one `InstancedMesh` per (prototype × LOD), with opaque and glazing geometry merged for those draws. The renderer caches each prototype sphere in world space at layout time and refreshes it if a built LOD grows the bounds. When the camera moves, it culls against these spheres and sorts only visible houses inside `mid` when they exceed the budget. The nearest `budget` houses get LOD 0 below `near` and LOD 1 below `mid`. Other visible instances use LOD 2, the coarsest representation. A LOD is built when a visible instance or shadow proxy first needs it. A placed prototype without `facade` or with an unknown one throws `RangeError` before any draw changes. The default shadow batch uses boxes. Brutalist uses detailed casters at LOD 0 and a batch per prototype sharing the LOD-2 geometry for its other placements, including culled placements that can cast into the view. A static camera and scene changes outside the set upload nothing; `envelopeStyle.overrides.warmth` keeps each house's tone offset from its prototype's warmth and only writes uniforms.
 
 `renderer.envelopeStyle.lod` holds `enabled` (true; `false` draws every visible house at LOD 0), `near` (45 m), `mid` (135 m) and `budget` (140 houses). Distances are finite and non-negative, `near` never exceeds `mid` and `budget` is a non-negative integer; anything else throws `RangeError`. The `city-1000` shape of the [Historic lab](../preview/lab/historic/historic-script.txt) places ten prototypes 1,000 times around 25 courtyards.
 

@@ -89,19 +89,19 @@ Index contours mark every 25 m of absolute elevation. Finer 5 m contours fade fi
 | `noise-simplex-2d.ts` | Jonas Wagner (MIT), seeded Mulberry32/rng | Deterministic CPU 2D Simplex noise (`B4` compliant, zero `Math.random`). |
 | `water-sine-meander.ts` | Langbein & Leopold (1966, USGS 422-H) | Calibrated sine-generated river centerline with periodic world-space projection. |
 
-### `Terrain` Public Parameters & Methods
+### Terrain parameters and methods
 
 | Member | Unit / Type | Default | Description |
 | --- | --- | --- | --- |
-| `size` | meters | `256` | Square extent centered on `(0, 0)`. Increasing `size` reveals more of the identical world-space field (never stretches). |
-| `spacing` | meters | `2` | Exact sample grid interval anchored at world origin `(0, 0)`. |
-| `relief` | meters (`>= 0`) | `0` | Vertical scale of valley slopes and framing massifs. A river can still incise flat terrain. |
+| `size` | meters in [1, 100000] | `256` | Square extent centered on `(0, 0)`. Increasing `size` reveals more of the identical world-space field (never stretches). |
+| `spacing` | meters ≥ 0.1 | `2` | Exact sample grid interval anchored at world origin `(0, 0)`. |
+| `relief` | meters in [0, 10000] | `0` | Vertical scale of valley slopes and framing massifs. A river can still incise flat terrain. |
 | `terraces` | ratio (`0..1`) | `0` | Blends valley cross-section from smooth ramp to two calm buildable terrace benches. |
 | `roughness` | ratio (`0..1`) | `0.55` | Strength of wall distortion, secondary hollows and outcrop detail. |
 | `runoff` | ratio (`0..1`) | `0` | Activates and scales the carved generative river channel (`0` disables the river). |
 | `sinuosity` | ratio (`0..1`) | `0` | Controls excess guide length up to 32% at bend-train peaks, scaled by the pattern; calm reaches retain 35% of bend amplitude. |
 | `riverPattern` | string | `'auto'` | Picks by seed and relief or accepts `'meander'`, `'bend'`, `'braided'` or `'straight'`. |
-| `sea` | `number \| null` (m) | `null` | Optional horizontal sea level datum (`null` = disabled). |
+| `sea` | meters in [−10000, 10000] or `null` | `null` | Optional horizontal sea level datum (`null` = disabled). |
 | `mobility` | ratio (`0..1`) | `0` | Closed-form river meander migration speed driven by `cityScene.tick(n)`. |
 | `setValues(patch)` | partial merge | — | Atomically validates (`RangeError`) and updates only supplied keys. |
 | `reroll()` / `variants(n)` | deterministic (`A6`) | — | Generates independent seeded landscape variations with zero manual coordinates. |
@@ -111,6 +111,8 @@ Index contours mark every 25 m of absolute elevation. Finer 5 m contours fade fi
 | `waterAt(x, z)` | `number \| null` (m) | — | Water elevation in meters on wet points, `null` on dry land. |
 | `shoreAt(x, z)` | `number \| null` (m) | — | Signed vertical clearance `ground - water` (`< 0` wet, `0` shoreline, `null` when no water source exists). |
 
+`size / spacing` must be at most 1,024. `variants(n)` takes an integer from 0 to 10,000 and returns detached terrains. Attach a variant to the same parent to compare it under the same seed.
+
 All patterns share the same calibrated guide and bank profile. A bend adds odd third harmonics to the heading. Braided reaches group island openings into clusters separated by single-thread reaches where the shared water level permits. The straight guide retains the long valley drift.
 
 For a moving channel the guide advances by `(0.25 × mobility × step) mod period` meters. A hyperbolic tangent limits lateral motion to 12 m. Local valley width and a seeded bend-train envelope scale the guide's lateral displacement for both fixed and moving channels, so gorges and calm reaches straighten the channel. The same scale adjusts the guide tangent used to project channel width and the curvature that shapes inner shoals and outer cut banks. Terraces stay fixed. A dry or stationary channel reuses its surface across ticks.
@@ -119,10 +121,10 @@ For a moving channel the guide advances by `(0.25 × mobility × step) mod perio
 
 ## 6. Hello World & Progressive Landscape Script
 
-Every constructor works without arguments (Level 0 = flat dry ground). Complexity layers cleanly via `setValues(...)` and `CityRenderer({ horizon })`:
+An empty `Terrain` starts as flat, dry ground. This example builds the landscape in Bun. The [browser renderer](syntax-world.md#render-and-save) can draw the resulting scene.
 
 ```ts
-import { CityRenderer, CityScene, Grid, Terrain } from 'city-core';
+import { CityScene, Grid, Terrain } from 'city-core';
 
 // Level 0 · Hello World (flat, dry, visible with zero arguments)
 const cityScene = new CityScene({ seed: 42 });
@@ -160,10 +162,7 @@ cityScene.add(cityGrid);
 const centerHeight = valleyTerrain.heightAt(0, 0);
 const centerWater = valleyTerrain.waterAt(0, 0);
 
-// Render with the unified tiled WebGPU/TSL pipeline
-const cityRenderer = new CityRenderer({ canvas, horizon: 3000 });
-await cityRenderer.init();
-cityRenderer.render(cityScene, camera);
+console.log({ centerHeight, centerWater, cells: cityGrid.mesh.cellKeys.length });
 ```
 
 ---
@@ -177,14 +176,13 @@ with shore first on a tie. Movement is capped at 40% of the shortest incident ed
 full, half, quarter and eighth steps against all incident faces. Exposed edges and district corners
 stay fixed. Shared seam stops can slide only along their seam.
 
-Each update starts from the planar mesh. The cell addresses, twins and indices survive terrain
-edits, rerolls and clock ticks. Height sampling follows the resulting XZ coordinates. In
+Each update starts from the planar mesh. Draping and morphing retain cell addresses, twins and indices. Shore clipping can remove cells and change their neighbors. Height sampling follows the resulting XZ coordinates. In
 `/lab/terrain`, **Show grid** enables the square and quad districts. Their overlay adds one draw
 and follows the same triangle boundaries as the CPU probes.
 
 ### Camera-driven horizon
 
-`cityRenderer.horizon` controls the display radius in meters. The default `null` and zero select
+[`cityRenderer.horizon`](syntax-world.md#stream-terrain-during-flight) controls the display radius in meters. The default `null` and zero select
 the finite crop. During flight the renderer loads up to four new 50-cell tiles per frame, nearest
 first with a forward bias. A 13 × 13 array reuses wrapped slots. Each page contains 53 × 53
 RG32F samples including a one-texel halo for central differences. Dry static tiles skip the water draw. Ticks refresh only pages with moving beds.
@@ -195,11 +193,10 @@ The vertex shader uses a snapped local origin and a CPU-composed model-view matr
 water and grid use distance haze and merge into the sky over the outer 28% of the loaded radius. Keep
 rendering after a camera jump so the window can fill without emitting scene changes.
 
-## 7. `city-core` Architectural & Coding Rules
+## 7. Ownership and rendering
 
-- **Minimal 4-Module DAG (`A1`, `A2`):** `CityRenderer → Grid → Terrain → CityScene` (every arrow means "reads"). `Grid` finds sibling `Terrain` via `CityScene.children` and pull-caches on surface identity — zero event listeners between `Grid` and `Terrain`.
-- **CPU Truth (`A7`, `B7`):** Every height, slope, water level, and shoreline queried by `Grid`, `Space`, `Paths`, `House`, or `toJSON()` is computed deterministically on the CPU in `src/lib/sim/terrain/`. GPU shaders never feed back into simulation state.
-- **Deterministic Randomness (`B4`, `A6`):** Never use `Math.random()`, `MathUtils.seededRandom`, or three.js `SimplexNoise`/`ImprovedNoise` in CPU truth. Derive all seeds from `hashSeed` and port missing noise/hydrology algorithms through `../city-reference` first (`T5`).
-- **Unified Rendering (`A5`, `A8`):** `CityRenderer` reads CPU terrain samples into a single tiled WebGPU/TSL pipeline (`textureLoad` vertex displacement, central-difference normals, `fwidth` contour lines, uniform styling). Extending to an infinite horizon (`new CityRenderer({ canvas, horizon })`) streams additional tiles from the same `O(1)` terrain field without duplicating materials or changing scene inputs (`A3`).
-- **Code Craft (`docs/coding-standards.md`):** Specific domain variable names everywhere, zero nested `for` loops (extract pure helpers or flat offset tables), zero hidden magic numbers (named documented constants), clean early returns, minimal isolated module dependencies, `<= 200` lines/file, `<= 35` lines/fn, max nesting `2`, complexity `<= 15`, 0 Biome errors & 0 warnings.
-- **Related docs:** [syntax.md](syntax.md) · [grid.md](grid.md) · [coding-standards.md](coding-standards.md) · [structure.md](structure.md) · [index.html](index.html) · [reference.html](reference.html).
+Grid looks up Terrain through the scene and caches its adapted mesh by surface identity. Terrain never subscribes to Grid. The headless terrain field supplies height, slope, water level and shoreline queries for Grid, Space, Paths and City. Scene JSON records inputs only.
+
+The renderer uploads CPU samples for vertex displacement and normal estimation. Contours and wireframe are live controls. A streaming horizon loads more of the same field without changing the simulation's finite crop or scene inputs.
+
+See the [repository boundaries](structure.md), [coding standards](coding-standards.md) and [grid topology](grid.md) for implementation rules.

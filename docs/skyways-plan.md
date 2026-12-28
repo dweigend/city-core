@@ -1,6 +1,6 @@
-# Multi-Level Skyways Architecture & Transfer Plan
+# Multi-Level Skyways Architecture and Transfer History
 
-This document records the architectural decisions validated across three experimental rounds (`experiments/proto-base` + `proto-01`..`proto-06`), synthesized from independent architecture reviews and code-simplification audits, and tracks the staged transfer into `src/lib/`.
+The transfer is complete. See [Composable skyways](syntax.md#composable-skyways) for the public API, [Skyways Core](../preview/lab/skyways/) for the five patterns and [Skyways Live](../preview/lab/skyways-live/) for a host that routes trips. The table below records the checks at each transfer stage.
 
 ## Core Architectural Decisions
 
@@ -18,28 +18,28 @@ This document records the architectural decisions validated across three experim
 3. **Composable `Space`-style Nested Syntax (D2):**
    - One root `Skyways` node holds shared physical defaults (`maxGrade`, `headroom`, `maxOutdoorRise`, `width`).
    - Named child `Skyways` nodes (`skyways.add(galleries, shortcuts, spiral, live)`) each select one `pattern` (`'requests' | 'tags' | 'gallery' | 'spine' | 'spiral'`).
-   - Sibling order defines deterministic priority and shared collision/port reservations; editing child `n` leaves children `< n` bit-identical and replaces only child `n`'s GPU batch range (A8).
+   - Sibling order determines priority. Editing child `n` preserves earlier children. Later children reuse their plans when their inputs and incoming reservations still match. The GPU updates the affected layer ranges (A8).
    - Child seeds derive from `hashSeed(parent.seed, 'Skyways', name)` (A6).
 
 4. **Strict A5 / A7 / B2 Split & Three Geometry Primitives:**
    - **No ornament in core:** pure continuous architectural surfaces mirroring ground `paving-junctions.ts` — smooth cubic-Bézier runs with S-curve slopes (flat at docks), flared facade-hugging shoulders, and continuous 3D-sloped Y-junctions. No trees, pergolas, benches, arcade roofs, columns, trusses, or external zig-zag stair towers.
    - **Gentle slopes externally, steep verticality internally:** elevation differences within `maxGrade` (6–8 %) are absorbed smoothly along curved bridges; steeper changes resolve via internal building vertical cores (`'needs-core'`).
    - **Three pure CPU data primitives** emitted by `sim/skyways/` (using B2-allowed `CubicBezierCurve3`, `CatmullRomCurve3`, `MathUtils.smoothstep`, `Earcut`):
-     - `Run`: sampled `Section[]` centerline + widths.
-     - `Pad`: rounded 2D polygon at elevation `y` (sky-deck lobes, landings).
-     - `Patch`: 3D vertex grid `Vec3[][]` (sloped Y-junction shoulders, tangential highway-style ground off-ramps, facade dock flares).
+     - `SkywayRun`: sampled `Section[]` centerline + widths.
+     - `SkywayPad`: rounded 2D polygon at elevation `y` (sky-deck lobes, landings).
+     - `SkywayPatch`: 3D vertex grid `Vec3[][]` (sloped Y-junction shoulders, tangential highway-style ground off-ramps, facade dock flares).
    - **One GPU emitter** (`src/lib/gpu/skyway-solids.ts`) writing into `TriangleBatch` (T3), with `renderer.skywaysStyle` live uniforms (`visible`, `opacity`, `colorMode`, `sectionY`, `cores`, `ports`).
 
 5. **Coordinate-Free `city-library` Boundary:**
-   - `city-core` never imports `city-library` and never embeds a demand/traffic simulation.
+   - `city-core` derives walking demand for street planning. The external trip simulation belongs to the host. The preview demonstrates this boundary without importing `city-library`.
    - `skyways.topology` exposes `{ units: UnitRef[], ground: GroundLink[] }` (using `Paths`'s `walking-distance.ts`).
-   - External hosts feed `LinkRequest[]` (structure, rebuilds only that child) and `LinkLoad[]` (saved in `toJSON()` per A3, excluded from geometric plan cache, uploads only a per-link GPU attribute) and read `LinkReport[]` with a fixed `LinkReason` enum.
+   - Hosts write structural `LinkRequest[]` and live `LinkLoad[]`, then read `LinkReport[]` with `LinkReason` codes. Loads persist in JSON but stay outside the geometry cache. The renderer writes utilization to a TSL `uniformArray`.
 
 6. **Simplification Gate Before Transfer (Stage 2 Rules):**
    - Consolidate all clearance checks into one SAT prism-vs-tier + water + terrain + street-headroom (`>= 2.6 m`) checker shared by routing, auditing, and patch sizing.
    - For `'spiral'` (PR 5): enforce `reachableSummitY` + internal vertical core for narrow spire tips, minimum walkway width `>= 1.5 m`, honest ground-support predicates, post-search centerline smoothing, tangential street-flank off-ramps, and `< 1.5 s` planning time.
 
-## Staged Transfer Roadmap
+## Completed Transfer Stages
 
 | PR | Status | Scope | Verification |
 |---|---|---|---|

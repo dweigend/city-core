@@ -1,6 +1,6 @@
 # Envelope
 
-Headless declarative facade engine (`Envelope`). All styles live in [`sim/grammars/`](../grammars/README.md): `recipes` and `spectrum` supply rules, `historic` and `industrial` mesh the `Envelope` themselves (`edgeRole` includes `party` for blind shared walls). Derives deterministic local `(u, v, w)` trapezoid scopes from authored 3D volumes without any GPU or DOM dependencies (A5, A9, B7).
+`Envelope` derives local `(u, v, w)` wall and roof scopes from an authored volume without a canvas. [Recipes and Spectrum](../grammars/README.md) supply rules. Historic, Industrial and Brutalist generate meshes and honor `edgeRole: 'party'` on shared walls. `EnvelopeSet` places named mesh prototypes using a shared parameter overlay.
 
 For the broader multi-style architecture plan, see [docs/facade-grammars.md](../../../../docs/facade-grammars.md) and [docs/syntax.md](../../../../docs/syntax.md).
 
@@ -11,18 +11,12 @@ For the broader multi-style architecture plan, see [docs/facade-grammars.md](../
 | Entry          | `index.ts`                                                                                                                                  | Public re-exports (`Envelope`, `EnvelopeSet`, rule and part types)                                              |
 | Node & inputs  | `envelope.ts`, `envelope-options.ts`                                                                                                        | `Envelope` `CityNode`, atomic `setValues()`, inputs-only `toJSON()` (A3), `roofs` opt-in, `facade` grammar name |
 | Instancing     | `envelope-set.ts`, `envelope-placement.ts`                                                                                                  | `EnvelopeSet`: prototype `Envelope` children, validated placements, params overlay, derived matrices & spheres  |
-| Volumes        | `envelope-volume.ts`, `volume-primitives.ts`, `volume-profile.ts`, `ring-mitre.ts`                                                          | Box, ring, stepped tiers, prism, cylinder, pyramid, sphere profiles & mitred insets                             |
+| Volumes        | `envelope-volume.ts`, `volume-primitives.ts`, `volume-profile.ts`, `ring-mitre.ts`                                                          | Box, ring, stepped tiers, prism, cylinder, pyramid, sphere profiles & mitered insets                            |
 | Scopes         | `scope-frame.ts`, `envelope-scope.ts`, `envelope-scope-roots.ts`, `envelope-scope-slice.ts`, `envelope-datum.ts`, `envelope-relief-math.ts` | Right-handed `Wall` & `Roof` roots, planar/curved axis slicing, `scopePoint`                                    |
 | Grammar engine | `grammar-{rules,validate,when-validate,eval,repeat,pack,part,derive}.ts`, `split-axis.ts`, `divide-bays.ts`                                 | JSON-AST validation & evaluation (`split`, `repeat` with `stations`/`stagger`, `pick`, `stack`, `use`, `part`)  |
 
-## Architecture Target
+## Using a volume
 
-- Keep `sim/envelope/` strictly as the style-agnostic core engine plus a closed set of geometric parts (`sim/envelope/parts/`).
-- Replace `part: 'spectrum'` with a neutral parametric `sweep` part validated per leaf (strict A1).
-- Support per-`Envelope` `palette` inputs (A3) with live A8 uniform uploads so multi-building `City` scenes can render distinct palettes simultaneously.
+Use a box for a rectangular footprint or a simple XZ ring for an authored outline. A stepped volume takes a nonempty `tiers` array of rings, each with its own `bottomY` and `topY`. The primitive shapes are `prism`, `cylinder`, `pyramid` and `sphere`. For a regular polygon pyramid, `width` is the base diameter and `sides` selects the polygon.
 
-## Next Steps
-
-1. Validate missing grammar operators and parts via contrasting style experiments (`experiments/gruenderzeit/`, `experiments/postmodern/`), e.g. extruded `molding` profiles, arched openings, symmetry/risalit rules, and multi-floor motifs.
-2. Promote only proven primitives into `sim/envelope/parts/`.
-3. Add per-`Envelope` `palette` support and migrate `gpu/envelope-*` into `gpu/envelope/` (one draw module per part under `parts/`).
+A grammar plan replaces `facade`, `params` and `rules`. Spectrum also sets `floorHeight`. See [grammar switching](../../../../docs/facade-grammars.md#from-design-to-drawing) for an example and [proposed extensions](../../../../docs/facade-grammars.md#proposed-extensions) for the longer-term architecture.

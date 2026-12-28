@@ -70,7 +70,7 @@ shell.setValues(spectrum.resolve({ ...presets['bent-pods'], bend: 0.5 }));
 | `spectrum-sweep.ts`     | Contours and stations in the local `(u, v, w)` frame of a cell without allocations (A9)  |
 | `spectrum-types.ts`     | Shared contracts and packing constants of the Spectrum geometry and its shader           |
 
-Only `index.ts` is public. The renderer (`gpu/envelope-spectrum.ts`) is the one other reader of the geometry modules.
+Access `grammars.spectrum` through the [package entry point](../../../index.ts). The renderer uses [envelope-spectrum.ts](../../../gpu/envelope-spectrum.ts) for cell geometry and [envelope-mass-geometry.ts](../../../gpu/envelope-mass-geometry.ts) for core clearance.
 
 ## Rendering & Invariants
 

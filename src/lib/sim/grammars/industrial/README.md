@@ -32,14 +32,14 @@ const { opaque, glass, stats } = industrial.build(hall, { lod: 0 });
 | `palette`     | `ruhr`, `concrete`, `bauhaus`, `oxide`, `graphite`, `maquette`                                                              | `ruhr`            | `uniform`    | Color family of walls, metal and accents                      |
 | `structure`   | `flush`, `pilasters`, `steel-grid`, `deep-concrete`, `diagrid`                                                              | `steel-grid`      | `layout`     | Load-bearing system in front of the wall                      |
 | `openings`    | `industrial-grid`, `curtain-ribbon`, `vertical-slots`, `oculus-band`, `fanlight-arcade`, `clerestory-strip`, `blind-bunker` | `industrial-grid` | `layout`     | Window family                                                 |
-| `zoning`      | `uniform`, `plinth-gate`, `attic-crown`, `stair-core`, `grouped-bays`                                                       | `plinth-gate`     | `layout`     | Bays or storeys that depart from the opening family           |
+| `zoning`      | `uniform`, `plinth-gate`, `attic-crown`, `stair-core`, `grouped-bays`                                                       | `plinth-gate`     | `layout`     | Bays or stories that depart from the opening family           |
 | `glass`       | `parallax`, `mixed`, `transparent`                                                                                          | `mixed`           | `geometry`   | Opaque parallax panes, clear panes or both                    |
 | `bayWidth`    | number in [2.2, 4.5]                                                                                                        | `2.9`             | `layout`     | Target bay width in meters                                    |
 | `truss`       | `off`, `belt`, `exoskeleton`, `roof-truss`, `gantry`                                                                        | `belt`            | `geometry`   | Exterior steel truss                                          |
 | `pipes`       | `off`, `single`, `twin`, `triple`, `manifold`                                                                               | `twin`            | `geometry`   | Riser group or manifold header                                |
 | `shaft`       | `off`, `chimney`, `stair`, `twin-silos`, `core`                                                                             | `chimney`         | `geometry`   | Exterior chimney, stair, silos or core                        |
 | `shaftSide`   | `left`, `right`, `back`                                                                                                     | `right`           | `geometry`   | Preferred wall of the shaft; unused when `shaft` is `off`     |
-| `catwalk`     | `off`, `lower`, `mid`, `upper`                                                                                              | `lower`           | `geometry`   | Storey band of the maintenance gallery                        |
+| `catwalk`     | `off`, `lower`, `mid`, `upper`                                                                                              | `lower`           | `geometry`   | Story band of the maintenance gallery                         |
 | `canopy`      | boolean                                                                                                                     | `true`            | `geometry`   | Canopy over the loading entrance                              |
 | `louvers`     | boolean                                                                                                                     | `false`           | `geometry`   | Ventilation infill on the highest glazed course               |
 | `crown`       | `auto`, `off`, `lantern`                                                                                                    | `auto`            | `layout`     | Roof monitor or lantern; `auto` fits it to the top tier       |
@@ -61,7 +61,7 @@ const { opaque, glass, stats } = industrial.build(hall, { lod: 0 });
 | `index.ts`                   | Entry point of the industrial facade grammar and its public input types                         |
 | `industrial-appendages.ts`   | Canopies, louvers, railed galleries, and legs under an overhanging shoulder                     |
 | `industrial-build.ts`        | Assembles hull, crown, components and interior, and reuses recent meshes                        |
-| `industrial-courses.ts`      | Wall courses: one storey of one wall with its folds, panels, recesses and glass normals         |
+| `industrial-courses.ts`      | Wall courses: one story of one wall with its folds, panels, recesses and glass normals          |
 | `industrial-crown.ts`        | Fits a roof monitor or lantern to the highest tier, inside one wing of a concave deck           |
 | `industrial-grammar.ts`      | Public namespace: `resolve`, `build`, `sample`, `extract`, `validate`, `geometryKey`, `presets` |
 | `industrial-hull.ts`         | Dresses all walls: cut courses, blank party walls and coded LOD 2 panels                        |
@@ -79,19 +79,19 @@ const { opaque, glass, stats } = industrial.build(hall, { lod: 0 });
 | `industrial-shafts.ts`       | Docks stairs, cores, silos or chimneys on a free wall lane and bridges them to doors            |
 | `industrial-structure.ts`    | Corner piers, bay mullions or a diagrid, and the floor belts                                    |
 | `industrial-tier-site.ts`    | One tier under construction: lattice, design, member writer and exterior reservations           |
-| `industrial-topology.ts`     | Envelope-derived tier profiles, storey elevations and metric wall lengths                       |
+| `industrial-topology.ts`     | Envelope-derived tier profiles, story elevations and metric wall lengths                        |
 | `industrial-towers.ts`       | Open stair towers with switchback flights, and concrete service cores                           |
 | `industrial-truss-frame.ts`  | Flat steel frames: chords, posts and webs of a straight truss                                   |
 | `industrial-truss-ring.ts`   | Mitred truss rings around consecutive edges, tied back to the wall or standing on legs          |
 | `industrial-truss.ts`        | Places belts, exoskeletons, roof rings, collars and crane gantries                              |
 | `industrial-tubes.ts`        | Round sections for turned pipes, stacks and pipe runs with tangent-continuous elbows            |
 
-Only `index.ts` is public. Its mesh writer extends the shared `FacadeStream`; descriptors, types and the build contract also come from [`facade/`](../facade/).
+Access `grammars.industrial` through the [package entry point](../../../index.ts). Its mesh writer extends the shared `FacadeStream`; descriptors, types and the build contract also come from [`facade/`](../facade/).
 
 ## Rendering & Invariants
 
 - **GPU:** `facade-draw.ts` draws one Envelope, `envelope-set-prototype.ts` instances an `EnvelopeSet` with parallax panes only. `facades/industrial-material.ts` with `industrial-palettes.ts`, `industrial-glass.ts` and `industrial-distant.ts` shade the streams.
-- **A3:** the Envelope stores `facade: 'industrial'` and `params` only. Meshes are derived.
+- **A3:** the plan sets `facade: 'industrial'` and `params` and clears earlier rules. The Envelope retains its volume and other authored inputs. Meshes are derived.
 - **A6:** `sample(roll)` is deterministic. `seedCadence: 'uniform'` means `envelope.seed` varies shader detail, never geometry.
 - **A8:** `cladding` and `palette` only write uniforms. `detailLevel` acts in four steps: `geometryKey()` names the step, so renderers rebuild LOD 0 once per step and keep LOD 1 and 2.
 - **Detail steps:** below 0.85 flanges, middle pipe clips, tie-rods and foot rings drop out, below 0.6 railings and louvers, below 0.35 mullions, inner truss posts and webs. Pipes and trusses keep their wall anchors at every step.

@@ -2,7 +2,7 @@
 
 Paths connects dry streets on one stitched Grid. City fits building footprints
 and civic squares into the land left between them. The renderer draws the
-result on the existing ground and adds bridge and block solids.
+result on the existing ground and adds bridge and block solids. Check the [City Flow](../../../../preview/lab/city-flow/) and [City Ports](../../../../preview/lab/city-ports/) labs for interactive examples.
 
 `CityRenderer → City → Paths → Grid → Terrain → CityScene`
 
@@ -96,8 +96,8 @@ const paths = new Paths({ name: 'walks' });
 const city = new City({ name: 'center' });
 scene.add(new Grid({ cellSize: 20 }), space, paths, city);
 const block = city.snapshot.blocks.find((item) => item.role === 'built');
-if (block) {
-	const street = paths.plan.fronts[block.cell][0];
+const street = block && paths.plan.fronts[block.cell][0];
+if (block && street) {
 	paths.setValues({ scope: { edges: [street.key], width: 7 } });
 	city.setValues({ blocks: { [block.key]: 'plaza' } });
 	console.log(city.snapshot.changes.cells);

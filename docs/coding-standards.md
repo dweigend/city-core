@@ -44,9 +44,9 @@ Avoid generic `utils.ts` and `helpers.ts` files. Name a module for what it owns.
 - Avoid nested ternaries and omit `else` after `return` or `throw`.
 - Fail fast on invalid domain inputs by throwing `RangeError` with the
   offending property and expected contract. Use `Error` for GPU, environment,
-  or runtime failures. Reserve `null` for valid lookup misses (such as `cellAt`)
-  and documented absent lifecycle states (such as `renderer.backend` before
-  `init()` or after `dispose()`).
+  or runtime failures. Document the sentinel for a valid miss. Grid and Space return `undefined`
+  from `cellAt`. Terrain returns `null` from `waterAt` on dry land, and
+  `renderer.backend` is `null` before `init()` or after `dispose()`.
 
 ## Names and literals
 
@@ -102,6 +102,6 @@ explicit `any`, and non-null assertions (`!`) are errors. Biome warns at the
 blocks nest deeper than 2 levels.
 
 Run `bun run lint && bun run check && bun run test` before handing off a change.
-The tests in `tests/` hold the scene contracts: JSON restores the same city (A3),
-an edited scene equals a fresh one (A4) and unrelated siblings change nothing (A6).
+The suites in [tests/](../tests/) cover scene serialization (A3), re-derivation
+(A4), stable seeds (A6) and Brutalist facade contracts.
 Follow `test-audit` for any test additions.

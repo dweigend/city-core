@@ -1,6 +1,6 @@
 # Code template
 
-Canonical layout and documentation style for TypeScript files in `city-core`.
+These examples show the layout and documentation style for TypeScript files in `city-core`. Their relative imports assume a file in [`src/lib/sim/`](../src/lib/sim/).
 Follow this template together with [docs/coding-standards.md](coding-standards.md).
 
 ## Reading order

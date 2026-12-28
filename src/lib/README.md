@@ -4,40 +4,42 @@ The core library behind city-core: headless city simulations plus a WebGPU rende
 
 ## Public Entry Point
 
-[index.ts](index.ts) is the only public entry point. `package.json` exports it as the package root (`"exports": { ".": ... }`), and the preview app imports it as `#lib`. It holds re-exports only: no logic, no side effects. Anything not re-exported there is internal.
+[index.ts](index.ts) is the only public entry point. `package.json` exports it as the package root (`"exports": { ".": ... }`), and the preview app imports it as `#lib`. The entry point re-exports the public API. Loading it also runs each node module’s `defineKind` registration so `CityScene.fromJSON()` can restore the full tree. Other import paths are internal.
 
 ## Strict Split: `sim/` vs `gpu/`
 
 ### [sim/](sim/) — the truth
 
-Headless, deterministic CPU simulations. Data in, plain objects and typed arrays out. Everything runs in Bun without a canvas; three.js is used only from the math and curve allow-list (no meshes, renderers or TSL), and all randomness comes from seeded keys.
+Headless, deterministic CPU simulations. Data in, plain objects and typed arrays out. Everything runs in Bun without a canvas; three.js is used only from the [B2 allow-list](../../AGENTS.md#boundary-to-threejs) for math, curves, `ShapeUtils` and `Earcut`, and all randomness comes from seeded keys.
 
-| Path                                                                             | Holds                                                                                 |
-| -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| [terrain/](sim/terrain/)                                                         | `Terrain`: height field, valleys, rivers, waterline                                   |
-| [grid/](sim/grid/)                                                               | `Grid`: cell layouts (square, hex, Voronoi, contour, …) and cell lookup               |
-| [space/](sim/space/)                                                             | `Space`: 3D occupancy, zones, ceiling and cell complex                                |
-| [paths/](sim/paths/)                                                             | `Paths`: street graph, bridges, traffic and widths                                    |
-| [city/](sim/city/)                                                               | `City`: blocks, massing and unit ports                                                |
-| [skyways/](sim/skyways/)                                                         | `Skyways`: elevated links, patterns, clearance and audit                              |
-| [envelope/](sim/envelope/)                                                       | `Envelope` & `EnvelopeSet`: volumes, scopes, rules and placements                     |
-| [grammars/](sim/grammars/)                                                       | `grammars.{recipes,spectrum,historic,industrial}`: facade styles on top of `Envelope` |
-| [city-scene.ts](sim/city-scene.ts)                                               | `CityScene`, the root node                                                            |
-| [city-node.ts](sim/city-node.ts)                                                 | `CityNode` base: inputs, children, change events                                      |
-| [ports.ts](sim/ports.ts)                                                         | Shared port, link and vector types                                                    |
-| [seeded-random.ts](sim/seeded-random.ts)                                         | `hashSeed`, `resolveSeed`, `rng`                                                      |
-| [node-json.ts](sim/node-json.ts), [value-validation.ts](sim/value-validation.ts) | Input validation and JSON restore                                                     |
+| Path                                                                             | Holds                                                                         |
+| -------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| [terrain/](sim/terrain/)                                                         | `Terrain`: height field, valleys, rivers, waterline                           |
+| [grid/](sim/grid/)                                                               | `Grid`: cell layouts (square, hex, Voronoi, contour, …) and cell lookup       |
+| [space/](sim/space/)                                                             | `Space`: 3D occupancy, zones, ceiling and cell complex                        |
+| [paths/](sim/paths/)                                                             | `Paths`: street graph, bridges, traffic and widths                            |
+| [city/](sim/city/)                                                               | `City`: blocks, massing and unit ports                                        |
+| [skyways/](sim/skyways/)                                                         | `Skyways`: elevated links, patterns, clearance and audit                      |
+| [envelope/](sim/envelope/)                                                       | `Envelope` & `EnvelopeSet`: volumes, scopes, rules and placements             |
+| [grammars/](sim/grammars/)                                                       | `grammars` with Recipes, Spectrum, Historic, Industrial and Brutalist facades |
+| [city-scene.ts](sim/city-scene.ts)                                               | `CityScene`, the root node                                                    |
+| [city-node.ts](sim/city-node.ts)                                                 | `CityNode` base: inputs, children, change events                              |
+| [ports.ts](sim/ports.ts)                                                         | Shared port, link and vector types                                            |
+| [seeded-random.ts](sim/seeded-random.ts)                                         | `hashSeed`, `resolveSeed`, `rng`                                              |
+| [node-json.ts](sim/node-json.ts), [value-validation.ts](sim/value-validation.ts) | Input validation and JSON restore                                             |
 
 ### [gpu/](gpu/) — the appearance
 
-The three.js WebGPU + TSL renderer. `CityRenderer` ([city-renderer.ts](gpu/city-renderer.ts)) owns the scene and mounts one overlay per layer (`terrain-*`, `grid-*`, `space-*`, `flow-*`/`paving-*` for paths and city, `skyway-*`, `envelope-*`), using instanced meshes, replaceable triangle batches and TSL materials. Each `*-style.ts` holds the live uniforms for its layer. The renderer reads truth from `sim/` and holds no simulation state. Asynchronous readback serves picking and diagnostics only (A7).
+The three.js WebGPU + TSL renderer. `CityRenderer` ([city-renderer.ts](gpu/city-renderer.ts)) owns the scene and mounts one overlay per layer (`terrain-*`, `grid-*`, `space-*`, `flow-*`/`paving-*` for paths and city, `skyway-*`, `envelope-*`), using instanced meshes, replaceable triangle batches and TSL materials. Layer styles expose uniforms, visibility switches and structural settings. [facades/](gpu/facades/) owns the three mesh grammars’ shading and the optional analytic Brutalist view. The renderer reads truth from `sim/` and holds no simulation state. Asynchronous readback serves picking and diagnostics only (A7).
 
 ## Layer Dependency Flow
 
 ```
-CityScene → Terrain → Grid → Space → Paths → City → Skyways
+CityScene → Terrain → Grid → Paths → City → Skyways
+                         ↘ Space ↗
+CityScene → Envelope or EnvelopeSet → facade grammars
 ```
 
-- **Dependencies point down.** A layer knows the layers before it, never the ones after.
-- **Changes flow up.** `terrain.setValues()` re-derives grid, space and everything built on them.
+- **Dependencies point down.** Paths reads Grid. City also reads an optional Space. Skyways reads the street network, massing and clearance constraints.
+- **Changes flow up.** `terrain.setValues()` invalidates the dependent Grid and Space snapshots. Authored Envelopes use their own volumes.
 - **Only inputs are stored.** Each node keeps what was set; everything else is derived, and `toJSON()` holds inputs only.

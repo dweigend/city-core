@@ -9,9 +9,9 @@ A lean core for a procedural city-builder sandbox: deterministic headless simula
 
 ## Live screenshots
 
-![Closed-loop city-library and city-core simulation with translucent buildings, 3D organic space grid and live load-colored skyway flows](docs/assets/preview-live-loop.png)
+![Translucent buildings, a 3D space grid and skyways colored by live load](docs/assets/preview-live-loop.png)
 
-_Closed-loop `city-library` ↔ `city-core` simulation: translucent massing, 3D organic space grid and live load-colored skyway flows._
+_The Skyways Live preview models the `city-library` boundary. A local host routes trips and colors skyways by load._
 
 | Topography & landscape                                                                                                    | Adaptive grid                                                                                                                              | 3D space                                                                                                                                |
 | ------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------- |
@@ -36,8 +36,8 @@ The goal is an open ecosystem for urban simulation, focused on sustainable, liva
 
 The ecosystem is split into two partner libraries:
 
-- **`city-core` (this repository) is purely the spatial foundation and visualization layer.** It builds terrain, grid, 3D space, paths, building massing and skyways, and renders them with three.js WebGPU and TSL. It intentionally contains **no domain, economic, ecological or gameplay simulation logic**.
-- **`city-library` is the partner library for domain and sustainability logic.** All sustainable-city rules live there: circular economy, carbon accounting, mobility demand, food production, renovation lifecycles, and citizen and resource dynamics. `city-library` drives `city-core` through its public inputs to build and visualize the city.
+- **`city-core` (this repository) is purely the spatial foundation and visualization layer.** It derives terrain, parcels, 3D cells, paths, building massing, skyways and architectural envelopes. The renderer draws these layers with three.js WebGPU and TSL.
+- **`city-library` is the partner library for domain and sustainability logic.** It is intended to own circular economy, carbon accounting, mobility demand, food production, renovation lifecycles, and citizen and resource dynamics. `city-library` drives `city-core` through its public inputs to build and visualize the city.
 
 ```mermaid
 flowchart LR
@@ -54,7 +54,11 @@ flowchart LR
 
     subgraph CORE["city-core: src/lib/sim/ (spatial layers)"]
         direction TB
-        S1["CityScene"] --> S2["Terrain"] --> S3["Grid"] --> S4["Space"] --> S5["Paths"] --> S6["City"] --> S7["Skyways"]
+        S1["CityScene"] --> S2["Terrain"] --> S3["Grid"] --> S4["Space"]
+        S3 --> S5["Paths"] --> S6["City"] --> S7["Skyways"]
+        S4 --> S6
+        S5 --> S7
+        S1 --> S8["Envelope / EnvelopeSet"] --> S9["Facade grammars"]
     end
 
     subgraph GPU["city-core: src/lib/gpu/"]
@@ -72,38 +76,42 @@ flowchart LR
 
 - **`src/lib/sim/`** — headless, deterministic simulations in plain TypeScript. Data in, plain objects and typed arrays out. Construction, `add`, `setValues`, `tick` and `toJSON` run in Bun without a canvas.
 - **`src/lib/gpu/`** — `CityRenderer`, built on three.js (WebGPU + TSL). It owns the three.js scene and meshes and only reads simulation data.
-- **`preview/`** — a SvelteKit playground with a live TypeScript editor next to a WebGPU viewport, plus one interactive lab per module.
+- **`preview/`** — a SvelteKit playground with a live TypeScript editor next to a WebGPU viewport, plus 13 interactive labs.
 
 ## Architecture
 
-Layers build on each other in dependency order:
+The world layers share a scene. Paths can run without Space. Envelopes can stand alone or serve as prototypes in an EnvelopeSet.
 
 ```text
-CityScene → Terrain → Grid → Space → Paths → City → Skyways
+CityScene → Terrain → Grid → Paths → City → Skyways
+                         ↘ Space ↗
+CityScene → Envelope or EnvelopeSet → facade grammars
 ```
 
-| Layer       | Owns                                                                              |
-| ----------- | --------------------------------------------------------------------------------- |
-| `CityScene` | Seed, clock and scene tree                                                        |
-| `Terrain`   | Ground, water and the river valley                                                |
-| `Grid`      | Cell addresses and shared edges (square, hex, Voronoi, polar, organic parcels, …) |
-| `Space`     | 3D cells, district seams, portals and an optional ceiling                         |
-| `Paths`     | Streets, bridges and walking connections                                          |
-| `City`      | Blocks, squares and optional stepped building massing                             |
-| `Skyways`   | Composable multi-level connections between buildings                              |
+| Layer         | Owns                                                                              |
+| ------------- | --------------------------------------------------------------------------------- |
+| `CityScene`   | Seed, clock and scene tree                                                        |
+| `Terrain`     | Ground, water and the river valley                                                |
+| `Grid`        | Cell addresses and shared edges (square, hex, Voronoi, polar, organic parcels, …) |
+| `Space`       | 3D cells, district seams, portals and an optional ceiling                         |
+| `Paths`       | Streets, bridges and walking connections                                          |
+| `City`        | Blocks, squares and optional stepped building massing                             |
+| `Skyways`     | Composable multi-level connections between buildings                              |
+| `Envelope`    | An authored building volume, its local scopes, rules and optional facade grammar  |
+| `EnvelopeSet` | Named prototypes, placements and shared parameter overrides                       |
 
 Key principles:
 
-- **Dependencies point down, changes flow up.** A house knows the grid, never the reverse; `terrain.setValues()` re-derives everything above it.
-- **Only inputs are state.** `toJSON()` stores what the user set; everything else is derived. `CityScene.fromJSON(json)` rebuilds the identical scene.
-- **Truth on the CPU, appearance on the GPU.** Everything `tick`, collision or pathfinding needs is computed on the CPU. The GPU never reads back.
-- **Deterministic randomness.** Every object derives its seed from its parent seed, kind and stable key via `hashSeed`, so adding one object never changes another.
+- **Dependencies point down, changes flow up.** A terrain edit invalidates dependent snapshots. The next read derives them from the new ground.
+- **Only inputs are state.** `CityScene.fromJSON(scene.toJSON())` restores the inputs and resolved seed. Playback starts paused at step zero. Replay elapsed ticks to restore a moving river.
+- **Truth on the CPU, appearance on the GPU.** Everything `tick`, collision or pathfinding needs is computed on the CPU. Picking and diagnostics may use asynchronous GPU readback.
+- **Deterministic randomness.** Use stable names for siblings you plan to reorder. Unnamed nodes derive their seeds from their position among siblings of the same kind.
 - **three.js conventions.** Options objects, `scene.add(...)`, `setValues(patch)` and `renderer.render(scene, camera)`. Domain classes never extend three.js classes.
 
 ## Usage
 
 ```ts
-import { City, CityRenderer, CityScene, Grid, Paths, Terrain } from 'city-core';
+import { City, CityScene, Grid, Paths, Terrain } from 'city-core';
 
 const scene = new CityScene({ seed: 42 });
 const grid = new Grid({
@@ -127,32 +135,27 @@ scene.add(
 
 console.log(paths.network.edges.length, paths.plan.bridges.length, city.snapshot.blocks.length);
 
-// Rendering is separate from the simulation.
-const renderer = new CityRenderer({ canvas });
-await renderer.init();
-renderer.render(scene, camera);
-
-// Inputs only: serialize and rebuild the identical scene.
+// Rebuild the scene from its authored inputs, without a canvas.
 const restored = CityScene.fromJSON(scene.toJSON());
 ```
 
-The full public syntax, including Space, ceilings, Skyways and renderer styles, is in [docs/syntax.md](docs/syntax.md).
+Run this example in Bun from the repository root. See [Render and save](docs/syntax-world.md#render-and-save) for the browser setup and [Library syntax](docs/syntax.md) for Skyways, facades and instancing.
 
 ## Quick start
 
-Requires [Bun](https://bun.sh) and a browser with WebGPU for the preview.
+Install [Bun](https://bun.sh). Use a WebGPU browser for the full preview. `CityRenderer` can fall back to WebGL2. The Grid and Terrain labs require WebGPU.
 
 ```sh
 bun install
 bun run dev                     # start the preview playground
 bun run lint && bun run check   # Biome + svelte-check
-bun run test                    # scene contracts
+bun run test                    # scene and Brutalist contracts
 bun run build                   # production build of the preview app
 ```
 
 ## Interactive labs
 
-Every page mounts the same split view: an editable TypeScript scene script on the left, the live WebGPU viewport with a `lil-gui` panel on the right.
+Every page mounts the same playground. On desktop, an editable TypeScript scene script sits beside a live viewport with a `lil-gui` panel. At 820 CSS pixels or less, the editor opens over the viewport.
 
 | Route               | Shows                                                                                 |
 | ------------------- | ------------------------------------------------------------------------------------- |
@@ -164,12 +167,12 @@ Every page mounts the same split view: an editable TypeScript scene script on th
 | `/lab/city-flow`    | Automatic streets, bridges, blocks and local edits                                    |
 | `/lab/city-ports`   | Stepped building massing and derived docking ports                                    |
 | `/lab/skyways`      | Composable Skyways patterns, clearance checks and live loads                          |
-| `/lab/skyways-live` | A closed-loop host demo driving live Skyways loads                                    |
+| `/lab/skyways-live` | A preview host that routes trips and feeds loads back into Skyways                    |
 | `/lab/historic`     | Historicist facades: 14 presets, morphing, live warmth and a 1,000-house LOD city     |
-| `/lab/industrial`   | Industrial facades: presets, components, party walls and a 1,000-building LOD campus  |
-| `/lab/brutalist`    | Brutalist facades: 60 presets, eleven volumes, morphing and an analytic view          |
+| `/lab/industrial`   | Six industrial presets, components, party walls and a 1,000-building LOD campus       |
+| `/lab/brutalist`    | 17 Brutalist systems, 60 presets, 11 scenarios, morphing and an analytic view         |
 | `/lab/spectrum`     | Continuous parametric cell facades: nine presets, morphing and live chroma            |
-| `/lab/recipes`      | Discrete facades from five slots on five volumes with live palettes                   |
+| `/lab/recipes`      | Five recipe presets, five slots and five volumes with live palettes                   |
 
 ## Project layout
 

@@ -87,12 +87,12 @@ Every preset uses the default `detailLevel`, `balconies` and `balconySpread`.
 | `historic-window.ts`   | Recessed window and door openings: masonry cut, reveals, pane, mullions, door and entry stair |
 | `index.ts`             | Entry point of the historic facade grammar and its public input types                         |
 
-Only `index.ts` is public. The wall frame, mesh writer and corner profiles come from [`facade/`](../facade/).
+Access `grammars.historic` through the [package entry point](../../../index.ts). The wall frame, mesh writer and corner profiles come from [`facade/`](../facade/).
 
 ## Rendering & Invariants
 
 - **GPU:** `facade-draw.ts` draws one Envelope, `envelope-set-prototype.ts` instances an `EnvelopeSet`. `facades/historic-material.ts` with `historic-masonry.ts`, `historic-glass.ts` and `historic-distant.ts` shade the streams by `MaterialRole`.
-- **A3:** the Envelope stores `facade: 'historic'` and `params` only. Meshes are derived.
+- **A3:** the plan sets `facade: 'historic'` and `params` and clears earlier rules. The Envelope retains its volume and other authored inputs. Meshes are derived.
 - **A6:** variation hashes `envelope.seed` with stable scope and bay keys. Parameters never carry a seed. A new seed rebuilds geometry.
 - **A8:** `layout` and `geometry` parameters rebuild the streams. `warmth` and `renderer.envelopeStyle.overrides.warmth` only write uniforms.
 - **LOD:** `0` full relief, `1` reduced relief, `2` flat procedural cells. An `EnvelopeSet` picks tiers from `renderer.envelopeStyle.lod`.

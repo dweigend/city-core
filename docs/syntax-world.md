@@ -5,10 +5,15 @@
 ## Grid and space
 
 ```ts
+import { CityScene, Grid, Space, Terrain } from 'city-core';
+
 const scene = new CityScene({ seed: 42 });
 scene.add(new Terrain());
 const cityGrid = new Grid({ name: 'city' });
-cityGrid.add(new Grid({ name: 'west', region: westRing }), new Grid({ name: 'east', region: eastRing }));
+cityGrid.add(
+	new Grid({ name: 'west', region: [[-90, -70], [0, -70], [0, 70], [-90, 70]] }),
+	new Grid({ name: 'east', region: [[0, -70], [90, -70], [90, 70], [0, 70]] })
+);
 scene.add(cityGrid);
 
 const space = new Space({ floorHeight: 4, height: 40, depth: 8 });
@@ -32,6 +37,8 @@ Only the root may set `floorHeight`. Invalid inputs throw `RangeError`. `toJSON(
 ## Limit Space with a ceiling
 
 ```ts
+import { Space } from 'city-core';
+
 const space = new Space({ height: 32, ceiling: { base: 8, points: [[-12, 24, 0], [12, 16, 0]] } });
 space.ceilingAt(-12, 0); // 24 m world Y.
 space.setValues({ ceiling: { points: [] } }); // Flat ceiling at 4 m.
@@ -48,6 +55,8 @@ JSON holds the root's authored profile, omits the default base of 4 m and retain
 ## Generative terrain
 
 ```ts
+import { CityScene, Terrain } from 'city-core';
+
 const cityScene = new CityScene({ seed: 42 });
 const valleyTerrain = new Terrain({ name: 'watershed' });
 cityScene.add(valleyTerrain);
@@ -58,14 +67,18 @@ valleyTerrain.setValues({
 cityScene.tick(120);
 ```
 
-Query world XZ with `heightAt(x, z)`, `gradeAt(x, z)`, `waterAt(x, z)` and `shoreAt(x, z)`.
+Query world XZ with `heightAt(x, z)`, `gradeAt(x, z)`, `waterAt(x, z)` and `shoreAt(x, z)`. See the [terrain parameters](terrain-principles.md#terrain-parameters-and-methods) for units, bounds and return values.
 
 `riverPattern` defaults to `'auto'` and selects `'meander'`, `'bend'`, `'braided'` or `'straight'` from seed and relief. `mobility` ranges from 0 (default, fixed) to 1. Only a flowing, curved channel migrates. Terrain JSON omits defaults. A restored scene starts paused at step zero.
 Replay the same number of steps to recover a migrated surface.
 
 ## Fit a district tree to terrain
 
+Continue with `cityScene` from the terrain example.
+
 ```ts
+import { Grid } from 'city-core';
+
 const cityGrid = new Grid({ name: 'city-grid', adapt: { terrain: 'height', shore: 'morph', maxGrade: 0.35 } });
 cityScene.add(cityGrid);
 cityGrid.setValues({ adapt: { terrain: 'height', shore: 'clip' } }); // Drop flooded cells.
@@ -86,10 +99,17 @@ Height-only changes preserve the planar lookup and line buffers. Streaming reads
 
 ## Render and save
 
-Pass an optional `stage: StageSpec` to `new CityRenderer({ canvas, stage })` for a custom presentation. It accepts plain data for the primary `sun`, hemisphere `hemi`, optional upward `bounce`, `rim` light or `false`, `toneMapping` (`'aces'`, `'agx'`, `'none'`), positive `exposure`, `shadowMapSize`, `shadowBias`, `shadowNormalBias`, `background` (hex color or `null`), `fog` (color and near/far distances, or `false`) and `ground` (enable the fallback plane). With `stage` omitted, the renderer uses the standard city presentation.
+This browser example mounts a generated canvas in `document.body`. Pass an existing `canvas` instead to manage its lifetime yourself. The optional `stage: StageSpec` controls the presentation. It accepts plain data for the primary `sun`, hemisphere `hemi`, optional upward `bounce`, `rim` light or `false`, `toneMapping` (`'aces'`, `'agx'`, `'none'`), positive `exposure`, `shadowMapSize`, `shadowBias`, `shadowNormalBias`, `background` (hex color or `null`), `fog` (color and near/far distances, or `false`) and `ground` (enable the fallback plane). With `stage` omitted, the renderer uses the standard city presentation.
 
 ```ts
-import { CityRenderer, type StageSpec } from 'city-core';
+import { PerspectiveCamera } from 'three/webgpu';
+import { CityRenderer, CityScene, Grid, type StageSpec, Terrain } from 'city-core';
+
+const scene = new CityScene({ seed: 42 });
+scene.add(new Terrain({ relief: 24 }), new Grid({ adapt: { terrain: 'height' } }));
+const camera = new PerspectiveCamera(45, 4 / 3, 0.1, 1000);
+camera.position.set(120, 110, 150);
+camera.lookAt(0, 0, 0);
 
 const stage = {
 	sun: { azimuth: -0.3, elevation: 0.61, color: 0xffeed9, intensity: 3.4 },
@@ -98,14 +118,31 @@ const stage = {
 	rim: false,
 	fog: false
 } satisfies StageSpec;
-const renderer = new CityRenderer({ canvas, stage });
+const renderer = new CityRenderer({ container: document.body, stage });
 await renderer.init();
+renderer.setSize(800, 600);
 renderer.setSun({ azimuth: -0.5, elevation: 0.7 });
+const draw = () => renderer.render(scene, camera);
+scene.addEventListener('change', draw);
+draw();
+
+const copy = CityScene.fromJSON(scene.toJSON());
+
+// Call when the view is removed.
+async function dispose() {
+	scene.removeEventListener('change', draw);
+	scene.pause();
+	await renderer.dispose();
+}
 ```
 
 `renderer.setSun(pose)` updates the primary sun and schedules a shadow refit on the next render. Angles are in radians. A Cartesian `position` in world meters takes precedence over polar coordinates. Both forms can use `targetY`, `color` and `intensity`. Omitted pose fields use the standard pose defaults. Omitted color and intensity keep their current values. Invalid stage or sun inputs throw `RangeError`.
 
 In a custom receiving TSL material, set `material.receivedShadowPositionNode = renderer.shadowReceiver.positionNode()`. The node uses shared uniforms for the active shadow camera's depth and normal bias. Pass an optional scalar TSL node for extra lift along the world normal in meters. Stage settings and the shadow receiver belong to the renderer and stay outside scene JSON.
+
+### Live styles and structural settings
+
+Style edits belong to the renderer and stay out of scene JSON. In an on-demand viewer, request a frame after changing a style or moving the camera.
 
 `renderer.pathsStyle` controls `visible` (true), `opacity` (1), `halo` (0.3) and `colorMode` (`'ribbon'` by default, also `'heat'`, `'class'` or `'profile'`). Opacity and halo range from 0 to 1. The ground pass samples the same world-XZ mask on finite terrain, streamed terrain and flat ground.
 
@@ -116,9 +153,9 @@ Neither style changes scene JSON or rebuilds geometry.
 
 `renderer.envelopeStyle` controls `visible` (true), `palette` (live TSL `uniformArray` finishes and metric surface patterns), `depth` (`'leaves'` or non-negative integer depth cut), `mass` (true), `parts` (true), `wireframe` (false), `axes` (false), `overrides` and the `EnvelopeSet` camera tiers `lod`. Palette color/roughness/pattern edits and visibility switches upload zero vertex buffers (A8). Invalid values throw `RangeError`.
 
-Its `view` is `'mesh'` (default) or `'analytic'`. The analytic view marches the first supported Brutalist box in the scene per pixel, with `analyticField` `'fillet'` (default), `'menger'` or `'twist'`, in a pass of at most 0.4 megapixels (`'twist'` 0.3). It needs a perspective camera and a single upright box without party walls outside of an `EnvelopeSet`. Otherwise the mesh is drawn and the read-only `analyticFallback` gives the reason, updated by each render. These settings belong to the renderer and never enter scene JSON.
+Its `view` is `'mesh'` (default) or `'analytic'`. The analytic view marches the first supported Brutalist box in the scene per pixel, with `analyticField` `'fillet'` (default), `'menger'` or `'twist'`, in a pass of at most 0.4 megapixels (`'twist'` 0.3). It needs a perspective camera and a standalone, axis-aligned box with a single tier, no party walls and [room for the relief](../src/lib/sim/grammars/brutalist/README.md#analytic-view). Otherwise the mesh is drawn and the read-only `analyticFallback` gives the reason, updated by each render. These settings belong to the renderer and never enter scene JSON.
 
-`init()` and `dispose()` are async. `renderer.backend` returns `'webgpu' | 'webgl2' | null`. Live terrain appearance uniforms (`renderer.terrainStyle.contours`, `renderer.terrainStyle.wireframe`) update without rebuilding CPU terrain snapshots.
+`init()` and `dispose()` are asynchronous. `dispose()` can be called repeatedly. `renderer.backend` is `'webgpu'` or `'webgl2'` after initialization and `null` before initialization or once disposal begins. `renderer.stats` reports draw calls and CPU submission time in milliseconds for the latest frame. Live terrain appearance uniforms (`renderer.terrainStyle.contours`, `renderer.terrainStyle.wireframe`) update without rebuilding CPU terrain snapshots.
 
 `renderer.gridStyle` controls the grid draw with a boolean `visible` switch, overall `opacity` and one opacity per edge class. Every opacity must be a finite number in [0, 1]. Opacity changes update uniforms. Invalid visibility or opacity throws `RangeError`.
 `borderOpacity` covers edges without a neighbor (outer border, authored gap, clipped shoreline), `seamOpacity` edges between districts, `interiorOpacity` edges inside a district and `adaptedOpacity` seam or interior edges with an endpoint moved by shore or slope adaptation.
@@ -131,26 +168,36 @@ Invalid values throw `RangeError`. Set `ceilingContours = true` to show the cont
 Set `renderer.spaceStyle.ceilingPreview = { space, ceiling }` for a temporary profile on one root. The renderer copies the profile and updates contour uniforms without editing Space or its JSON. Set `ceilingPreview = null` to return to the confirmed profile.
 Preview references are cleared on removal, scene switch or renderer disposal. Contours use a tessellated float32 surface. Coordinates and base outside finite float32, or point counts beyond the active backend's uniform block capacity, raise `RangeError` when the contour is drawn.
 
+With the renderer above, change styles before drawing the next frame. A style affects only scenes that contain its corresponding layer.
+
 ```ts
-const renderer = new CityRenderer({ canvas });
-await renderer.init();
-renderer.render(scene, camera);
 renderer.gridStyle.interiorOpacity = 0.3; // Quieter parcel lines, no rebuild.
 renderer.spaceStyle.sectionY = 12; // Cut the Space above 12 m, no rebuild.
 renderer.pathsStyle.colorMode = 'heat';
 renderer.cityStyle.blockHeight = 12; // Renderer-only placeholder massing (never persisted in toJSON).
 
-scene.addEventListener('change', () => renderer.render(scene, camera));
-const copy = CityScene.fromJSON(scene.toJSON());
+draw();
 ```
 
 ## Stream terrain during flight
 
+Reuse the camera and renderer from [Render and save](#render-and-save). Keep drawing as the camera moves and tiles arrive. Call `stopFlight()` before disposing the view.
+
 ```ts
-const cityRenderer = new CityRenderer({ canvas, horizon: 1800 });
-await cityRenderer.init();
-cityRenderer.render(cityScene, camera); // Repeat every frame while tiles arrive.
-cityRenderer.horizon = null; // Return to the finite terrain.size crop.
+camera.far = 3000;
+camera.updateProjectionMatrix();
+renderer.horizon = 1800;
+const fly = () => {
+	draw();
+	frame = requestAnimationFrame(fly);
+};
+let frame = requestAnimationFrame(fly);
+
+function stopFlight() {
+	cancelAnimationFrame(frame);
+	renderer.horizon = null;
+	draw();
+}
 ```
 
 The radius is a positive finite number in meters. Zero and `null` (default) disable streaming. Negative or nonfinite values throw `RangeError`. Set the camera far plane to include the desired range. Camera movement and tile uploads are silent.

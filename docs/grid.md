@@ -2,7 +2,7 @@
 
 Canonical design lock for the adaptive `Grid` layer in `city-core`. Follows `AGENTS.md` (A1–A9, B1–B7) and `docs/syntax.md` (Y-up, meters, radians, inputs-only `toJSON`, no `load*`).
 
-All ten planar patterns are implemented. In [/lab/grid](/lab/grid), choose `square`, `quad`, `triangle`, `hex`, `voronoi`, `polygons`, `cartesian`, `bands`, `contour` or `polar` independently for Old Town and Harbor, with context-sensitive `lil-gui` controls (`cellSize`, `cellDepth`, `rotation`, `sectors`, `origin`, `organic`, `relaxSteps`). The **Reroll** button calls `grid.reroll()` for seeded layouts. It is separate from `GridOptions`. Move the shared border to inspect seam stops, reciprocal twins and cell convexity live.
+All ten planar patterns are implemented. In [`/lab/grid`](../preview/lab/grid/), choose `square`, `quad`, `triangle`, `hex`, `voronoi`, `polygons`, `cartesian`, `bands`, `contour` or `polar` independently for Old Town and Harbor, with context-sensitive `lil-gui` controls (`cellSize`, `cellDepth`, `rotation`, `sectors`, `origin`, `organic`, `relaxSteps`). The **Reroll** button calls `grid.reroll()` for seeded layouts. It is separate from `GridOptions`. Move the shared border to inspect seam stops, reciprocal twins and cell convexity live.
 
 ## 1. Core Data Model (Planar Cell Complex)
 
@@ -37,11 +37,11 @@ Instead of one flat list of overlapping presets, a `Grid` separates five orthogo
 
 | Axis | Role | Values / Contract |
 | --- | --- | --- |
-| `level` | Scale tier | `'coarse'` (building blocks / parcels, built first) · `'fine'` (sub-cells inside a coarse parent cell, later) |
+| `level` | Scale tier | Coarse parcels today. `level` and fine subcells are proposals. |
 | `pattern` | Cell topology | `'square'` (default, 10 m) · `'quad'` (flexible, `organic`, `relaxSteps`) · `'triangle'` · `'hex'` · `'voronoi'` (`organic`, `relaxSteps`) · `'polygons'` (organic parcels or authored rings) · `'cartesian'` (`cellDepth`, defaults to `cellSize`) · `'bands'` (3-band 0.7 / 1.3 / 1.0 cycle) · `'contour'` (planar sinusoidal chart) · `'polar'` (concentric rings, `sectors` in `[3, 64]`, `origin`) |
-| `scope` | Spatial extent | Scene default bounds · `region` polygon (district/area) · `parentCell` (turns a grid into a fine subgrid) |
+| `scope` | Spatial extent | `region` is an XZ polygon. The default spans ±90 m in X and ±70 m in Z. `scope` and `parentCell` are proposals. |
 | `adapt` | Environment conformance | `terrain: 'none' \| 'height'` · `shore: 'none' \| 'morph' \| 'clip'` · `maxGrade` (slope snapping, rise per horizontal meter). Deferred per T0: `terrain: 'contour'` (terrain-tangent orientation, distinct from planar `pattern: 'contour'`) and `jitter` (seeded via A6) |
-| `seams` | Multi-grid joining | Composite grids align close contacts and insert all remaining stops into both rings with zero T-junctions |
+| `seams` | Multi-grid joining | Automatic stitching aligns close contacts and inserts remaining stops into both rings. There is no `seams` option. |
 
 ### Polygon districts
 
@@ -49,46 +49,39 @@ Instead of one flat list of overlapping presets, a `Grid` separates five orthogo
 
 Supply `polygons: readonly Ring[]` to override generation. Authored rings may be concave and must have disjoint interiors. The district clips them and preserves gaps. Only explicit inputs appear in `toJSON()`.
 
-## 3. Public Syntax (`docs/syntax.md` style)
+## 3. Query a district tree
 
 ```ts
-const grid = new Grid(); // valid default: flat 10 m coarse square grid
-scene.add(grid);
+import { City, CityScene, Grid, Paths, Space, locateCell, meshEdgeClasses } from 'city-core';
 
-const oldTown = new Grid({
-	name: 'old-town',
-	pattern: 'quad',
-	cellSize: 18,
-	region: oldTownPolygon
-});
-const harbor = new Grid({
-	name: 'harbor',
-	pattern: 'square',
-	cellSize: 12,
-	region: harborPolygon
-});
-
-// Only the root adapts. Its settings apply to every district.
+const scene = new CityScene({ seed: 42 });
 const cityGrid = new Grid({
 	name: 'city',
 	adapt: { terrain: 'height', shore: 'morph', maxGrade: 0.35 }
 });
-cityGrid.add(oldTown, harbor); // stitches shared borders via interval seams
-scene.add(cityGrid);
+cityGrid.add(
+	new Grid({
+		name: 'old-town', pattern: 'quad', cellSize: 18,
+		region: [[-90, -70], [0, -70], [0, 70], [-90, 70]]
+	}),
+	new Grid({
+		name: 'harbor', pattern: 'square', cellSize: 12,
+		region: [[0, -70], [90, -70], [90, 70], [0, 70]]
+	})
+);
+scene.add(cityGrid, new Space({ floorHeight: 4, height: 64 }), new Paths(), new City());
 
-// Uniform query contract across all patterns and seams:
-cityGrid.mesh;                 // frozen snapshot: typed arrays plus cell and district keys
-cityGrid.cellAt(x, z);         // indexed lookup: cell key, or undefined outside the grid
-cityGrid.cell(cellKey);        // { key, district, ring, frame, neighbors }, CCW ring with n >= 3
-cityGrid.point(cellKey, u, v); // local (u, v) frame to world { x, y, z }
-
-// Derived tables for renderers and tools, straight from the snapshot:
-locateCell(cityGrid.mesh, x, z); // cell index, or -1 outside the grid
-meshEdgeClasses(cityGrid.mesh);  // one EDGE_CLASS_* value per half-edge
-
-// Volumes above the cells: Space adds floors to every n-gon ring, City fills them (A1, A4, A9):
-scene.add(new Space({ floorHeight: 4, height: 64 }), new Paths(), new City());
+const key = cityGrid.cellAt(-20, 10);
+if (key !== undefined) {
+	const { ring, neighbors } = cityGrid.cell(key);
+	const center = cityGrid.point(key, 0.5, 0.5);
+	console.log(ring, neighbors, center);
+}
+const index = locateCell(cityGrid.mesh, -20, 10); // -1 outside the grid
+const classes = meshEdgeClasses(cityGrid.mesh); // One class per half-edge
 ```
+
+The first direct Grid supplies addresses to Paths and Space. Without Terrain the grid stays planar. Add Terrain to the scene to activate the root's `adapt` settings. `point` samples a cell's four-corner frame. On a concave cell the frame can extend outside the ring, so use `cellAt` to check membership.
 
 ### Edge classes
 
@@ -106,8 +99,8 @@ The renderer retains the original role alongside the display class. An adapted s
 ## 4. Ownership & Adaptive Volumes
 
 - **Grid** owns only planar addresses, n-gon rings, seams, and derived CPU elevation/boundary data (A2). It never knows about `Space`, `Paths`, or `City` (A1).
-- **Volumes (`Space`, `City`)** read any `cellRing` (`n >= 3`) + vertical window (`bottom` from vertex `y`, level `top = max(bottom) + height`) and build floor, `n` side walls, and cap (concave triangulation via allow-listed `ShapeUtils` / `Earcut`, T1). Optional `inset` offsets the footprint inward.
-- **Terrain & river updates** move shared canonical vertices once (height `y` or damped `shore-morph` XZ shift), keeping cell keys, seams, neighbors, and volumes watertight and stable (A4).
+- **Space** stacks cells over the active rings or builds a volumetric power diagram. **City** fits blocks to the land left by Paths and can sample Space for roof limits. See [Space](../src/lib/sim/space/README.md) and [Paths and City](../src/lib/sim/paths/README.md).
+- **Terrain and river updates** start from the planar mesh. Draping and morphing retain addresses. Shore clipping can remove cells and change indices, neighbors and borders.
 
 ## 5. Staged Implementation Plan
 
@@ -118,4 +111,4 @@ Build strictly step by step (`experiments/<name>/` -> radical refactor -> `src/l
 3. **Stage 3 — Adaptive n-Gon Volumes:** `Space` unfolds directly from any `cellRing` (triangle, quad, pentagon, hexagon, seam-subdivided cell) with live re-derivation on `grid.setValues()`.
 4. **Stage 4 — Additional Patterns (complete):** all ten planar patterns are implemented and verified in `/lab/grid`: `'square'`, `'polygons'`, `'quad'` (flexible, `organic`, `relaxSteps`), `'triangle'`, `'hex'`, `'voronoi'`, `'cartesian'` (`cellDepth`), `'bands'`, `'contour'` (planar sinusoidal chart), and `'polar'` (`sectors`, `origin`).
 5. **Stage 5 — Terrain & River Adaptation (complete for the current demos):** implemented and shown in `/lab/terrain`: per-vertex elevation sampling (`adapt.terrain: 'height'`), damped shore morphing (`adapt.shore: 'morph'`), dropping flooded cells into a compact mesh (`adapt.shore: 'clip'`) and slope snapping (`adapt.maxGrade`). Deferred per T0 until a demo needs them: terrain-tangent orientation (`adapt.terrain: 'contour'`, distinct from planar `pattern: 'contour'`) and `adapt.jitter`. Both are rejected with a `RangeError` today.
-6. **Stage 6 — Fine Subgrid:** `level: 'fine'` / `scope: parentCell` subdividing coarse cells (corner quads / strips) using the same complex and seam primitives.
+6. **Stage 6 — Fine subgrid (proposed):** `level: 'fine'` / `scope: parentCell` subdividing coarse cells (corner quads / strips) using the same complex and seam primitives.

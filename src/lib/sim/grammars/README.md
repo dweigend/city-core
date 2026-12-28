@@ -10,14 +10,14 @@ Facade grammar sets above [`envelope/`](../envelope/README.md) (A1). A grammar r
 | [`spectrum`](spectrum/README.md)     | Rules, continuous coordinates | `chroma`                          | [`/lab/spectrum`](../../../../preview/lab/spectrum/)     |
 | [`recipes`](recipes/README.md)       | Rules, five discrete slots    | `palette`                         | [`/lab/recipes`](../../../../preview/lab/recipes/)       |
 
-Every grammar README has the same six sections: summary, usage, parameters, presets, module map and rendering invariants.
+Each grammar guide covers usage, parameters, presets, module layout and rendering. The [Brutalist guide](brutalist/README.md#analytic-view) also describes the optional analytic view.
 
 ```ts
 import { Envelope, grammars } from 'city-core';
 
 const house = new Envelope({
 	name: 'house',
-	volume,
+	volume: { width: 10, depth: 12, height: 17.2 },
 	...grammars.historic.resolve('haussmann-boulevard')
 });
 const { opaque, glass, stats } = grammars.historic.build(house, { lod: 0 });
@@ -35,7 +35,7 @@ const { opaque, glass, stats } = grammars.historic.build(house, { lod: 0 });
 | `facade/`     | `facade-types.ts`                                         | `GrammarDefinition`, `CoordinateGrammar`, `FacadeGrammar`, plans, descriptors, `MaterialRole` slots, LODs and meshes |
 | `facade/`     | `facade-schema.ts`                                        | Descriptor constructors, `coordinateFunctions`, `validateCoordinates`, `resolveFacade`, `facadeBuilder`              |
 | `facade/`     | `facade-appearance.ts`                                    | Shared cladding identifiers and facade appearance contract                                                           |
-| `facade/`     | `surface-frame.ts`, `mesh-writer.ts`, `corner-profile.ts` | Metric local wall frame (A9), growable indexed writer with unit normals, corner-mitred profile sweeps                |
+| `facade/`     | `surface-frame.ts`, `mesh-writer.ts`, `corner-profile.ts` | Metric local wall frame (A9), growable indexed writer with unit normals, corner-mitered profile sweeps               |
 | `brutalist/`  | `core/`, `systems/`, `patterns/`                          | Shared geometry and budgets, one design per system, aperture patterns of the perforated systems                      |
 | `<name>/`     | see the README of each grammar                            | Rules, geometry and presets of one grammar                                                                           |
 
@@ -49,21 +49,23 @@ Every grammar satisfies `GrammarDefinition`: `name`, `defaults`, `parameters`, `
 | `historic`   | `extract`, `lerp`, `build(envelope, { lod, params }) -> FacadeMesh`                                                      |
 | `industrial` | `extract`, `sample(roll)`, `geometryKey(params, lod)`, `build(envelope, { lod, params }) -> FacadeMesh`                  |
 | `spectrum`   | `extract`, `lerp`, `sphereRings(radius, bayWidth)`                                                                       |
-| `recipes`    | `library`, `pick(input, options) -> { seed, picked, tags, palette }`, `resolve` options                                  |
+| `recipes`    | `library`, `parametersFor(library)`, `pick(input, options)` and `resolve` options                                        |
 
-`recipes.resolve(input, options)` and `recipes.pick(input, options)` take the same `{ seed, tags, library, overrides, rules, palette }`. A slot accepts a recipe name, a tag or `'auto'`. Its `parameters` list the recipe names of the built-in catalog.
+`recipes.resolve(input, options)` and `recipes.pick(input, options)` take the same `{ seed, tags, library, overrides, rules, palette }`. A slot accepts a recipe name, a tag or `'auto'`. Its `parameters` list the recipe names of the built-in catalog. To switch the `house` from the first example, resolve the new rules and select the palette with the same seed.
 
 ```ts
 const options = { seed: house.seed };
 house.setValues(grammars.recipes.resolve('timber-screen', options));
-renderer.envelopeStyle.palette = grammars.recipes.pick('timber-screen', options).palette;
+const { palette } = grammars.recipes.pick('timber-screen', options);
 ```
+
+Assign the picked palette to `renderer.envelopeStyle.palette` in a [browser view](../../../../docs/syntax-world.md#render-and-save).
 
 - **Switching:** every plan carries `facade`, `params` and `rules`, so `setValues(plan)` replaces the previous grammar of the same Envelope. Mesh grammars return empty `rules`. Only `spectrum` prescribes a `floorHeight`; it stays set after a switch. Edit Spectrum through `resolve()`, because `floorHeight` and the row offset follow its parameters.
 - **A3:** a plan holds Envelope inputs only. `Envelope.toJSON()` stores them and omits empty `rules`.
-- **A6/A8:** grammar params never carry a seed. Historic uses the default geometry `seedCadence` and hashes `envelope.seed` with stable scope and bay keys. Industrial declares `seedCadence: 'uniform'` and uses the derived seed for shader detail only.
-- **Renderer views:** `renderer.envelopeStyle.view = 'analytic'` marches one Brutalist box instead of drawing its mesh. It is no grammar parameter and changes neither plans, `build()` nor scene JSON. See the [Brutalist README](brutalist/README.md#analytic-view).
-- **Mesh reuse:** renderers rebuild a LOD when its geometry key changes. The key defaults to the seed and every non-uniform parameter. `geometryKey` narrows it, so `detailLevel` steps within one tier keep the industrial meshes.
+- **A6/A8:** grammar params never carry a seed. Historic and Brutalist use the default geometry `seedCadence` and derive variation from `envelope.seed` and stable keys. Industrial declares `seedCadence: 'uniform'` and uses the derived seed for shader detail only.
+- **Renderer views:** `renderer.envelopeStyle.view = 'analytic'` marches one Brutalist box instead of drawing its mesh. The view is renderer-only and leaves plans, `build()` and scene JSON unchanged. See the [Brutalist README](brutalist/README.md#analytic-view).
+- **Mesh reuse:** renderers rebuild a LOD when its geometry key changes. The key defaults to the seed and every non-uniform parameter. `geometryKey` narrows it, so `detailLevel` steps within one tier keep the industrial meshes. A `build()` call can supply `params`. Historic and Industrial read those instead of the Envelope parameters. Brutalist merges the patch over them.
 - **Shared overlays:** `EnvelopeSet` params reach every prototype. A `bayWidth` shared by historic and industrial prototypes has to stay within [2.2, 4.5].
 - **Party walls:** in mesh grammars, root walls with `edgeRole: 'party'` stay blank, without openings, balconies or quoins past the wall plane.
-- **Output:** `opaque` and `glass` streams of world-space positions, unit normals, UVs, `matMeta` (role and grammar-specific shading data) and `Uint32` indices. Panes and LOD 2 wall cells carry normalized UVs. Industrial emits parallax panes in `opaque` and clear panes in `glass`.
+- **Output:** `opaque` and `glass` streams of world-space positions, unit normals, UVs, `matMeta` (role and grammar-specific shading data) and `Uint32` indices. UV conventions vary by grammar. Brutalist glazing uses a metric horizontal coordinate and a vertical coordinate in stories. Industrial emits parallax panes in `opaque` and clear panes in `glass`.
