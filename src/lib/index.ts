@@ -45,6 +45,18 @@ export {
 	type BrutalistSystem,
 	type CladdingKind,
 	type CoordinateGrammar,
+	ECO_FAMILIES,
+	ECO_SYSTEM_PATTERNS,
+	type EcoBase,
+	type EcoCrown,
+	type EcoFamily,
+	type EcoField,
+	type EcoFinish,
+	type EcoParams,
+	type EcoPattern,
+	type EcoPresetName,
+	type EcoSystem,
+	type EcoTopology,
 	type FacadeAppearance,
 	type FacadeBooleanParameter,
 	type FacadeBuildOptions,
@@ -80,34 +92,7 @@ export {
 	type SpectrumPlan,
 	type SpectrumPresetName
 } from './sim/grammars/index.ts';
-export {
-	type BandsOptions,
-	type CartesianOptions,
-	type ContourOptions,
-	EDGE_CLASS_ADAPTED,
-	EDGE_CLASS_BORDER,
-	EDGE_CLASS_INTERIOR,
-	EDGE_CLASS_SEAM,
-	Grid,
-	type GridAdaptOptions,
-	type GridCell,
-	type GridJSON,
-	type GridMesh,
-	type GridOptions,
-	type GridPatch,
-	type GridPoint,
-	type HexOptions,
-	locateCell,
-	meshEdgeClasses,
-	type Point,
-	type PolarOptions,
-	type PolygonsOptions,
-	type QuadOptions,
-	type Ring,
-	type SquareOptions,
-	type TriangleOptions,
-	type VoronoiOptions
-} from './sim/grid/index.ts';
+export * from './sim/grid/index.ts';
 export type { BridgeSection } from './sim/paths/bridge-axis.ts';
 export type { BridgeDeck } from './sim/paths/bridge-deck.ts';
 export type { Bridge, Bridgehead } from './sim/paths/bridge-seats.ts';
