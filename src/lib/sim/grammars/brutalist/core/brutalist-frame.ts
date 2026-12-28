@@ -4,6 +4,8 @@ import type { Vector2 } from 'three/src/math/Vector2.js';
 import { Vector3 } from 'three/src/math/Vector3.js';
 import type { BrutalistTier, TierDesign } from './brutalist-tier.ts';
 
+export type { ChartRect } from '../../facade/convex-cell.ts';
+
 /** Position in Envelope space and the along-surface finish coordinate in meters. */
 export interface SurfacePoint {
 	readonly point: Vector3;
@@ -15,14 +17,6 @@ export interface SurfacePoint {
 export interface Turn {
 	readonly sin: number;
 	readonly cos: number;
-}
-
-/** Rectangular wall chart bounds in meters. */
-export interface ChartRect {
-	readonly left: number;
-	readonly right: number;
-	readonly low: number;
-	readonly high: number;
 }
 
 /** Local chart from one clockwise step of the XZ outline, with inward depth. */

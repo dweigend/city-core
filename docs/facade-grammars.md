@@ -11,13 +11,14 @@ An [Envelope](../src/lib/sim/envelope/README.md) owns a volume and its authored 
 | [Historic](../src/lib/sim/grammars/historic/README.md) | 14 historicist presets with bays, ornaments and party walls | `warmth` | [`/lab/historic`](../preview/lab/historic/) |
 | [Industrial](../src/lib/sim/grammars/industrial/README.md) | Six presets with selectable frames, glazing and service components | `cladding`, `palette` and seed | [`/lab/industrial`](../preview/lab/industrial/) |
 | [Brutalist](../src/lib/sim/grammars/brutalist/README.md) | 17 cast-concrete systems and 43 additional studies, 60 presets in all | `finish`, `tone`, `glow` and `glass` | [`/lab/brutalist`](../preview/lab/brutalist/) |
+| [Eco](../src/lib/sim/grammars/eco/README.md) | 20 timber, earth, terrace, solar, kinetic and exoskeleton systems and 40 studies, 60 presets in all | `finish`, `tone` and `glow` | [`/lab/eco`](../preview/lab/eco/) |
 
 Every grammar exposes `name`, `defaults`, `presets`, `parameters`, `validate()` and `resolve()`. The [shared types](../src/lib/sim/grammars/facade/facade-types.ts) describe the public contract. Parameter descriptors supply labels, ranges, choices and update cadence. The preview owns the controls and their grouping.
 
 ## From design to drawing
 
 1. **Resolve a design.** `resolve(presetOrPatch)` returns `facade`, `params` and `rules`. Passing the plan to `setValues()` replaces the previous grammar. To edit a preset, spread its values into the patch first. Spectrum sets `floorHeight` to `bayWidth`. Set a new height explicitly when switching away if the next grammar needs different spacing.
-2. **Derive the facade.** Recipes and Spectrum use the Envelope rule evaluator. Historic, Industrial and Brutalist implement `FacadeGrammar.build()` and return indexed opaque and glass streams. They can supply prototypes to an [EnvelopeSet](syntax.md#instanced-envelope-sets). Mesh grammars keep party walls blank. The built-in rule grammars cover all walls.
+2. **Derive the facade.** Recipes and Spectrum use the Envelope rule evaluator. Historic, Industrial, Brutalist and Eco implement `FacadeGrammar.build()` and return indexed opaque and glass streams. They can supply prototypes to an [EnvelopeSet](syntax.md#instanced-envelope-sets). Mesh grammars keep party walls blank. The built-in rule grammars cover all walls.
 3. **Draw and update.** [EnvelopeDraw](../src/lib/gpu/envelope-draw.ts) draws rule parts and mass. [FacadeDraw](../src/lib/gpu/facade-draw.ts) draws an individual mesh facade. [EnvelopeSetDraw](../src/lib/gpu/envelope-set-draw.ts) groups visible placements by prototype and level of detail. Layout and geometry changes can rebuild buffers. Uniform edits update shading. Only authored inputs enter scene JSON.
 
 ```ts
@@ -39,11 +40,11 @@ const { palette } = grammars.recipes.pick(slots, options);
 
 In a [browser view](syntax-world.md#render-and-save), assign `renderer.envelopeStyle.palette = palette`. One renderer shares its palette across discrete parts. The Spectrum shader has its own colors. `renderer.envelopeStyle.overrides` supports `warmth` and `chroma`. Assign `null` to restore the authored value.
 
-### Brutalist rendering
+### Brutalist and Eco rendering
 
 The [analytic view](../src/lib/sim/grammars/brutalist/README.md#analytic-view) draws the first supported standalone Brutalist box with a `fillet`, `menger` or `twist` relief. The [headless specification](../src/lib/sim/grammars/brutalist/core/analytic-spec.ts) checks the volume and floor grid. The [GPU view](../src/lib/gpu/facades/analytic/) owns the rendering pass and its shadow proxy. Unsupported buildings keep their meshes.
 
-Instanced Brutalist buildings cast detailed shadows at LOD 0. Other placements use the prototype's LOD 2 geometry for shadows. Historic and Industrial use box proxies. These are renderer policies, independent of the scene inputs and `StageSpec`.
+Instanced Brutalist and Eco buildings cast detailed shadows at LOD 0. Other placements use the prototype's LOD 2 geometry for shadows. Historic and Industrial use box proxies. Standalone Eco buildings draw algae, membranes and bio-bubbles in a translucent pass. Instances shade them in the merged opaque pass. These are renderer policies, independent of the scene inputs and `StageSpec`.
 
 ## Proposed extensions
 

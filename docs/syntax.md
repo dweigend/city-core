@@ -10,7 +10,7 @@ See [Grid, terrain and rendering](syntax-world.md) for spatial queries, ceilings
 - **Scene graph** operations include `scene.add(grid, paths, city)`, `grid.add(district)`, `remove`, `removeFromParent` and `traverse`. Each layer defines its own behavior for absent dependencies. Pass several nodes to one `add` call when you have them: the batch is checked once.
 - **No `load*` methods:** in three.js, `load` means reading a file. Procedural layers are added like any object: `scene.add(new Terrain())`.
 - **Values:** read directly (`paths.laneWidth`), change with `setValues(patch)`. Unknown keys or values out of range throw a `RangeError`.
-- **Units** are meters, Y-up, and radians for rotations. Brutalist `latitude` and `azimuth` are in degrees. `tickMs` is in milliseconds.
+- **Units** are meters, Y-up, and radians for rotations. Brutalist `latitude` and `azimuth` and Eco `azimuth` are in degrees. `tickMs` is in milliseconds.
 - **References:** `name` or `key` for stable references set by the user. `id` is only a runtime number.
 - **Randomness** starts with an unsigned 32-bit `seed` or `'random'`, resolved once to a number. A child hashes its parent seed, kind and name. An unnamed child uses its index among same-kind siblings, so give nodes stable names before reordering them. `reroll()` advances a variation. `terrain.variants(n)` returns the next `n` variations as detached terrains.
 - **One clock:** `scene.tick(n)` advances a positive integer number of steps, even when paused. `play()` runs at `tickMs` intervals. `pause()` preserves the step and `reset()` returns to step zero.
@@ -125,7 +125,7 @@ renderer.envelopeStyle.palette = grammars.recipes.pick(slots, options).palette; 
 
 `Envelope` is a headless `CityNode` storing only authored inputs (`volume`, `floorHeight`, `datum`, `roofs`, `params`, `rules`, optional `facade` grammar name; A3) and validating/deriving scopes eagerly on construction and `setValues()`. Its `roots`, `scopes`, `levels`, and `maxDepth` getters expose frozen local `(u, v, w)` trapezoid scopes keyed by the node's deterministic `seed` (A6, A9). `grammars.recipes.library` is an immutable 5-slot catalog (`typology × construction × detail × layer × palette`) with zero forbidden combinations. `resolve()` and `pick()` accept a preset name such as `'limestone-classic'` or a patch of slots. A slot takes a recipe name, a tag or `'auto'`, which follows `options.seed`. `pick()` reports the picked names, tags and the merged palette. `library.extend([...])` returns a new catalog for `options.library`. The [Recipes lab](../preview/lab/recipes/recipes-script.txt) combines all slots on five volumes.
 
-The [grammar overview](../src/lib/sim/grammars/README.md) compares rule and mesh output. All five grammars share `name`, `defaults`, `parameters`, `presets`, `validate()` and `resolve()`. Their READMEs list every parameter and preset: [historic](../src/lib/sim/grammars/historic/README.md), [industrial](../src/lib/sim/grammars/industrial/README.md), [spectrum](../src/lib/sim/grammars/spectrum/README.md), [recipes](../src/lib/sim/grammars/recipes/README.md) and [brutalist](../src/lib/sim/grammars/brutalist/README.md).
+The [grammar overview](../src/lib/sim/grammars/README.md) compares rule and mesh output. All six grammars share `name`, `defaults`, `parameters`, `presets`, `validate()` and `resolve()`. Their READMEs list every parameter and preset: [historic](../src/lib/sim/grammars/historic/README.md), [industrial](../src/lib/sim/grammars/industrial/README.md), [spectrum](../src/lib/sim/grammars/spectrum/README.md), [recipes](../src/lib/sim/grammars/recipes/README.md), [brutalist](../src/lib/sim/grammars/brutalist/README.md) and [eco](../src/lib/sim/grammars/eco/README.md).
 
 ### Spectrum grammar
 
@@ -263,6 +263,29 @@ renderer.envelopeStyle.analyticField = 'menger'; // Or 'fillet' (default) and 't
 
 The analytic view ray marches the first supported standalone Brutalist box in scene order. It needs a perspective camera, a single axis-aligned tier, no party walls and space for the relief between base and crown. It is a renderer setting and never part of `params` or scene JSON. Unsupported buildings keep their mesh, and `renderer.envelopeStyle.analyticFallback` gives the reason. The [Brutalist lab](../preview/lab/brutalist/brutalist-script.txt) shows nine single volumes, a party-wall row and `campus-100` with 100 instances of four prototypes. The [Brutalist README](../src/lib/sim/grammars/brutalist/README.md) lists every parameter, volume and view contract.
 
+### Eco grammar
+
+```ts
+import { CityScene, Envelope, grammars } from 'city-core';
+
+const scene = new CityScene({ seed: 42 });
+const { eco } = grammars;
+const house = new Envelope({
+	name: 'house',
+	volume: { width: 24, depth: 18, height: 24 },
+	floorHeight: 3,
+	...eco.resolve('bamboo-arch')
+});
+scene.add(house);
+house.setValues({ params: { ...house.params, finish: 'solarpunk', glow: 0.2 } }); // Uniforms only.
+house.setValues(eco.resolve({ ...eco.presets['algae-pbr'], pattern: 'voronoi' })); // Bio-bubbles.
+house.setValues(eco.resolve(eco.lerp(eco.presets['brick-wave'], eco.presets['solar-gallery'], 0.4)));
+house.setValues(eco.resolve(eco.sample(7))); // Same seed, same design.
+const mesh = eco.build(house, { lod: 1 }); // { opaque, glass, stats }
+```
+
+`grammars.eco` offers twenty systems in six families (`timber`, `earth`, `terrace`, `solar`, `kinetic`, `exoskeleton`) with 60 presets. `resolve()` takes a preset or a partial design over the defaults and returns `{ facade: 'eco', params, rules: {} }`. A `params` patch passed to `build()` is merged over the Envelope coordinates. `finish`, `tone` and `glow` update shader uniforms. All other parameters rebuild the mesh. `ECO_FAMILIES` and `ECO_SYSTEM_PATTERNS` list the systems of a family and the patterns of a system. Party walls stay blank. Eco walls are always vertical, so pyramids and spheres become upright bodies on their footprint. The [Eco README](../src/lib/sim/grammars/eco/README.md) lists every system, preset and parameter. The [Eco lab](../preview/lab/eco/eco-script.txt) shows them on three volumes and in an instanced district.
+
 ### Instanced envelope sets
 
 ```ts
@@ -289,9 +312,9 @@ district.spheres; // Float32Array of (cx, cy, cz, radius) per placement, derived
 renderer.envelopeStyle.lod.near = 30; // Live camera tiers, no rebuild.
 ```
 
-`EnvelopeSet` instances its `Envelope` children (the prototypes, authored around the origin with `edgeRole: 'party'` on shared walls) at `placements`. A placement names a prototype, a world `position` in meters, an optional `rotationY` in radians, a positive `scale` per axis and an optional per-house `tone` in [0, 1], a neutral material tone mapped to historic warmth, industrial brightness or Brutalist concrete tint. `params` is merged over each prototype's own `params` when building (`resolvedParams(prototype)`). A `bayWidth` shared by historic and industrial prototypes has to stay within [2.2, 4.5]. Invalid placements, array holes, `null`, non-finite values, non-positive scales and unknown keys throw `RangeError` and leave the set unchanged. `toJSON()` holds the prototypes, placements and params only; `transforms` (16 floats per placement) and `spheres` (the circumsphere of the scaled prototype volume bounds widened by a 2.5 m relief margin and raised by 0.6 × the wider plan side for roofs) are derived from the placements and prototype volumes. Edits to the set’s parameter overlay reuse both arrays. A placement whose prototype is missing gets radius `0` and is not drawn.
+`EnvelopeSet` instances its `Envelope` children (the prototypes, authored around the origin with `edgeRole: 'party'` on shared walls) at `placements`. A placement names a prototype, a world `position` in meters, an optional `rotationY` in radians, a positive `scale` per axis and an optional per-house `tone` in [0, 1], a neutral material tone mapped to historic warmth, industrial brightness, Brutalist concrete tint or Eco surface tint. `params` is merged over each prototype's own `params` when building (`resolvedParams(prototype)`). A `bayWidth` shared by historic and industrial prototypes has to stay within [2.2, 4.5]. Invalid placements, array holes, `null`, non-finite values, non-positive scales and unknown keys throw `RangeError` and leave the set unchanged. `toJSON()` holds the prototypes, placements and params only; `transforms` (16 floats per placement) and `spheres` (the circumsphere of the scaled prototype volume bounds widened by a 2.5 m relief margin and raised by 0.6 × the wider plan side for roofs) are derived from the placements and prototype volumes. Edits to the set’s parameter overlay reuse both arrays. A placement whose prototype is missing gets radius `0` and is not drawn.
 
-The renderer caches each prototype by LOD and geometry key and draws it with one `InstancedMesh` per (prototype × LOD), with opaque and glazing geometry merged for those draws. The renderer caches each prototype sphere in world space at layout time and refreshes it if a built LOD grows the bounds. When the camera moves, it culls against these spheres and sorts only visible houses inside `mid` when they exceed the budget. The nearest `budget` houses get LOD 0 below `near` and LOD 1 below `mid`. Other visible instances use LOD 2, the coarsest representation. A LOD is built when a visible instance or shadow proxy first needs it. A placed prototype without `facade` or with an unknown one throws `RangeError` before any draw changes. The default shadow batch uses boxes. Brutalist uses detailed casters at LOD 0 and a batch per prototype sharing the LOD-2 geometry for its other placements, including culled placements that can cast into the view. A static camera and scene changes outside the set upload nothing; `envelopeStyle.overrides.warmth` keeps each house's tone offset from its prototype's warmth and only writes uniforms.
+The renderer caches each prototype by LOD and geometry key and draws it with one `InstancedMesh` per (prototype × LOD), with opaque and glazing geometry merged for those draws. The renderer caches each prototype sphere in world space at layout time and refreshes it if a built LOD grows the bounds. When the camera moves, it culls against these spheres and sorts only visible houses inside `mid` when they exceed the budget. The nearest `budget` houses get LOD 0 below `near` and LOD 1 below `mid`. Other visible instances use LOD 2, the coarsest representation. A LOD is built when a visible instance or shadow proxy first needs it. A placed prototype without `facade` or with an unknown one throws `RangeError` before any draw changes. The default shadow batch uses boxes. Brutalist and Eco use detailed casters at LOD 0 and a batch per prototype sharing the LOD-2 geometry for its other placements, including culled placements that can cast into the view. A static camera and scene changes outside the set upload nothing; `envelopeStyle.overrides.warmth` keeps each house's tone offset from its prototype's warmth and only writes uniforms.
 
 `renderer.envelopeStyle.lod` holds `enabled` (true; `false` draws every visible house at LOD 0), `near` (45 m), `mid` (135 m) and `budget` (140 houses). Distances are finite and non-negative, `near` never exceeds `mid` and `budget` is a non-negative integer; anything else throws `RangeError`. The `city-1000` shape of the [Historic lab](../preview/lab/historic/historic-script.txt) places ten prototypes 1,000 times around 25 courtyards.
 

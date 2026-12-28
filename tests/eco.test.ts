@@ -1,0 +1,200 @@
+/** Headless contracts for Eco meshes, saved inputs, live edits, bubble colonies and instancing. */
+
+import { expect, test } from 'bun:test';
+import { Group } from 'three/webgpu';
+import {
+	CityScene,
+	Envelope,
+	EnvelopeSet,
+	type FacadeMesh,
+	type FacadeMeshBuffers,
+	grammars,
+	MaterialRole,
+	type VolumeInput
+} from '#lib';
+import { PrototypeDraw } from '#lib/gpu/envelope-set-prototype.ts';
+import { EcoShading } from '#lib/gpu/facades/eco-material.ts';
+import { assignOverrides, createOverrides } from '#lib/gpu/facades/facade-overrides.ts';
+import { meshHash, tier } from './brutalist-audit.ts';
+
+const { eco } = grammars;
+const LODS = [0, 1, 2] as const;
+/** Exclusive triangle limits of a box per LOD. */
+const BUDGETS = [40000, 12000, 2000] as const;
+const box = { width: 24, height: 18, depth: 24 };
+const drum = { shape: 'cylinder', radius: 10.5, height: 24, segments: 24 } as const;
+const tiers = {
+	tiers: [
+		tier('-13,10 13,10 13,-10 -13,-10', 0, 12),
+		tier('-9,7.5 9,7.5 9,-7.5 -9,-7.5', 12, 21),
+		tier('-5.5,5 5.5,5 5.5,-5 -5.5,-5', 21, 27)
+	]
+};
+
+function building(volume: VolumeInput, design: Partial<typeof eco.defaults>, name = 'house') {
+	return new Envelope({ name, volume, floorHeight: 3, ...eco.resolve(design) });
+}
+
+/** Counts vertices with a non-finite channel, a normal off unit length or an unknown role. */
+function badVertices({ positions, normals, uvs, matMeta, vertexCount }: FacadeMeshBuffers): number {
+	let bad = [positions, uvs, matMeta].filter((buffer) => !buffer.every(Number.isFinite)).length;
+	for (let i = 0; i < vertexCount; i++) {
+		const [x, y, z] = normals.subarray(i * 3, i * 3 + 3);
+		const role = matMeta[i * 4];
+		const isKnown = Number.isInteger(role) && role >= 0 && role <= MaterialRole.distant;
+		if (!isKnown || !(Math.abs(Math.hypot(x, y, z) - 1) < 1e-3)) bad++;
+	}
+	return bad;
+}
+
+/** Counts triangles that are degenerate or wound against one of their vertex normals. */
+function badTriangles({ positions, normals, indices }: FacadeMeshBuffers): number {
+	let bad = 0;
+	for (let i = 0; i < indices.length; i += 3) {
+		const [a, b, c] = [indices[i] * 3, indices[i + 1] * 3, indices[i + 2] * 3];
+		const edge = (to: number, axis: number) => positions[to + axis] - positions[a + axis];
+		const x = edge(b, 1) * edge(c, 2) - edge(b, 2) * edge(c, 1);
+		const y = edge(b, 2) * edge(c, 0) - edge(b, 0) * edge(c, 2);
+		const z = edge(b, 0) * edge(c, 1) - edge(b, 1) * edge(c, 0);
+		const isOutward = (at: number) =>
+			x * normals[at] + y * normals[at + 1] + z * normals[at + 2] > 0;
+		if (!(isOutward(a) && isOutward(b) && isOutward(c))) bad++;
+	}
+	return bad;
+}
+
+/** Volume in cubic meters enclosed by a stream; negative when its shells face inward. */
+function enclosedVolume({ positions, indices }: FacadeMeshBuffers): number {
+	let sum = 0;
+	for (let i = 0; i < indices.length; i += 3) {
+		const [a, b, c] = [indices[i] * 3, indices[i + 1] * 3, indices[i + 2] * 3];
+		const [bx, by, bz] = positions.subarray(b, b + 3);
+		const [cx, cy, cz] = positions.subarray(c, c + 3);
+		sum += positions[a] * (by * cz - bz * cy);
+		sum += positions[a + 1] * (bz * cx - bx * cz) + positions[a + 2] * (bx * cy - by * cx);
+	}
+	return sum / 6;
+}
+
+function checkMesh({ opaque, glass, stats }: FacadeMesh): void {
+	expect([opaque, glass].map(badVertices)).toEqual([0, 0]);
+	expect([opaque, glass].map(badTriangles)).toEqual([0, 0]);
+	expect(enclosedVolume(opaque)).toBeGreaterThan(0);
+	expect(stats.triangles).toBe(opaque.triangleCount + glass.triangleCount);
+}
+
+/** Expects valid meshes at every LOD, on a box also within the triangle budgets. */
+function checkLods(volume: VolumeInput, design: Partial<typeof eco.defaults>): void {
+	const envelope = building(volume, design);
+	for (const lod of LODS) {
+		const mesh = eco.build(envelope, { lod });
+		checkMesh(mesh);
+		if (volume === box) expect(mesh.stats.triangles).toBeLessThan(BUDGETS[lod]);
+	}
+}
+
+/** Counts directed edges of the bio-bubbles that lack exactly one opposite partner. */
+function openBubbleEdges({ glass }: FacadeMesh): { open: number; edges: number } {
+	const { positions, matMeta, indices } = glass;
+	const uses = new Map<string, number>();
+	const point = (id: number) => positions.subarray(id * 3, id * 3 + 3).join();
+	for (let i = 0; i < indices.length; i++) {
+		if (matMeta[indices[i] * 4] !== MaterialRole.accent) continue;
+		const edge = `${point(indices[i])}/${point(indices[i % 3 === 2 ? i - 2 : i + 1])}`;
+		uses.set(edge, (uses.get(edge) ?? 0) + 1);
+	}
+	const isOpen = ([edge, count]: [string, number]) =>
+		count !== 1 || uses.get(edge.split('/').reverse().join('/')) !== 1;
+	return { open: [...uses].filter(isOpen).length, edges: uses.size };
+}
+
+// 540 meshes can pass the default limit of 5 s on a busy machine.
+test('every preset builds valid meshes on a box, tiers and a drum within the box budgets', () => {
+	const presets = Object.values(eco.presets);
+	expect(presets).toHaveLength(60);
+	for (const key of ['system', 'finish', 'base', 'crown'] as const) {
+		const used = presets.map((preset): string => preset[key]);
+		expect(new Set(used)).toEqual(new Set(eco.parameters[key].options));
+	}
+	for (const preset of presets) for (const volume of [box, tiers, drum]) checkLods(volume, preset);
+}, 60_000);
+
+test('a saved scene restores the inputs and mesh streams of all systems', () => {
+	const scene = new CityScene({ seed: 42 });
+	for (const system of eco.parameters.system.options)
+		scene.add(building(tiers, eco.presets[system as 'brick-wave'], system));
+	const saved = JSON.stringify(scene.toJSON());
+	const restored = CityScene.fromJSON(JSON.parse(saved));
+	expect(JSON.stringify(restored.toJSON())).toBe(saved);
+	const hashes = ({ children }: CityScene) =>
+		children.map((node) => meshHash(eco.build(node as Envelope)));
+	expect(hashes(restored)).toEqual(hashes(scene));
+});
+
+test('blended and sampled designs are valid and invalid inputs are rejected', () => {
+	const { 'bamboo-arch': arch, 'diagrid-exo': frame } = eco.presets;
+	expect([-1, 2].map((t) => eco.lerp(arch, frame, t))).toEqual([arch, frame]);
+	expect(eco.lerp({ ...arch, order: 1 }, { ...frame, order: 4 }, 0.4).order).toBe(2);
+	const designs = Array.from({ length: 12 }, (_, i) => eco.sample(i));
+	expect(new Set(designs.map(({ system }) => system)).size).toBeGreaterThan(5);
+	for (const [i, design] of designs.entries()) {
+		expect(eco.sample(i)).toEqual(design);
+		checkMesh(eco.build(building(box, design)));
+	}
+	for (const t of [Number.NaN, Infinity])
+		expect(() => eco.lerp(arch, frame, t)).toThrow(RangeError);
+	expect(() => eco.lerp(arch, { ...frame, bay: 99 }, 0.5)).toThrow(RangeError);
+	for (const seed of [-1, 0.5, 2 ** 32]) expect(() => eco.sample(seed)).toThrow(RangeError);
+	const invalid = [{ unknown: 1 }, { bay: 12 }, { order: 1.5 }, { system: 'monolith' }, null];
+	for (const patch of invalid) expect(() => eco.validate(patch)).toThrow(RangeError);
+});
+
+test('bio-bubbles cross the joints of a drum as whole closed bodies', () => {
+	const { 'symbiotic-chalices': chalices, 'algae-pbr': algae } = eco.presets;
+	for (const design of [chalices, { ...algae, pattern: 'voronoi' } as const]) {
+		const { open, edges } = openBubbleEdges(eco.build(building(drum, design)));
+		expect(edges).toBeGreaterThan(1000);
+		expect(open).toBe(0);
+	}
+});
+
+test('live surface edits keep instanced prototypes and structural edits rebuild them', () => {
+	const prototype = building(box, eco.presets['algae-pbr']);
+	const placements = [0, 1].map((i) => ({ prototype: 'house', position: [i * 40, 0, 0] as const }));
+	const set = new EnvelopeSet({ placements });
+	set.add(prototype);
+	const draw = new PrototypeDraw(new Group(), 'eco');
+	const builds = (params: Partial<typeof eco.defaults>) => {
+		set.setValues({ params });
+		draw.sync(prototype, set.resolvedParams(prototype), placements.length);
+		draw.begin(set.transforms);
+		for (const lod of LODS) for (const i of [0, 1]) draw.place(lod, i, i / 2);
+		draw.finish();
+		return draw.buildCount;
+	};
+	expect(builds({})).toBe(3);
+	expect(builds({ finish: 'earth', tone: 0.9, glow: 0.3 })).toBe(3);
+	expect(builds({ depth: 1.9 })).toBe(6);
+	draw.dispose();
+});
+
+test('Eco shading validates live values, disposes once and accepts no structural override', () => {
+	for (const instanced of [false, true]) {
+		const shading = new EcoShading(instanced);
+		let disposals = 0;
+		for (const material of new Set([shading.opaque, shading.glass]))
+			material.addEventListener('dispose', () => disposals++);
+		shading.setValues(eco.presets['symbiotic-chalices']);
+		expect(() => shading.setValues({ ...eco.defaults, tone: 2 })).toThrow(RangeError);
+		shading.dispose();
+		shading.dispose();
+		expect(disposals).toBe(instanced ? 1 : 2);
+	}
+	const overrides = createOverrides();
+	const structural = Object.entries(eco.parameters).filter(
+		([, { cadence }]) => cadence !== 'uniform'
+	);
+	for (const [key] of structural)
+		expect(() => assignOverrides(overrides, { warmth: 1, [key]: 1 })).toThrow(/not uniform/);
+	expect(overrides).toEqual({ warmth: null, chroma: null });
+});
