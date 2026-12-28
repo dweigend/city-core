@@ -8,7 +8,7 @@ import type { Skin } from './envelope-builders.ts';
 
 /** Keeps the glazed centers clear across the whole colony, including the far side of a drum. */
 export function buildColonyGrid(skin: Skin): void {
-	const { ctx, tier, wall, params, opaque, back } = skin;
+	const { context, tier, wall, params, opaque, back } = skin;
 	const { height, facadeY0, facadeStoreys } = tier;
 	const z = params.depth * 0.45;
 	const span = { x0: 0, x1: wall.width };
@@ -28,9 +28,9 @@ export function buildColonyGrid(skin: Skin): void {
 			z1: z + half
 		});
 	}
-	if (ctx.lod === 0 && params.greenery > 0) buildBeds(skin, z);
+	if (context.lod === 0 && params.greenery > 0) buildBeds(skin, z);
 	const bays = wall.facets === 1 ? skin.bays : ringBays(skin);
-	buildBioBubbles(ctx, tier, wall, {
+	buildBioBubbles(context, tier, wall, {
 		...wallRegion(tier, wall),
 		y: [facadeY0, height],
 		z,

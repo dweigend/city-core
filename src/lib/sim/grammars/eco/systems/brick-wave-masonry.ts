@@ -15,7 +15,7 @@ const THICKNESS = 0.3;
 
 /** Builds the masonry of a run with its openings and planting. */
 export function buildMasonry(frame: WaveFrame, run: ZoneRun): void {
-	const { ctx, opaque, detail } = frame;
+	const { context, opaque, detail } = frame;
 	const { storey, x0, x1 } = run;
 	const waves = run.bays.map((bay) => planWaveBay(frame, bay, storey));
 	const columnsOf = (wave: WaveBay) =>
@@ -23,7 +23,7 @@ export function buildMasonry(frame: WaveFrame, run: ZoneRun): void {
 	const waveAt = (x: number) => waves.find(({ bay }) => x <= bay.x1) ?? waves[waves.length - 1];
 	const columns = waves.flatMap((wave, i) => columnsOf(wave).slice(i === 0 ? 0 : 1));
 	const { courses } = detail;
-	const [section, front] = ctx.lod === 0 ? [corbelled, 2 * courses] : [solidBlock, 1];
+	const [section, front] = context.lod === 0 ? [corbelled, 2 * courses] : [solidBlock, 1];
 	// The front has its own openings, and the thermal wall covers the back.
 	const roles = section(waves[0], x0, frame).map((_, i, { length }) =>
 		i === front || i === length - 1 ? null : MaterialRole.accent
@@ -81,10 +81,10 @@ function buildFront(
 	wave: WaveBay,
 	columns: readonly number[]
 ): void {
-	const { ctx, opaque, tier } = frame;
+	const { context, opaque, tier } = frame;
 	const { bay, foot, top, front, opening } = wave;
 	opaque.paint(0.58, TERRACOTTA, 0.95);
-	if (opening !== null && ctx.lod === 0) {
+	if (opening !== null && context.lod === 0) {
 		carveOpening(frame, wave, opening, columns);
 		return;
 	}
@@ -94,7 +94,7 @@ function buildFront(
 		shadeOpening(frame, wave, opening);
 		return;
 	}
-	const { greenery } = ctx.params;
+	const { greenery } = context.params;
 	if (rollOf(tier, 'planter', `${bay.key}/${storey.index}`) >= 0.35 + greenery * 0.8) return;
 	if (greenery > 0) buildDrape(opaque, bay, { top, front, lushness: greenery });
 }

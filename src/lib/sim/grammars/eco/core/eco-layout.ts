@@ -1,6 +1,8 @@
 /** Tier planning: facade zones, storeys, shared build state and the system builder contract. */
 
 import type { Envelope } from '../../../envelope/envelope.ts';
+import type { Scope } from '../../../envelope/envelope-scope.ts';
+import { volumeToScopes } from '../../../envelope/envelope-scope-roots.ts';
 import type { TierVolume } from '../../../envelope/envelope-volume.ts';
 import { hashSeed } from '../../../seeded-random.ts';
 import type { FacadeLod } from '../../facade/facade-types.ts';
@@ -62,12 +64,13 @@ export interface EcoContext {
 }
 
 /** Builds the system zone of one tier at every LOD. */
-export type EcoSystemBuilder = (ctx: EcoContext, tier: EcoTier) => void;
-/** Builders by system; systems without an entry fall back to `buildEcoShell()`. */
+export type EcoSystemBuilder = (context: EcoContext, tier: EcoTier) => void;
+/** One group of system builders. */
 export type EcoBuilders = Readonly<Partial<Record<EcoSystem, EcoSystemBuilder>>>;
 
 /** Height of the socle that replaces the base of a single-storey tier, in meters. */
 const LOW_BASE = 0.8;
+const UPRIGHT_TOLERANCE = 1e-4;
 const CONTACT = 1e-3;
 
 /** Plans every tier of an Envelope for the given design. */
@@ -81,13 +84,23 @@ export function rollOf({ seed, volume }: EcoTier, kind: string, key: string | nu
 	return hashSeed(seed, `eco-${kind}`, `${volume.tierIndex}/${key}`) / 0x100000000;
 }
 
-function planTier(envelope: Envelope, site: EcoSite, volume: TierVolume): EcoTier {
-	const { datum, floorHeight, seed, roots } = envelope;
-	const { bottomY, topY, tierIndex } = volume;
-	const scopes = roots.filter(
-		({ label, context }) => label === 'Wall' && context.tier === tierIndex
+/** Eco caps use the full tier ring, so tapered walls must follow that ring to the roof. */
+function wallScopes(
+	{ roots, volume, floorHeight, datum }: Envelope,
+	tier: TierVolume
+): readonly Scope[] {
+	const walls = roots.filter(
+		({ label, context }) => label === 'Wall' && context.tier === tier.tierIndex
 	);
-	const walls = planWalls(scopes, site);
+	if (!walls.some(({ v }) => Math.abs(v[1] - 1) > UPRIGHT_TOLERANCE)) return walls;
+	const { profile, ...upright } = tier;
+	return volumeToScopes({ ...volume, tiers: [upright] }, floorHeight, datum);
+}
+
+function planTier(envelope: Envelope, site: EcoSite, volume: TierVolume): EcoTier {
+	const { datum, floorHeight, seed } = envelope;
+	const { bottomY, topY } = volume;
+	const walls = planWalls(wallScopes(envelope, volume), site);
 	const storeys = divideStoreys({ bottomY, topY, datum, floorHeight });
 	const isGround = bottomY <= site.bottomY + CONTACT;
 	const height = topY - bottomY;

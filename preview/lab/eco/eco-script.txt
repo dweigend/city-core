@@ -1,5 +1,5 @@
 /** Explore twenty Eco systems. Try ?view=single&volume=drum&preset=algae-pbr&finish=solarpunk */
-import { grammars, EnvelopeSet, type EcoParams, type EcoPresetName } from 'city-core';
+import { grammars, type EcoParams, type EcoPresetName } from 'city-core';
 import { createCityTemplate } from 'city-template';
 import { createStudy, views, volumes } from 'eco-studies';
 import { addGrammarControls, addMeshView, addPresetMenu, refreshPanel } from 'grammar-panel';
@@ -110,12 +110,11 @@ function step(delta: number): void {
 }
 
 /** A reproducible sequence of designs on the seed slider. */
-function random(): EcoParams {
+function random(): void {
 	state.seed = (state.seed * 21 + 11) % 100;
 	setSeed();
 	Object.assign(params, eco.sample(state.seed), { finish: params.finish });
 	single();
-	return { ...params };
 }
 
 /** Fit all lot corners in the space beside the open control panel. */
@@ -144,23 +143,6 @@ function frame(): void {
 	controls.update();
 }
 
-const debug = {
-	template, random, preset,
-	stats: () => ({ ...renderer.stats, buildings: study.buildings.reduce((count, node) =>
-		count + (node instanceof EnvelopeSet ? node.placements.length : 1), 0) }),
-	set(patch: Partial<typeof state>): void {
-		Object.assign(state, patch);
-		setSeed();
-		layout();
-	},
-	edit(patch: Partial<EcoParams>): void {
-		eco.validate(patch);
-		Object.assign(params, patch);
-		changed(Object.keys(patch));
-	}
-};
-Object.assign(window, { __ecoDebug: debug });
-
 /** Disconnect framing and release the study ground and viewport on rerun or navigation. */
 function dispose(): Promise<void> {
 	resize.disconnect();
@@ -169,7 +151,6 @@ function dispose(): Promise<void> {
 		ground.geometry.dispose();
 		ground.material.dispose();
 	}
-	if (Reflect.get(window, '__ecoDebug') === debug) Reflect.deleteProperty(window, '__ecoDebug');
 	return template.dispose();
 }
 

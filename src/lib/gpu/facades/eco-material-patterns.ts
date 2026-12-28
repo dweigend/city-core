@@ -147,12 +147,12 @@ export function soil(): Vec3 {
 	return mix(color(0x513729), color(0x77973d), smoothstep(0.22, 0.76, moss));
 }
 
-/** Algae density and rising bubbles shared by reactors and geodesic chambers. */
+/** Algae density and stable bubbles shared by reactors and geodesic chambers. */
 export function culture(facing: Float): Vec3 {
 	const liquid = mix(color(0x91ec45), color(0x056338), density());
 	const flow = uv()
 		.mul(vec2(18, 12))
-		.add(vec2(0, meta.y.mul(31).sub(tsl.time.mul(1.4))));
+		.add(vec2(0, meta.y.mul(31)));
 	const bubbles = smoothstep(0.45, 0.72, tsl.mx_noise_float(flow));
 	return liquid.mul(facing.pow(3).mul(0.82).add(0.48)).add(color(0xcaffac).mul(bubbles.mul(0.5)));
 }

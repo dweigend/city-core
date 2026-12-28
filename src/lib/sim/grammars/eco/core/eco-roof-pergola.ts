@@ -25,7 +25,7 @@ const RAFTER_STEP = [0.9, 2.1, Infinity] as const;
 
 /** Builds the frame and evenly spaced rafters across it. */
 export function buildPergola(
-	ctx: EcoContext,
+	context: EcoContext,
 	wall: EcoWall,
 	surface: OrganicSurface,
 	pergola: Pergola
@@ -33,8 +33,8 @@ export function buildPergola(
 	const { width } = wall;
 	const { y1, outer, inner } = pergola;
 	const top = y1 + PERGOLA_BEAM;
-	buildPergolaFrame(ctx, wall, surface, pergola);
-	const count = Math.max(1, Math.round(width / RAFTER_STEP[ctx.lod]));
+	buildPergolaFrame(context, wall, surface, pergola);
+	const count = Math.max(1, Math.round(width / RAFTER_STEP[context.lod]));
 	const rafter = { y0: top - 0.03, y1: top + 0.12, z0: inner - 0.35, z1: outer + 0.35 };
 	for (let i = 0; i < count; i++) {
 		const x = ((i + 0.5) * width) / count;
@@ -44,7 +44,7 @@ export function buildPergola(
 
 /** Builds two beam lines on posts at the bay borders. */
 export function buildPergolaFrame(
-	ctx: EcoContext,
+	context: EcoContext,
 	wall: EcoWall,
 	surface: OrganicSurface,
 	{ y0, y1, outer, inner }: Pergola
@@ -53,12 +53,12 @@ export function buildPergolaFrame(
 	for (const z of [outer, inner]) {
 		const beam = { y0: y1, y1: y1 + PERGOLA_BEAM, z0: z - 0.06, z1: z + 0.06 };
 		surface.wallBox(MaterialRole.timber, { x0: 0, x1: wall.width, ...beam });
-		for (const x of bayBorders(divideBays(wall, ctx.params.bay))) {
+		for (const x of bayBorders(divideBays(wall, context.params.bay))) {
 			const path: Point[] = [
 				[x, y0, z],
 				[x, y1 + 0.05, z]
 			];
-			surface.tube(MaterialRole.timber, path, 0.08, MEMBER_SIDES[ctx.lod]);
+			surface.tube(MaterialRole.timber, path, 0.08, MEMBER_SIDES[context.lod]);
 		}
 	}
 }

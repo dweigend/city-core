@@ -31,7 +31,7 @@ import { buildPleatedDiagrid } from './pleated-diagrid.ts';
 /** One dressed wall with local measurements and its continuous field. */
 export interface Skin extends WallSurfaces {
 	/** Shared mesh streams and level of detail for facade organs. */
-	readonly ctx: EcoContext;
+	readonly context: EcoContext;
 	/** Tier that owns the wall. */
 	readonly tier: EcoTier;
 	/** Linear chart of the dressed face. */
@@ -68,7 +68,7 @@ const SILHOUETTES: Record<EcoTopology, { segments: number } | { reach: number }>
 type DressWall = (skin: Skin) => void;
 
 /** Each system owns the full facade zone between base and crown. */
-export const ENVELOPE_BUILDERS: EcoBuilders = Object.freeze({
+export const ENVELOPE_BUILDERS = Object.freeze({
 	cohabitation: envelope(buildCohabitation),
 	'cable-trellis': envelope(buildCableTrellis),
 	'bipv-sawtooth': envelope(buildBipvSawtooth),
@@ -79,14 +79,14 @@ export const ENVELOPE_BUILDERS: EcoBuilders = Object.freeze({
 	'diagrid-exo': envelope(buildDiagridExo),
 	'pleated-diagrid': envelope(buildPleatedDiagrid),
 	'chalice-terrace': envelope(buildChaliceTerrace)
-});
+} satisfies EcoBuilders);
 
 function envelope(dress: DressWall): EcoSystemBuilder {
-	return (ctx, tier) => {
-		const { params, lod } = ctx;
+	return (context, tier) => {
+		const { params, lod } = context;
 		const { system, depth } = params;
 		const pattern = resolveTopology(params);
-		const thermal = backdropContext(ctx, pattern);
+		const thermal = backdropContext(context, pattern);
 		const retreat = system === 'diagrid-exo' ? clamp(depth * 0.75, 0.5, 1.8) : depth * 0.26;
 		const inset = Math.min(retreat, tier.inReach * 0.5);
 		const solid = system === 'cohabitation' ? Math.max(0.6, params.solid) : params.solid;
@@ -95,7 +95,7 @@ function envelope(dress: DressWall): EcoSystemBuilder {
 			// One linear chart per face keeps diagonal members straight between their nodes.
 			const wall = fanned(source);
 			buildThermalWall(thermal, tier, wall, zone);
-			const skin = wallSkin(ctx, tier, wall, pattern, -inset);
+			const skin = wallSkin(context, tier, wall, pattern, -inset);
 			if (lod === 2) buildSilhouette(skin);
 			else dress(skin);
 		}
@@ -103,17 +103,17 @@ function envelope(dress: DressWall): EcoSystemBuilder {
 }
 
 function wallSkin(
-	ctx: EcoContext,
+	context: EcoContext,
 	tier: EcoTier,
 	wall: EcoWall,
 	pattern: EcoTopology,
 	back: number
 ): Skin {
-	const { params } = ctx;
+	const { params } = context;
 	const field = (x: number, y: number) => evalEcoField(params.field, tier, wall, x, y);
 	return {
-		...wallSurfaces(ctx, wall),
-		ctx,
+		...wallSurfaces(context, wall),
+		context,
 		tier,
 		wall,
 		params,
@@ -126,14 +126,14 @@ function wallSkin(
 }
 
 /** Behind a second facade omit the mullions up close and use procedural windows at LOD 1. */
-function backdropContext(ctx: EcoContext, pattern: EcoTopology): EcoContext {
-	const { system } = ctx.params;
+function backdropContext(context: EcoContext, pattern: EcoTopology): EcoContext {
+	const { system } = context.params;
 	const screened =
 		system === 'pleated-diagrid' ||
 		system === 'chalice-terrace' ||
 		(system === 'diagrid-exo' && pattern === 'waffle');
-	if (!screened) return ctx;
-	return { ...ctx, lod: ctx.lod === 0 ? 1 : 2 };
+	if (!screened) return context;
+	return { ...context, lod: context.lod === 0 ? 1 : 2 };
 }
 
 /** A continuous eave and a sparse outline of the outer screen at distance. */

@@ -6,8 +6,8 @@ import { MaterialRole } from '../../facade/facade-types.ts';
 import type { PowerSite } from '../../facade/power-cells.ts';
 import { bayBorders, clamp, rollOf } from '../core/eco-layout.ts';
 import { buildRainGully } from '../core/eco-organs.ts';
+import { face, panel, sides } from '../core/eco-panel.ts';
 import { ecoPowerCells, insetPocket } from '../patterns/eco-power-cells.ts';
-import { face, panel, sides } from './cellular-shell-panels.ts';
 import type { Skin } from './envelope-builders.ts';
 
 /** Reserves the glazing before tessellating the remaining load paths. */

@@ -29,10 +29,10 @@ export interface RoofBody {
 export const SEAT = 0.04;
 
 /** Builds one roof body including the flat faces over an open center. */
-export function buildRoofBody(ctx: EcoContext, tier: EcoTier, body: RoofBody): void {
+export function buildRoofBody(context: EcoContext, tier: EcoTier, body: RoofBody): void {
 	const { roles, section, step = Infinity, isSmooth, isGlass, drift = 0.5, phase = 0.1 } = body;
 	for (const wall of tier.walls) {
-		const surfaces = wallSurfaces(ctx, fanned(wall));
+		const surfaces = wallSurfaces(context, fanned(wall));
 		const surface = isGlass ? surfaces.glass : surfaces.opaque;
 		const columns = trace(Math.max(1, Math.ceil(wall.width / step)), (t) => t * wall.width);
 		surface.paint(drift, phase, 0.96);
@@ -40,7 +40,7 @@ export function buildRoofBody(ctx: EcoContext, tier: EcoTier, body: RoofBody): v
 	}
 	const profile = section(tier.walls[0], 0);
 	const ring = insetRing(tier, tier.inReach);
-	const mesh = isGlass ? ctx.glass : ctx.opaque;
+	const mesh = isGlass ? context.glass : context.opaque;
 	const { bottomY } = tier.volume;
 	const [low, high] = [bottomY + profile[0][1], bottomY + profile[profile.length - 1][1]];
 	fillRing(mesh, ring, { role: roles[0], y: low, isUp: false });

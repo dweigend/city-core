@@ -58,12 +58,12 @@ const FOLD_RANGE = [5, 84] as const;
 const RESERVE = [44, 24, 0] as const;
 
 /** Builds the frame, tracks, folded leaves and sill planters on every dressed wall. */
-export function buildBifoldScreen(ctx: EcoContext, tier: EcoTier): void {
-	const { depth, solid, bay } = ctx.params;
-	const pattern = LEAF_PATTERNS[resolveTopology(ctx.params)] ?? 'slats';
-	for (const frame of frameWalls(ctx, tier)) {
+export function buildBifoldScreen(context: EcoContext, tier: EcoTier): void {
+	const { depth, solid, bay } = context.params;
+	const pattern = LEAF_PATTERNS[resolveTopology(context.params)] ?? 'slats';
+	for (const frame of frameWalls(context, tier)) {
 		const post = (0.09 + 0.12 * solid) * clamp(bay / 5, 0.8, 1.4);
-		if (ctx.lod === 2) {
+		if (context.lod === 2) {
 			const drop = { slats: 0.5, rhombi: 0.65, coffers: 0.8 }[pattern];
 			buildDistantFacade(frame, { reach: 0.2 + 0.2 * depth, drop, pilaster: post * 1.5 });
 			continue;
@@ -74,8 +74,8 @@ export function buildBifoldScreen(ctx: EcoContext, tier: EcoTier): void {
 }
 
 function buildWall(frame: ScreenFrame): void {
-	const { ctx, tier, opaque, inset, post, track, borders, groups, cells } = frame;
-	buildBackdrop(frame, inset, { solid: Math.min(ctx.params.solid, 0.4), sill: 0.25 });
+	const { context, tier, opaque, inset, post, track, borders, groups, cells } = frame;
+	buildBackdrop(frame, inset, { solid: Math.min(context.params.solid, 0.4), sill: 0.25 });
 	const role = MaterialRole.timber;
 	opaque.paint(0.62, 0.1, 0.92);
 	for (const x of borders) {
@@ -87,7 +87,7 @@ function buildWall(frame: ScreenFrame): void {
 		const front = groups.some((group) => group.y1 === y1) ? FRONT : track - 0.14;
 		buildDeck(opaque, { y0: y1 - BEAM, y1, back: -inset, front, role });
 	}
-	for (const group of ctx.lod === 0 ? groups : []) buildTracks(frame, group);
+	for (const group of context.lod === 0 ? groups : []) buildTracks(frame, group);
 	for (const { bay, group } of cells) {
 		buildLeaves(frame, bay, group);
 		if (group.index > 0) buildSill(frame, bay, group);
@@ -117,13 +117,13 @@ function buildTracks({ wall, opaque, track }: ScreenFrame, { y0, y1 }: StoreyBan
 
 /** Two packages of leaves that fold out in front of their track, parked at the posts. */
 function buildLeaves(frame: ScreenFrame, bay: BaySpan, group: StoreyBand): void {
-	const { ctx, tier, opaque, post, pattern, track } = frame;
-	const { activity, depth, solid } = ctx.params;
+	const { context, tier, opaque, post, pattern, track } = frame;
+	const { activity, depth, solid } = context.params;
 	const width = bay.width - 2 * post;
 	const share = triangleShare(frame, { width: bay.width, height: group.height });
-	const room = share - (RESERVE[ctx.lod] * group.height) / STOREY;
+	const room = share - (RESERVE[context.lod] * group.height) / STOREY;
 	const wanted = Math.max(1, Math.round(width / (4 * (0.5 + 0.35 * depth))));
-	const isFine = ctx.lod === 0 && room > 4 * wanted * leafTriangles(pattern, 2);
+	const isFine = context.lod === 0 && room > 4 * wanted * leafTriangles(pattern, 2);
 	const pairs = isFine ? wanted : 1;
 	const angle = gradedAt(frame, 6 + 76 * activity, [bay.x, group.y0], FOLD_RANGE);
 	const pack: LeafPack = {
@@ -153,8 +153,8 @@ function fieldsFor(pattern: LeafPattern, room: number): number {
 
 /** Planter that hangs on the beam below the leaves. */
 function buildSill(frame: ScreenFrame, bay: BaySpan, { index, y0 }: StoreyBand): void {
-	const { ctx, tier, opaque, post } = frame;
-	const { greenery } = ctx.params;
+	const { context, tier, opaque, post } = frame;
+	const { greenery } = context.params;
 	if (rollOf(tier, 'sill', `${bay.key}/${index}`) > greenery * PLANTED) return;
 	const spec = {
 		columns: [bay.x0 + post, bay.x1 - post],

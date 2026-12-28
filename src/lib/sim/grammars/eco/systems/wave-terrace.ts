@@ -47,10 +47,10 @@ const SLAB_SHARE = 0.72;
 const SEGMENT_RANGE = [0.7, 3] as const;
 
 /** Builds columns, undulating slabs with troughs, and tree loggias on every dressed wall. */
-export function buildWaveTerrace(ctx: EcoContext, tier: EcoTier): void {
-	const { depth, solid, bay } = ctx.params;
-	const isDrifting = resolveTopology(ctx.params) === 'diamond';
-	for (const frame of frameWalls(ctx, tier)) {
+export function buildWaveTerrace(context: EcoContext, tier: EcoTier): void {
+	const { depth, solid, bay } = context.params;
+	const isDrifting = resolveTopology(context.params) === 'diamond';
+	for (const frame of frameWalls(context, tier)) {
 		const terrace: TerraceFrame = {
 			...frame,
 			inset: recessOf(frame, 0.75 + 0.25 * depth),
@@ -59,17 +59,17 @@ export function buildWaveTerrace(ctx: EcoContext, tier: EcoTier): void {
 			drift: isDrifting ? DRIFTS.diamond : DRIFTS.vertical,
 			wave: bay * 2.1
 		};
-		if (ctx.lod === 2) buildDistant(terrace);
+		if (context.lod === 2) buildDistant(terrace);
 		else buildWall(terrace);
 	}
 }
 
 function buildWall(frame: TerraceFrame): void {
-	const { ctx, tier, opaque, inset, column, borders, cells } = frame;
+	const { context, tier, opaque, inset, column, borders, cells } = frame;
 	buildBackdrop(frame, inset, { sill: 0.12 });
 	opaque.paint(0.6, 0.1, 0.9);
 	for (const x of borders) {
-		const sides = ctx.lod === 0 ? 8 : 4;
+		const sides = context.lod === 0 ? 8 : 4;
 		buildMember(opaque, {
 			path: [
 				[x, tier.facadeY0, AXIS],
@@ -87,10 +87,10 @@ function buildWall(frame: TerraceFrame): void {
 
 /** One slab with its trough along the whole wall; it carries the floor of `storey`. */
 function buildLevel(frame: TerraceFrame, storey: StoreyBand): void {
-	const { ctx, tier, wall, opaque, inset, column, reach } = frame;
-	const { greenery, solid } = ctx.params;
+	const { context, tier, wall, opaque, inset, column, reach } = frame;
+	const { greenery, solid } = context.params;
 	const share = triangleShare(frame, { width: 1, height: storey.height }) * SLAB_SHARE;
-	const step = clamp(SEGMENT_TRIANGLES[ctx.lod] / share, ...SEGMENT_RANGE);
+	const step = clamp(SEGMENT_TRIANGLES[context.lod] / share, ...SEGMENT_RANGE);
 	const count = Math.max(2, Math.ceil(wall.width / step));
 	const edges = Array.from({ length: count + 1 }, (_, i) => (i / count) * wall.width);
 	buildTerrace(opaque, {
@@ -109,8 +109,8 @@ function buildLevel(frame: TerraceFrame, storey: StoreyBand): void {
 
 /** Front edge of a slab: the wave in front of the columns, pulled back where a loggia rises. */
 function edgeAt(frame: TerraceFrame, storey: StoreyBand, x: number): number {
-	const { ctx, tier, wall, reach, column, drift, wave } = frame;
-	const { activity } = ctx.params;
+	const { context, tier, wall, reach, column, drift, wave } = frame;
+	const { activity } = context.params;
 	const swing = 0.5 + 0.45 * activity;
 	const crest = perimeterWave(tier, wall, x, wave, storey.index * drift);
 	const cantilever = reach * Math.max(MIN_REACH, 1 - swing + swing * crest);

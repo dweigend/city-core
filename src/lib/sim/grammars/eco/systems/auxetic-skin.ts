@@ -3,8 +3,8 @@
 import { Vector2 } from 'three/src/math/Vector2.js';
 import { MaterialRole } from '../../facade/facade-types.ts';
 import { bayBorders } from '../core/eco-layout.ts';
+import { panel } from '../core/eco-panel.ts';
 import { auxeticOutline } from '../patterns/eco-auxetic.ts';
-import { panel } from './cellular-shell-panels.ts';
 import type { Skin } from './envelope-builders.ts';
 
 /** Suspends each cut sheet between the floor and roof rails. */

@@ -23,7 +23,7 @@ export interface FrameCell {
 
 /** One dressed wall with the grid that carries its structure. */
 export interface FrameWall {
-	readonly ctx: EcoContext;
+	readonly context: EcoContext;
 	readonly tier: EcoTier;
 	readonly wall: EcoWall;
 	readonly opaque: OrganicSurface;
@@ -48,14 +48,14 @@ const MIN_MOLDED_SHARE = 160;
 const MIN_BOXED_SHARE = 105;
 
 /** Prepares every dressed wall of a tier. */
-export function frameWalls(ctx: EcoContext, tier: EcoTier): FrameWall[] {
-	const groups = groupStoreys(tier.facadeStoreys, ctx.params.order);
+export function frameWalls(context: EcoContext, tier: EcoTier): FrameWall[] {
+	const groups = groupStoreys(tier.facadeStoreys, context.params.order);
 	return tier.dressed.map((wall) => {
-		const own = divideBays(wall, ctx.params.bay);
-		const bays = withNeighbors(wall, own, ctx);
+		const own = divideBays(wall, context.params.bay);
+		const bays = withNeighbors(wall, own, context);
 		const cells = groups.flatMap((group) => bays.map((bay) => ({ bay, group })));
 		const borders = bayBorders(own);
-		return { ctx, tier, wall, ...wallSurfaces(ctx, wall), bays, borders, groups, cells };
+		return { context, tier, wall, ...wallSurfaces(context, wall), bays, borders, groups, cells };
 	});
 }
 
@@ -63,12 +63,12 @@ export function frameWalls(ctx: EcoContext, tier: EcoTier): FrameWall[] {
  * Prepares every dressed wall of a tier with corner zones that end on a bay border. The mitre then
  * cuts fewer faces, while adjoining walls still meet on the same bisector.
  */
-export function alignedFrames(ctx: EcoContext, tier: EcoTier): FrameWall[] {
-	return frameWalls(ctx, tier).map((frame) => {
+export function alignedFrames(context: EcoContext, tier: EcoTier): FrameWall[] {
+	return frameWalls(context, tier).map((frame) => {
 		const { wall, bays } = frame;
 		if (wall.facets > 1) return frame;
 		const aligned = { ...wall, mitreZone: Math.min(bays[0].width, wall.width / 2) };
-		return { ...frame, wall: aligned, ...wallSurfaces(ctx, aligned) };
+		return { ...frame, wall: aligned, ...wallSurfaces(context, aligned) };
 	});
 }
 
@@ -77,11 +77,11 @@ export function alignedFrames(ctx: EcoContext, tier: EcoTier): FrameWall[] {
  * coarser members instead of more triangles.
  */
 export function triangleShare(
-	{ ctx, tier }: FrameWall,
+	{ context, tier }: FrameWall,
 	{ width, height }: { readonly width: number; readonly height: number }
 ): number {
 	const facade = tier.perimeter * (tier.site.topY - tier.site.bottomY);
-	return (TRIANGLE_CAPS[ctx.lod] * width * height) / facade;
+	return (TRIANGLE_CAPS[context.lod] * width * height) / facade;
 }
 
 /**
@@ -89,7 +89,7 @@ export function triangleShare(
  * on the neighboring facet, so every facet sees the same value for a shared bay.
  */
 export function gradedAt(
-	{ ctx: { params }, tier, wall }: Pick<FrameWall, 'ctx' | 'tier' | 'wall'>,
+	{ context: { params }, tier, wall }: Pick<FrameWall, 'context' | 'tier' | 'wall'>,
 	value: number,
 	[x, y]: readonly [x: number, y: number],
 	range?: readonly [min: number, max: number]
@@ -112,12 +112,12 @@ export function buildBackdrop(
 	zone: Partial<ThermalZone> = {},
 	isScreened = false
 ): void {
-	const { ctx, tier, wall } = frame;
+	const { context, tier, wall } = frame;
 	const { facadeY0, height, facadeStoreys } = tier;
 	const full = { y0: facadeY0, y1: height, inset, storeys: facadeStoreys };
-	const isModeled = ctx.lod === 0 || (!isScreened && storeyShare(frame) > MIN_WINDOW_SHARE);
-	const lod = isModeled && ctx.lod < 2 ? 1 : 2;
-	buildThermalWall({ ...ctx, lod }, tier, wall, { ...full, ...zone });
+	const isModeled = context.lod === 0 || (!isScreened && storeyShare(frame) > MIN_WINDOW_SHARE);
+	const lod = isModeled && context.lod < 2 ? 1 : 2;
+	buildThermalWall({ ...context, lod }, tier, wall, { ...full, ...zone });
 }
 
 function storeyShare(frame: FrameWall): number {
@@ -128,7 +128,7 @@ function storeyShare(frame: FrameWall): number {
 /** Planter detail that a storey bay can afford. */
 export function planterDetail(frame: FrameWall): PlanterDetail {
 	const share = storeyShare(frame);
-	if (frame.ctx.lod > 0 || share < MIN_BOXED_SHARE) return 'bed';
+	if (frame.context.lod > 0 || share < MIN_BOXED_SHARE) return 'bed';
 	return share < MIN_MOLDED_SHARE ? 'box' : 'trough';
 }
 

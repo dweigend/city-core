@@ -33,8 +33,8 @@ export function buildGalleryGround(frame: GalleryFrame): void {
  * V-shaped pairs that lean out from one foot to the gallery edge; corners keep their inner strut. A
  * piloti hall brings pairs of its own, so single struts prop the edge there.
  */
-function buildStruts({ ctx, tier, wall, opaque, borders, front, post }: GalleryFrame): void {
-	const isPaired = ctx.lod === 0 && ctx.params.base !== 'piloti';
+function buildStruts({ context, tier, wall, opaque, borders, front, post }: GalleryFrame): void {
+	const isPaired = context.lod === 0 && context.params.base !== 'piloti';
 	const spread = Math.min(0.9, (borders[1] - borders[0]) * 0.18);
 	const heads = borders.flatMap((foot) =>
 		(isPaired ? [-spread, spread] : [0]).map((side) => ({ foot, x: foot + side }))
@@ -48,15 +48,15 @@ function buildStruts({ ctx, tier, wall, opaque, borders, front, post }: GalleryF
 				[x, tier.facadeY0 - 0.12, front - post]
 			],
 			radius: post * 1.5,
-			sides: ctx.lod === 0 ? 5 : 3,
+			sides: context.lod === 0 ? 5 : 3,
 			role: MaterialRole.metal
 		});
 	}
 }
 
 /** Raised deck with a straight flight down to the ground, in front of the middle bay. */
-function buildEntry({ ctx, tier, wall, opaque, bays }: GalleryFrame): void {
-	const [height, projection] = ENTRY[ctx.params.base];
+function buildEntry({ context, tier, wall, opaque, bays }: GalleryFrame): void {
+	const [height, projection] = ENTRY[context.params.base];
 	const reach = Math.min(projection, tier.outReach);
 	const own = bays.filter(({ isOwned }) => isOwned);
 	const { x, width } = own[Math.floor(own.length / 2)] ?? bays[0];
@@ -73,7 +73,7 @@ function buildEntry({ ctx, tier, wall, opaque, bays }: GalleryFrame): void {
 		const leg = { x: x + side * half * 0.9, half: 0.06, y: [0, height - 0.1] as const };
 		buildPier(opaque, { ...leg, z: [reach - 0.3, reach - 0.18], role: metal });
 	}
-	const count = ctx.lod === 0 ? Math.max(1, Math.round(height / RISER) - 1) : 1;
+	const count = context.lod === 0 ? Math.max(1, Math.round(height / RISER) - 1) : 1;
 	const steps = Array.from({ length: count }, (_, i): Section => {
 		const [z, y] = [reach + (count - i) * TREAD, (height * (i + 1)) / (count + 1)];
 		return [

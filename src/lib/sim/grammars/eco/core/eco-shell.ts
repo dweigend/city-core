@@ -46,49 +46,30 @@ const REVEAL = 0.16;
 /** Lintel and floor slab above a window. */
 const HEAD = 0.35;
 const MULLION = 0.05;
-/** Slab edge that carries the roof above a recessed wall. */
-const FASCIA = 0.25;
-const FALLBACK_INSET = 0.3;
 
 /** Closes ground and roof of a tier and all its party walls. */
-export function buildTierCaps(ctx: EcoContext, tier: EcoTier): void {
+export function buildTierCaps(context: EcoContext, tier: EcoTier): void {
 	const { ring, bottomY, topY } = tier.volume;
 	const role = tier.isCovered ? MaterialRole.trim : MaterialRole.roof;
-	Object.assign(ctx.opaque, { drift: 0.5, phase: 0, visibility: 0.95 });
-	fillRing(ctx.opaque, ring, { role, y: topY, isUp: true });
-	fillRing(ctx.opaque, ring, { role: MaterialRole.plinth, y: bottomY, isUp: false });
+	Object.assign(context.opaque, { drift: 0.5, phase: 0, visibility: 0.95 });
+	fillRing(context.opaque, ring, { role, y: topY, isUp: true });
+	fillRing(context.opaque, ring, { role: MaterialRole.plinth, y: bottomY, isUp: false });
 	for (const wall of tier.walls) {
 		if (!wall.isParty) continue;
-		const { opaque } = wallSurfaces(ctx, wall);
+		const { opaque } = wallSurfaces(context, wall);
 		opaque.panel(MaterialRole.wall, 0, wall.width, 0, wall.height, 0);
-	}
-}
-
-/** Neutral facade used until a system has its own builder: recessed windows below a slab edge. */
-export function buildEcoShell(ctx: EcoContext, tier: EcoTier): void {
-	const y1 = tier.height - FASCIA;
-	for (const wall of tier.dressed) {
-		buildThermalWall(ctx, tier, wall, {
-			y0: tier.facadeY0,
-			y1,
-			inset: Math.min(FALLBACK_INSET, tier.inReach / 2),
-			storeys: tier.facadeStoreys
-		});
-		const { opaque } = wallSurfaces(ctx, wall);
-		opaque.paint(0.5, 0.1, 0.95);
-		opaque.panel(MaterialRole.trim, 0, wall.width, y1, tier.height, 0);
 	}
 }
 
 /** Builds one thermal wall with its recess and windows, or procedural cells at LOD 2. */
 export function buildThermalWall(
-	ctx: EcoContext,
+	context: EcoContext,
 	tier: EcoTier,
 	wall: EcoWall,
 	zone: ThermalZone
 ): void {
 	const { y0, y1, inset } = zone;
-	const surfaces = wallSurfaces(ctx, wall);
+	const surfaces = wallSurfaces(context, wall);
 	const { opaque } = surfaces;
 	opaque.paint(0.5, 0.1, 0.8);
 	if (inset > 0) {
@@ -101,25 +82,32 @@ export function buildThermalWall(
 		const roles = [MaterialRole.trim, null, MaterialRole.trim];
 		opaque.sweep(roles, [0, wall.width], () => recess);
 	}
-	if (ctx.lod === 2) buildCells(ctx, wall, opaque, zone);
-	else buildWindows(ctx, tier, surfaces, zone);
+	if (context.lod === 2) buildCells(context, wall, opaque, zone);
+	else buildWindows(context, tier, surfaces, zone);
 }
 
 /** One procedural cell per bay and storey; `matMeta.z` holds `0.35 * solid` for the shader. */
 function buildCells(
-	{ params, opaque: mesh }: EcoContext,
+	{ params }: EcoContext,
 	wall: EcoWall,
 	surface: OrganicSurface,
 	{ y0, y1, inset, storeys, solid = params.solid }: ThermalZone
 ): void {
 	const [first] = divideBays(wall, params.bay);
-	const cell = (x: number) => first.index + (x - first.x0) / first.width;
+	const left = first.index - first.x0 / first.width;
+	const right = left + wall.width / first.width;
 	surface.paint(0.5, 0.35 * solid, 0.85);
 	let y = y0;
 	for (const storey of storeys) {
 		const top = Math.min(storey.y1, y1);
-		surface.panel(MaterialRole.distant, 0, wall.width, y, top, -inset);
-		mesh.cells(cell(0), cell(wall.width), storey.index);
+		if (top <= y) break;
+		const floor = storey.index;
+		surface.patch(MaterialRole.distant, [
+			[0, y, -inset, 0, 0, 0, left, floor],
+			[wall.width, y, -inset, 0, 0, 0, right, floor],
+			[wall.width, top, -inset, 0, 0, 0, right, floor + 1],
+			[0, top, -inset, 0, 0, 0, left, floor + 1]
+		]);
 		y = top;
 	}
 	surface.panel(MaterialRole.wall, 0, wall.width, y, y1, -inset);
@@ -127,17 +115,17 @@ function buildCells(
 
 /** Wall face as full strips between the window rows and piers between the windows. */
 function buildWindows(
-	ctx: EcoContext,
+	context: EcoContext,
 	tier: EcoTier,
 	surfaces: WallSurfaces,
 	zone: ThermalZone
 ): void {
-	const { solid = ctx.params.solid, sill = 0.1 + 0.8 * solid, y1, inset, storeys } = zone;
+	const { solid = context.params.solid, sill = 0.1 + 0.8 * solid, y1, inset, storeys } = zone;
 	const { opaque } = surfaces;
 	const { wall } = opaque;
-	const openings = divideBays(wall, ctx.params.bay).map((bay) => openingOf(bay, solid));
+	const openings = divideBays(wall, context.params.bay).map((bay) => openingOf(bay, solid));
 	const glazed = storeys.filter(({ isGlazed }) => isGlazed);
-	ctx.counters.openings += glazed.length * openings.filter(({ isOwned }) => isOwned).length;
+	context.counters.openings += glazed.length * openings.filter(({ isOwned }) => isOwned).length;
 	let y = zone.y0;
 	for (const storey of glazed) {
 		const row = { ...storey, y0: storey.y0 + sill, y1: Math.min(storey.y1, y1 + 0.05) - HEAD };

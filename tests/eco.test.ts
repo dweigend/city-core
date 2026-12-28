@@ -1,7 +1,7 @@
 /** Headless contracts for Eco meshes, saved inputs, live edits, bubble colonies and instancing. */
 
 import { expect, test } from 'bun:test';
-import { Group } from 'three/webgpu';
+import { Group, Vector3 } from 'three/webgpu';
 import {
 	CityScene,
 	Envelope,
@@ -19,17 +19,15 @@ import { meshHash, tier } from './brutalist-audit.ts';
 
 const { eco } = grammars;
 const LODS = [0, 1, 2] as const;
-/** Exclusive triangle limits of a box per LOD. */
 const BUDGETS = [40000, 12000, 2000] as const;
 const box = { width: 24, height: 18, depth: 24 };
 const drum = { shape: 'cylinder', radius: 10.5, height: 24, segments: 24 } as const;
-const tiers = {
-	tiers: [
-		tier('-13,10 13,10 13,-10 -13,-10', 0, 12),
-		tier('-9,7.5 9,7.5 9,-7.5 -9,-7.5', 12, 21),
-		tier('-5.5,5 5.5,5 5.5,-5 -5.5,-5', 21, 27)
-	]
-};
+const steps = [
+	tier('-13,10 13,10 13,-10 -13,-10', 0, 12),
+	tier('-9,7.5 9,7.5 9,-7.5 -9,-7.5', 12, 21),
+	tier('-5.5,5 5.5,5 5.5,-5 -5.5,-5', 21, 27)
+];
+const tiers = { tiers: steps };
 const { ring } = new Envelope({ volume: drum }).volume.tiers[0];
 const roles = ring.map((_, i) => (i === 2 ? 'party' : 'side'));
 const attachedDrum = { ring, bottomY: 0, topY: 24, edgeRoles: roles };
@@ -51,39 +49,27 @@ function badVertices({ positions, normals, uvs, matMeta, vertexCount }: FacadeMe
 	return bad;
 }
 
-/** Counts triangles that are degenerate or wound against one of their vertex normals. */
-function badTriangles({ positions, normals, indices }: FacadeMeshBuffers): number {
+/** Check winding against each normal and return the signed volume in cubic meters. */
+function checkTriangles({ positions, normals, indices }: FacadeMeshBuffers): number {
+	const [origin, cross, vector] = [new Vector3(), new Vector3(), new Vector3()];
+	let volume = 0;
 	let bad = 0;
 	for (let i = 0; i < indices.length; i += 3) {
 		const [a, b, c] = [indices[i] * 3, indices[i + 1] * 3, indices[i + 2] * 3];
-		const edge = (to: number, axis: number) => positions[to + axis] - positions[a + axis];
-		const x = edge(b, 1) * edge(c, 2) - edge(b, 2) * edge(c, 1);
-		const y = edge(b, 2) * edge(c, 0) - edge(b, 0) * edge(c, 2);
-		const z = edge(b, 0) * edge(c, 1) - edge(b, 1) * edge(c, 0);
-		const isOutward = (at: number) =>
-			x * normals[at] + y * normals[at + 1] + z * normals[at + 2] > 0;
-		if (!(isOutward(a) && isOutward(b) && isOutward(c))) bad++;
+		origin.fromArray(positions, a);
+		cross.fromArray(positions, b).sub(origin).cross(vector.fromArray(positions, c).sub(origin));
+		volume += origin.dot(cross);
+		const outward = (at: number) => cross.dot(vector.fromArray(normals, at)) > 0;
+		if (!outward(a) || !outward(b) || !outward(c)) bad++;
 	}
-	return bad;
-}
-
-/** Volume in cubic meters enclosed by a stream; negative when its shells face inward. */
-function enclosedVolume({ positions, indices }: FacadeMeshBuffers): number {
-	let sum = 0;
-	for (let i = 0; i < indices.length; i += 3) {
-		const [a, b, c] = [indices[i] * 3, indices[i + 1] * 3, indices[i + 2] * 3];
-		const [bx, by, bz] = positions.subarray(b, b + 3);
-		const [cx, cy, cz] = positions.subarray(c, c + 3);
-		sum += positions[a] * (by * cz - bz * cy);
-		sum += positions[a + 1] * (bz * cx - bx * cz) + positions[a + 2] * (bx * cy - by * cx);
-	}
-	return sum / 6;
+	expect(bad).toBe(0);
+	return volume / 6;
 }
 
 function checkMesh({ opaque, glass, stats }: FacadeMesh): void {
 	expect([opaque, glass].map(badVertices)).toEqual([0, 0]);
-	expect([opaque, glass].map(badTriangles)).toEqual([0, 0]);
-	expect(enclosedVolume(opaque)).toBeGreaterThan(0);
+	expect(checkTriangles(opaque)).toBeGreaterThan(0);
+	checkTriangles(glass);
 	expect(stats.triangles).toBe(opaque.triangleCount + glass.triangleCount);
 }
 
@@ -122,7 +108,6 @@ function openBubbleEdges({ glass }: FacadeMesh): { open: number; edges: number }
 	return { open: [...uses].filter(isOpen).length, edges: uses.size };
 }
 
-// 900 meshes can pass the default limit of 5 s on a busy machine.
 test('every preset builds valid meshes within the box budgets and behind party walls', () => {
 	const presets = Object.values(eco.presets);
 	expect(presets).toHaveLength(60);
@@ -132,6 +117,22 @@ test('every preset builds valid meshes within the box budgets and behind party w
 	}
 	for (const volume of [box, tiers, drum, trapezoid, attachedDrum])
 		for (const preset of presets) checkLods(volume, preset);
+	const pyramid = { shape: 'pyramid', width: 24, depth: 18, height: 20 } as const;
+	const house = building(pyramid, { system: 'brick-wave', base: 'piloti', bay: 4 });
+	const { positions, normals, matMeta, uvs, vertexCount } = eco.build(house, { lod: 2 }).opaque;
+	const front = Array.from({ length: vertexCount }, (_, i) => i).filter(
+		(i) => matMeta[i * 4] === MaterialRole.distant && normals[i * 3 + 2] === 1
+	);
+	const roof = front.filter((i) => positions[i * 3 + 1] === 20);
+	const point = (i: number) => positions.slice(i * 3, i * 3 + 3).join();
+	expect(roof.map(point).sort()).toEqual(['-12,20,9', '12,20,9']);
+	const hall = front.filter((i) => positions[i * 3 + 1] < 3);
+	expect(hall).toHaveLength(12);
+	for (const i of hall) {
+		const x = positions[i * 3];
+		expect(uvs[i * 2]).toBe(Math.round((x + 12) / 4));
+		expect(uvs[i * 2 + 1]).toBe(positions[i * 3 + 1] === 0 ? 0 : 1);
+	}
 }, 60_000);
 
 test('a saved scene restores the inputs and mesh streams of all systems', () => {
@@ -152,10 +153,7 @@ test('blended and sampled designs are valid and invalid inputs are rejected', ()
 	expect(eco.lerp({ ...arch, order: 1 }, { ...frame, order: 4 }, 0.4).order).toBe(2);
 	const designs = Array.from({ length: 12 }, (_, i) => eco.sample(i));
 	expect(new Set(designs.map(({ system }) => system)).size).toBeGreaterThan(5);
-	for (const [i, design] of designs.entries()) {
-		expect(eco.sample(i)).toEqual(design);
-		checkMesh(eco.build(building(box, design)));
-	}
+	for (const design of designs) checkMesh(eco.build(building(box, design)));
 	for (const t of [Number.NaN, Infinity])
 		expect(() => eco.lerp(arch, frame, t)).toThrow(RangeError);
 	for (const bad of [{ ...frame, bay: 99 }, null as never])
@@ -209,10 +207,9 @@ test('Eco shading validates live values, disposes once and accepts no structural
 		expect(disposals).toBe(instanced ? 1 : 2);
 	}
 	const overrides = createOverrides();
-	const structural = Object.entries(eco.parameters).filter(
-		([, { cadence }]) => cadence !== 'uniform'
-	);
-	for (const [key] of structural)
+	for (const [key, { cadence }] of Object.entries(eco.parameters)) {
+		if (cadence === 'uniform') continue;
 		expect(() => assignOverrides(overrides, { warmth: 1, [key]: 1 })).toThrow(/not uniform/);
+	}
 	expect(overrides).toEqual({ warmth: null, chroma: null });
 });

@@ -46,25 +46,25 @@ const DOUBLE_TIER = [0.8, 0.5] as const;
 const DISTANT_DROPS = { vertical: 0.3, diamond: 0.62 } as const;
 
 /** Builds core, gallery, awnings and special columns on every dressed wall. */
-export function buildSolarGallery(ctx: EcoContext, tier: EcoTier): void {
-	const { depth, solid } = ctx.params;
-	const topology = resolveTopology(ctx.params);
-	for (const wall of alignedFrames(ctx, tier)) {
+export function buildSolarGallery(context: EcoContext, tier: EcoTier): void {
+	const { depth, solid } = context.params;
+	const topology = resolveTopology(context.params);
+	for (const wall of alignedFrames(context, tier)) {
 		const bay = { width: wall.bays[0].width, height: tier.facadeStoreys[0].height };
 		const frame: GalleryFrame = {
 			...wall,
 			inset: recessOf(wall, 0.72 + 0.26 * depth),
 			front: Math.min(0.45 + 0.2 * depth, tier.outReach * 0.6),
 			post: 0.035 + 0.05 * solid,
-			isTight: triangleShare({ ...wall, ctx: { ...ctx, lod: 0 } }, bay) < MIN_ROOM
+			isTight: triangleShare({ ...wall, context: { ...context, lod: 0 } }, bay) < MIN_ROOM
 		};
-		if (ctx.lod === 2) buildDistantGallery(frame, topology);
+		if (context.lod === 2) buildDistantGallery(frame, topology);
 		else buildGallery(frame, topology);
 	}
 }
 
 function buildGallery(frame: GalleryFrame, topology: EcoTopology): void {
-	const { ctx, tier, bays, wall } = frame;
+	const { context, tier, bays, wall } = frame;
 	const { facadeStoreys } = tier;
 	const useOf = (bay: BaySpan, storey: StoreyBand) => galleryUse(frame, topology, bay, storey);
 	buildCore(frame);
@@ -75,7 +75,7 @@ function buildGallery(frame: GalleryFrame, topology: EcoTopology): void {
 	buildGalleryGround(frame);
 	for (const storey of facadeStoreys.filter(({ isGlazed }) => isGlazed)) {
 		buildRailing(frame, storey);
-		if (ctx.lod > 0) {
+		if (context.lod > 0) {
 			// One row around the whole building replaces the graded modules.
 			const y = storey.y1 - EDGE_DROP;
 			const row = { x0: 0, x1: wall.width, count: 1, y, length: edgeLength(frame) };
@@ -87,8 +87,8 @@ function buildGallery(frame: GalleryFrame, topology: EcoTopology): void {
 
 /** Slab-edge awning of a bay and whatever its column holds. */
 function buildBay(frame: GalleryFrame, bay: BaySpan, storey: StoreyBand, use: GalleryUse): void {
-	const { ctx, tier } = frame;
-	if (ctx.lod === 0) {
+	const { context, tier } = frame;
+	if (context.lod === 0) {
 		const length = gradedAt(frame, edgeLength(frame), [bay.x, storey.y1], [0.45, 1.5]);
 		const row = { x0: bay.x0, x1: bay.x1, count: moduleCount(frame, bay) };
 		buildAwning(frame, { ...row, y: storey.y1 - EDGE_DROP, length, tilt: EDGE_TILT });
@@ -101,8 +101,8 @@ function buildBay(frame: GalleryFrame, bay: BaySpan, storey: StoreyBand, use: Ga
 	else buildShading(frame, bay, storey, use);
 }
 
-function edgeLength({ ctx }: GalleryFrame): number {
-	return 0.62 + 0.2 * ctx.params.depth;
+function edgeLength({ context }: GalleryFrame): number {
+	return 0.62 + 0.2 * context.params.depth;
 }
 
 /** Modules side by side in front of a bay; tight budgets merge them. */
@@ -117,10 +117,10 @@ function buildShading(
 	{ index, y0, height }: StoreyBand,
 	use: GalleryUse
 ): void {
-	const { ctx, tier, wall, isTight } = frame;
-	const { activity, depth } = ctx.params;
+	const { context, tier, wall, isTight } = frame;
+	const { activity, depth } = context.params;
 	const isDouble = use === 'awnings';
-	const isPaired = isDouble && (ctx.lod === 0 || !isTight);
+	const isPaired = isDouble && (context.lod === 0 || !isTight);
 	const exposure = (isDouble ? 1 : 0.55) + 0.55 * wall.sunDot;
 	const demand = gradedAt(frame, activity * exposure, [bay.x, y0]);
 	if (rollOf(tier, 'shade', `${bay.key}/${index}`) >= demand) return;
@@ -134,7 +134,7 @@ function buildShading(
 
 /** Awnings as wedges on procedural cells; green strips mark the planted shafts. */
 function buildDistantGallery(frame: GalleryFrame, topology: EcoTopology): void {
-	const { ctx, tier, wall, opaque, bays, front } = frame;
+	const { context, tier, wall, opaque, bays, front } = frame;
 	const drop = DISTANT_DROPS[topology === 'diamond' ? 'diamond' : 'vertical'];
 	const { metal, spandrel, accent } = MaterialRole;
 	const reach = Math.min(front + 0.3 + edgeLength(frame) * 0.6, tier.outReach);
@@ -147,7 +147,7 @@ function buildDistantGallery(frame: GalleryFrame, topology: EcoTopology): void {
 			[0, y1]
 		]);
 	}
-	const { greenery } = ctx.params;
+	const { greenery } = context.params;
 	if (greenery === 0) return;
 	const [first] = tier.facadeStoreys;
 	opaque.paint(0.7, 0.74, 0.92);

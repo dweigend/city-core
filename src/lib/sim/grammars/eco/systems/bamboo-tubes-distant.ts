@@ -3,6 +3,7 @@
 import { MaterialRole } from '../../facade/facade-types.ts';
 import { type FrameWall, triangleShare } from '../core/eco-frame.ts';
 import { rollOf } from '../core/eco-layout.ts';
+import { WEAVE } from './bamboo-tubes-barrel.ts';
 import type { TubeLot, TubeStorey } from './bamboo-tubes-layout.ts';
 
 /** Mouth or pair of neighboring mouths. */
@@ -32,7 +33,7 @@ export function buildDistantTubes(
 	for (const { storey, y, lots } of storeys) {
 		const { y0, y1 } = storey;
 		const z = Math.min(reach, tier.outReach);
-		opaque.paint(0.25 + 0.5 * rollOf(tier, 'weave', storey.index), 0.5, 0.9);
+		opaque.paint(0.25 + 0.5 * rollOf(tier, 'weave', storey.index), WEAVE, 0.9);
 		opaque.quad(timber, 0, y0, 0, width, y0, 0, width, y, z, 0, y, z);
 		opaque.quad(timber, 0, y, z, width, y, z, width, y1, 0, 0, y1, 0);
 		const rise = (y1 - y) * RISE;

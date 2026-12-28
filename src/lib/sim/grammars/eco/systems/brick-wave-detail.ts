@@ -30,10 +30,11 @@ const GROUND_BONUS = [1.28, 1.05, 1] as const;
 
 /** Distributes the budget: curves first, then as many bricks as the rest allows. */
 export function planDetail(frame: FrameWall): WaveDetail {
-	const { ctx, tier, bays } = frame;
+	const { context, tier, bays } = frame;
 	const bay = { width: bays[0].width, height: tier.facadeStoreys[0].height };
-	const room = triangleShare(frame, bay) * GROUND_BONUS[ctx.lod] - (ctx.lod === 0 ? WINDOW : 0);
-	if (ctx.lod > 0) return { room, sections: room > 34 ? 4 : 3, courses: 1, studs: 0 };
+	const room =
+		triangleShare(frame, bay) * GROUND_BONUS[context.lod] - (context.lod === 0 ? WINDOW : 0);
+	if (context.lod > 0) return { room, sections: room > 34 ? 4 : 3, courses: 1, studs: 0 };
 	// Two studs per bay on average, because every other bay has none.
 	const costOf = ([sections, courses]: readonly [number, number]) =>
 		sections * (4 * courses + 11) + 7;

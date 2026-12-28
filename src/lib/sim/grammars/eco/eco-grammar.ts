@@ -11,7 +11,7 @@ import type {
 	FacadePlan
 } from '../facade/facade-types.ts';
 import { buildEco } from './eco-build.ts';
-import type { EcoParams } from './eco-params.ts';
+import { ECO_FAMILIES, ECO_SYSTEM_PATTERNS, type EcoParams } from './eco-params.ts';
 import { ECO_PRESETS, type EcoPresetName } from './eco-presets.ts';
 import { sampleEco } from './eco-sample.ts';
 import { ECO_SCHEMA, extractEco, lerpEco, validateEco } from './eco-schema.ts';
@@ -25,6 +25,8 @@ const structuralKeys = (Object.keys(parameters) as (keyof EcoParams)[]).filter(
 export const eco = Object.freeze({
 	...ECO_SCHEMA,
 	presets: ECO_PRESETS,
+	families: ECO_FAMILIES,
+	systemPatterns: ECO_SYSTEM_PATTERNS,
 	validate: (patch: unknown): void => validateEco(patch),
 	extract: extractEco,
 	/** Interpolates two eco designs into a valid one; `t` is clamped to `[0, 1]`. */

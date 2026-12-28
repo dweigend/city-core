@@ -46,8 +46,8 @@ export function buildLoggiaTree(
 	{ bay, group }: FrameCell,
 	{ inset, axis }: LoggiaDepth
 ): void {
-	const { ctx, tier, opaque } = frame;
-	const { greenery } = ctx.params;
+	const { context, tier, opaque } = frame;
+	const { greenery } = context.params;
 	const key = `${bay.key}/${group.index}`;
 	const lean = (rollOf(tier, 'tree', key) - 0.5) * bay.width * 0.3;
 	const z = Math.max(-inset + 0.45, axis + 0.45);
@@ -63,12 +63,12 @@ export function buildLoggiaTree(
 		[x + size * 0.8, y0 + height * 0.62, z + 0.1]
 	];
 	opaque.paint(rollOf(tier, 'leaves', key), 0.74, 0.92);
-	for (const center of crowns.slice(0, ctx.lod === 0 ? 3 : 1)) buildCrown(frame, center, size);
+	for (const center of crowns.slice(0, context.lod === 0 ? 3 : 1)) buildCrown(frame, center, size);
 }
 
 /** Rounded leaf mass around `center`. */
-function buildCrown({ ctx, opaque }: FrameWall, [x, y, z]: Point, size: number): void {
-	const [rows, sides] = ctx.lod === 0 ? [5, 7] : [3, 5];
+function buildCrown({ context, opaque }: FrameWall, [x, y, z]: Point, size: number): void {
+	const [rows, sides] = context.lod === 0 ? [5, 7] : [3, 5];
 	const path = trace(rows, (t): Point => [x, y + size * 0.85 * (2 * t - 1), z]);
 	const radius = (t: number) => size * Math.max(0.3, Math.sin(Math.PI * (0.1 + 0.8 * t)));
 	buildMember(opaque, { path, radius, sides, role: MaterialRole.accent });

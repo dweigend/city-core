@@ -41,15 +41,15 @@ const CHALICE = 0.76;
 const RESERVE = [26, 20, 0] as const;
 
 /** Builds stacked gridshells with decks, frame posts and climbing plants on every dressed wall. */
-export function buildHyperboloid(ctx: EcoContext, tier: EcoTier): void {
-	const { depth } = ctx.params;
-	const isSteep = resolveTopology(ctx.params) === 'cross';
-	for (const frame of frameWalls(ctx, tier)) {
+export function buildHyperboloid(context: EcoContext, tier: EcoTier): void {
+	const { depth } = context.params;
+	const isSteep = resolveTopology(context.params) === 'cross';
+	for (const frame of frameWalls(context, tier)) {
 		const halfDepth = Math.min(0.35 + 0.36 * depth, recessOf(frame, 3) * 0.6);
 		const axis = -0.45 * halfDepth;
 		const inset = halfDepth - axis + 0.12;
 		const shells = { ...frame, isSteep, halfDepth, axis, inset, deckFront: axis + halfDepth + 0.1 };
-		if (ctx.lod === 2) {
+		if (context.lod === 2) {
 			const relief = { reach: shells.deckFront + 0.1, drop: isSteep ? 0.7 : 0.45, pilaster: 0.3 };
 			buildDistantFacade(frame, relief);
 		} else buildWall(shells);
@@ -57,8 +57,8 @@ export function buildHyperboloid(ctx: EcoContext, tier: EcoTier): void {
 }
 
 function buildWall(frame: ShellFrame): void {
-	const { ctx, tier, opaque, inset, axis, deckFront, borders, groups, cells } = frame;
-	buildBackdrop(frame, inset, { solid: Math.min(ctx.params.solid, 0.4), sill: 0.3 });
+	const { context, tier, opaque, inset, axis, deckFront, borders, groups, cells } = frame;
+	buildBackdrop(frame, inset, { solid: Math.min(context.params.solid, 0.4), sill: 0.3 });
 	buildFoot(frame);
 	for (const { y1 } of groups) {
 		const role = MaterialRole.timber;
@@ -80,12 +80,12 @@ function buildWall(frame: ShellFrame): void {
 }
 
 /** Foot deck with a continuous planter from which the climbers rise. */
-function buildFoot({ ctx, tier, wall, opaque, inset, deckFront }: ShellFrame): void {
-	const { greenery } = ctx.params;
+function buildFoot({ context, tier, wall, opaque, inset, deckFront }: ShellFrame): void {
+	const { greenery } = context.params;
 	const [y0, y1] = [tier.facadeY0, tier.facadeY0 + 0.14];
 	const front = deckFront + 0.55 * Math.min(1, greenery * 2);
 	buildDeck(opaque, { y0, y1, back: -inset, front, role: MaterialRole.timber });
-	if (greenery < 0.05 || ctx.lod > 0) return;
+	if (greenery < 0.05 || context.lod > 0) return;
 	buildIntegralTrough(opaque, {
 		columns: [0, wall.width],
 		front: front - 0.03,
@@ -98,11 +98,11 @@ function buildFoot({ ctx, tier, wall, opaque, inset, deckFront }: ShellFrame): v
 
 /** One shell of a stack; the lowest one carries the climbing plants. */
 function buildStack(frame: ShellFrame, bay: BaySpan, group: StoreyGroup): void {
-	const { ctx, opaque, isSteep, halfDepth, axis } = frame;
-	const { solid, activity, greenery } = ctx.params;
+	const { context, opaque, isSteep, halfDepth, axis } = frame;
+	const { solid, activity, greenery } = context.params;
 	const isLowest = group.index === 0;
 	const twist = gradedAt(frame, (isSteep ? 106 : 82) + 26 * activity, [bay.x, group.y0], [60, 140]);
-	const reserve = RESERVE[ctx.lod] * group.storeys.length;
+	const reserve = RESERVE[context.lod] * group.storeys.length;
 	const shell: Gridshell = {
 		x: bay.x,
 		y0: group.y0 + (isLowest ? 0.12 : -0.02),
@@ -118,5 +118,5 @@ function buildStack(frame: ShellFrame, bay: BaySpan, group: StoreyGroup): void {
 	};
 	const room = triangleShare(frame, { width: bay.width, height: group.height }) - reserve;
 	buildGridshell(opaque, shell, room);
-	if (isLowest && ctx.lod === 0) buildClimbers(opaque, shell, greenery);
+	if (isLowest && context.lod === 0) buildClimbers(opaque, shell, greenery);
 }

@@ -49,12 +49,12 @@ const INFILL_DEPTH = 0.09;
 const RESERVE = [38, 20, 0] as const;
 
 /** Builds trees, headers, infill panels and planted balustrades on every dressed wall. */
-export function buildTreeColumn(ctx: EcoContext, tier: EcoTier): void {
-	const { depth, solid, bay } = ctx.params;
-	const isCrossing = resolveTopology(ctx.params) === 'cross';
-	for (const frame of frameWalls(ctx, tier)) {
+export function buildTreeColumn(context: EcoContext, tier: EcoTier): void {
+	const { depth, solid, bay } = context.params;
+	const isCrossing = resolveTopology(context.params) === 'cross';
+	for (const frame of frameWalls(context, tier)) {
 		const pole = (0.055 + 0.075 * solid) * clamp(bay / 5, 0.8, 1.4);
-		if (ctx.lod === 2) {
+		if (context.lod === 2) {
 			const reach = 0.2 + 0.25 * depth;
 			buildDistantFacade(frame, { reach, drop: isCrossing ? 1.1 : 0.75, pilaster: 0.2 });
 		} else buildWall({ ...frame, isCrossing, pole, inset: recessOf(frame, 0.55 + depth * 0.7) });
@@ -62,7 +62,7 @@ export function buildTreeColumn(ctx: EcoContext, tier: EcoTier): void {
 }
 
 function buildWall(frame: GroveFrame): void {
-	const { ctx, tier, opaque, inset, pole, bays, borders, groups, cells } = frame;
+	const { context, tier, opaque, inset, pole, bays, borders, groups, cells } = frame;
 	buildBackdrop(frame, inset);
 	const role = MaterialRole.timber;
 	for (const { y1 } of tier.facadeStoreys) {
@@ -74,7 +74,7 @@ function buildWall(frame: GroveFrame): void {
 	}
 	opaque.paint(0.55, 0.1, 0.85);
 	for (const x of borders) buildUpright(frame, x, 0.09, AXIS - pole * 3);
-	for (const { x } of ctx.lod > 0 ? bays : []) buildUpright(frame, x, pole * 2.2, AXIS);
+	for (const { x } of context.lod > 0 ? bays : []) buildUpright(frame, x, pole * 2.2, AXIS);
 	for (const { bay, group } of cells) {
 		buildTree(opaque, treeOf(frame, bay, group));
 		for (const storey of group.storeys) buildInfill(frame, bay, storey);
@@ -92,11 +92,11 @@ function buildUpright({ tier, opaque }: GroveFrame, x: number, radius: number, z
 
 /** Fork height, tips and level of detail of one tree. */
 function treeOf(frame: GroveFrame, bay: BaySpan, group: StoreyGroup): TreeSpec {
-	const { ctx, wall, isCrossing, pole } = frame;
+	const { context, wall, isCrossing, pole } = frame;
 	const { width, x } = bay;
 	const area = { width, height: group.height };
-	const room = triangleShare(frame, area) - RESERVE[ctx.lod] * group.storeys.length;
-	const split = gradedAt(frame, 0.66 - 0.42 * ctx.params.activity, [x, group.y0], [0.24, 0.78]);
+	const room = triangleShare(frame, area) - RESERVE[context.lod] * group.storeys.length;
+	const split = gradedAt(frame, 0.66 - 0.42 * context.params.activity, [x, group.y0], [0.24, 0.78]);
 	// Tips at a building corner stay on their own wall; on a drum the next facet continues them.
 	const margin = wall.facets === 1 ? pole * 1.2 : -Infinity;
 	return {
@@ -115,8 +115,8 @@ function treeOf(frame: GroveFrame, bay: BaySpan, group: StoreyGroup): TreeSpec {
 
 /** Infill panel over half a storey bay, and a planted balustrade; both are drawn by lot. */
 function buildInfill(frame: GroveFrame, bay: BaySpan, { index, y0, y1 }: StoreyBand): void {
-	const { ctx, tier, opaque, inset, pole } = frame;
-	const { solid, greenery } = ctx.params;
+	const { context, tier, opaque, inset, pole } = frame;
+	const { solid, greenery } = context.params;
 	const key = `${bay.key}/${index}`;
 	const roll = rollOf(tier, 'infill', key);
 	if (roll < gradedAt(frame, solid * 0.75, [bay.x, y0])) {

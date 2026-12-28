@@ -94,7 +94,7 @@ function buildStuds(
 	{ x: center, half, low, high }: WaveOpening,
 	depthAt: (x: number) => number
 ): void {
-	const { ctx, opaque, detail } = frame;
+	const { context, opaque, detail } = frame;
 	const [base, height] = [low(center), high(center) - low(center)];
 	const target = Math.sqrt((half * height * 2) / (detail.studs * STUD_RATIO * 0.5));
 	const columns = Math.max(2, Math.round((2 * half) / target));
@@ -106,7 +106,7 @@ function buildStuds(
 		const y = base + (row + 1) * step;
 		const x = center - half + ((i % columns) + (row % 2 === 0 ? 0.25 : 0.75)) * pitch;
 		if (y < low(x) + step * 0.5 || y > high(x) - step * 0.5) continue;
-		const open = gradedAt(frame, ctx.params.activity, [x, y]);
+		const open = gradedAt(frame, context.params.activity, [x, y]);
 		const size = 0.5 * pitch * (1 - 0.35 * open);
 		opaque.paint(row % 2 === 0 ? 0.75 : 0.5, TERRACOTTA, 0.95);
 		buildStud(frame, [x, y, depthAt(x)], [size, size * STUD_RATIO]);

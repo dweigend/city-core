@@ -44,8 +44,8 @@ const MIN_PARAPET = 0.75;
 
 /** Plans one bay; crests and dips alternate along the wall and from storey to storey. */
 export function planWaveBay(frame: WaveFrame, bay: BaySpan, storey: StoreyBand): WaveBay {
-	const { ctx, tier, reach } = frame;
-	const { solid } = ctx.params;
+	const { context, tier, reach } = frame;
+	const { solid } = context.params;
 	const { y0, y1, height, index } = storey;
 	const isGround = y0 <= tier.facadeY0 + 1e-3;
 	const isCrest = (bay.index + index) % 2 === 0;
@@ -70,11 +70,11 @@ export function planWaveBay(frame: WaveFrame, bay: BaySpan, storey: StoreyBand):
 
 /** Plans the opening of a crest; a high activity replaces more spandrels with eyes. */
 function planOpening(
-	{ ctx, tier }: WaveFrame,
+	{ context, tier }: WaveFrame,
 	{ bay, floor, top }: Pick<WaveBay, 'bay' | 'floor' | 'top'>,
 	level: number
 ): WaveOpening {
-	const { activity } = ctx.params;
+	const { activity } = context.params;
 	const isEye = rollOf(tier, 'eye', `${bay.key}/${level}`) < 0.1 + 0.4 * activity;
 	const half = (bay.width / 2) * OPENING * (isEye ? 0.8 : 1);
 	const sill = floor + 0.3;

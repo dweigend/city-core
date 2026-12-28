@@ -45,12 +45,12 @@ export function buildScreen(
 	bay: BaySpan,
 	room: number
 ): void {
-	const { ctx, opaque, topology, leaf, inset } = frame;
+	const { context, opaque, topology, leaf, inset } = frame;
 	const isTurned = topology === 'diamond';
 	const turn = sweepOf(frame, field, bay);
 	const porosity = isTurned ? turnedPorosity(field, turn) : evenPorosity(frame);
 	const screen: ScreenField = { ...field, z0: FACE - leaf, z1: FACE, room, porosity };
-	if (ctx.lod > 0) {
+	if (context.lod > 0) {
 		const oculus =
 			topology === 'ovoid' ? { ...planOculus(field, 0), sides: DISTANT_SIDES } : undefined;
 		const spare = oculus ? room - oculus.sides * 2 : room;
@@ -72,7 +72,7 @@ function buildEyedLattice({ opaque, inset }: MasonryFrame, screen: ScreenField):
 }
 
 function evenPorosity(frame: MasonryFrame): ScreenField['porosity'] {
-	const { activity, solid } = frame.ctx.params;
+	const { activity, solid } = frame.context.params;
 	const open = 0.1 + 0.62 * activity * (1.3 - solid);
 	return (point) => gradedAt(frame, open, point, POROSITY);
 }
@@ -84,7 +84,7 @@ function evenPorosity(frame: MasonryFrame): ScreenField['porosity'] {
  */
 function sweepOf(frame: MasonryFrame, { x0, x1, y0, y1 }: WallField, bay: BaySpan) {
 	const isMirrored = bay.index % 2 !== 0;
-	const ease = 1.7 - 1.2 * frame.ctx.params.activity;
+	const ease = 1.7 - 1.2 * frame.context.params.activity;
 	const turn: BlockField['turn'] = (u, v) => {
 		const along = SWEEP * (isMirrored ? 1 - u : u) + (1 - SWEEP) * v;
 		const point = [x0 + u * (x1 - x0), y0 + v * (y1 - y0)] as const;

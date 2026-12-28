@@ -1,12 +1,11 @@
 /** Special columns of the solar gallery: zigzag timber stairs and braced shafts of climbing plants. */
 
-import { ShapeUtils } from 'three/src/extras/ShapeUtils.js';
 import { Vector2 } from 'three/src/math/Vector2.js';
 import { MaterialRole } from '../../facade/facade-types.ts';
 import type { Point } from '../core/eco-curve.ts';
 import { type BaySpan, clamp, rollOf, type StoreyBand } from '../core/eco-layout.ts';
 import { buildMember, buildPlanterBox } from '../core/eco-member.ts';
-import type { OrganicSurface } from '../core/eco-surface.ts';
+import { panel } from '../core/eco-panel.ts';
 import { type GalleryFrame, LANDING, STEEL, TREAD, WELL } from './solar-gallery-frame.ts';
 
 const STEPS = 9;
@@ -47,33 +46,10 @@ export function buildStair(frame: GalleryFrame, bay: BaySpan, storey: StoreyBand
 		place(waist, y0)
 	];
 	opaque.paint(0.7, 0.1, 0.9);
-	buildFlight(opaque, isRight ? outline : outline.toReversed(), z0, z1);
+	panel(opaque, MaterialRole.timber, isRight ? outline : outline.toReversed(), z0, z1);
 	if (opaque.lod > 0) return;
 	const rail = [0, 1].map((t): Point => [place(t, 0).x, y0 + t * rise + 1, z1]);
 	buildMember(opaque, { path: rail, radius: 0.05, sides: 4, role: MaterialRole.timber });
-}
-
-/** Extrudes the counterclockwise outline of a flight between two planes. */
-function buildFlight(
-	surface: OrganicSurface,
-	outline: Vector2[],
-	back: number,
-	front: number
-): void {
-	const role = MaterialRole.timber;
-	const ring = (z: number) => outline.map(({ x, y }): Point => [x, y, z]);
-	const [inner, outer] = [ring(back), ring(front)];
-	const triangles = ShapeUtils.triangulateShape(outline, []);
-	for (const [a, b, c] of triangles) surface.quad(role, ...inner[c], ...inner[b], ...inner[a]);
-	surface.loft(
-		role,
-		[
-			[...inner, inner[0]],
-			[...outer, outer[0]]
-		],
-		true
-	);
-	for (const [a, b, c] of triangles) surface.quad(role, ...outer[a], ...outer[b], ...outer[c]);
 }
 
 /** Builds a planted shaft: planter, wires with climbers and red cross bracing. */
@@ -102,8 +78,8 @@ export function buildClimbers(
 	storey: StoreyBand,
 	share: number
 ): void {
-	const { ctx, opaque, front, post, isTight } = frame;
-	const { greenery } = ctx.params;
+	const { context, opaque, front, post, isTight } = frame;
+	const { greenery } = context.params;
 	const y0 = storey.y0 + TREAD;
 	const columns = [bay.x0 + post + 0.05, bay.x1 - post - 0.05];
 	const box = { columns, front: front - 0.08, back: front - 0.5, y0, y1: y0 + 0.4, greenery };
@@ -123,12 +99,12 @@ export function buildClimbers(
 
 /** Bulging sheet of leaves with ragged edges in front of a flat back. */
 function buildCurtain(
-	{ ctx, tier, opaque, front, post, isTight }: GalleryFrame,
+	{ context, tier, opaque, front, post, isTight }: GalleryFrame,
 	bay: BaySpan,
 	{ index, y0, height }: StoreyBand,
 	share: number
 ): void {
-	const { greenery } = ctx.params;
+	const { greenery } = context.params;
 	const [columns, rows] = opaque.lod === 0 && isTight ? TIGHT_CURTAIN : CURTAIN[opaque.lod];
 	const roll = (kind: string, c: number, r = 0) =>
 		rollOf(tier, kind, `${bay.key}/${index}/${c}/${r}`);

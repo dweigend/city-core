@@ -24,7 +24,7 @@ export function galleryUse(
 ): GalleryUse {
 	const column = columnUse(frame, bay);
 	if (column !== 'calm' || topology !== 'diamond') return column;
-	const course = Math.floor(level / frame.ctx.params.order);
+	const course = Math.floor(level / frame.context.params.order);
 	return (bay.index + course) % 2 === 0 ? 'awnings' : 'trellis';
 }
 
@@ -41,7 +41,7 @@ function drumUse({ tier }: FrameWall, { index }: BaySpan): GalleryUse {
 }
 
 /** Stair and shafts by the seed of the tier; walls with fewer than four bays keep no stair. */
-function wallUse({ ctx, tier, wall, borders }: FrameWall, { index }: BaySpan): GalleryUse {
+function wallUse({ context, tier, wall, borders }: FrameWall, { index }: BaySpan): GalleryUse {
 	const count = borders.length - 1;
 	const roll = rollOf(tier, 'stair', wall.edgeIndex);
 	if (count < 4) return count > 1 && index === Math.floor(roll * count) ? 'shaft' : 'calm';
@@ -49,6 +49,6 @@ function wallUse({ ctx, tier, wall, borders }: FrameWall, { index }: BaySpan): G
 	const stair = 1 + Math.floor(roll * (count - 2));
 	if (index === stair) return 'stair';
 	const shafts = [stair + 1 < count - 1 ? stair + 1 : stair - 1];
-	if (ctx.params.greenery > LUSH && count > 4) shafts.push(stair < count / 2 ? count - 1 : 0);
+	if (context.params.greenery > LUSH && count > 4) shafts.push(stair < count / 2 ? count - 1 : 0);
 	return shafts.includes(index) ? 'shaft' : 'calm';
 }

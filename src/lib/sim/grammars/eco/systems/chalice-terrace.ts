@@ -18,7 +18,7 @@ interface Bowl {
 
 /** Alternates the supported bays so the next row opens onto the terrace below. */
 export function buildChaliceTerrace(skin: Skin): void {
-	const { ctx, wall, tier, params } = skin;
+	const { context, wall, tier, params } = skin;
 	const { depth, order } = params;
 	const bays = divideBays(wall, Math.max(5.5, params.bay));
 	for (const group of groupStoreys(tier.facadeStoreys, order)) {
@@ -29,7 +29,7 @@ export function buildChaliceTerrace(skin: Skin): void {
 		for (const bay of occupied) buildBowl(skin, sizeBowl(skin, group, bay));
 	}
 	if (skin.pattern !== 'voronoi') return;
-	buildBioBubbles(ctx, tier, wall, {
+	buildBioBubbles(context, tier, wall, {
 		...wallRegion(tier, wall),
 		y: [tier.facadeY0, tier.height],
 		z: depth * 0.65,

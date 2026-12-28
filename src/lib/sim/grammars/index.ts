@@ -15,19 +15,15 @@ export type {
 	BrutalistPresetName,
 	BrutalistSystem
 } from './brutalist/index.ts';
-export {
-	ECO_FAMILIES,
-	ECO_SYSTEM_PATTERNS,
-	type EcoBase,
-	type EcoCrown,
-	type EcoFamily,
-	type EcoField,
-	type EcoFinish,
-	type EcoParams,
-	type EcoPattern,
-	type EcoPresetName,
-	type EcoSystem,
-	type EcoTopology
+export type {
+	EcoBase,
+	EcoCrown,
+	EcoField,
+	EcoFinish,
+	EcoParams,
+	EcoPattern,
+	EcoPresetName,
+	EcoSystem
 } from './eco/index.ts';
 export * from './facade/index.ts';
 export type { HistoricParams, HistoricPresetName } from './historic/index.ts';

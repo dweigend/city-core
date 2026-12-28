@@ -35,10 +35,10 @@ const STEP = 0.005;
 
 /** Closes the core with timber between tall windows; no plaster stays visible. */
 export function buildCore(frame: GalleryFrame): void {
-	const { ctx, tier, wall, opaque, bays, borders, inset } = frame;
+	const { context, tier, wall, opaque, bays, borders, inset } = frame;
 	const { width } = bays[0];
-	const half = (width * (1 - clamp(1.15 * (1 - ctx.params.solid), 0.2, 0.86))) / 2;
-	if (ctx.lod > 0) {
+	const half = (width * (1 - clamp(1.15 * (1 - context.params.solid), 0.2, 0.86))) / 2;
+	if (context.lod > 0) {
 		buildCoarseCore(frame, half);
 		return;
 	}
@@ -67,7 +67,7 @@ export function buildCore(frame: GalleryFrame): void {
 
 /** One timber face with flat panes at LOD 1. */
 function buildCoarseCore(frame: GalleryFrame, half: number): void {
-	const { ctx, tier, wall, opaque, glass, bays, inset } = frame;
+	const { context, tier, wall, opaque, glass, bays, inset } = frame;
 	buildBackdrop(frame, inset, { storeys: [] });
 	const z = CLADDING - inset;
 	opaque.paint(0.55, 0.1, 0.8);
@@ -76,14 +76,14 @@ function buildCoarseCore(frame: GalleryFrame, half: number): void {
 		for (const { key, x0, x1, isOwned } of bays) {
 			glass.paint(rollOf(tier, 'window', `${key}/${index}`), 0.2, 0.75);
 			glass.panel(MaterialRole.glass, x0 + half, x1 - half, y0 + SILL, y1 - HEAD, z + 0.02);
-			ctx.counters.openings += isOwned ? 1 : 0;
+			context.counters.openings += isOwned ? 1 : 0;
 		}
 	}
 }
 
 /** Builds posts over the full height and one deck per storey, cut open where a stair rises. */
 export function buildSteelFrame(frame: GalleryFrame, stairs: readonly BaySpan[]): void {
-	const { ctx, tier, wall, opaque, borders, inset, front, post } = frame;
+	const { context, tier, wall, opaque, borders, inset, front, post } = frame;
 	const { timber, metal, trim } = MaterialRole;
 	const wells = stairs.map(({ x0, x1 }) => [x0 + LANDING, x1 - LANDING] as const);
 	const cuts = wells.flatMap(([a, b]) => [a - STEP, a, b, b + STEP]);
@@ -91,10 +91,10 @@ export function buildSteelFrame(frame: GalleryFrame, stairs: readonly BaySpan[])
 	const isWell = (x: number) => wells.some(([a, b]) => x >= a && x <= b);
 	for (const { y0 } of tier.facadeStoreys) {
 		const isGround = y0 <= tier.facadeY0;
-		const columns = isGround || ctx.lod > 0 ? [0, wall.width] : [0, ...inner, wall.width];
+		const columns = isGround || context.lod > 0 ? [0, wall.width] : [0, ...inner, wall.width];
 		opaque.paint(0.4, STEEL, 0.88);
 		opaque.sweep([timber, metal, trim, null], columns, (x) => {
-			const edge = !isGround && ctx.lod === 0 && isWell(x) ? front - WELL : front - 0.02;
+			const edge = !isGround && context.lod === 0 && isWell(x) ? front - WELL : front - 0.02;
 			return [
 				[-inset, y0 + TREAD - DECK],
 				[edge, y0 + TREAD - DECK],

@@ -93,12 +93,12 @@ function buildParapet(
 
 /** Planting that grows over the parapet in part of a bay. */
 function plantBalcony(
-	{ ctx, tier, opaque }: WaveFrame,
+	{ context, tier, opaque }: WaveFrame,
 	{ y0, index }: StoreyBand,
 	{ key, x0, width }: BaySpan,
 	front: number
 ): void {
-	const { greenery } = ctx.params;
+	const { greenery } = context.params;
 	const roll = rollOf(tier, 'bed', `${key}/${index}`);
 	if (roll >= greenery * 1.4) return;
 	const half = width * (0.2 + 0.24 * greenery);
@@ -115,7 +115,7 @@ function buildBracing(
 	z: number
 ): void {
 	const { opaque, detail } = frame;
-	const { solid, activity } = frame.ctx.params;
+	const { solid, activity } = frame.context.params;
 	const spread = width * (0.46 - 0.1 * activity);
 	const radius = 0.045 + 0.05 * solid;
 	const sides = detail.room < RICH_ROOM ? 3 : 4;
@@ -139,12 +139,12 @@ function buildBracing(
 
 /** Pair of poles on a bay border, or a single one where the budget is tight. */
 function buildPost(
-	{ ctx, opaque, detail }: WaveFrame,
+	{ context, opaque, detail }: WaveFrame,
 	{ y0, y1 }: StoreyBand,
 	x: number,
 	z: number
 ): void {
-	const radius = 0.055 + 0.05 * ctx.params.solid;
+	const radius = 0.055 + 0.05 * context.params.solid;
 	const sides = detail.room < RICH_ROOM ? 3 : 5;
 	opaque.paint(0.35, BAMBOO, 0.92);
 	for (const depth of detail.room < RICH_ROOM ? [z] : [z, z - 0.24]) {

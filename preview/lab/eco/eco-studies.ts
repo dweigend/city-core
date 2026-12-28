@@ -1,8 +1,6 @@
 /** Eco study layouts for standalone world-space volumes and local instanced prototypes. */
 
 import {
-	ECO_FAMILIES,
-	ECO_SYSTEM_PATTERNS,
 	type EcoParams,
 	type EcoSystem,
 	Envelope,
@@ -30,7 +28,7 @@ interface Study {
 }
 
 const { eco } = grammars;
-const families: readonly (readonly EcoSystem[])[] = Object.values(ECO_FAMILIES);
+const families: readonly (readonly EcoSystem[])[] = Object.values(eco.families);
 const shapes: Record<Volume, VolumeInput> = {
 	box: { width: 24, depth: 18, height: 24 },
 	drum: { shape: 'cylinder', radius: 10.5, height: 24, segments: 24 },
@@ -84,7 +82,7 @@ function gallery(view: View, params: EcoParams): Design[] {
 	if (view === 'single') return [['design', params]];
 	if (view === 'studies') {
 		const presets = Object.entries(eco.presets).filter(([, design]) => design.system === system);
-		const patterns = ECO_SYSTEM_PATTERNS[system].map(
+		const patterns = eco.systemPatterns[system].map(
 			(pattern): Design => [`pattern-${pattern}`, { ...params, pattern }]
 		);
 		return [...presets, ...patterns];

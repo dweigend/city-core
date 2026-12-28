@@ -35,16 +35,16 @@ const HALF = 0.06;
 
 /** Builds the frame, a portal beam on every axis and the cover of every bay. */
 export function buildSolarPergola(
-	ctx: EcoContext,
+	context: EcoContext,
 	wall: EcoWall,
 	surface: OrganicSurface,
 	pergola: Pergola
 ): void {
-	const bays = divideBays(wall, ctx.params.bay);
+	const bays = divideBays(wall, context.params.bay);
 	const { y1, outer, inner } = pergola;
 	const top = y1 + PERGOLA_BEAM;
-	const slope = Math.tan(((14 + 14 * ctx.params.activity) * Math.PI) / 180);
-	buildPergolaFrame(ctx, wall, surface, pergola);
+	const slope = Math.tan(((14 + 14 * context.params.activity) * Math.PI) / 180);
+	buildPergolaFrame(context, wall, surface, pergola);
 	for (const x of bayBorders(bays)) {
 		const across = { y0: top - 0.02, y1: top + 0.14, z0: inner - 0.25, z1: outer + 0.25 };
 		surface.wallBox(MaterialRole.timber, { x0: x - HALF, x1: x + HALF, ...across });

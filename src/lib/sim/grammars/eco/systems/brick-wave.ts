@@ -21,14 +21,14 @@ const ZONES: Readonly<Record<ZoneKind, (frame: WaveFrame, run: ZoneRun) => void>
 };
 
 /** Builds the contrasting zones of every dressed wall in front of a recessed thermal wall. */
-export function buildBrickWave(ctx: EcoContext, tier: EcoTier): void {
-	const { depth, solid } = ctx.params;
-	const topology = resolveTopology(ctx.params);
-	for (const wall of alignedFrames(ctx, tier)) {
+export function buildBrickWave(context: EcoContext, tier: EcoTier): void {
+	const { depth, solid } = context.params;
+	const topology = resolveTopology(context.params);
+	for (const wall of alignedFrames(context, tier)) {
 		const inset = recessOf(wall, 0.55 + 0.3 * depth);
 		const reach = Math.min(0.28 + 0.48 * depth, tier.outReach * 0.8);
 		const frame: WaveFrame = { ...wall, inset, reach, detail: planDetail(wall) };
-		if (ctx.lod === 2) {
+		if (context.lod === 2) {
 			buildDistantWave(frame, topology);
 			continue;
 		}

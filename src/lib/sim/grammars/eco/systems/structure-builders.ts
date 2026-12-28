@@ -12,8 +12,8 @@ import { buildSolarGallery } from './solar-gallery.ts';
 import { buildTreeColumn } from './tree-column.ts';
 import { buildWaveTerrace } from './wave-terrace.ts';
 
-/** Systems without an entry use the neutral shell. */
-export const STRUCTURE_BUILDERS: EcoBuilders = Object.freeze({
+/** Structural facade systems. */
+export const STRUCTURE_BUILDERS = Object.freeze({
 	'bamboo-arch': buildBambooArch,
 	hyperboloid: buildHyperboloid,
 	'tree-column': buildTreeColumn,
@@ -24,4 +24,4 @@ export const STRUCTURE_BUILDERS: EcoBuilders = Object.freeze({
 	'bamboo-tubes': buildBambooTubes,
 	'brick-wave': buildBrickWave,
 	'solar-gallery': buildSolarGallery
-});
+} satisfies EcoBuilders);

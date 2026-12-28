@@ -57,13 +57,13 @@ function opensForward(
 	{ key, x }: Pick<TubeLot, 'key' | 'x'>,
 	[column, row]: readonly [number, number]
 ): boolean {
-	const { tier, ctx } = frame;
+	const { tier, context } = frame;
 	const isProposed =
 		topology === 'vertical'
 			? (column + Math.floor(row / 2)) % CLUSTER !== 0
 			: (column + row) % 2 === 0;
 	const y = tier.facadeStoreys[0].y0 + (row - tier.facadeStoreys[0].index) * 3;
-	const activity = gradedAt(frame, ctx.params.activity, [x, y]);
+	const activity = gradedAt(frame, context.params.activity, [x, y]);
 	const roll = rollOf(tier, 'tube', `${key}/${row}`);
 	return isProposed ? roll < 0.55 + 1.2 * activity : roll < 0.6 * (activity - 0.65);
 }

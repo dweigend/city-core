@@ -16,12 +16,12 @@ const LEVELS = [3, 2, 1] as const;
 
 /** Builds a waffle of upright and level boards from the wall outward, with beds inside. */
 export function buildShelves(frame: WaveFrame, run: ZoneRun): void {
-	const { ctx, opaque, inset, reach } = frame;
+	const { context, opaque, inset, reach } = frame;
 	const { storey, bays, x0, x1 } = run;
 	const { y0, height } = storey;
 	const front = gradedAt(frame, 0.18 + 0.4 * reach, [(x0 + x1) / 2, y0], [0.1, reach]);
-	const levels = LEVELS[ctx.lod];
-	const thickness = BOARD * (0.7 + ctx.params.solid);
+	const levels = LEVELS[context.lod];
+	const thickness = BOARD * (0.7 + context.params.solid);
 	opaque.paint(0.55, 0.1, 0.85);
 	const { timber } = MaterialRole;
 	for (let level = 0; level < levels; level++) {
@@ -53,9 +53,9 @@ export function buildShelves(frame: WaveFrame, run: ZoneRun): void {
 	}
 }
 
-function columnsPerBay({ ctx, detail }: WaveFrame, { bays }: ZoneRun): number {
+function columnsPerBay({ context, detail }: WaveFrame, { bays }: ZoneRun): number {
 	const { width } = bays[0];
-	if (ctx.lod > 0) return Math.max(1, Math.round(width / 2.8));
+	if (context.lod > 0) return Math.max(1, Math.round(width / 2.8));
 	const affordable = Math.floor(detail.room / COMPARTMENT_TRIANGLES / LEVELS[0]);
 	return clamp(Math.round(width / 0.95), 2, Math.max(2, affordable));
 }
@@ -72,11 +72,11 @@ interface ShelfGrid {
 
 /** Fills compartments with beds of uneven height, more of them where the design is greener. */
 function plantShelves(
-	{ ctx, tier, opaque }: WaveFrame,
+	{ context, tier, opaque }: WaveFrame,
 	{ storey }: ZoneRun,
 	grid: ShelfGrid
 ): void {
-	const { greenery, solid } = ctx.params;
+	const { greenery, solid } = context.params;
 	const { start, pitch, levels, front } = grid;
 	const step = storey.height / levels;
 	const count = grid.columns * levels;

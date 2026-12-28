@@ -10,7 +10,8 @@ import {
 	chordAt,
 	type Hoop,
 	hoopPoints,
-	squared
+	squared,
+	WEAVE
 } from './bamboo-tubes-barrel.ts';
 
 /** Forward barrel in meters. */
@@ -46,7 +47,7 @@ export function buildMouth(surfaces: WallSurfaces, spec: MouthSpec): void {
 	const { opaque } = surfaces;
 	const { x, y, radius, bore, back, front, sides } = spec;
 	const hoop = (size: number, z: number): Hoop => ({ x, y, radius: size, z, sides });
-	opaque.paint(0.35 + 0.4 * spec.drift, 0.5, 0.92);
+	opaque.paint(0.35 + 0.4 * spec.drift, WEAVE, 0.92);
 	const neck = front - RING_DEPTH;
 	if (opaque.lod > 0) {
 		buildWovenShell(opaque, hoop(radius, back), hoop(radius, front));

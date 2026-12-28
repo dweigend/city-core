@@ -41,41 +41,36 @@ import { buildEcoCrown } from './core/eco-crown.ts';
 import {
 	type BuildCounters,
 	divideBays,
-	type EcoBuilders,
 	type EcoContext,
+	type EcoSystemBuilder,
 	type EcoTier,
 	planEcoTiers
 } from './core/eco-layout.ts';
 import { EcoMeshWriter } from './core/eco-mesh-writer.ts';
-import { buildEcoShell, buildTierCaps } from './core/eco-shell.ts';
-import type { EcoParams } from './eco-params.ts';
+import { buildTierCaps } from './core/eco-shell.ts';
+import type { EcoParams, EcoSystem } from './eco-params.ts';
 import { ENVELOPE_BUILDERS } from './systems/envelope-builders.ts';
 import { STRUCTURE_BUILDERS } from './systems/structure-builders.ts';
 
 /** All registered system builders. */
-export const ECO_BUILDERS: EcoBuilders = Object.freeze({
+const builders: Readonly<Record<EcoSystem, EcoSystemBuilder>> = Object.freeze({
 	...STRUCTURE_BUILDERS,
 	...ENVELOPE_BUILDERS
 });
 
 /** Builds the opaque and glass streams of one Envelope. */
-export function buildEco(
-	envelope: Envelope,
-	params: EcoParams,
-	lod: FacadeLod,
-	builders: EcoBuilders = ECO_BUILDERS
-): FacadeMesh {
+export function buildEco(envelope: Envelope, params: EcoParams, lod: FacadeLod): FacadeMesh {
 	const opaque = new EcoMeshWriter();
 	const glass = new EcoMeshWriter(2048);
 	const counters: BuildCounters = { walls: 0, bays: 0, floors: 0, openings: 0 };
-	const ctx: EcoContext = { opaque, glass, params, lod, counters };
-	const buildSystem = builders[params.system] ?? buildEcoShell;
+	const context: EcoContext = { opaque, glass, params, lod, counters };
+	const buildSystem = builders[params.system];
 	for (const tier of planEcoTiers(envelope, params)) {
-		countTier(ctx, tier);
-		buildTierCaps(ctx, tier);
-		buildEcoBase(ctx, tier);
-		buildSystem(ctx, tier);
-		buildEcoCrown(ctx, tier);
+		countTier(context, tier);
+		buildTierCaps(context, tier);
+		buildEcoBase(context, tier);
+		buildSystem(context, tier);
+		buildEcoCrown(context, tier);
 	}
 	const streams = { opaque: opaque.finish(), glass: glass.finish() };
 	const vertices = streams.opaque.vertexCount + streams.glass.vertexCount;

@@ -119,7 +119,7 @@ function buildColony(skin: Skin, slot: Slot, coverage: number): void {
 		z0: z - 0.29,
 		z1: z - 0.24
 	});
-	buildBioBubbles(skin.ctx, skin.tier, skin.wall, {
+	buildBioBubbles(skin.context, skin.tier, skin.wall, {
 		key,
 		x: [x - width / 2, x + width / 2],
 		y: [y - height / 2, y + height / 2],

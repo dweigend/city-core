@@ -63,15 +63,15 @@ const MIN_DENSITY = 0.35;
 
 /** Grows and builds one colony. LOD 1 keeps the bubbles of LOD 0; LOD 2 leaves them out. */
 export function buildBioBubbles(
-	ctx: EcoContext,
+	context: EcoContext,
 	tier: EcoTier,
 	wall: EcoWall,
 	region: BubbleRegion
 ): void {
-	if (ctx.lod === 2) return;
-	const { nodes, links } = planBioBubbles(ctx, tier, wall, region);
+	if (context.lod === 2) return;
+	const { nodes, links } = planBioBubbles(context, tier, wall, region);
 	const chart = bubbleChart(wall);
-	const { glass } = wallSurfaces(ctx, chart);
+	const { glass } = wallSurfaces(context, chart);
 	const bubbles = nodes.map((node) => placeBubble(tier, wall, node));
 	const isClear = clearOfParties(chart, bubbles);
 	const role = MaterialRole.accent;
@@ -91,13 +91,13 @@ export function buildBioBubbles(
 
 /** Grows the colony of a region; all facets that share the region get the same one. */
 function planBioBubbles(
-	ctx: EcoContext,
+	context: EcoContext,
 	tier: EcoTier,
 	wall: EcoWall,
 	region: BubbleRegion
 ): BubbleGraph {
 	const { key, z, voids = [], radius = RADIUS } = region;
-	const { activity } = ctx.params;
+	const { activity } = context.params;
 	return growBubbles({
 		x: clearOfCorners(wall, region.x, z + radius[1] * 2),
 		y: region.y,
@@ -107,7 +107,7 @@ function planBioBubbles(
 		count: countFor(tier, wall, region, region.density ?? activity),
 		fill: 0.25 + 0.5 * activity,
 		roll: (name) => rollOf(tier, 'bubble', `${key}/${name}`),
-		vigor: (x, y) => gradedAt({ ctx, tier, wall }, 0.5, [x, y])
+		vigor: (x, y) => gradedAt({ context, tier, wall }, 0.5, [x, y])
 	});
 }
 

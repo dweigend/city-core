@@ -5,8 +5,8 @@ import { openingSpan } from '../../facade/convex-cell.ts';
 import { MaterialRole } from '../../facade/facade-types.ts';
 import { applyGradient } from '../core/eco-field.ts';
 import { rollOf } from '../core/eco-layout.ts';
+import { panel } from '../core/eco-panel.ts';
 import { type GridCell, gridCells } from '../patterns/eco-grids.ts';
-import { panel } from './cellular-shell-panels.ts';
 import type { Skin } from './envelope-builders.ts';
 
 /** Builds the perimeter beams and tessellates their clear span. */

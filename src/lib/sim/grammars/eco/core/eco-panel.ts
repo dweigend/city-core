@@ -1,10 +1,10 @@
-/** Closed wall-plane panels, perforations and sloping reveals shared by the cellular skins. */
+/** Closed wall-plane panels, perforations and sloping reveals. */
 
 import { ShapeUtils } from 'three/src/extras/ShapeUtils.js';
 import type { Vector2 } from 'three/src/math/Vector2.js';
 import type { MaterialRole } from '../../facade/facade-types.ts';
-import type { Point } from '../core/eco-curve.ts';
-import type { OrganicSurface } from '../core/eco-surface.ts';
+import type { Point } from './eco-curve.ts';
+import type { OrganicSurface } from './eco-surface.ts';
 
 /** Extrudes a counterclockwise outline and an optional through-hole between two planes. */
 export function panel(

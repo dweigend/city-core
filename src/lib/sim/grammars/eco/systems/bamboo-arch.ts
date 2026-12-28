@@ -49,13 +49,13 @@ const PLANTED = 0.8;
 const RESERVE = [62, 29, 0] as const;
 
 /** Builds piers, arches, struts, tie beams and planted balconies on every dressed wall. */
-export function buildBambooArch(ctx: EcoContext, tier: EcoTier): void {
-	const { depth, solid, bay } = ctx.params;
-	const isPointed = resolveTopology(ctx.params) === 'ovoid';
-	for (const frame of frameWalls(ctx, tier)) {
+export function buildBambooArch(context: EcoContext, tier: EcoTier): void {
+	const { depth, solid, bay } = context.params;
+	const isPointed = resolveTopology(context.params) === 'ovoid';
+	for (const frame of frameWalls(context, tier)) {
 		const pier = (0.12 + 0.26 * solid) * clamp(bay / 5, 0.8, 1.35);
 		const arches = { ...frame, isPointed, pier, inset: recessOf(frame, 0.3 + depth * 0.8) };
-		if (ctx.lod === 2) {
+		if (context.lod === 2) {
 			const reach = 0.15 + 0.25 * depth;
 			buildDistantFacade(frame, { reach, drop: isPointed ? 0.9 : 0.6, pilaster: pier });
 		} else buildWall(arches);
@@ -63,7 +63,7 @@ export function buildBambooArch(ctx: EcoContext, tier: EcoTier): void {
 }
 
 function buildWall(frame: ArchFrame): void {
-	const { ctx, tier, opaque, inset, pier, borders, groups, cells } = frame;
+	const { context, tier, opaque, inset, pier, borders, groups, cells } = frame;
 	buildBackdrop(frame, inset);
 	for (const x of borders) buildPier(frame, x);
 	for (const storey of tier.facadeStoreys) {
@@ -77,19 +77,20 @@ function buildWall(frame: ArchFrame): void {
 		});
 	}
 	for (const { bay, group } of cells) {
-		if (ctx.lod === 0) buildArch(frame, bay, group);
+		if (context.lod === 0) buildArch(frame, bay, group);
 		else buildCoarseArch(frame, bay, group);
 		buildBalconies(frame, bay, group);
 	}
 }
 
-function buildPier({ ctx, tier, opaque, pier }: ArchFrame, x: number): void {
+function buildPier({ context, tier, opaque, pier }: ArchFrame, x: number): void {
 	const [foot, head]: Point[] = [
 		[x, tier.facadeY0, AXIS],
 		[x, tier.height, AXIS]
 	];
-	if (ctx.lod > 0) opaque.tube(MaterialRole.timber, [foot, head], pier, 4);
-	else buildBundledPost(opaque, { foot, head, radius: pier, poles: ctx.params.order > 1 ? 5 : 3 });
+	if (context.lod > 0) opaque.tube(MaterialRole.timber, [foot, head], pier, 4);
+	else
+		buildBundledPost(opaque, { foot, head, radius: pier, poles: context.params.order > 1 ? 5 : 3 });
 }
 
 /** Parallel ribs per arch and the struts that stand on them. */
@@ -156,8 +157,8 @@ function buildCoarseArch(frame: ArchFrame, bay: BaySpan, group: StoreyGroup): vo
 
 /** Planters on the balconies; `greenery` decides how many bays are planted. */
 function buildBalconies(frame: ArchFrame, bay: BaySpan, { storeys }: StoreyGroup): void {
-	const { ctx, tier, opaque, inset, pier } = frame;
-	const { greenery } = ctx.params;
+	const { context, tier, opaque, inset, pier } = frame;
+	const { greenery } = context.params;
 	const detail = planterDetail(frame);
 	const front = AXIS - pier * 0.7;
 	for (const { index, y0 } of storeys) {
@@ -171,7 +172,7 @@ function buildBalconies(frame: ArchFrame, bay: BaySpan, { storeys }: StoreyGroup
 
 /** Triangles left for one arch after windows, piers, beams and planters. */
 function roomFor(frame: ArchFrame, { width }: BaySpan, { height, storeys }: StoreyGroup): number {
-	return triangleShare(frame, { width, height }) - RESERVE[frame.ctx.lod] * storeys.length;
+	return triangleShare(frame, { width, height }) - RESERVE[frame.context.lod] * storeys.length;
 }
 
 function openingOf(
@@ -180,11 +181,11 @@ function openingOf(
 	{ y0, y1, height }: StoreyGroup,
 	margin: number
 ): ArchOpening {
-	const { ctx, isPointed, pier } = frame;
+	const { context, isPointed, pier } = frame;
 	const top = y1 - BEAM;
-	const share = gradedAt(frame, 0.42 + 0.42 * ctx.params.activity, [x, y0], [0.3, 0.88]);
+	const share = gradedAt(frame, 0.42 + 0.42 * context.params.activity, [x, y0], [0.3, 0.88]);
 	// The outer rib touches the beam at the crown.
-	const crown = top - (ctx.lod === 0 ? pier : 0.05);
+	const crown = top - (context.lod === 0 ? pier : 0.05);
 	const rise = share * (height - BEAM - pier);
 	return { x0: x0 + margin, x1: x1 - margin, y0: crown - rise, rise, top, isPointed };
 }

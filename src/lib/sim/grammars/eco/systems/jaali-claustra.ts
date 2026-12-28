@@ -43,12 +43,12 @@ const STOREY = 3;
 const RESERVE = [28, 9, 0] as const;
 
 /** Builds piers, bands, porous screens and planted loggias on every dressed wall. */
-export function buildJaaliClaustra(ctx: EcoContext, tier: EcoTier): void {
-	const { depth, solid, bay } = ctx.params;
-	const topology = resolveTopology(ctx.params);
-	for (const frame of frameWalls(ctx, tier)) {
+export function buildJaaliClaustra(context: EcoContext, tier: EcoTier): void {
+	const { depth, solid, bay } = context.params;
+	const topology = resolveTopology(context.params);
+	for (const frame of frameWalls(context, tier)) {
 		const pier = (0.12 + 0.36 * solid) * clamp(bay / 5, 0.8, 1.4);
-		if (ctx.lod === 2) {
+		if (context.lod === 2) {
 			const drop = { waffle: 0.4, diamond: 0.55, arch: 0.7, ovoid: 0.85 }[topology as 'arch'];
 			buildDistantFacade(frame, { reach: 0.14 + 0.1 * depth, drop, pilaster: pier });
 			continue;
@@ -60,11 +60,11 @@ export function buildJaaliClaustra(ctx: EcoContext, tier: EcoTier): void {
 }
 
 function buildWall(frame: MasonryFrame): void {
-	const { ctx, tier, wall, opaque, inset, pier, borders, groups, cells } = frame;
+	const { context, tier, wall, opaque, inset, pier, borders, groups, cells } = frame;
 	// Procedural cells do behind turned blocks, which pay for more courses with the triangles saved.
 	const isDense = frame.topology === 'diamond';
-	const host = isDense ? { ...frame, ctx: { ...ctx, lod: 1 as const } } : frame;
-	buildBackdrop(host, inset, { solid: Math.min(ctx.params.solid, 0.45), sill: 0.3 }, true);
+	const host = isDense ? { ...frame, context: { ...context, lod: 1 as const } } : frame;
+	buildBackdrop(host, inset, { solid: Math.min(context.params.solid, 0.45), sill: 0.3 }, true);
 	const role = MaterialRole.accent;
 	opaque.paint(0.45, TERRACOTTA, 0.95);
 	for (const x of borders) {
@@ -87,9 +87,9 @@ function buildWall(frame: MasonryFrame): void {
 
 /** Porous screen, or a loggia in every other field of the arched and ovoid topologies. */
 function buildCell(frame: MasonryFrame, bay: BaySpan, group: StoreyGroup): void {
-	const { ctx, topology, pier } = frame;
+	const { context, topology, pier } = frame;
 	const area = { width: bay.width, height: group.height };
-	const room = triangleShare(frame, area) - (RESERVE[ctx.lod] * group.height) / STOREY;
+	const room = triangleShare(frame, area) - (RESERVE[context.lod] * group.height) / STOREY;
 	const field = {
 		x0: bay.x0 + pier - 0.02,
 		x1: bay.x1 - pier + 0.02,
@@ -108,18 +108,18 @@ function buildCell(frame: MasonryFrame, bay: BaySpan, group: StoreyGroup): void 
 
 /** Builds a deep loggia in a masonry field and returns its opening. */
 function buildEye(
-	{ ctx, opaque, inset }: MasonryFrame,
+	{ context, opaque, inset }: MasonryFrame,
 	field: WallField,
 	kind: OpeningKind,
 	room: number
 ): Opening {
 	const [width, height] = [field.x1 - field.x0, field.y1 - field.y0];
 	const slender = kind === 'ovoid' ? 0.42 : 0.56;
-	const half = Math.min(width * (0.46 - 0.12 * ctx.params.solid), height * slender);
+	const half = Math.min(width * (0.46 - 0.12 * context.params.solid), height * slender);
 	const y0 = field.y0 + Math.min(0.32, height * 0.13);
 	const opening = { kind, x: (field.x0 + field.x1) / 2, half, y0, y1: field.y1 - 0.2 };
 	const count =
-		ctx.lod === 0 ? clamp(Math.floor(room / 7), 12, 28) : clamp(Math.floor(room / 4), 4, 14);
+		context.lod === 0 ? clamp(Math.floor(room / 7), 12, 28) : clamp(Math.floor(room / 4), 4, 14);
 	buildLoggia(opaque, { field, opening, face: FACE, back: -inset, count });
 	return opening;
 }
@@ -132,7 +132,7 @@ function buildSill(
 	loggia?: Opening
 ): void {
 	const { tier, opaque, pier } = frame;
-	const { greenery } = frame.ctx.params;
+	const { greenery } = frame.context.params;
 	const share = greenery * (loggia ? 1 : 0.5);
 	if (rollOf(tier, 'sill', `${bay.key}/${index}`) >= share) return;
 	const detail = planterDetail(frame);

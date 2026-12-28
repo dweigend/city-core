@@ -5,7 +5,7 @@ import { MaterialRole } from '../../facade/facade-types.ts';
 import { type Point2, trace } from '../core/eco-curve.ts';
 import { bayBorders, groupStoreys, rollOf, type StoreyGroup } from '../core/eco-layout.ts';
 import { buildIntegralTrough } from '../core/eco-organs.ts';
-import { panel } from './cellular-shell-panels.ts';
+import { panel } from '../core/eco-panel.ts';
 import type { Skin } from './envelope-builders.ts';
 
 /** Connects the detached rack to each group of storeys. */
