@@ -14,6 +14,8 @@ import type { BrutalistStreams, SurfaceStyle } from './brutalist-writer.ts';
 /** Glass-seat lip beyond the concrete throat, in meters. */
 export const REBATE = 0.05;
 
+/** Least distance in meters between facing walls, which keeps a collapsed rim from full occlusion. */
+const MIN_DISTANCE = 0.001;
 const SILL = 0.175;
 const FRAME = 0.06;
 const SPANDREL = { role: MaterialRole.spandrel } as const;
@@ -66,19 +68,21 @@ export function archSeat(frame: WallFrame, rect: Rect, depth: number, ao: number
 	];
 }
 
-/** Analytical occlusion at distance along the surrounding concrete return. */
+/** Analytical occlusion at distance along the surrounding concrete return, 0 without any extent. */
 export function cavity(distance: number, height: number): number {
-	return 0.5 * (1 - distance / Math.hypot(distance, height));
+	const reach = Math.hypot(distance, height);
+	return reach > 0 ? 0.5 * (1 - distance / reach) : 0;
 }
 
-/** Occlusion at a depth inside an aperture, whose reveal lies between two facing walls. */
+/** Occlusion in [0, 1) at a depth inside an aperture, whose reveal lies between two facing walls. */
 export function apertureCavity(distance: number, depth: number): number {
-	return 2 * cavity(distance, depth);
+	return 2 * cavity(Math.max(distance, MIN_DISTANCE), depth);
 }
 
 /**
  * Distance in meters at which the walls of an aperture shade its reveal: the area of its planar rim
- * over its perimeter. This is half the width of a long slot and a quarter of the side of a square.
+ * over its perimeter. This is half the width of a long slot and a quarter of the side of a square,
+ * and 0 for a rim that is empty or collapsed.
  */
 export function rimDistance(rim: readonly SurfacePoint[]): number {
 	const doubled = new Vector3();
@@ -89,7 +93,7 @@ export function rimDistance(rim: readonly SurfacePoint[]): number {
 		const arm = point.clone().sub(rim[0].point);
 		doubled.add(arm.cross(next.clone().sub(rim[0].point)));
 	}
-	return doubled.length() / 2 / perimeter;
+	return perimeter > 0 ? doubled.length() / 2 / perimeter : 0;
 }
 
 /** Closes a seated pane; at LOD 0 every floor is bounded by a cast-in opaque slab band. */

@@ -43,10 +43,10 @@ export function easedInset(
 
 function ease(phase: number): Ease {
 	const span = Math.PI - FADE;
-	const t = Math.min(1, Math.max(0, (Math.abs(phase) - FADE) / span));
+	const progress = Math.min(1, Math.max(0, (Math.abs(phase) - FADE) / span));
 	return {
-		share: 1 - t * t * (3 - 2 * t),
-		rate: (-6 * t * (1 - t) * Math.sign(phase)) / span
+		share: 1 - progress * progress * (3 - 2 * progress),
+		rate: (-6 * progress * (1 - progress) * Math.sign(phase)) / span
 	};
 }
 

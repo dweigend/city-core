@@ -17,6 +17,8 @@ const PIER = 0.3;
 const GLAZED = 0.8;
 /** Share of the depth that a full gradient takes away at one end of the wall. */
 const TAPER = 0.5;
+/** Share of the depth that every well loses where two giant orders meet. */
+const ORDER_STEP = 0.14;
 /** Primes of the sequence, from the finest period down. */
 const PRIMES = [11, 7, 5] as const;
 /** Narrowest well in meters that a bay casts. */
@@ -47,7 +49,8 @@ function acousticProfile(bounds: FoldBounds, design: TierDesign, lod: FacadeLod)
 	const depth: FoldProfile['depth'] = ({ fold }, { frame, pitch, reach = Infinity }, y) =>
 		fold *
 		Math.min(foldDepth(pitch, design), frame.clearance * 0.29, reach) *
-		taper(y / bounds.height, design.gradient);
+		taper(y / bounds.height, design.gradient) *
+		(lod === 2 ? 1 : orderRelief(y, bounds, design.order));
 	return {
 		bays: foldBays(design),
 		stations: (pitch, index, count) => {
@@ -66,6 +69,13 @@ function acousticProfile(bounds: FoldBounds, design: TierDesign, lod: FacadeLod)
 /** Positive gradients calm the wall toward the crown, negative ones toward the ground. */
 function taper(rise: number, gradient: number): number {
 	return 1 - TAPER * Math.abs(gradient) * (gradient > 0 ? rise : 1 - rise);
+}
+
+/** Wells run deepest at the middle of a giant order and rise softly toward both of its ends. */
+function orderRelief(y: number, { base, datum, floor }: FoldBounds, order: number): number {
+	const foot = datum + floor * Math.floor((base - datum) / floor + 1e-8);
+	const phase = (y - foot) / (order * floor);
+	return 1 - ORDER_STEP * (0.5 + 0.5 * Math.cos(2 * Math.PI * phase));
 }
 
 /** Fits the period between two half piers; piers at the wall ends clear the wells around the corner. */

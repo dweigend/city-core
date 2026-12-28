@@ -115,6 +115,13 @@ test('foreign patterns build the own law of a system and cuts keep their meaning
 	for (const volume of [undefined, extended[8]])
 		expect(variant('cobogo', { base: 'battered', cut: 0 }, volume).glass.triangleCount).toBe(0);
 	expect(new Set([1, 2, 3].map((cut) => hash('carved', { cut }))).size).toBe(3);
+	for (const volume of [undefined, cylinder])
+		for (const lod of [0, 1] as const) {
+			const orders = [1, 2, 3, 4, 5, 6].map((order) =>
+				variant('acoustic', { order }, volume, { lod })
+			);
+			expect(new Set(orders.map((mesh) => meshHash(mesh).join())).size).toBe(6);
+		}
 });
 
 // Thirteen screens on three volumes can pass the default limit of 5 s on a busy machine.

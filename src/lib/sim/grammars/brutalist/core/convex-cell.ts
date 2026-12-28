@@ -5,6 +5,9 @@ import { Vector2 } from 'three/src/math/Vector2.js';
 /** Shorter edges, in meters, collapse into one corner. */
 const MIN_EDGE = 1e-6;
 
+/** Least opening span in meters; pinholes and slots narrower than 0.3 m stay concrete. */
+export const MIN_SPAN = 0.15;
+
 /** Keeps the part of a cell where `normal · point <= offset`; an empty array when none remains. */
 export function clipHalfPlane(
 	cell: readonly Vector2[],
@@ -41,6 +44,16 @@ export function insetCell(cell: readonly Vector2[], distance: number): Vector2[]
 /** Area in square meters, positive for counterclockwise rings. */
 export function signedArea(ring: readonly Vector2[]): number {
 	return ring.reduce((sum, point, i) => sum + point.cross(ring[(i + 1) % ring.length]), 0) / 2;
+}
+
+/** Length of the closed outline in meters. */
+export function perimeter(ring: readonly Vector2[]): number {
+	return ring.reduce((sum, point, i) => sum + point.distanceTo(ring[(i + 1) % ring.length]), 0);
+}
+
+/** Area over perimeter in meters: half the width of a long slot. */
+export function openingSpan(ring: readonly Vector2[]): number {
+	return signedArea(ring) / perimeter(ring);
 }
 
 /** Center of mass of a ring with nonzero area. */

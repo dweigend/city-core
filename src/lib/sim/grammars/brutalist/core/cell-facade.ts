@@ -20,7 +20,7 @@ import { type FoldRing, type FoldSite, type FoldWall, finishFold, foldSite } fro
 import { foldRing } from './fold-wall.ts';
 import { glazingStyle } from './glazing-seat.ts';
 import { buildPodium } from './podium.ts';
-import { clippedHoles } from './ring-clip.ts';
+import { chordHoles, clippedHoles } from './ring-clip.ts';
 
 /** Solid margins at the wall ends and at the base and crown, in meters. */
 const CORNER_MARGIN = 0.45;
@@ -150,7 +150,7 @@ function wallFacets(
 			left: Math.max(chart.left, from + edge),
 			right: Math.min(chart.right, u - edge)
 		};
-		const holes = rings.flatMap((ring) => clippedHoles(ring, field));
+		const holes = rings.flatMap((ring) => (periodic ? chordHoles : clippedHoles)(ring, field));
 		return { wall, index, depth, holes, mullion, blind, splay: design.splay };
 	});
 }

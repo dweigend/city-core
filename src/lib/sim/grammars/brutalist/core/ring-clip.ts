@@ -2,6 +2,7 @@
 
 import type { Vector2 } from 'three/src/math/Vector2.js';
 import type { ChartRect } from './brutalist-frame.ts';
+import { MIN_SPAN, openingSpan } from './convex-cell.ts';
 import { castableHole } from './planar-holes.ts';
 
 type Axis = 'x' | 'y';
@@ -33,6 +34,15 @@ export function clippedHoles(ring: readonly Vector2[], field: ChartRect): Vector
 	for (const [axis, station, direction] of cuts)
 		parts = parts.flatMap((part) => splitRing(part, axis, station, direction));
 	return parts.map(castableHole).filter((hole) => hole !== undefined);
+}
+
+/**
+ * Castable parts of an aperture on one chord of a drum. A part that the chord edges cut below the
+ * least span stays concrete; an aperture that a pattern draws finer than that keeps its own span.
+ */
+export function chordHoles(ring: readonly Vector2[], chord: ChartRect): Vector2[][] {
+	const least = Math.min(MIN_SPAN, openingSpan(ring) * (1 - 1e-6));
+	return clippedHoles(ring, chord).filter((part) => openingSpan(part) >= least);
 }
 
 function isConvex(ring: readonly Vector2[]): boolean {

@@ -2,7 +2,7 @@
 
 import type { Vector2 } from 'three/src/math/Vector2.js';
 import type { ChartRect } from '../core/brutalist-frame.ts';
-import { insetCell, signedArea } from '../core/convex-cell.ts';
+import { insetCell, MIN_SPAN, openingSpan, perimeter, signedArea } from '../core/convex-cell.ts';
 import { clippedHole } from '../core/ring-clip.ts';
 
 /** Convex tile and the width of its ribs relative to the other tiles of the wall. */
@@ -13,8 +13,6 @@ export interface RibbedCell {
 
 /** Smallest share of an aperture that may remain at the border; lesser shards stay concrete. */
 const MIN_REMNANT = 0.3;
-/** Least area over perimeter in meters; pinholes and slots narrower than 0.3 m stay concrete. */
-const MIN_SPAN = 0.15;
 const BISECTIONS = 24;
 
 /** Insets all cells by one rib width that leaves about `1 - solid` of their area open. */
@@ -29,8 +27,8 @@ export function ribbedHoles(
 		.filter((hole) => {
 			const inside = clippedHole(hole, chart);
 			if (!inside) return false;
-			const area = signedArea(inside);
-			return area >= MIN_REMNANT * signedArea(hole) && area >= MIN_SPAN * perimeter(inside);
+			const remnant = signedArea(inside) / signedArea(hole);
+			return remnant >= MIN_REMNANT && openingSpan(inside) >= MIN_SPAN;
 		});
 }
 
@@ -51,8 +49,4 @@ function halfRib(cells: readonly RibbedCell[], solid: number): number {
 		else far = middle;
 	}
 	return near;
-}
-
-function perimeter(ring: readonly Vector2[]): number {
-	return ring.reduce((sum, point, i) => sum + point.distanceTo(ring[(i + 1) % ring.length]), 0);
 }

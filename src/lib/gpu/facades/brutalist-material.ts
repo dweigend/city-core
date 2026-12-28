@@ -146,10 +146,10 @@ function soffitIrradiance(): Node<'vec3'> {
 	return vec3(down.mul(0.2));
 }
 
+// `up` is constant per camera, so the fragment stage reads it from the view matrix without a varying.
 function reliefNormal(slopes: Node<'vec2'>): Node<'vec3'> {
 	const up = cameraViewMatrix.mul(vec4(0, 1, 0, 0)).xyz;
 	const tangent = varying(cross(up, normalViewGeometry), 'brutalistReliefTangent');
-	const upward = varying(up, 'brutalistReliefUp');
 	const plane = varying(normalView, 'brutalistPlaneNormal');
 	return Fn(() => {
 		const normal = plane.toVar();
@@ -159,7 +159,7 @@ function reliefNormal(slopes: Node<'vec2'>): Node<'vec3'> {
 				.mul(0.38)
 				.toVar();
 			normal.addAssign(tangent.mul(strength.x));
-			normal.addAssign(upward.mul(strength.y));
+			normal.addAssign(up.mul(strength.y));
 		});
 		return normal.normalize();
 	})();
