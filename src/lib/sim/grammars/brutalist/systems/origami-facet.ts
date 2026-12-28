@@ -8,7 +8,6 @@ import type { DrumFrame } from '../core/drum-shell.ts';
 
 /** Horizontal recess of the glass in meters. */
 const RECESS = 0.32;
-const GLASS_AO = 0.14;
 
 /** Glazing shared by all facets of one drum. */
 export interface FacetGlazing {
@@ -46,8 +45,7 @@ export function writeFacetWindow(
 			.addScaledVector(along, x)
 			.addScaledVector(slope, y - foot)
 			.addScaledVector(inward, depth),
-		u: (start.u + end.u) / 2 + x,
-		ao: depth ? GLASS_AO : 0
+		u: (start.u + end.u) / 2 + x
 	});
 	const center = new Vector2(0, foot + rise / 3);
 	const rim = [new Vector2(-half, foot), new Vector2(half, foot), new Vector2(0, foot + rise)].map(

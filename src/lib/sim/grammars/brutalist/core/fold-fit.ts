@@ -14,6 +14,8 @@ export interface FoldProfile {
 	readonly bays: (width: number, limit: number) => number;
 	readonly stations: (pitch: number, index: number, count: number) => readonly FoldStation[];
 	readonly depth: (station: FoldStation, wall: FoldWall, y: number) => number;
+	/** Cavity occlusion at one elevation, for recesses that no pane seat shades. */
+	readonly shade?: (station: FoldStation, wall: FoldWall, y: number) => number;
 	/** Lean along the wall in meters at one elevation, for creases that zigzag upward. */
 	readonly shear?: (station: FoldStation, wall: FoldWall, y: number) => number;
 	/** Largest shear in meters for a bay span, kept clear of the corners. */
@@ -22,6 +24,8 @@ export interface FoldProfile {
 	readonly turns?: readonly number[];
 	/** Whether all facets are flat, so that no course quad splits into triangles. */
 	readonly planar?: boolean;
+	/** Whether the wall finish runs through, without a brighter course at every giant order. */
+	readonly plain?: boolean;
 	/** Whether to subdivide curved jambs. */
 	readonly curved?: boolean;
 	/** Intermediate elevations of the far silhouette. */

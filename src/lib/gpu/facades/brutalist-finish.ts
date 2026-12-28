@@ -14,8 +14,7 @@ import { rng } from '../../sim/seeded-random.ts';
 import * as swatches from './brutalist-swatches.ts';
 
 const SIZE = 256;
-/** Eight flutes, eight board courses, four woven strands or 24 pebbles, in meters. */
-const FORM_SPAN = 0.96;
+const { FORM_SPAN } = swatches;
 /** Horizontal repeat of rain streaks, in meters. */
 const STREAK_SPAN = 3.84;
 
@@ -24,6 +23,8 @@ interface FinishLayer {
 	readonly albedo: swatches.Swatch;
 	/** Lateral relief slope; flat when omitted. */
 	readonly slope?: swatches.Swatch;
+	/** Upward relief slope; flat when omitted. */
+	readonly rise?: swatches.Swatch;
 	/** Horizontal repeat in meters. */
 	readonly width: number;
 	/** Vertical repeat in meters; one storey when omitted. */
@@ -36,9 +37,10 @@ const LAYERS = {
 	smooth: { albedo: swatches.smooth, width: swatches.PANEL_SPAN, contrast: 0.08 },
 	board: {
 		albedo: swatches.boards,
-		width: swatches.PANEL_SPAN,
+		rise: swatches.boardRise,
+		width: swatches.BOARD_SPAN,
 		height: FORM_SPAN,
-		contrast: 0.08
+		contrast: 0.32
 	},
 	hammered: {
 		albedo: swatches.hammered,
@@ -60,7 +62,7 @@ const LAYERS = {
 		height: FORM_SPAN,
 		contrast: 0.42
 	},
-	weathering: { albedo: swatches.weathering, width: STREAK_SPAN, contrast: 0.36 }
+	weathering: { albedo: swatches.weathering, width: STREAK_SPAN, contrast: 0.46 }
 } as const satisfies Record<BrutalistFinish, FinishLayer>;
 
 /** Layer order for the live finish uniform (A8), as authored in the parameters. */
@@ -75,7 +77,8 @@ export function finishScale(finish: BrutalistFinish): readonly [number, number, 
 let texels: Uint8Array | undefined;
 
 /**
- * Creates one 256² swatch per finish. R encodes centered albedo, G encodes centered lateral slope.
+ * Creates one 256² swatch per finish. R encodes centered albedo, G and B the centered lateral
+ * and upward slopes.
  * Textures share their CPU texels. The shading must dispose the returned texture.
  */
 export function createBrutalistFinish(): DataArrayTexture {
@@ -96,7 +99,7 @@ function paintLayers(): Uint8Array {
 	return data;
 }
 
-function fillLayer(data: Uint8Array, layer: number, { albedo, slope }: FinishLayer): void {
+function fillLayer(data: Uint8Array, layer: number, { albedo, slope, rise }: FinishLayer): void {
 	const field = new Float32Array(SIZE * SIZE);
 	const noise = rng(629);
 	let sum = 0;
@@ -109,6 +112,7 @@ function fillLayer(data: Uint8Array, layer: number, { albedo, slope }: FinishLay
 		const at = (layer * field.length + i) * 4;
 		data[at] = encode(field[i] - mean);
 		data[at + 1] = encode(slope?.(...texelCenter(i)) ?? 0);
+		data[at + 2] = encode(rise?.(...texelCenter(i)) ?? 0);
 		data[at + 3] = 255;
 	}
 }

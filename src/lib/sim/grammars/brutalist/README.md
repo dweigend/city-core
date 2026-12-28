@@ -42,7 +42,7 @@ The seventeen reference presets select their namesake system and store a full de
 | `continua`     | A nodal-field concrete curtain with recessed floor glazing           | Piers, cool smooth concrete, two-storey order        |
 | `overhang`     | Cantilevered courses with recessed terrace ribbons and cast coffers  | Piers, board-marked concrete, one-storey order       |
 | `isostatic`    | Two principal stress-line families form a perforated concrete shell  | Arcade base, board-marked concrete, two-storey order |
-| `cobogo`       | One cassette repeated two by two per bay and storey as a deep screen | Piers, smooth concrete, one-storey order             |
+| `cobogo`       | One cassette repeated two by two per bay and order as a deep screen  | Piers, smooth concrete, 7.2 m bays, two-storey order |
 | `fabric`       | Hydrostatic formwork pillows between tied storey windows             | Piers, woven formwork finish, one-storey order       |
 | `acoustic`     | Vertical wells whose depths follow a Schroeder diffuser sequence     | Piers, board-marked concrete, two-storey order       |
 | `origami`      | Upright Miura-ori with creases that zigzag at half storeys           | Piers, smooth concrete, one-storey order             |

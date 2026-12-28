@@ -13,6 +13,8 @@ export interface RibbedCell {
 
 /** Smallest share of an aperture that may remain at the border; lesser shards stay concrete. */
 const MIN_REMNANT = 0.3;
+/** Least area over perimeter in meters; pinholes and slots narrower than 0.3 m stay concrete. */
+const MIN_SPAN = 0.15;
 const BISECTIONS = 24;
 
 /** Insets all cells by one rib width that leaves about `1 - solid` of their area open. */
@@ -26,7 +28,9 @@ export function ribbedHoles(
 		.map(({ ring, rib }) => insetCell(ring, half * rib))
 		.filter((hole) => {
 			const inside = clippedHole(hole, chart);
-			return inside && signedArea(inside) >= MIN_REMNANT * signedArea(hole);
+			if (!inside) return false;
+			const area = signedArea(inside);
+			return area >= MIN_REMNANT * signedArea(hole) && area >= MIN_SPAN * perimeter(inside);
 		});
 }
 

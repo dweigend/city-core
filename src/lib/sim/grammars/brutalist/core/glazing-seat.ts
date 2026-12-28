@@ -1,5 +1,6 @@
 /** Fits floor-owned panes and concrete returns into wall and fold openings. */
 
+import { Vector3 } from 'three/src/math/Vector3.js';
 import { type FacadeLod, MaterialRole } from '../../facade/facade-types.ts';
 import {
 	type ChartRect as Rect,
@@ -68,6 +69,27 @@ export function archSeat(frame: WallFrame, rect: Rect, depth: number, ao: number
 /** Analytical occlusion at distance along the surrounding concrete return. */
 export function cavity(distance: number, height: number): number {
 	return 0.5 * (1 - distance / Math.hypot(distance, height));
+}
+
+/** Occlusion at a depth inside an aperture, whose reveal lies between two facing walls. */
+export function apertureCavity(distance: number, depth: number): number {
+	return 2 * cavity(distance, depth);
+}
+
+/**
+ * Distance in meters at which the walls of an aperture shade its reveal: the area of its planar rim
+ * over its perimeter. This is half the width of a long slot and a quarter of the side of a square.
+ */
+export function rimDistance(rim: readonly SurfacePoint[]): number {
+	const doubled = new Vector3();
+	let perimeter = 0;
+	for (const [i, { point }] of rim.entries()) {
+		const next = rim[(i + 1) % rim.length].point;
+		perimeter += point.distanceTo(next);
+		const arm = point.clone().sub(rim[0].point);
+		doubled.add(arm.cross(next.clone().sub(rim[0].point)));
+	}
+	return doubled.length() / 2 / perimeter;
 }
 
 /** Closes a seated pane; at LOD 0 every floor is bounded by a cast-in opaque slab band. */

@@ -8,6 +8,7 @@ import { buildFold } from '../core/fold-body.ts';
 import { type FoldProfile, foldBays, foldDepth } from '../core/fold-fit.ts';
 import { soffitCrown } from '../core/fold-roof.ts';
 import type { FoldStation } from '../core/fold-site.ts';
+import { apertureCavity } from '../core/glazing-seat.ts';
 
 const CHAMFER = 0.075;
 /** Pier width of a bay as a share of its span, before the authored solid share applies. */
@@ -43,17 +44,20 @@ export function buildAcoustic(
 }
 
 function acousticProfile(bounds: FoldBounds, design: TierDesign, lod: FacadeLod): FoldProfile {
+	const depth: FoldProfile['depth'] = ({ fold }, { frame, pitch, reach = Infinity }, y) =>
+		fold *
+		Math.min(foldDepth(pitch, design), frame.clearance * 0.29, reach) *
+		taper(y / bounds.height, design.gradient);
 	return {
 		bays: foldBays(design),
 		stations: (pitch, index, count) => {
 			const bay = wellBay(pitch, index, count, design);
 			return lod === 2 ? distantStations(bay) : wellStations(bay, lod === 0);
 		},
-		depth: ({ fold }, { frame, pitch, reach = Infinity }, y) =>
-			fold *
-			Math.min(foldDepth(pitch, design), frame.clearance * 0.29, reach) *
-			taper(y / bounds.height, design.gradient),
+		depth,
+		shade: (station, wall, y) => apertureCavity(MIN_WELL, depth(station, wall, y)),
 		planar: true,
+		plain: true,
 		coarse: [],
 		roof: (site, body) => soffitCrown(site, body, bounds, design)
 	};
@@ -90,17 +94,19 @@ function wellStations(bay: WellBay, chamfered: boolean): FoldStation[] {
 				{ u, fold: from },
 				{ u, fold: to, opening }
 			];
-		// The chamfer always breaks the shallower edge, the only convex one of a step.
-		const edge = Math.min(from, to) + Math.min(bevel, Math.abs(to - from) * 0.4);
+		// The chamfer breaks the convex edge of a step, an equal cove fills its blind corner.
+		const side = Math.min(bevel, Math.abs(to - from) * 0.4);
 		if (to > from)
 			return [
 				{ u: u - chamfer, fold: from, arris: true },
-				{ u, fold: edge },
-				{ u, fold: to, opening }
+				{ u, fold: from + side },
+				{ u, fold: to - side },
+				{ u: u + chamfer, fold: to, opening }
 			];
 		return [
-			{ u, fold: from },
-			{ u, fold: edge, arris: true },
+			{ u: u - chamfer, fold: from },
+			{ u, fold: from - side },
+			{ u, fold: to + side, arris: true },
 			{ u: u + chamfer, fold: to, opening }
 		];
 	});

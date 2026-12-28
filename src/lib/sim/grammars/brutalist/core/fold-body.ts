@@ -89,7 +89,7 @@ function buildBase(body: Body, ground: FoldRing, transfer: FoldRing, glaze: bool
 
 function storeys(body: Body, transfer: FoldRing): [FoldRing, number] {
 	const { base, head, datum, floor } = body.bounds;
-	const { design } = body;
+	const { design, profile } = body;
 	const first = Math.floor((base - datum) / floor + 1e-8);
 	const last = Math.ceil((head - datum) / floor);
 	const step = storeyStep(last - first, body.detail);
@@ -101,9 +101,9 @@ function storeys(body: Body, transfer: FoldRing): [FoldRing, number] {
 		const low = Math.max(base + margin, datum + level * floor + margin);
 		const high = Math.min(head - margin, datum + (level + 1) * floor - margin);
 		if (high - low < Math.min(0.32, floor * 0.36)) continue;
-		const style = (level - first) % design.order === 0 ? ARRIS : WALL;
+		const banded = !profile.plain && (level - first) % design.order === 0;
 		const slab = bodyRing(body, low);
-		between(body, y, low, tail, slab, style);
+		between(body, y, low, tail, slab, banded ? ARRIS : WALL);
 		tail = bodyRing(body, high);
 		openings += between(body, low, high, slab, tail, WALL, true);
 		y = high;
@@ -129,10 +129,11 @@ function between(
 }
 
 function bodyRing({ site, profile }: Body, y: number): FoldRing {
-	const { depth, shear } = profile;
+	const { depth, shade, shear } = profile;
 	return foldRing(site, {
 		y,
 		relief: (station, wall) => depth(station, wall, y),
+		shade: shade && ((station, wall) => shade(station, wall, y)),
 		shear: shear && ((station, wall) => shear(station, wall, y))
 	});
 }

@@ -166,16 +166,17 @@ function fieldOrder(
 			continue;
 		}
 		const span = frame.circle ? 1 : 0.89;
+		// Adjacent tiles share the full phase boundary; only the outer sides meet flat concrete.
+		const border = [first, !frame.circle && i === end - 1, last, !frame.circle && i === 2];
 		const tile = {
 			...phase,
 			frame,
+			border,
 			u: (frame.width + (left + right - frame.width) * span) / 2,
 			scaleX: ((right - left) * span) / (2 * Math.PI),
 			depth: Math.min(depth, frame.clearance * 0.35, (right - left) * 0.44)
 		};
 		const { rim, edges } = saddleTile(opaque, tile, grid);
-		// Adjacent tiles share the full phase boundary; only the outer edges meet flat concrete.
-		const border = [first, !frame.circle && i === end - 1, last, !frame.circle && i === 2];
 		closeTile(opaque, frame, outer, edges, border);
 		curvedSeat(site.streams, tile, rim, glass);
 	}

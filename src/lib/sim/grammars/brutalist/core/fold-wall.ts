@@ -49,7 +49,7 @@ interface CornerRoom {
 function creased(
 	wall: FoldWall,
 	station: FoldStation,
-	{ y, relief, rise, shear }: FoldCourse,
+	{ y, relief, rise, shade, shear }: FoldCourse,
 	plumb: { readonly u: number; readonly inset: number },
 	{ left, right, leftSlope, rightSlope }: CornerRoom
 ): SurfacePoint {
@@ -57,11 +57,12 @@ function creased(
 	const depth = plumb.inset + fold;
 	const height = y + (rise?.(station) ?? 0);
 	const lean = shear?.(station, wall) ?? 0;
-	if (!lean) return wallPoint(wall.frame, plumb.u, height, depth);
+	const ao = shade?.(station, wall);
+	if (!lean) return wallPoint(wall.frame, plumb.u, height, depth, ao);
 	const first = Math.min(plumb.u, left + CORNER_MARGIN + Math.max(0, fold) * leftSlope);
 	const last = Math.max(plumb.u, right - CORNER_MARGIN - Math.max(0, fold) * rightSlope);
 	const u = Math.max(first, Math.min(last, plumb.u + lean));
-	return wallPoint(wall.frame, u, height, depth);
+	return wallPoint(wall.frame, u, height, depth, ao);
 }
 
 type Apertures = 'windows' | 'arcade' | 'distant' | undefined;

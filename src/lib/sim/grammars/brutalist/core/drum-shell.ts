@@ -143,8 +143,7 @@ export function drumBand(
 /** Projects a wall chart onto one planar chord, keeping the ring stations coincident. */
 export function facetPoint(frame: WallFrame, left: number, right: number, offset: number) {
 	if (!frame.circle)
-		return ({ x, y }: Vector2, depth: number): SurfacePoint =>
-			wallPoint(frame, x, y, depth, depth ? 0.14 : 0);
+		return ({ x, y }: Vector2, depth: number): SurfacePoint => wallPoint(frame, x, y, depth);
 	const from = radialNormal(frame, left);
 	const to = radialNormal(frame, right);
 	const { center, radius } = frame.circle;
@@ -157,6 +156,6 @@ export function facetPoint(frame: WallFrame, left: number, right: number, offset
 			.multiplyScalar(radius - depth)
 			.add(center);
 		point.y += y;
-		return { point, u, ao: depth ? 0.14 : 0 };
+		return { point, u };
 	};
 }

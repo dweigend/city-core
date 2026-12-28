@@ -7,6 +7,7 @@ import { Vector3 } from 'three/src/math/Vector3.js';
 import { chartPoint, radialNormal, type WallFrame } from '../core/brutalist-frame.ts';
 import { flipped, pairedStencil, WALL } from '../core/brutalist-patch.ts';
 import type { BrutalistWriter } from '../core/brutalist-writer.ts';
+import { easedInset } from './continua-collar.ts';
 
 const PI = Math.PI;
 const SIGNS_X = [1, -1, -1, 1];
@@ -22,6 +23,8 @@ export interface Saddle {
 	readonly depth: number;
 	readonly level: number;
 	readonly slope: number;
+	/** Lower, right, upper and left sides that meet flat concrete. */
+	readonly border: readonly boolean[];
 }
 
 interface Sample {
@@ -136,7 +139,8 @@ function contour(
 			(-signY * sine(cosineY)) / tile.scaleY - tile.slope,
 			(PI * sine(cosineZ)) / tile.depth
 		);
-		place(tile, points[offset + i], normal, x, y, Math.acos(cosineZ));
+		const z = easedInset(tile, normal, x, y, Math.acos(cosineZ));
+		place(tile, points[offset + i], normal, x, y, z);
 	}
 }
 

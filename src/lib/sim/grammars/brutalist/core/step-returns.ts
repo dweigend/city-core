@@ -3,13 +3,10 @@
 import type { Vector3 } from 'three/src/math/Vector3.js';
 import type { SurfacePoint } from './brutalist-frame.ts';
 import { DOWN, patch, ROOF, UP, WALL } from './brutalist-patch.ts';
+import { apertureCavity, cavity } from './glazing-seat.ts';
 import { stepPoint, stepsAlong } from './step-chart.ts';
 import type { StepSite } from './step-fronts.ts';
 import type { StepMap } from './step-map.ts';
-
-/** Cavity occlusion below an overhang and beside a recessed bay. */
-const SOFFIT_AO = 0.24;
-const CHEEK_AO = 0.1;
 
 /**
  * Closes every storey line where two rows differ: terraces face up, soffits down. The round crown
@@ -40,10 +37,12 @@ export function stepLedge(
 	const high = courses[line + 1][ring];
 	if (low === high && !arc.length) return;
 	const terrace = high > low;
-	const ao = low > high ? SOFFIT_AO : 0;
+	const wall = map.levels[line] - (map.levels[line - 1] ?? 0);
+	// The recessed wall below darkens a soffit toward its inner edge.
+	const ao = (step: number) => (terrace ? 0 : cavity((low - step) * map.unit, wall));
 	const side = (station: number, from: number, to: number) =>
 		stepsAlong(map, courses, index, station, line, from, to).map((step) =>
-			stepPoint(map, index, station, step, map.levels[line], ao)
+			stepPoint(map, index, station, step, map.levels[line], ao(step))
 		);
 	const outer = [...side(bay, high, low), ...side(bay + 1, low, high), ...arc];
 	patch(site.streams.opaque, outer, [], terrace ? UP : DOWN, terrace ? ROOF : WALL);
@@ -65,13 +64,17 @@ function cheek(
 	station: number,
 	row: number
 ): void {
-	const { first } = map.walls[index];
+	const { first, pitch } = map.walls[index];
 	const left = map.rows[row][first + station - 1];
 	const right = map.rows[row][(first + station) % map.count];
 	if (left === right) return;
+	const rise = map.levels[row + 1] - map.levels[row];
+	const mouth = (pitch * rise) / (2 * (pitch + rise));
+	const outermost = Math.min(left, right);
 	const edge = (line: number, from: number, to: number): SurfacePoint[] =>
 		stepsAlong(map, courses, index, station, line, from, to).map((step) => {
-			const point = stepPoint(map, index, station, step, map.levels[line], CHEEK_AO);
+			const ao = apertureCavity(mouth, (step - outermost) * map.unit);
+			const point = stepPoint(map, index, station, step, map.levels[line], ao);
 			// Depth runs along a cheek, so the finish keeps its metric scale.
 			return { ...point, u: point.u + step * map.unit };
 		});

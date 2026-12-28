@@ -62,7 +62,7 @@ const TRIANGLE = [[0, 1, 2]] as const;
  * - uv.x is along-face distance in meters. Horizontal surfaces use a metric plan coordinate.
  * - uv.y is (point.y - envelope.datum) / envelope.floorHeight, including fractional and
  *   negative storeys. Concrete finish, glass interior and distant windows use it directly.
- * - matMeta.x is MaterialRole; y is reveal cavity AO in [0, 0.5], zero on exposed surfaces.
+ * - matMeta.x is MaterialRole; y is reveal cavity AO in [0, 1), zero on exposed surfaces.
  * - Glass z is fitted bay pitch in meters; w is a stable lighting seed in [0, 1).
  *   Glass groups lights with floor(uv.y) and the seed. LOD 2 dressed wall z/w carry metric
  *   pitch/wall width. Other faces use zero for both channels.

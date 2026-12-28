@@ -109,10 +109,12 @@ function projectedStations(points: readonly Vector2[]): Nearby {
 		points.map((_, i) => i).sort((a, b) => points[a][axis] - points[b][axis]);
 	const indices = { x: byAxis('x'), y: byAxis('y') };
 	return (start, end, tolerance) => {
-		const axis = Math.abs(start.x - end.x) > Math.abs(start.y - end.y) ? 'x' : 'y';
+		// The slab across the shorter extent holds the fewest candidates.
+		const axis = Math.abs(start.x - end.x) < Math.abs(start.y - end.y) ? 'x' : 'y';
 		const ordered = indices[axis];
-		const low = Math.min(start[axis], end[axis]) - tolerance - STATION_EPSILON;
-		const high = Math.max(start[axis], end[axis]) + tolerance + STATION_EPSILON;
+		const margin = Math.max(STATION_EPSILON / start.distanceTo(end), tolerance) + STATION_EPSILON;
+		const low = Math.min(start[axis], end[axis]) - margin;
+		const high = Math.max(start[axis], end[axis]) + margin;
 		const lower = firstAtLeast(ordered, points, axis, low);
 		return ordered.slice(lower, firstAtLeast(ordered, points, axis, high));
 	};

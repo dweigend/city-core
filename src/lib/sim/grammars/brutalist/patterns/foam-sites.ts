@@ -107,19 +107,27 @@ function aroundSeam(
  * `d²` of its weight. One bay is half a period and the seed shifts the crystal.
  */
 export function crystalFoam(chart: PatternChart, { bay }: PatternDesign): FoamField {
+	// Whole cells reach over the border, so that the wall cuts apertures instead of narrow cells.
+	const margin = CRYSTAL_REACH * bay;
+	const field = {
+		left: chart.left - margin,
+		right: chart.right + margin,
+		low: chart.low - margin,
+		high: chart.high + margin
+	};
 	const draw = rng(chart.seed, 'crystal');
 	const [along, up, away] = [draw() * 2, draw() * 2, draw() * 2];
-	const left = chart.left / bay - CRYSTAL_REACH;
-	const right = chart.right / bay + CRYSTAL_REACH;
-	const low = chart.low / bay - CRYSTAL_REACH;
-	const high = chart.high / bay + CRYSTAL_REACH;
+	const left = field.left / bay - CRYSTAL_REACH;
+	const right = field.right / bay + CRYSTAL_REACH;
+	const low = field.low / bay - CRYSTAL_REACH;
+	const high = field.high / bay + CRYSTAL_REACH;
 	const sites = crystalColumns(left, right, along, away).flatMap(({ x, y, weight }) =>
 		periodicStations(y + up, low, high).map((station) => ({
 			point: new Vector2(x, station).multiplyScalar(bay),
 			weight: weight * bay ** 2
 		}))
 	);
-	return { sites, field: chart };
+	return { sites, field };
 }
 
 /** Upright rows of equal sites whose cells can meet the wall plane, in half periods. */

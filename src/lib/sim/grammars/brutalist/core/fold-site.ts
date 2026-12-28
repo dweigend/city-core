@@ -50,6 +50,8 @@ export interface FoldCourse {
 	readonly inset?: number;
 	readonly relief?: (station: FoldStation, wall: FoldWall) => number;
 	readonly rise?: (station: FoldStation) => number;
+	/** Cavity occlusion of a station, none when omitted. */
+	readonly shade?: (station: FoldStation, wall: FoldWall) => number;
 	/** Offset along the wall in meters; stations stay clear of both corners. */
 	readonly shear?: (station: FoldStation, wall: FoldWall) => number;
 	readonly inner?: boolean;

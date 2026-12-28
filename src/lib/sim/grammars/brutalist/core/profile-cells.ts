@@ -6,6 +6,7 @@ import type { SurfacePoint } from './brutalist-frame.ts';
 import { WALL } from './brutalist-patch.ts';
 import type { TierDesign } from './brutalist-tier.ts';
 import type { BrutalistStreams, SurfaceStyle } from './brutalist-writer.ts';
+import { apertureCavity, rimDistance } from './glazing-seat.ts';
 import { APERTURES, type Aperture } from './profile-apertures.ts';
 
 /** Four corners from the lower left in outward winding. */
@@ -34,7 +35,6 @@ const MAX_SLOPE = 0.9;
 const PANE_SCALE = 0.95;
 /** Largest share of its size that the pane of a fully splayed reveal loses. */
 const MAX_SPLAY = 0.5;
-const PANE_AO = 0.18;
 
 /** Writes a glazed cell and returns its opening count, or a blank face. */
 export function writeCell(
@@ -164,12 +164,13 @@ function seat(
 	scale: number
 ): SurfacePoint[] {
 	const middle = average(rim);
+	const ao = apertureCavity(rimDistance(rim), depth);
 	const back =
 		depth + Math.max(0, ...rim.map(({ point }) => middle.point.clone().sub(point).dot(normal)));
 	return rim.map((station) => {
 		const { point, u } = blend(middle, station, scale);
 		const height = point.clone().sub(middle.point).dot(normal);
-		return { point: point.addScaledVector(normal, -height - back), u, ao: PANE_AO };
+		return { point: point.addScaledVector(normal, -height - back), u, ao };
 	});
 }
 

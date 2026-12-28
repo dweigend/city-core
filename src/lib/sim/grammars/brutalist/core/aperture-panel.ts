@@ -9,6 +9,7 @@ import { chartEdgeCuts, type SurfacePoint } from './brutalist-frame.ts';
 import { ARRIS, patch, WALL } from './brutalist-patch.ts';
 import type { BrutalistStreams, BrutalistWriter, SurfaceStyle } from './brutalist-writer.ts';
 import { cutTiles, type GridLine, mullionColumns, slabRows } from './glazing-grid.ts';
+import { apertureCavity, rimDistance } from './glazing-seat.ts';
 import { paneTriangles } from './panel-triangles.ts';
 
 const METAL = { role: MaterialRole.metal };
@@ -150,13 +151,19 @@ export function writeAperturePanel(
 	const holes = panes.map(({ rim }) => rim.map((station) => point(station, 0)));
 	patch(streams.opaque, outer, [...holes, ...voids], normal, front, 0.000002);
 	for (const [i, pane] of panes.entries()) {
-		writeReveal(streams.opaque, holes[i], pane, point, depth);
+		const seated = shaded(point, rimDistance(holes[i]));
+		writeReveal(streams.opaque, holes[i], pane, seated, depth);
 		for (const { ring, style, triangles = fan(ring.length) } of pane.tiles) {
-			const back = ring.map((station) => point(station, depth));
+			const back = ring.map((station) => seated(station, depth));
 			const target = style.role === MaterialRole.glass && !distant ? streams.glass : streams.opaque;
 			target.face(back, triangles, normal, target === streams.glass ? glass : style);
 		}
 	}
+}
+
+/** Darkens a reveal with its depth in meters, the sooner the narrower its rim. */
+function shaded(point: PanelPoint, distance: number): PanelPoint {
+	return (station, depth) => ({ ...point(station, depth), ao: apertureCavity(distance, depth) });
 }
 
 function writeReveal(
