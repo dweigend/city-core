@@ -4,12 +4,13 @@
  * Every bubble and neck is a closed solid on the `glass` stream with `MaterialRole.accent`,
  * `matMeta.z = 0.88 + 0.12 * fillLevel`, `uv.x` around the body in meters and `uv.y` as the height
  * within the sphere from bottom (`0`) to top (`1`). Culture fills everything below `fillLevel`.
- * One wall builds each body whole, so colonies cross drum joints without cuts.
+ * One wall builds each body whole, so colonies cross drum joints without cuts. Bodies that would
+ * reach past a party plane are left out.
  */
 
 import { MaterialRole } from '../../facade/facade-types.ts';
 import { type BubbleGraph, type BubbleVoid, growBubbles, MAX_NECKS } from './eco-bubble-growth.ts';
-import { bubbleChart, isHostedBy, placeBubble } from './eco-bubble-placement.ts';
+import { bubbleChart, clearOfParties, isHostedBy, placeBubble } from './eco-bubble-placement.ts';
 import { gradedAt } from './eco-frame.ts';
 import {
 	buildGeodesicNeck,
@@ -69,20 +70,22 @@ export function buildBioBubbles(
 ): void {
 	if (ctx.lod === 2) return;
 	const { nodes, links } = planBioBubbles(ctx, tier, wall, region);
-	const { glass } = wallSurfaces(ctx, bubbleChart(wall));
+	const chart = bubbleChart(wall);
+	const { glass } = wallSurfaces(ctx, chart);
+	const bubbles = nodes.map((node) => placeBubble(tier, wall, node));
+	const isClear = clearOfParties(chart, bubbles);
 	const role = MaterialRole.accent;
 	const paint = (key: string, fill: number) =>
 		glass.paint(rollOf(tier, 'bubble-tint', `${region.key}/${key}`), 0.88 + 0.12 * fill, 0.96);
 	for (const [i, node] of nodes.entries()) {
-		if (!isHostedBy(wall, node)) continue;
+		if (!isClear[i] || !isHostedBy(wall, node)) continue;
 		paint(`${i}`, node.fill);
-		buildGeodesicSphere(glass, role, placeBubble(tier, wall, node));
+		buildGeodesicSphere(glass, role, bubbles[i]);
 	}
 	for (const [a, b] of links) {
-		if (!isHostedBy(wall, nodes[a])) continue;
-		const [from, to] = [nodes[a], nodes[b]].map((node) => placeBubble(tier, wall, node));
+		if (!isClear[a] || !isClear[b] || !isHostedBy(wall, nodes[a])) continue;
 		paint(`${a}-${b}`, (nodes[a].fill + nodes[b].fill) / 2);
-		buildGeodesicNeck(glass, role, from, to);
+		buildGeodesicNeck(glass, role, bubbles[a], bubbles[b]);
 	}
 }
 

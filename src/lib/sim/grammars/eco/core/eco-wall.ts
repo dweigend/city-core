@@ -2,6 +2,7 @@
 
 import type { Scope } from '../../../envelope/envelope-scope.ts';
 import { type CornerCuts, cornerCut } from '../../facade/corner-profile.ts';
+import type { CutPlane } from './eco-polygon.ts';
 import type { EcoSite } from './eco-site.ts';
 
 /** Wall ends whose relief continues on the neighboring wall; every other end is closed flat. */
@@ -25,6 +26,8 @@ export interface EcoWall {
 	readonly mitreZone: number;
 	/** Blind wall shared with a neighbor; it carries no relief. */
 	readonly isParty: boolean;
+	/** World planes of the party walls that this wall stands behind; its relief ends there. */
+	readonly partyPlanes: readonly CutPlane[];
 	readonly edgeIndex: number;
 	/** Equal facets around the drum, or `1` for a straight wall. */
 	readonly facets: number;
@@ -66,6 +69,7 @@ export function planWalls(scopes: readonly Scope[], site: EcoSite): EcoWall[] {
 	const facets = isRound && isRegular ? scopes.length : 1;
 	const isPartyAt = (i: number) =>
 		scopes[(i + scopes.length) % scopes.length].context.edgeRole === 'party';
+	const parties = scopes.filter(({ context }) => context.edgeRole === 'party').map(planeOf);
 	let arc = 0;
 	return scopes.map((scope, i) => {
 		const [width, height] = scope.size;
@@ -82,6 +86,7 @@ export function planWalls(scopes: readonly Scope[], site: EcoSite): EcoWall[] {
 				end: end !== null && isPartyAt(i + 1) === isParty
 			},
 			isParty,
+			partyPlanes: parties.filter((plane) => isBehind(scope, plane)),
 			edgeIndex: scope.context.edgeIndex,
 			facets,
 			mitreZone: facets > 1 ? width : Math.min(MITRE_ZONE, width / 2),
@@ -90,6 +95,41 @@ export function planWalls(scopes: readonly Scope[], site: EcoSite): EcoWall[] {
 			sunSide: scope.u[0] * sunX + scope.u[2] * sunZ
 		};
 	});
+}
+
+/** Shift along x in meters that leads relief at depth `z` to the corner bisector. */
+export function mitreShift(
+	{ joints, cuts, width, mitreZone }: EcoWall,
+	x: number,
+	z: number
+): number {
+	// Relief in front of a free end stays square to the wall until a party plane cuts it.
+	const start = joints.start || z < 0 ? (cuts.start?.[0] ?? 0) : 0;
+	const end = joints.end || z < 0 ? (cuts.end?.[0] ?? 0) : 0;
+	const toStart = Math.max(0, 1 - x / mitreZone);
+	const toEnd = Math.max(0, 1 - (width - x) / mitreZone);
+	return z * (start * toStart + end * toEnd);
+}
+
+/** Expresses the world planes of the party walls in the frame of a wall. */
+export function localPartyPlanes({ scope, partyPlanes }: EcoWall): CutPlane[] {
+	const { origin, u, w } = scope;
+	return partyPlanes.map(({ x, z, offset }) => ({
+		x: x * u[0] + z * u[2],
+		z: x * w[0] + z * w[2],
+		offset: offset - x * origin[0] - z * origin[2]
+	}));
+}
+
+function planeOf({ origin, w }: Scope): CutPlane {
+	return { x: w[0], z: w[2], offset: w[0] * origin[0] + w[2] * origin[2] };
+}
+
+/** Whether a wall lies behind a plane; walls in the plane itself or past an inner corner do not. */
+function isBehind({ origin, u, size }: Scope, { x, z, offset }: CutPlane): boolean {
+	const start = x * origin[0] + z * origin[2] - offset;
+	const end = start + size[0] * (x * u[0] + z * u[2]);
+	return Math.max(start, end) < CONTACT && Math.min(start, end) < -CONTACT;
 }
 
 /** Measures how far roofs may reach inward and relief outward around a ring. */

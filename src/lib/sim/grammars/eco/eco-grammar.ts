@@ -2,7 +2,7 @@
 
 import type { Envelope } from '../../envelope/envelope.ts';
 import type { EnvelopeAttributes } from '../../envelope/envelope-scope.ts';
-import { resolveFacade } from '../facade/facade-schema.ts';
+import { buildLod, resolveFacade } from '../facade/facade-schema.ts';
 import type {
 	FacadeBuildOptions,
 	FacadeGrammar,
@@ -43,8 +43,9 @@ function resolve(input: EcoPresetName | Partial<EcoParams> = {}): FacadePlan {
 }
 
 /** Builds indexed opaque and glass streams for one Envelope at the requested LOD. */
-function build(envelope: Envelope, { lod = 0, params = {} }: FacadeBuildOptions = {}): FacadeMesh {
-	checkLod(lod);
+function build(envelope: Envelope, options: FacadeBuildOptions = {}): FacadeMesh {
+	const lod = buildLod('eco', options);
+	const { params = {} } = options;
 	validateEco(params);
 	const design = extractEco({ ...envelope.params, ...params });
 	return buildEco(envelope, design, lod);

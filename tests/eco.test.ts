@@ -30,6 +30,10 @@ const tiers = {
 		tier('-5.5,5 5.5,5 5.5,-5 -5.5,-5', 21, 27)
 	]
 };
+const { ring } = new Envelope({ volume: drum }).volume.tiers[0];
+const roles = ring.map((_, i) => (i === 2 ? 'party' : 'side'));
+const attachedDrum = { ring, bottomY: 0, topY: 24, edgeRoles: roles };
+const trapezoid = tier('-10,-10 -10,10 8,10 12,-10', 0, 18, roles.slice(0, 4));
 
 function building(volume: VolumeInput, design: Partial<typeof eco.defaults>, name = 'house') {
 	return new Envelope({ name, volume, floorHeight: 3, ...eco.resolve(design) });
@@ -83,12 +87,22 @@ function checkMesh({ opaque, glass, stats }: FacadeMesh): void {
 	expect(stats.triangles).toBe(opaque.triangleCount + glass.triangleCount);
 }
 
-/** Expects valid meshes at every LOD, on a box also within the triangle budgets. */
+/** Expects no vertex of a stream in front of a party wall; all distances are in meters. */
+function checkParties({ roots }: Envelope, { positions: at }: FacadeMeshBuffers): void {
+	const walls = roots.filter(({ context }) => context.edgeRole === 'party');
+	const overhangs = walls.flatMap(({ origin: [x0, , z0], w }) =>
+		Array.from(at, (x, i) => (i % 3 ? 0 : (x - x0) * w[0] + (at[i + 2] - z0) * w[2]))
+	);
+	expect(overhangs.reduce((a, b) => Math.max(a, b), 0)).toBeLessThan(1e-4);
+}
+
+/** Expects valid meshes behind party walls at every LOD, on a box also within the budgets. */
 function checkLods(volume: VolumeInput, design: Partial<typeof eco.defaults>): void {
 	const envelope = building(volume, design);
 	for (const lod of LODS) {
 		const mesh = eco.build(envelope, { lod });
 		checkMesh(mesh);
+		for (const stream of [mesh.opaque, mesh.glass]) checkParties(envelope, stream);
 		if (volume === box) expect(mesh.stats.triangles).toBeLessThan(BUDGETS[lod]);
 	}
 }
@@ -108,15 +122,16 @@ function openBubbleEdges({ glass }: FacadeMesh): { open: number; edges: number }
 	return { open: [...uses].filter(isOpen).length, edges: uses.size };
 }
 
-// 540 meshes can pass the default limit of 5 s on a busy machine.
-test('every preset builds valid meshes on a box, tiers and a drum within the box budgets', () => {
+// 900 meshes can pass the default limit of 5 s on a busy machine.
+test('every preset builds valid meshes within the box budgets and behind party walls', () => {
 	const presets = Object.values(eco.presets);
 	expect(presets).toHaveLength(60);
 	for (const key of ['system', 'finish', 'base', 'crown'] as const) {
 		const used = presets.map((preset): string => preset[key]);
 		expect(new Set(used)).toEqual(new Set(eco.parameters[key].options));
 	}
-	for (const preset of presets) for (const volume of [box, tiers, drum]) checkLods(volume, preset);
+	for (const volume of [box, tiers, drum, trapezoid, attachedDrum])
+		for (const preset of presets) checkLods(volume, preset);
 }, 60_000);
 
 test('a saved scene restores the inputs and mesh streams of all systems', () => {
@@ -148,6 +163,8 @@ test('blended and sampled designs are valid and invalid inputs are rejected', ()
 	for (const seed of [-1, 0.5, 2 ** 32]) expect(() => eco.sample(seed)).toThrow(RangeError);
 	const invalid = [{ unknown: 1 }, { bay: 12 }, { order: 1.5 }, { system: 'monolith' }, null];
 	for (const patch of invalid) expect(() => eco.validate(patch)).toThrow(RangeError);
+	for (const options of [2, [], null])
+		expect(() => eco.build(building(box, frame), options as never)).toThrow(RangeError);
 });
 
 test('bio-bubbles cross the joints of a drum as whole closed bodies', () => {

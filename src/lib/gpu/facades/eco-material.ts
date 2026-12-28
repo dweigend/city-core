@@ -21,7 +21,8 @@ type Surface = {
 };
 
 const facing = tsl.normalView.dot(tsl.positionViewDirection).abs().saturate();
-const algae = meta.z.greaterThanEqual(0.88);
+// Between membrane (0.87) and algae (0.88), so rounding of interpolated values cannot flip a face.
+const algae = meta.z.greaterThanEqual(0.875);
 const bubble = isRole(Role.accent).and(algae);
 const solar = meta.z.greaterThanEqual(0.85);
 const sail = solar.and(isRole(Role.trim).or(isRole(Role.door)));

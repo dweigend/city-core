@@ -18,12 +18,15 @@ export type Vertex = readonly [
 	t?: number
 ];
 
-/** Cutting plane `values[axis] = offset`, with `axis` 0 for `x` and 2 for `z`. */
+/** Vertical plane with the unit normal `(x, z)`, `offset` meters from the origin along it. */
 export interface CutPlane {
-	readonly axis: 0 | 2;
+	readonly x: number;
+	readonly z: number;
 	readonly offset: number;
 }
 
+/** Planes across the start of a wall and along its face. */
+export const WALL_PLANES = { start: { x: 1, z: 0, offset: 0 }, face: { x: 0, z: 1, offset: 0 } };
 /** Numbers per corner in `Polygon.values`, in the order of `Vertex`. */
 export const CORNER_SIZE = 8;
 /** Numbers per corner in `Polygon.bends`: cross product of both edges and its length. */
@@ -32,9 +35,9 @@ const BEND_SIZE = 4;
 const MIN_EDGE = 2e-4;
 /** Twice the smallest corner triangle in square meters; flatter corners are dropped. */
 const MIN_CORNER = 2e-6;
-/** Largest polygon to load; each of the five cutting planes adds at most one corner. */
+/** Largest polygon to load; every plane that cuts it adds at most one corner. */
 const MAX_LOADED = 8;
-const MAX_CORNERS = MAX_LOADED + 5;
+const MAX_CORNERS = MAX_LOADED + 24;
 
 /** Mutable convex polygon that is refilled for every face instead of allocating vertices. */
 export class Polygon {
@@ -47,11 +50,9 @@ export class Polygon {
 	isSmooth = false;
 	/** Whether the corners bring their own UVs. */
 	isTextured = false;
-	/** Extent along the wall and in depth in meters, valid after `bound()` or `clip()`. */
+	/** Extent along the wall in meters, valid after `bound()` or `clip()`. */
 	minX = 0;
 	maxX = 0;
-	minZ = 0;
-	maxZ = 0;
 
 	/** Begins a polygon whose `count` corners follow through `place()` or a loft grid. */
 	start(count: number, isSmooth: boolean): void {
@@ -74,65 +75,65 @@ export class Polygon {
 		this.start(vertices.length, true);
 		this.isTextured = vertices[0][6] !== undefined;
 		for (let i = 0; i < vertices.length; i++) {
-			const vertex = vertices[i];
-			for (let j = 0; j < CORNER_SIZE; j++) this.values[i * CORNER_SIZE + j] = vertex[j] ?? 0;
+			for (let j = 0; j < CORNER_SIZE; j++) this.values[i * CORNER_SIZE + j] = vertices[i][j] ?? 0;
 		}
 	}
 
 	/** Updates the extent after `values` changed. */
-	bound(): void {
-		const { values, count } = this;
-		let minX = Infinity;
-		let maxX = -Infinity;
-		let minZ = Infinity;
-		let maxZ = -Infinity;
-		for (let i = 0; i < count * CORNER_SIZE; i += CORNER_SIZE) {
-			const x = values[i];
-			const z = values[i + 2];
-			if (x < minX) minX = x;
-			if (x > maxX) maxX = x;
-			if (z < minZ) minZ = z;
-			if (z > maxZ) maxZ = z;
-		}
-		this.minX = minX;
-		this.maxX = maxX;
-		this.minZ = minZ;
-		this.maxZ = maxZ;
+	bound(): this {
+		this.minX = -this.reach(WALL_PLANES.start, -1);
+		this.maxX = this.reach(WALL_PLANES.start, 1);
+		return this;
 	}
 
 	/** Whether the polygon lies in the wall plane, where the mitre moves nothing. */
 	get isFlush(): boolean {
-		return this.minZ > -MIN_EDGE && this.maxZ < MIN_EDGE;
+		return (
+			this.reach(WALL_PLANES.face, 1) < MIN_EDGE && this.reach(WALL_PLANES.face, -1) < MIN_EDGE
+		);
 	}
 
 	/** Whether corners lie strictly on both sides of a plane. */
-	crosses({ axis, offset }: CutPlane): boolean {
-		if (axis === 0) return this.minX < offset && this.maxX > offset;
-		return this.minZ < offset && this.maxZ > offset;
+	crosses(plane: CutPlane): boolean {
+		return this.reach(plane, 1) > 0 && this.reach(plane, -1) > 0;
+	}
+
+	/** Largest distance of a corner from a plane toward one `side`, in meters. */
+	reach({ x, z, offset }: CutPlane, side: 1 | -1): number {
+		const { values, count } = this;
+		let most = -Infinity;
+		for (let i = 0; i < count * CORNER_SIZE; i += CORNER_SIZE) {
+			most = Math.max(most, side * (values[i] * x + values[i + 2] * z - offset));
+		}
+		return most;
 	}
 
 	/** Becomes the part of `source` on one `side` of a plane: `1` above and `-1` below it. */
-	clip(source: Polygon, { axis, offset }: CutPlane, side: 1 | -1): this {
+	clip(source: Polygon, { x, z, offset }: CutPlane, side: 1 | -1): this {
 		const { values, count } = source;
 		this.start(0, source.isSmooth);
 		this.isTextured = source.isTextured;
 		for (let i = 0; i < count; i++) {
 			const start = i * CORNER_SIZE;
 			const next = i + 1 < count ? start + CORNER_SIZE : 0;
-			const from = side * (values[start + axis] - offset);
-			const to = side * (values[next + axis] - offset);
+			const from = side * (values[start] * x + values[start + 2] * z - offset);
+			const to = side * (values[next] * x + values[next + 2] * z - offset);
 			if (from >= 0) this.push(values, start, start, 0);
 			if (from * to < 0) this.push(values, start, next, from / (from - to));
 		}
-		this.bound();
-		return this;
+		return this.bound();
 	}
 
-	/** Moves all corners onto the end plane `x`, where only the flat normal is valid. */
-	flatten(x: number): void {
+	/** Moves all corners straight onto a plane, where only the flat normal is valid. */
+	flatten({ x, z, offset }: CutPlane): this {
+		const { values, count } = this;
 		this.isSmooth = false;
-		for (let i = 0; i < this.count; i++) this.values[i * CORNER_SIZE] = x;
-		this.bound();
+		for (let i = 0; i < count * CORNER_SIZE; i += CORNER_SIZE) {
+			const along = values[i + 2] * x - values[i] * z;
+			values[i] = offset * x - along * z;
+			values[i + 2] = offset * z + along * x;
+		}
+		return this.bound();
 	}
 
 	/** Merges coincident corners and drops collinear ones, so every fan triangle has an area. */
@@ -192,8 +193,7 @@ export class Polygon {
 	private push(values: Float64Array, from: number, to: number, t: number): void {
 		const start = this.count * CORNER_SIZE;
 		for (let j = 0; j < CORNER_SIZE; j++) {
-			const value = values[from + j];
-			this.values[start + j] = value + (values[to + j] - value) * t;
+			this.values[start + j] = values[from + j] + (values[to + j] - values[from + j]) * t;
 		}
 		this.count++;
 	}

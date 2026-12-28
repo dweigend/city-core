@@ -2,9 +2,12 @@
 
 import type { BubbleNode } from './eco-bubble-growth.ts';
 import type { EcoTier, EcoWall } from './eco-layout.ts';
+import { localPartyPlanes } from './eco-wall.ts';
 
 /** Room beyond both wall ends in meters; longer than any neck, so nothing is cut there. */
 const CHART_MARGIN = 12;
+/** Room of a bubble at a party plane in radii; covers the enlarged spheres of LOD 1. */
+const PARTY_ROOM = 1.15;
 
 /** Whether the center of a bubble lies on this wall; a straight wall hosts its whole colony. */
 export function isHostedBy(wall: EcoWall, node: BubbleNode): boolean {
@@ -35,6 +38,16 @@ export function placeBubble(tier: EcoTier, wall: EcoWall, node: BubbleNode): Bub
 	const { u, w } = wall.scope;
 	const localX = centerX * u[0] + centerZ * u[2];
 	return { ...node, center: [localX + CHART_MARGIN, y, centerX * w[0] + centerZ * w[2]] };
+}
+
+/** Whether each placed bubble of `bubbleChart(wall)` stays whole behind all party planes. */
+export function clearOfParties(chart: EcoWall, bubbles: readonly BubbleNode[]): boolean[] {
+	const planes = localPartyPlanes(chart);
+	return bubbles.map(({ center, radius }) =>
+		planes.every(
+			({ x, z, offset }) => center[0] * x + center[2] * z + radius * PARTY_ROOM <= offset
+		)
+	);
 }
 
 /** Flat chart of a wall that starts `CHART_MARGIN` before it and neither cuts nor mitres. */

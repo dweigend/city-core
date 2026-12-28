@@ -1,5 +1,7 @@
 /** Parameter types and option tables of the eco facade grammar: 20 systems in 6 families. */
 
+import { freezePresets } from '../facade/facade-schema.ts';
+
 /** Architectural systems in catalog order `G01`–`G20`. */
 export const ECO_SYSTEMS = Object.freeze([
 	'bamboo-arch',
@@ -68,7 +70,7 @@ export type EcoTopology = Exclude<EcoPattern, 'auto'>;
 
 /** Topologies that each system supports, its natural one first. */
 export const ECO_SYSTEM_PATTERNS: Readonly<Record<EcoSystem, readonly EcoTopology[]>> =
-	Object.freeze({
+	freezePresets({
 		/** Parabola or pointed catenary. */ 'bamboo-arch': ['arch', 'ovoid'],
 		/** Ruled lattice, or the same with steeper twist. */ hyperboloid: ['diamond', 'cross'],
 		/** Plain Y trees, or trees with crossing neighbors. */ 'tree-column': ['vertical', 'cross'],
@@ -78,11 +80,8 @@ export const ECO_SYSTEM_PATTERNS: Readonly<Record<EcoSystem, readonly EcoTopolog
 		'jaali-claustra': ['waffle', 'diamond', 'arch', 'ovoid'],
 		/** Rectangular, parabolic, or ovoid reveals. */ 'rammed-earth': ['vertical', 'arch', 'ovoid'],
 		/** In-phase or diagonally drifting waves. */ 'wave-terrace': ['vertical', 'diamond'],
-		/** Weighted Voronoi, hexagonal, or ovoid cavities. */ cohabitation: [
-			'voronoi',
-			'hex',
-			'ovoid'
-		],
+		/** Weighted Voronoi, hexagonal, or ovoid cavities. */
+		cohabitation: ['voronoi', 'hex', 'ovoid'],
 		'cable-trellis': ['vertical', 'diamond', 'cross'],
 		/** Aligned or half-staggered module courses. */ 'bipv-sawtooth': ['vertical', 'diamond'],
 		/** Tube risers, coils, lenses, or a colony of bio-bubbles. */

@@ -3,17 +3,17 @@
 import type { FacadeLod, MaterialRole } from '../../facade/facade-types.ts';
 import { Surface } from '../../facade/surface-frame.ts';
 import type { Point } from './eco-curve.ts';
-import type { EcoWall } from './eco-layout.ts';
 import { fillLoftGrid, loadGridCell, type RowRoles } from './eco-loft-grid.ts';
 import { type EcoMeshWriter, MIN_FACING, type WallFrame, wallFrameOf } from './eco-mesh-writer.ts';
-import { CORNER_SIZE, type CutPlane, Polygon, type Vertex } from './eco-polygon.ts';
+import { CORNER_SIZE, type CutPlane, Polygon, type Vertex, WALL_PLANES } from './eco-polygon.ts';
+import { type EcoWall, localPartyPlanes, mitreShift } from './eco-wall.ts';
 
 /** Smallest cosine between the exact normal and the face of a round body, met by an octahedron. */
 const ROUND_FACING = 0.3;
 /** Cosine of the sharpest fold that still counts as one quad (37°). */
 const MAX_BEND = 0.8;
-
-const START_PLANE: CutPlane = { axis: 0, offset: 0 };
+/** Distance in meters by which rounding may push a face past a party plane. */
+const CONTACT = 1e-6;
 
 /** Shared buffers; every face is written before the next one is loaded. */
 const FACE = new Polygon();
@@ -33,9 +33,7 @@ export class MitredSurface extends Surface {
 	private readonly endPlane: CutPlane;
 	/** Planes where the mitre changes its direction. */
 	private readonly reliefPlanes: readonly CutPlane[];
-	/** Shift along x per meter of depth at either end. */
-	private readonly startShift: number;
-	private readonly endShift: number;
+	private readonly partyPlanes: readonly CutPlane[];
 
 	/** Binds one wall to one mesh stream. */
 	constructor(
@@ -45,20 +43,16 @@ export class MitredSurface extends Surface {
 	) {
 		super(wall.scope, writer, lod);
 		this.wallFrame = wallFrameOf(wall.scope);
-		const { width, mitreZone, joints, cuts } = wall;
-		const zones = [mitreZone, width - mitreZone].map((offset): CutPlane => ({ axis: 0, offset }));
-		this.endPlane = { axis: 0, offset: width };
-		this.reliefPlanes = joints.start && joints.end ? zones : [...zones, { axis: 2, offset: 0 }];
-		this.startShift = cuts.start?.[0] ?? 0;
-		this.endShift = cuts.end?.[0] ?? 0;
+		const { width, mitreZone, joints } = wall;
+		const zones = [mitreZone, width - mitreZone].map((offset) => ({ x: 1, z: 0, offset }));
+		this.endPlane = { x: 1, z: 0, offset: width };
+		this.reliefPlanes = joints.start && joints.end ? zones : [...zones, WALL_PLANES.face];
+		this.partyPlanes = localPartyPlanes(wall);
 	}
 
 	/** Sets `matMeta.yzw` of all following faces; `buildEco()` documents the channels. */
 	paint(drift: number, phase: number, visibility: number): void {
-		const { writer } = this;
-		writer.drift = drift;
-		writer.phase = phase;
-		writer.visibility = visibility;
+		Object.assign(this.writer, { drift, phase, visibility });
 	}
 
 	/** Flat quad with counterclockwise corners, cut at the wall ends and mitred. */
@@ -128,14 +122,14 @@ export class MitredSurface extends Surface {
 			this.cutRelief(role, polygon, minFacing, stage);
 			return;
 		}
-		TRIMMED.clip(polygon, START_PLANE, 1);
+		TRIMMED.clip(polygon, WALL_PLANES.start, 1);
 		this.cutRelief(role, END_PART.clip(TRIMMED, this.endPlane, -1), minFacing, stage);
 		if (!joints.start && polygon.minX < 0) {
-			END_PART.clip(polygon, START_PLANE, -1).flatten(0);
+			END_PART.clip(polygon, WALL_PLANES.start, -1).flatten(WALL_PLANES.start);
 			this.cutRelief(role, END_PART, minFacing, stage);
 		}
 		if (!joints.end && polygon.maxX > width) {
-			END_PART.clip(polygon, this.endPlane, 1).flatten(width);
+			END_PART.clip(polygon, this.endPlane, 1).flatten(this.endPlane);
 			this.cutRelief(role, END_PART, minFacing, stage);
 		}
 	}
@@ -149,7 +143,8 @@ export class MitredSurface extends Surface {
 		let next = stage;
 		while (next < reliefPlanes.length && !polygon.crosses(reliefPlanes[next])) next++;
 		if (next === reliefPlanes.length) {
-			this.write(role, polygon, minFacing);
+			this.mitre(polygon);
+			this.cutParty(role, polygon, minFacing);
 			return;
 		}
 		const part = RELIEF_PARTS[next];
@@ -157,9 +152,22 @@ export class MitredSurface extends Surface {
 		this.cutRelief(role, part.clip(polygon, reliefPlanes[next], -1), minFacing, next + 1);
 	}
 
-	/** Mitres a polygon and writes it as triangles and nearly planar quads with one normal each. */
+	/** Flattens everything past a party plane onto it, which keeps closed solids closed. */
+	private cutParty(role: MaterialRole, polygon: Polygon, minFacing: number, stage = 0): void {
+		const isCut = (plane: CutPlane, i: number) => i >= stage && polygon.reach(plane, 1) > CONTACT;
+		const next = this.partyPlanes.findIndex(isCut);
+		if (next < 0) {
+			this.write(role, polygon, minFacing);
+			return;
+		}
+		const plane = this.partyPlanes[next];
+		this.cutParty(role, new Polygon().clip(polygon, plane, -1), minFacing, next + 1);
+		const beyond = new Polygon().clip(polygon, plane, 1).flatten(plane);
+		this.cutParty(role, beyond, minFacing, next + 1);
+	}
+
+	/** Writes a polygon as triangles and nearly planar quads with one normal each. */
 	private write(role: MaterialRole, polygon: Polygon, minFacing: number): void {
-		this.mitre(polygon);
 		polygon.tidy();
 		const { writer, wallFrame } = this;
 		for (; polygon.count > 4; polygon.remove(1), polygon.bend()) {
@@ -179,19 +187,13 @@ export class MitredSurface extends Surface {
 		writer.polygon(wallFrame, role, polygon, corner + 2, 3, minFacing);
 	}
 
-	/** Relief in front of a free end stays in its party plane; everything else meets the bisector. */
+	/** Leads relief within the mitre zones to the corner bisectors. */
 	private mitre(polygon: Polygon): void {
-		const { joints, width, mitreZone } = this.wall;
+		const { width, mitreZone } = this.wall;
 		if (polygon.minX >= mitreZone && polygon.maxX <= width - mitreZone) return;
 		const { values, count } = polygon;
 		for (let i = 0; i < count * CORNER_SIZE; i += CORNER_SIZE) {
-			const x = values[i];
-			const z = values[i + 2];
-			const start = joints.start || z < 0 ? this.startShift : 0;
-			const end = joints.end || z < 0 ? this.endShift : 0;
-			const toStart = Math.max(0, 1 - x / mitreZone);
-			const toEnd = Math.max(0, 1 - (width - x) / mitreZone);
-			values[i] = x + z * (start * toStart + end * toEnd);
+			values[i] += mitreShift(this.wall, values[i], values[i + 2]);
 		}
 	}
 }
