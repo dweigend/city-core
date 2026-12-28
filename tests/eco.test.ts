@@ -143,7 +143,8 @@ test('blended and sampled designs are valid and invalid inputs are rejected', ()
 	}
 	for (const t of [Number.NaN, Infinity])
 		expect(() => eco.lerp(arch, frame, t)).toThrow(RangeError);
-	expect(() => eco.lerp(arch, { ...frame, bay: 99 }, 0.5)).toThrow(RangeError);
+	for (const bad of [{ ...frame, bay: 99 }, null as never])
+		expect(() => eco.lerp(arch, bad, 0.5)).toThrow(RangeError);
 	for (const seed of [-1, 0.5, 2 ** 32]) expect(() => eco.sample(seed)).toThrow(RangeError);
 	const invalid = [{ unknown: 1 }, { bay: 12 }, { order: 1.5 }, { system: 'monolith' }, null];
 	for (const patch of invalid) expect(() => eco.validate(patch)).toThrow(RangeError);

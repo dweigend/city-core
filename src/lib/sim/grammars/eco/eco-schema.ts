@@ -71,7 +71,9 @@ export function extractEco(attrs: EnvelopeAttributes): EcoParams {
  * and choices switch at the midpoint.
  */
 export function lerpEco(a: Readonly<EcoParams>, b: Readonly<EcoParams>, t: number): EcoParams {
-	const mixed = coordinates.lerp(extractEco({ ...a }), extractEco({ ...b }), t);
+	validateEco(a);
+	validateEco(b);
+	const mixed = coordinates.lerp(extractEco(a), extractEco(b), t);
 	return { ...mixed, order: Math.round(mixed.order) };
 }
 
