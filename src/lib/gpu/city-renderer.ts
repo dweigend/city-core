@@ -131,7 +131,7 @@ export class CityRenderer {
 		this.renderer.setSize(Math.max(1, Math.floor(width)), Math.max(1, Math.floor(height)));
 	}
 
-	/** Uses the live camera each frame. A8 instance uploads follow scene changes only. */
+	/** Syncs dirty scene data, then updates streaming, culling and instance LODs for the camera. */
 	render(scene: CityScene, camera: THREE.Camera): void {
 		this.requireActive();
 		const start = performance.now();

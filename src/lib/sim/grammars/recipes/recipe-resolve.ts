@@ -29,7 +29,7 @@ import type {
 import type { RecipesParams } from './recipes-params.ts';
 
 /** Validated options with every default filled in. */
-export type CheckedOptions = Required<RecipesOptions>;
+type CheckedOptions = Required<RecipesOptions>;
 
 const DEFAULT_SEED = 1;
 const MIN_UNIFORM = 1e-9;

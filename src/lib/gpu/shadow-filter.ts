@@ -23,7 +23,7 @@ const KERNEL: readonly (readonly [dx: number, dy: number, weight: number])[] = [
 ];
 
 /** Deterministic 3x3 Gaussian hardware-PCF filter replacing Three's noisy 5-tap IGN default. */
-export const smoothPcfShadowFilter = Fn((inputs: Readonly<Record<string, unknown>>) => {
+const smoothPcfShadowFilter = Fn((inputs: Readonly<Record<string, unknown>>) => {
 	const depthTexture = inputs.depthTexture as DepthTexture;
 	const shadowCoord = inputs.shadowCoord as Node<'vec3'>;
 	const shadow = inputs.shadow as DirectionalLightShadow;

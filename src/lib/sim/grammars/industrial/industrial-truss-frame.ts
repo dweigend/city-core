@@ -9,7 +9,7 @@ import { range } from './industrial-topology.ts';
 const { moved, UP } = sections;
 
 /** Writer, lateral direction and paint shared by all members of one flat frame. */
-export interface TrussFrame extends Pick<TierSite, 'members'> {
+interface TrussFrame extends Pick<TierSite, 'members'> {
 	readonly side: Vector3;
 	readonly paint: Paint;
 }
@@ -26,7 +26,12 @@ const WEB = [TRUSS.depth * 0.82, TRUSS.post * 0.6] as const;
 /** Target length of a pair of panels in meters, and the most pairs in one truss. */
 const PANEL_PAIR = { length: 3.2, max: 8 } as const;
 /** Emits a flush truss `height` meters above its lower chord axis. */
-export function straightTruss(site: TierSite, line: sections.Line, height: number, tone: ToneName) {
+export function straightTruss(
+	site: TierSite,
+	line: sections.Line,
+	height: number,
+	tone: ToneName
+): void {
 	const [start, end] = line;
 	const pairs = Math.round(start.distanceTo(end) / PANEL_PAIR.length);
 	const panels = 2 * Math.max(1, Math.min(PANEL_PAIR.max, pairs));

@@ -14,8 +14,11 @@ export function outline(points: readonly SurfacePoint[]): SurfacePoint[] {
 
 /** Material role and optional interpretation of the two remaining metadata channels. */
 export interface SurfaceStyle {
+	/** Shader material slot stored in `matMeta.x`. */
 	readonly role: MaterialRole;
+	/** Bay spacing in meters for panes and distant walls. */
 	readonly pitch?: number;
+	/** Lighting seed for panes or wall width in meters for distant walls. */
 	readonly key?: number;
 }
 
@@ -61,7 +64,7 @@ const TRIANGLE = [[0, 1, 2]] as const;
  *
  * - uv.x is along-face distance in meters. Horizontal surfaces use a metric plan coordinate.
  * - uv.y is (point.y - envelope.datum) / envelope.floorHeight, including fractional and
- *   negative storeys. Concrete finish, glass interior and distant windows use it directly.
+ *   negative stories. Concrete finish, glass interior and distant windows use it directly.
  * - matMeta.x is MaterialRole; y is reveal cavity AO in [0, 1), zero on exposed surfaces.
  * - Glass z is fitted bay pitch in meters; w is a stable lighting seed in [0, 1).
  *   Glass groups lights with floor(uv.y) and the seed. LOD 2 dressed wall z/w carry metric

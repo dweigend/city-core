@@ -4,10 +4,10 @@ import { type SurfacePoint, wallPoint } from './brutalist-frame.ts';
 import { mitre } from './brutalist-ring.ts';
 import type { StepMap } from './step-map.ts';
 
-/** Steps of all bays on one storey, or of the uniform base or crown. */
+/** Steps of all bays on one story, or of the uniform base or crown. */
 export type StepRow = readonly number[];
 
-/** Storeys from the bottom up, enclosed by the uniform base and crown. */
+/** Stories from the bottom up, enclosed by the uniform base and crown. */
 export function stepCourses({ rows, foot, crown, count }: StepMap): StepRow[] {
 	return [uniform(count, foot), ...rows, uniform(count, crown)];
 }
@@ -73,7 +73,7 @@ export function stepsAlong(
 
 /**
  * Lower or upper edge of a party wall whose neighbors stand at `own`. It also carries the stations
- * at which a neighbor continues at `other` across the storey line.
+ * at which a neighbor continues at `other` across the story line.
  */
 export function partyEdge(
 	map: StepMap,
@@ -91,8 +91,13 @@ export function partyEdge(
 	return stations.map((u) => wallPoint(frame, u, y));
 }
 
-/** One ring of stations at a uniform step, with the party stations of the storey next to it. */
-export function uniformRing(map: StepMap, own: StepRow, other: StepRow, y: number) {
+/** One ring of stations at a uniform step, with the adjacent story's party stations. */
+export function uniformRing(
+	map: StepMap,
+	own: StepRow,
+	other: StepRow,
+	y: number
+): SurfacePoint[][] {
 	return map.walls.map(({ frame, bays, first }, i) =>
 		frame.party
 			? partyEdge(map, i, own, other, y)

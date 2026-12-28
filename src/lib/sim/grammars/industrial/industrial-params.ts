@@ -31,7 +31,9 @@ type Choices = { readonly [Key in keyof Menus]: Menus[Key][number] };
 
 /** Complete design stored in `Envelope.params`; floor height belongs to the Envelope. */
 export interface IndustrialParams extends FacadeAppearance, Choices {
+	/** Live wall surface family, independent of the structural frame. */
 	readonly cladding: Choices['cladding'];
+	/** Live color scheme for masonry, metalwork and glazing. */
 	readonly palette: Choices['palette'];
 	/** Target bay width in meters, in [2.2, 4.5]. */
 	readonly bayWidth: number;

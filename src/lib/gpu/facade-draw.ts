@@ -14,7 +14,7 @@ import { HistoricShading } from './facades/historic-material.ts';
 import { IndustrialShading } from './facades/industrial-material.ts';
 
 /** Guide line materials shared with the discrete Envelope draws. */
-export type FacadeLineMaterials = Readonly<Record<'wire' | 'axis', THREE.LineBasicNodeMaterial>>;
+type FacadeLineMaterials = Readonly<Record<'wire' | 'axis', THREE.LineBasicNodeMaterial>>;
 /** Builders of the scope guides that use these materials. */
 const GUIDES = { wire: buildWireGeometry, axis: buildAxisGeometry } as const;
 

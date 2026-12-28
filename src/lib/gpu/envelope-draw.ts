@@ -1,4 +1,4 @@
-/** Discrete (non-grammar) Envelope draw: mass, derived parts, Spectrum cells and guides (A8). */
+/** Draws rule-based Envelopes with structural geometry and live visibility and chroma (A8). */
 
 import * as THREE from 'three/webgpu';
 import type { Envelope } from '../sim/envelope/envelope.ts';
@@ -16,7 +16,7 @@ export interface OverlayMaterials extends view.PartMaterials {
 	readonly axis: THREE.LineBasicNodeMaterial;
 }
 
-/** One Envelope without a `facade`, drawn from its derived scopes. */
+/** Owns one Envelope's geometry. The overlay retains ownership of the shared materials. */
 export class EnvelopeDraw {
 	private readonly group = new THREE.Group();
 	private readonly parts = new THREE.Group();
@@ -83,11 +83,13 @@ export class EnvelopeDraw {
 		}
 	}
 
-	/** Releases node-owned geometry and detaches the draw. */
+	/** Detaches the draw and releases each owned geometry once, even on repeated teardown. */
 	dispose(): void {
 		this.clearParts();
 		this.spectrum?.dispose();
+		this.spectrum = undefined;
 		disposeRenderable(this.axisLines);
+		this.axisLines = undefined;
 		this.group.removeFromParent();
 	}
 
@@ -109,6 +111,7 @@ export class EnvelopeDraw {
 		disposeRenderable(this.wireLines);
 		disposeRenderable(this.massMesh);
 		this.wireLines = undefined;
+		this.massMesh = undefined;
 	}
 }
 

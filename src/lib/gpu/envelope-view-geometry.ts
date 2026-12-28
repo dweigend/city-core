@@ -69,7 +69,7 @@ export function createPanelMaterial(
 	return material;
 }
 
-/** Builds one InstancedMesh of planar and curved-strip trapezoid panels using 2 vertex buffers. */
+/** Batches planar and curved panels on structural edits. The draw owns the mesh and geometry. */
 export function buildPanelMesh(
 	material: MeshStandardNodeMaterial,
 	scopes: readonly Scope[],
@@ -95,12 +95,7 @@ export function buildPanelMesh(
 		data.set(resolveHashRgb(scope.label), at + 15);
 		mesh.setMatrixAt(i, panelBoundsBasis(frame, basis, scratch));
 	}
-	const buffer = new InstancedInterleavedBuffer(data, PANEL_STRIDE, 1);
-	let attrOffset = 0;
-	for (const [name, itemSize] of PANEL_LAYOUT) {
-		geometry.setAttribute(name, new InterleavedBufferAttribute(buffer, itemSize, attrOffset));
-		attrOffset += itemSize;
-	}
+	bindPanelAttributes(geometry, data);
 	mesh.instanceMatrix.needsUpdate = true;
 	mesh.castShadow = !material.transparent;
 	mesh.receiveShadow = !material.transparent;
@@ -115,6 +110,15 @@ export function buildWireGeometry(scopes: readonly Scope[]): BufferGeometry {
 	const geometry = new BufferGeometry();
 	geometry.setAttribute('position', new BufferAttribute(new Float32Array(positions), 3));
 	return geometry;
+}
+
+function bindPanelAttributes(geometry: BufferGeometry, data: Float32Array): void {
+	const buffer = new InstancedInterleavedBuffer(data, PANEL_STRIDE, 1);
+	let offset = 0;
+	for (const [name, size] of PANEL_LAYOUT) {
+		geometry.setAttribute(name, new InterleavedBufferAttribute(buffer, size, offset));
+		offset += size;
+	}
 }
 
 function collectPanelInstances(scopes: readonly Scope[], offset: number): PanelInstance[] {

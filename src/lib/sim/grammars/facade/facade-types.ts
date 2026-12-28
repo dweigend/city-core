@@ -29,13 +29,15 @@ export interface FacadeMeshBuffers {
 	readonly positions: Float32Array;
 	/** Unit XYZ vertex normals. */
 	readonly normals: Float32Array;
-	/** Wall-space UVs in meters, or normalized [0, 1] UVs on panes and distant facade cells. */
+	/** Grammar-specific coordinates, including metric walls, normalized panes and story indices. */
 	readonly uvs: Float32Array;
 	/** `(role, ...)` where `matMeta.x` is `MaterialRole` and `yzw` are grammar-specific. */
 	readonly matMeta: Float32Array;
 	/** Counterclockwise outward-facing triangles. */
 	readonly indices: Uint32Array;
+	/** Number of position, normal, UV and material records in this stream. */
 	readonly vertexCount: number;
+	/** Number of indexed triangles in this stream. */
 	readonly triangleCount: number;
 }
 
@@ -43,18 +45,25 @@ export interface FacadeMeshBuffers {
 export interface FacadeStats {
 	/** Walls with a dressed facade (party walls excluded). */
 	readonly walls: number;
+	/** Horizontal divisions counted by the grammar across the dressed walls. */
 	readonly bays: number;
-	/** Story count summed over dressed walls. */
+	/** Story count reported by the grammar across all tiers. */
 	readonly floors: number;
+	/** Openings counted by the grammar at the requested level of detail. */
 	readonly openings: number;
+	/** Combined opaque and glass vertex count, including splits at hard edges. */
 	readonly vertices: number;
+	/** Combined opaque and glass triangle count. */
 	readonly triangles: number;
 }
 
 /** Built facade: opaque relief and glazing as separate streams. */
 export interface FacadeMesh {
+	/** Solid surfaces and any glazing shaded as part of the opaque pass. */
 	readonly opaque: FacadeMeshBuffers;
+	/** Separate pane geometry, possibly empty. The grammar determines its shading. */
 	readonly glass: FacadeMeshBuffers;
+	/** Counts for this build across both streams. */
 	readonly stats: FacadeStats;
 }
 
@@ -110,8 +119,8 @@ export interface GrammarPlan {
 	/** Rules stored as `Envelope.rules`; empty for mesh grammars. */
 	readonly rules: RuleMap;
 	/**
-	 * Story height in meters when the grammar prescribes one. Only `spectrum` does (`bayWidth`), and
-	 * its value persists after a switch to `historic`, `industrial` or `recipes` unless overridden.
+	 * Spectrum sets the story height in meters to `bayWidth`. Other grammars preserve the
+	 * Envelope's current height unless the caller overrides it.
 	 */
 	readonly floorHeight?: number;
 }
@@ -123,7 +132,7 @@ export type FacadePlan = GrammarPlan & { readonly facade: string };
 export interface FacadeBuildOptions {
 	/** Level of detail (default `0`). */
 	readonly lod?: FacadeLod;
-	/** Overrides the Envelope params, e.g. a live interpolated coordinate set. */
+	/** Replaces the parameter source for Historic and Industrial. Brutalist merges this patch. */
 	readonly params?: EnvelopeAttributes;
 }
 

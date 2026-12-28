@@ -14,6 +14,8 @@ export type CladdingKind = (typeof CLADDING_KINDS)[number];
 
 /** Optional appearance inputs interpreted by a grammar's renderer. */
 export interface FacadeAppearance {
+	/** Surface family applied to wall material slots. */
 	readonly cladding?: CladdingKind;
+	/** Grammar-specific color scheme name. */
 	readonly palette?: string;
 }

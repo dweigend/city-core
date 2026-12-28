@@ -10,6 +10,7 @@ import type { ProfileStation } from './volume-profile.ts';
 /** Regular N-sided vertical prism (for example a pentagon with `sides: 5`). */
 export interface PrismInput {
 	readonly shape: 'prism';
+	/** Stable volume key, defaulting to `unit`. */
 	readonly key?: string;
 	/** Polygon side count in `[3, 64]`. */
 	readonly sides: number;
@@ -19,12 +20,14 @@ export interface PrismInput {
 	readonly height: number;
 	/** Base world-Y elevation in meters (default `0`). */
 	readonly bottomY?: number;
+	/** One role per side, starting with the edge facing +Z. */
 	readonly edgeRoles?: readonly EdgeRole[];
 }
 
 /** Faceted vertical cylinder approximated by a regular `segments`-gon ring. */
 export interface CylinderInput {
 	readonly shape: 'cylinder';
+	/** Stable volume key, defaulting to `unit`. */
 	readonly key?: string;
 	/** Cylinder radius in meters (`> 0`). */
 	readonly radius: number;
@@ -32,31 +35,41 @@ export interface CylinderInput {
 	readonly height: number;
 	/** Meridian segment count in `[6, 64]` (default `16`). */
 	readonly segments?: number;
+	/** Base elevation in world meters, defaulting to zero. */
 	readonly bottomY?: number;
 }
 
 /** Tapered pyramid (rectangular base by default, or regular `sides`-gon if specified). */
 export interface PyramidInput {
 	readonly shape: 'pyramid';
+	/** Stable volume key, defaulting to `unit`. */
 	readonly key?: string;
+	/** Positive X extent in meters, or the base diameter for a regular polygon. */
 	readonly width: number;
+	/** Positive Z extent in meters. Only rectangular bases use this dimension. */
 	readonly depth: number;
+	/** Positive height in meters above the base. */
 	readonly height: number;
+	/** Regular base side count in [3, 64]. Omit for a rectangular base. */
 	readonly sides?: number;
 	/** Apex-to-base scale ratio in `(0, 1)` (default `0.002`). */
 	readonly topScale?: number;
+	/** Base elevation in world meters, defaulting to zero. */
 	readonly bottomY?: number;
 }
 
 /** Faceted sphere lofted across `rings` latitude stations and `segments` meridians. */
 export interface SphereInput {
 	readonly shape: 'sphere';
+	/** Stable volume key, defaulting to `unit`. */
 	readonly key?: string;
+	/** Positive sphere radius in meters. */
 	readonly radius: number;
 	/** Meridian segment count in `[6, 64]` (default `16`). */
 	readonly segments?: number;
 	/** Latitude ring count in `[4, 48]` (default `16`). */
 	readonly rings?: number;
+	/** Base elevation in world meters, defaulting to zero. */
 	readonly bottomY?: number;
 }
 
@@ -77,7 +90,7 @@ const DEFAULT_PYRAMID_TOP = 0.002;
 const POLE_RADIUS = 0.002;
 
 /** Builds a normalized CCW regular `sides`-gon ring with edge 0 centered facing South (+Z). */
-export function regularRing(sides: number, radius: number): readonly Vec2[] {
+function regularRing(sides: number, radius: number): readonly Vec2[] {
 	const step = (Math.PI * 2) / sides;
 	const start = Math.PI / 2 + Math.PI / sides;
 	const pts: Vec2[] = [];

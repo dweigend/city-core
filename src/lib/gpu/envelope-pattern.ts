@@ -46,8 +46,11 @@ export const DEFAULT_PATTERN_STRENGTH = 0.35;
 
 /** TSL shader outputs returned by `evaluateSurfacePattern`. */
 export interface PatternResult {
+	/** Multiplier applied to the material's base color. */
 	readonly shade: Node<'float'>;
+	/** Additive change to the palette roughness. */
 	readonly roughnessDelta: Node<'float'>;
+	/** Coverage mask for perforated panels, one for solid patterns. */
 	readonly opacity: Node<'float'>;
 }
 

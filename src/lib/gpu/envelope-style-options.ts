@@ -40,7 +40,7 @@ export interface EnvelopeStyle {
 	 */
 	view: EnvelopeView;
 	/**
-	 * Relief of the analytic view: rounded openings, a three-level sponge or turned storeys. A change
+	 * Relief of the analytic view: rounded openings, a three-level sponge or twisted stories. A change
 	 * releases the active program and compiles the next one on its first frame.
 	 */
 	analyticField: AnalyticField;

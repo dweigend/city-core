@@ -118,6 +118,16 @@ export function resolveFacade<Params extends object, PresetName extends string>(
 	return Object.freeze({ facade: schema.name, params, rules: Object.freeze({}) });
 }
 
+/** Reads the optional LOD before a mesh builder touches the Envelope or allocates buffers. */
+export function buildLod(name: string, options: contract.FacadeBuildOptions): contract.FacadeLod {
+	if (!isPlainRecord(options))
+		throw new RangeError(`${title(name)} build options must be a plain object`);
+	const { lod = 0 } = options;
+	if (lod !== 0 && lod !== 1 && lod !== 2)
+		throw new RangeError(`${title(name)} lod must be 0, 1 or 2`);
+	return lod;
+}
+
 /** Binds the mesh builder of a grammar to the coordinates in the options or in the Envelope. */
 export function facadeBuilder<Params extends object>(
 	schema: GrammarSchema<Params>,
@@ -125,11 +135,9 @@ export function facadeBuilder<Params extends object>(
 ): contract.FacadeGrammar<Params>['build'] {
 	const { extract } = coordinateFunctions(schema);
 	return (envelope, options = {}) => {
-		const lod = options.lod ?? 0;
-		if (lod !== 0 && lod !== 1 && lod !== 2) {
-			throw new RangeError(`${title(schema.name)} lod must be 0, 1 or 2`);
-		}
-		return assemble(envelope, extract(options.params ?? envelope.params), lod);
+		const lod = buildLod(schema.name, options);
+		const { params = envelope.params } = options;
+		return assemble(envelope, extract(params), lod);
 	};
 }
 

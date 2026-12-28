@@ -11,11 +11,17 @@ import { evaluateSurfacePattern, PATTERN_IDS } from './envelope-pattern.ts';
 
 /** Optional TSL node overrides for `createEnvelopeMaterial`. */
 export interface MaterialInputs {
+	/** Palette index. Slot zero uses the fallback color. */
 	readonly slot?: Node<'float'>;
+	/** Linear RGB color for unstyled parts. */
 	readonly fallback?: Node<'vec3'>;
+	/** Per-scope brightness multiplier. */
 	readonly shade?: Node<'float'>;
+	/** Surface coordinates in meters for the selected pattern. */
 	readonly uv?: Node<'vec2'>;
+	/** Shade both faces of opaque geometry. */
 	readonly doubleSide?: boolean;
+	/** Render both faces with blending and no depth writes. */
 	readonly translucent?: boolean;
 }
 
@@ -42,7 +48,7 @@ const FINISH_KEYS = new Set([
 ]);
 const FORBIDDEN_TOKENS = new Set(['__proto__', 'constructor', 'prototype']);
 
-/** Builds a TSL material reading live palette slots and optional metric surface patterns. */
+/** Builds a material with live palette uniforms. The caller disposes it when the draw retires. */
 export function createEnvelopeMaterial(
 	tables: PaletteTables,
 	inputs: MaterialInputs = {}

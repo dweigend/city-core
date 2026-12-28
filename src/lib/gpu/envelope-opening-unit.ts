@@ -8,7 +8,7 @@
 export const OPENING_VERTEX_STRIDE = 14;
 
 /** Face roles written to `sliceW.z`; each picks the frame, reveal, or glazing palette slot. */
-export const OPENING_ROLES = Object.freeze({ frame: 0, reveal: 1, glass: 2 });
+const OPENING_ROLES = Object.freeze({ frame: 0, reveal: 1, glass: 2 });
 
 /** `u` breaks as `[anchor, frame multiplier]`: outer edge, frame edge, frame edge, outer edge. */
 const U_BREAKS = [

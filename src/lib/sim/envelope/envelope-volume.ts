@@ -1,7 +1,7 @@
 /**
  * Mass volume normalization for `Envelope`: accepts a box, single polygon ring, multi-tier
  * stepped massing, or built-in primitive shapes without storing duplicate truth (A3).
- * Normalizes ring winding to CCW-from-+Y (negative XZ signed area) and remaps explicit `edgeRoles`.
+ * Normalizes ring winding to counterclockwise from +Y (negative XZ signed area) and remaps explicit `edgeRoles`.
  */
 
 import type { Vec2 } from '../ports.ts';
@@ -38,10 +38,15 @@ const TIERS_KEYS = new Set(['key', 'tiers']);
 
 /** Axis-aligned rectangular box volume input in meters. */
 export interface BoxInput {
+	/** Stable volume key, defaulting to `unit`. */
 	readonly key?: string;
+	/** Positive X extent in meters, centered on the origin. */
 	readonly width: number;
+	/** Positive height in meters above the base. */
 	readonly height: number;
+	/** Positive Z extent in meters, centered on the origin. */
 	readonly depth: number;
+	/** Base elevation in world meters, defaulting to zero. */
 	readonly bottomY?: number;
 	/** Optional edge roles for `[south, east, north, west]`. */
 	readonly edgeRoles?: readonly EdgeRole[];
@@ -49,9 +54,13 @@ export interface BoxInput {
 
 /** Single polygon-ring volume input in meters. */
 export interface RingInput {
+	/** Stable volume key, unique among the tiers of a stepped volume. */
 	readonly key?: string;
+	/** Simple XZ polygon in meters with at least three vertices. */
 	readonly ring: readonly Vec2[];
+	/** Base elevation in world meters. */
 	readonly bottomY: number;
+	/** Upper elevation in world meters, strictly above the base. */
 	readonly topY: number;
 	/** Optional per-edge role matching `ring[i] -> ring[(i + 1) % n]`. */
 	readonly edgeRoles?: readonly EdgeRole[];
@@ -59,7 +68,9 @@ export interface RingInput {
 
 /** Stepped multi-tier volume input in meters. */
 export interface TiersInput {
+	/** Base key used to derive keys for unnamed tiers. */
 	readonly key?: string;
+	/** Nonempty list of authored tiers in traversal order. */
 	readonly tiers: readonly RingInput[];
 }
 
@@ -68,12 +79,19 @@ export type VolumeInput = BoxInput | RingInput | TiersInput | PrimitiveVolumeInp
 
 /** One normalized tier inside an `EnvelopeVolume` (ring always CCW from +Y). */
 export interface TierVolume {
+	/** Stable key for this tier and its wall scopes. */
 	readonly key: string;
+	/** Zero-based index in the authored tier list. */
 	readonly tierIndex: number;
+	/** Simple XZ polygon in meters with at least three vertices. */
 	readonly ring: readonly Vec2[];
+	/** Base elevation in world meters. */
 	readonly bottomY: number;
+	/** Upper elevation in world meters, strictly above the base. */
 	readonly topY: number;
+	/** True for every tier before the last in a stepped volume. */
 	readonly isTerrace: boolean;
+	/** Roles remapped to match the normalized winding. */
 	readonly edgeRoles?: readonly EdgeRole[];
 	/** Optional vertical profile stations for tapered/curved volumes. */
 	readonly profile?: readonly ProfileStation[];
@@ -83,9 +101,13 @@ export interface TierVolume {
 
 /** Normalized, frozen mass volume used by CPU scope extraction and GPU mass rendering. */
 export interface EnvelopeVolume {
+	/** Authored volume key or the default `unit`. */
 	readonly key: string;
+	/** Normalized tiers in authored order. */
 	readonly tiers: readonly TierVolume[];
+	/** Base elevation in world meters. */
 	readonly bottomY: number;
+	/** Upper elevation in world meters, strictly above the base. */
 	readonly topY: number;
 }
 
@@ -192,12 +214,15 @@ function validateRing(
 }
 
 function parseRingPoints(key: string, ring: readonly Vec2[]): readonly Vec2[] {
-	return ring.map((pt, index): Vec2 => {
+	return Array.from(ring, (point, index): Vec2 => {
 		const ok =
-			Array.isArray(pt) && pt.length === 2 && Number.isFinite(pt[0]) && Number.isFinite(pt[1]);
+			Array.isArray(point) &&
+			point.length === 2 &&
+			Number.isFinite(point[0]) &&
+			Number.isFinite(point[1]);
 		if (!ok)
 			throw new RangeError(`Envelope volume '${key}' ring[${index}] must be a finite [x, z] pair`);
-		return Object.freeze([pt[0], pt[1]] as const);
+		return Object.freeze([point[0], point[1]] as const);
 	});
 }
 

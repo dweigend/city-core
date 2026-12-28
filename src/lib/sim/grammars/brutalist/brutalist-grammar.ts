@@ -3,7 +3,7 @@
 import type { Envelope } from '../../envelope/envelope.ts';
 import type { EnvelopeAttributes } from '../../envelope/envelope-scope.ts';
 import { hashSeed, resolveSeed } from '../../seeded-random.ts';
-import { resolveFacade } from '../facade/facade-schema.ts';
+import { buildLod, resolveFacade } from '../facade/facade-schema.ts';
 import type {
 	FacadeBuildOptions,
 	FacadeGrammar,
@@ -77,8 +77,9 @@ function sample(roll: number): BrutalistParams {
 }
 
 /** Applies an override before meshing every tier of the volume. */
-function build(envelope: Envelope, { lod = 0, params = {} }: FacadeBuildOptions = {}): FacadeMesh {
-	checkLod(lod);
+function build(envelope: Envelope, options: FacadeBuildOptions = {}): FacadeMesh {
+	const lod = buildLod(BRUTALIST_SCHEMA.name, options);
+	const { params = {} } = options;
 	validateBrutalist(params);
 	const design = extractBrutalist({ ...envelope.params, ...params });
 	return buildBrutalist(envelope, design, lod);

@@ -59,12 +59,12 @@ export function volumeBounds(volume: EnvelopeVolume): Box3 {
 }
 
 /** Extrudes/lofts all tiers of an `EnvelopeVolume` (floor-sampled inset core when `inset > 0`). */
-export function buildVolumeGeometry(
+function buildVolumeGeometry(
 	volume: EnvelopeVolume,
-	inset = 0,
-	datum = 0,
-	floorHeight = 0,
-	insetCaps = false
+	inset: number,
+	datum: number,
+	floorHeight: number,
+	insetCaps: boolean
 ): BufferGeometry {
 	const positions: number[] = [];
 	for (const tier of volume.tiers)

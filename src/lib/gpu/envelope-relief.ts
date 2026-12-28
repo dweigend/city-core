@@ -1,8 +1,4 @@
-/**
- * Merged WebGPU relief solids for `EnvelopeOverlay`: every `box` and `band` leaf in one draw call
- * with metric `surfaceUV` (meters), per-vertex palette slots, subdivided curved bands, and
- * omitted internal/translucent top+bottom faces to eliminate double interior glass planes.
- */
+/** Merges box and band leaves into a structural mesh with live palette slots and metric UVs. */
 
 import { BufferAttribute, BufferGeometry, Mesh, type MeshStandardNodeMaterial } from 'three/webgpu';
 import {
@@ -16,7 +12,7 @@ import type { EnvelopeUniforms } from './envelope-style.ts';
 import { resolveHashRgb } from './scope-debug-color.ts';
 
 /** Options for `buildReliefMesh`. */
-export interface ReliefMeshOptions {
+interface ReliefMeshOptions {
 	/** Omits top/bottom horizontal caps on translucent fold bands to avoid interior glass seams. */
 	readonly translucent?: boolean;
 }
@@ -54,7 +50,7 @@ interface PreparedScope {
 	readonly translucent: boolean;
 }
 
-/** Builds one merged relief mesh with metric UV and live palette slot attributes. */
+/** The draw owns the returned geometry and borrows the material from the overlay. */
 export function buildReliefMesh(
 	material: MeshStandardNodeMaterial,
 	scopes: readonly Scope[],
@@ -81,6 +77,13 @@ export function buildReliefMesh(
 		};
 		cursor = writeScopeSegments(buffers, cursor, item, finish);
 	}
+	const mesh = new Mesh(reliefGeometry(buffers), material);
+	mesh.castShadow = !translucent;
+	mesh.receiveShadow = !translucent;
+	return mesh;
+}
+
+function reliefGeometry(buffers: ReliefBuffers): BufferGeometry {
 	const geometry = new BufferGeometry();
 	geometry.setAttribute('position', new BufferAttribute(buffers.positions, 3));
 	geometry.setAttribute('surfaceUV', new BufferAttribute(buffers.uvs, 2));
@@ -88,10 +91,7 @@ export function buildReliefMesh(
 	geometry.setAttribute('fallbackColor', new BufferAttribute(buffers.fallbacks, 3));
 	geometry.setAttribute('scopeShade', new BufferAttribute(buffers.shades, 1));
 	geometry.computeVertexNormals();
-	const mesh = new Mesh(geometry, material);
-	mesh.castShadow = !translucent;
-	mesh.receiveShadow = !translucent;
-	return mesh;
+	return geometry;
 }
 
 function prepareScopes(

@@ -6,7 +6,7 @@ import { ramp } from './historic-params.ts';
 import type { Bay, Story, WallSite } from './historic-topology.ts';
 
 /** Horizontal extent of a railing in wall-local meters. */
-export interface RailSpan {
+interface RailSpan {
 	readonly left: number;
 	readonly right: number;
 	/** Height of the railing foot. */

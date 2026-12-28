@@ -19,7 +19,7 @@ export type { EnvelopeStyle } from './envelope-style-options.ts';
 export type { EnvelopeOverrides };
 
 /** Fixed slot capacity for logical material tokens (slot 0 = unstyled label-hash fallback). */
-export const MAX_MATERIAL_SLOTS = 32;
+const MAX_MATERIAL_SLOTS = 32;
 const MAX_TOKENS = MAX_MATERIAL_SLOTS - 1;
 
 /** Renderer-local Envelope uniforms, palette table, and draw switches (A8). */
