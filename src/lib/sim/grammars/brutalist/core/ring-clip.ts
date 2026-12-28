@@ -36,13 +36,9 @@ export function clippedHoles(ring: readonly Vector2[], field: ChartRect): Vector
 	return parts.map(castableHole).filter((hole) => hole !== undefined);
 }
 
-/**
- * Castable parts of an aperture on one chord of a drum. A part that the chord edges cut below the
- * least span stays concrete; an aperture that a pattern draws finer than that keeps its own span.
- */
+/** Castable parts of a ribbed aperture on one drum chord, dropping slivers below the least span. */
 export function chordHoles(ring: readonly Vector2[], chord: ChartRect): Vector2[][] {
-	const least = Math.min(MIN_SPAN, openingSpan(ring) * (1 - 1e-6));
-	return clippedHoles(ring, chord).filter((part) => openingSpan(part) >= least);
+	return clippedHoles(ring, chord).filter((part) => openingSpan(part) >= MIN_SPAN);
 }
 
 function isConvex(ring: readonly Vector2[]): boolean {

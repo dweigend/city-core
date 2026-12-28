@@ -83,7 +83,8 @@ export function buildQuasicrystal(
 	lod: FacadeLod,
 	drum?: DrumFrame
 ): FacadeMesh {
-	return buildCellFacade(tier, design, lod, { patterns: [sharedPlans(tier, rhombs)] }, drum);
+	const law = { patterns: [sharedPlans(tier, rhombs)], dropSlivers: true };
+	return buildCellFacade(tier, design, lod, law, drum);
 }
 
 /** Builds the relaxed Laguerre foam, or a section of the Weaire–Phelan foam for `a15`. */
@@ -93,7 +94,8 @@ export function buildFoam(
 	lod: FacadeLod,
 	drum?: DrumFrame
 ): FacadeMesh {
-	return buildCellFacade(tier, design, lod, { patterns: [sharedPlans(tier, bubbles)] }, drum);
+	const law = { patterns: [sharedPlans(tier, bubbles)], dropSlivers: true };
+	return buildCellFacade(tier, design, lod, law, drum);
 }
 
 /** Builds the bone-like shell, whose pores lose corners before they lose number. */

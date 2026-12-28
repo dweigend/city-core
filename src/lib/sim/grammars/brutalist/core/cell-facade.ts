@@ -35,10 +35,10 @@ interface CellFacade extends CellFinish {
 }
 
 interface CellFinish {
-	/** Whether every aperture has a concrete back instead of glass. */
 	readonly blind?: boolean;
-	/** Mullion spacing in meters; `Infinity` leaves the panes undivided. */
 	readonly mullion?: number;
+	/** Drop drum chord slivers below the ribbed-cell minimum span. */
+	readonly dropSlivers?: boolean;
 }
 
 /** One planar part of a wall: the whole straight wall, or one chord of a drum. */
@@ -130,7 +130,7 @@ function wallFacets(
 	wall: number,
 	bounds: FoldBounds,
 	design: TierDesign,
-	{ pattern, blind = false, mullion }: CellFinish & { pattern: WallPattern },
+	{ pattern, blind = false, mullion, dropSlivers = false }: CellFinish & { pattern: WallPattern },
 	seed: number,
 	lod: FacadeLod
 ): Facet[] {
@@ -150,7 +150,8 @@ function wallFacets(
 			left: Math.max(chart.left, from + edge),
 			right: Math.min(chart.right, u - edge)
 		};
-		const holes = rings.flatMap((ring) => (periodic ? chordHoles : clippedHoles)(ring, field));
+		const clip = periodic && dropSlivers ? chordHoles : clippedHoles;
+		const holes = rings.flatMap((ring) => clip(ring, field));
 		return { wall, index, depth, holes, mullion, blind, splay: design.splay };
 	});
 }
