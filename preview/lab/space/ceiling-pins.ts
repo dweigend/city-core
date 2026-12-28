@@ -24,8 +24,15 @@ interface PinEdits {
 	cancel(): void;
 }
 
-/** Synchronizes viewport handles with profile inputs and releases them on teardown. */
-export function mountCeilingPins(view: PinView, edits: PinEdits) {
+/** Mounts profile handles in the viewport layer. Dispose to release pointer capture and meshes. */
+export function mountCeilingPins(
+	view: PinView,
+	edits: PinEdits
+): {
+	sync(points: readonly CeilingPoint[], selected: number): void;
+	stop(): boolean;
+	dispose(): void;
+} {
 	const group = new THREE.Group();
 	group.name = 'Ceiling pins';
 	const geometry = new THREE.SphereGeometry(radius);
@@ -71,11 +78,13 @@ interface Drag {
 	readonly vertical: boolean;
 }
 
+/** Owns one captured drag and restores the previous orbit state on release. */
 class PinDrag {
 	private readonly events = new AbortController();
 	private readonly ray = new THREE.Raycaster();
 	private drag?: Drag;
 
+	/** Intercepts pin gestures on the viewport canvas before OrbitControls handles them. */
 	constructor(
 		private readonly view: PinView,
 		private readonly handles: Handle[],
