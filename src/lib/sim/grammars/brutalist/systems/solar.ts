@@ -96,10 +96,11 @@ export function buildSolar(
 	});
 }
 
-/** Rounds a hood of `wished` meters up to whole steps within its share of the free depth. */
+/** Rounds a positive hood of `wished` meters up to at least one whole step within the free depth. */
 function hoodSteps(wished: number, clearance: number, unit: number): number {
+	if (wished <= 0) return 0;
 	const room = Math.floor((clearance * SHADE_SHARE) / unit + 1e-9);
-	return Math.min(room, Math.ceil(Math.max(0, wished / unit - SPARE)));
+	return Math.min(room, Math.max(1, Math.ceil(wished / unit - SPARE)));
 }
 
 /** Step of a flat roof that shades the highest storey like a hood of its own. */

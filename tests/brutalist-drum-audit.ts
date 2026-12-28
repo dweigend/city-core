@@ -52,6 +52,11 @@ export function checkCastParts(): void {
 	expect(Math.min(...positions.filter((_, i) => i % 3 === 1))).toBe(0);
 	// Two storeys of seven bays hold 14 windows, which only shaded walls divide into slots.
 	expect(variant('solar', {}, small).stats.openings).toBeGreaterThan(14);
+	const tropical = [0, 35, 90].map((azimuth) =>
+		variant('solar', { latitude: 26, gradient: 0, azimuth }, small)
+	);
+	expect(tropical.every(({ stats: { openings } }) => openings > 14)).toBe(true);
+	expect(new Set(tropical.map((mesh) => meshHash(mesh))).size).toBe(3);
 }
 
 /** Counts downward triangles whose centroid lies in an upward triangle of the same level plane. */
