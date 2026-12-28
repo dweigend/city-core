@@ -10,7 +10,7 @@ Five facade grammars live in [`src/lib/sim/grammars/`](../src/lib/sim/grammars/R
 - **[`grammars.spectrum`](../src/lib/sim/grammars/spectrum/README.md)** is a continuous cell field with eleven coordinates, drawn from `spectrum` parts with live `chroma`. Lab: `/lab/spectrum`.
 - **[`grammars.historic`](../src/lib/sim/grammars/historic/README.md)** meshes historicist facades with 14 presets and party walls at LOD 0/1/2. Lab: `/lab/historic`.
 - **[`grammars.industrial`](../src/lib/sim/grammars/industrial/README.md)** meshes industrial facades from the volume tiers at LOD 0/1/2. Lab: `/lab/industrial`.
-- **[`grammars.brutalist`](../src/lib/sim/grammars/brutalist/README.md)** builds seventeen cast-concrete systems on every Envelope volume at LOD 0/1/2, with 57 presets, `lerp` and `sample`. Thirteen curated patterns extend the `cobogo` screen. Six finishes, `tone`, `glow` and `glass` are live uniforms. Lab: `/lab/brutalist`.
+- **[`grammars.brutalist`](../src/lib/sim/grammars/brutalist/README.md)** builds seventeen cast-concrete systems on every Envelope volume at LOD 0/1/2, with 60 presets, `lerp` and `sample`. Thirteen curated patterns extend the `cobogo` screen. Six finishes, `tone`, `glow` and `glass` are live uniforms. Lab: `/lab/brutalist`.
 
 All five satisfy `GrammarDefinition`, and the mesh grammars add the `FacadeGrammar` contract. `FacadeDraw` draws one Envelope and `EnvelopeSetDraw` instances an `EnvelopeSet` per prototype and LOD. The Brutalist facade kind selects `shadowProxy: 'lod2'` in the renderer's static facade dispatch. The headless grammar and `StageSpec` are independent of that draw policy.
 

@@ -80,6 +80,8 @@ export const monographStage = {
 interface BrutalistStage {
 	/** Switches the avenue bands and distant haze on for the campus. */
 	setCampus(campus: boolean): void;
+	/** Locks the surface modes to the default, because the analytic shaders ignore them. */
+	setAnalytic(analytic: boolean): void;
 	/** Detaches and releases the stage surfaces and mode materials. */
 	dispose(): void;
 }
@@ -101,12 +103,12 @@ export function mountBrutalistStage(renderer: CityRenderer, gui: GUI): Brutalist
 	court.renderOrder = 5;
 	const sky = skyDome();
 	scene.add(court, sky);
-	const modes = addStudyModes(renderer, gui, court, sky);
+	const { materials: modes, setAnalytic } = addStudyModes(renderer, gui, court, sky);
 	function setCampus(active: boolean): void {
 		court.material = active ? campusPaving : stagePaving;
 		sky.scale.setScalar(active ? 2.5 : 1);
 	}
-	return { setCampus, dispose };
+	return { setCampus, setAnalytic, dispose };
 
 	function dispose(): void {
 		if (!court.parent) return;
@@ -126,13 +128,17 @@ function addStudyModes(renderer: CityRenderer, gui: GUI, court: Mesh, sky: Mesh)
 	const silhouette = new MeshBasicNodeMaterial({ color: 0, toneMapped: false });
 	const materials = { standard: null, clay, silhouette };
 	const state: { Mode: keyof typeof materials } = { Mode: 'standard' };
-	gui
+	const control = gui
 		.add(state, 'Mode', ['standard', 'clay', 'silhouette'])
 		.onChange((view: keyof typeof materials) => {
 			renderer.threeScene.overrideMaterial = materials[view];
 			court.visible = sky.visible = view !== 'silhouette';
 		});
-	return [clay, silhouette];
+	function setAnalytic(analytic: boolean): void {
+		if (analytic) control.setValue('standard');
+		control.disable(analytic);
+	}
+	return { materials: [clay, silhouette], setAnalytic };
 }
 
 const contactFilter = Fn((inputs: Readonly<Record<string, unknown>>) => {

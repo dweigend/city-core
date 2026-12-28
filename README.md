@@ -167,6 +167,7 @@ Every page mounts the same split view: an editable TypeScript scene script on th
 | `/lab/skyways-live` | A closed-loop host demo driving live Skyways loads                                    |
 | `/lab/historic`     | Historicist facades: 14 presets, morphing, live warmth and a 1,000-house LOD city     |
 | `/lab/industrial`   | Industrial facades: presets, components, party walls and a 1,000-building LOD campus  |
+| `/lab/brutalist`    | Brutalist facades: 60 presets, eleven volumes, morphing and an analytic view          |
 | `/lab/spectrum`     | Continuous parametric cell facades: nine presets, morphing and live chroma            |
 | `/lab/recipes`      | Discrete facades from five slots on five volumes with live palettes                   |
 

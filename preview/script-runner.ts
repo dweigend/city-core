@@ -56,6 +56,8 @@ export function createPlaygroundRunner(
 		}
 		if (token !== revision) return null;
 		pending = pending.then(async () => {
+			// A superseded script keeps the last scene; only `stop()` queues no script.
+			if (script && token !== revision) return null;
 			await active?.cleanup();
 			active = undefined;
 			if (token !== revision || !script) return null;

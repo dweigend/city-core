@@ -29,7 +29,8 @@ addMeshView(gui, renderer.envelopeStyle);
 const viewPanel = gui.folders.find((folder) => folder._title === 'View');
 if (!viewPanel) throw new Error('Missing mesh View folder');
 // Marches one free-standing box building per pixel; other volumes keep their mesh.
-viewPanel.add(renderer.envelopeStyle, 'view', ['mesh', 'analytic']).name('View');
+viewPanel.add(renderer.envelopeStyle, 'view', ['mesh', 'analytic']).name('View')
+	.onChange((view: string) => stage.setAnalytic(view === 'analytic'));
 viewPanel.add(renderer.envelopeStyle, 'analyticField', ['fillet', 'menger', 'twist']).name('Analytic');
 viewPanel.add({ get fallback() { return renderer.envelopeStyle.analyticFallback ?? '–'; } }, 'fallback')
 	.name('Mesh, because it').listen().disable();
