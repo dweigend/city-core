@@ -11,124 +11,7 @@ pre { margin: 0; white-space: pre-wrap; }
 </head>
 <body>
 <h1>City Reference index</h1>
-<p>Functions that exist in the private city-reference repository and passed the type check (🟢). Search here first when you need a function. Candidates and ideas that are not built yet are in <a href="reference.html">reference.html</a>.</p>
-<table>
-<thead>
-<tr>
-<th>File</th>
-<th>Function</th>
-<th>Runs on</th>
-<th>What it does</th>
-<th>What it can do</th>
-<th>Use it for</th>
-<th>Do not use it for</th>
-<th>Example (pseudocode)</th>
-<th>Source</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>template-cpu.ts</td>
-<td>templateCpu</td>
-<td>cpu</td>
-<td>Template for a CPU function. Scales every value of an array by one factor.</td>
-<td>Shows the required file layout: header block, <code>defaults</code>, one exported function on typed arrays.</td>
-<td>Copy it as the starting point of every new CPU file.</td>
-<td>Real work. It only demonstrates the layout.</td>
-<td><pre>heights = templateCpu(heights, scale: 2)</pre></td>
-<td>own</td>
-</tr>
-<tr>
-<td>template-tsl.ts</td>
-<td>templateTsl</td>
-<td>vertex</td>
-<td>Template for a TSL shader function. Lifts a position by a height that grows with time.</td>
-<td>Shows the required file layout for shader code: header block, <code>defaults</code>, typed node inputs, one returned node.</td>
-<td>Copy it as the starting point of every new TSL file.</td>
-<td>Real work. It only demonstrates the layout.</td>
-<td><pre>material.position = templateTsl(localPosition, time, speed: 0.5)</pre></td>
-<td>own</td>
-</tr>
-<tr>
-<td>noise-simplex-2d.ts</td>
-<td>simplex2d</td>
-<td>cpu</td>
-<td>Constructs a sampler that blends gradient contributions from the corners of a triangular simplex.</td>
-<td>An unsigned 32-bit seed sets the permutation once for the whole field. Keep integer lattice coordinates within the implementation&#x27;s 32-bit working range.</td>
-<td>Generate smooth park-density or height variation on the XZ plane.</td>
-<td>Do not use independent permutations per chunk when the map needs continuous terrain across borders.</td>
-<td><pre>density ← simplex2d(world seed)(scaled XZ)</pre></td>
-<td><a href="https://github.com/jwagner/simplex-noise.js/blob/main/simplex-noise.ts#L111">simplex-noise.js</a><br>simplex-noise.ts · TypeScript · MIT</td>
-</tr>
-<tr>
-<td>water-sine-meander.ts</td>
-<td>sineMeander</td>
-<td>cpu</td>
-<td>Integrates a sinusoidal heading along channel length to form a repeating river centerline.</td>
-<td>Solves for the heading amplitude by bisection. Samples lateral offset in meters at signed distances along the valley axis for length ratios from 1 to 2.</td>
-<td>Lay out a continuous river through adjacent terrain tiles.</td>
-<td>Do not use it to simulate erosion, migration or bends that double back upstream.</td>
-<td><pre>offset ← sineMeander(wavelength, length ratio, phase)(downstream distance)</pre></td>
-<td><a href="https://pubs.usgs.gov/pp/0422h/report.pdf#page=10">USGS Professional Paper 422-H</a><br>Equation 10 · Mathematics</td>
-</tr>
-<tr>
-<td>geometry-clip-polyhedron.ts</td>
-<td>clipPolyhedron</td>
-<td>cpu</td>
-<td>Clips a convex 3D polyhedron against one half-space and closes the cut with a new cap face.</td>
-<td>Operates in Float64 meters on flat vertex and face-loop typed arrays. Returns the input unchanged when fully inside or null when fully cut away.</td>
-<td>Build 3D power-Voronoi, BCC, and FCC cells and slice organic volumes at horizontal floor datums.</td>
-<td>Do not use it on concave polyhedra or general boolean differences without convex decomposition.</td>
-<td><pre>clipped = clipPolyhedron(cell, normal, offset)</pre></td>
-<td><a href="https://github.com/chr1shr/voro/blob/master/src/cell.cc">Voro++ (Chris Rycroft)</a><br>src/cell.cc · C++ · BSD-3-Clause</td>
-</tr>
-<tr>
-<td>graph-shortest-path-tree.ts</td>
-<td>shortestPathTree</td>
-<td>cpu</td>
-<td>Computes distances and predecessor information from one origin to all reachable nodes.</td>
-<td>Uses Dijkstra on nonnegative weights. Records one finalized predecessor node and edge per vertex on flat CSR typed arrays with an optional cost cutoff.</td>
-<td>Precompute shortest walks from a market square and reuse the result for every reachable door.</td>
-<td>Avoid using the union of every tied predecessor edge as a tree or as a minimum construction-cost network.</td>
-<td><pre>distance, parents ← shortestPathTree(streetGraph, marketSquare, walkingCost)</pre></td>
-<td><a href="https://github.com/networkx/networkx/blob/main/networkx/algorithms/shortest_paths/weighted.py#L911">NetworkX</a><br>networkx/algorithms/shortest_paths/weighted.py / dijkstra_predecessor_and_distance · Python · BSD-3-Clause</td>
-</tr>
-<tr>
-<td>graph-disjoint-set.ts</td>
-<td>disjointSet</td>
-<td>cpu</td>
-<td>Maintains disjoint connected components over integer indices with path compression and weighted union.</td>
-<td>Operates on Uint32Array parent and weight tables over indices 0..size-1. Supports find, cycle-checking union, same-component test, and optional deterministic first-root union.</td>
-<td>Track merged landmasses during bridge placement or merge neighboring blocks into superblocks without cycles.</td>
-<td>Do not use it when edges must later be split or removed dynamically, or when shortest path distances are needed.</td>
-<td><pre>sets ← disjointSet(componentCount); merged ← sets.union(a, b)</pre></td>
-<td><a href="https://github.com/networkx/networkx/blob/main/networkx/utils/union_find.py">NetworkX</a><br>networkx/utils/union_find.py / UnionFind · Python · BSD-3-Clause</td>
-</tr>
-<tr>
-<td>shape-split-axis.ts</td>
-<td>splitAxis</td>
-<td>cpu</td>
-<td>Cuts a shape into an ordered sequence of pieces along one local scope axis.</td>
-<td>Supports absolute lengths, fractions of the original span, floating weights that share the remaining length, and repeating patterns. Pieces beyond the available span are clipped or omitted.</td>
-<td>Mark out ground, upper-floor and cornice bands or tile horizontal facade bays before placing details.</td>
-<td>Do not use it to split along a curved path or to distribute windows by desired room adjacency.</td>
-<td><pre>Split a 10 m wall into a 3 m base, one floating middle band and a 20 percent top band.</pre></td>
-<td><a href="https://doc.arcgis.com/en/cityengine/latest/cga/cga-split.htm">Esri ArcGIS CityEngine</a><br>cga-split.htm · CGA · Esri documentation, no open implementation license stated</td>
-</tr>
-<tr>
-<td>shape-divide-facade-into-bays.ts</td>
-<td>divideFacadeIntoBays</td>
-<td>cpu</td>
-<td>Packs a wall width with facade bay sizes and reports the leftover width.</td>
-<td>Uses available panel sizes, subtracts buffers at concave corners, then chooses a width combination with a knapsack solver and a deterministic seeded shuffle.</td>
-<td>Lay out window and blank-wall bays on a townhouse while keeping breathing room near recessed corners.</td>
-<td>Do not use a width-only packing step to preserve a strict symmetry pattern or decide which bay contains a door.</td>
-<td><pre>Pack 2 m and 3 m bays in the usable wall span, then return the bays and leftover margin.</pre></td>
-<td><a href="https://github.com/Syomus/ProceduralToolkit/blob/master/Samples/Buildings/Runtime/ProceduralFacadePlanner.cs#L208-L233">ProceduralToolkit</a><br>Samples/Buildings/Runtime/ProceduralFacadePlanner.cs · C# · MIT</td>
-</tr>
-</tbody>
-</table>
-<h2>Geometry and Surface (CPU)</h2>
+<p>These 18 functions and two templates passed the TypeScript check in the private city-reference repository. Search here first. The <a href="reference.html">full catalog</a> also lists unbuilt candidates.</p>
 <table>
 <thead>
 <tr>
@@ -147,6 +30,51 @@ pre { margin: 0; white-space: pre-wrap; }
 </tr>
 </thead>
 <tbody>
+<tr><th colspan="12">Templates</th></tr>
+<tr>
+<td>own</td>
+<td>template-cpu.ts</td>
+<td>templateCpu</td>
+<td>cpu</td>
+<td>Template for a CPU function. Scales every value of an array by one factor.</td>
+<td>Shows the required file layout: header block, <code>defaults</code>, one exported function on typed arrays.</td>
+<td>Copy it as the starting point of every new CPU file.</td>
+<td>Real work. It only demonstrates the layout.</td>
+<td><pre>heights = templateCpu(heights, scale: 2)</pre></td>
+<td>own</td>
+<td>—</td>
+<td>—</td>
+</tr>
+<tr>
+<td>own</td>
+<td>template-tsl.ts</td>
+<td>templateTsl</td>
+<td>vertex</td>
+<td>Template for a TSL shader function. Lifts a position by a height that grows with time.</td>
+<td>Shows the required file layout for shader code: header block, <code>defaults</code>, typed node inputs, one returned node.</td>
+<td>Copy it as the starting point of every new TSL file.</td>
+<td>Real work. It only demonstrates the layout.</td>
+<td><pre>material.position = templateTsl(localPosition, time, speed: 0.5)</pre></td>
+<td>own</td>
+<td>—</td>
+<td>—</td>
+</tr>
+<tr><th colspan="12">Noise</th></tr>
+<tr>
+<td>T5</td>
+<td>noise-simplex-2d.ts</td>
+<td>simplex2d</td>
+<td>cpu</td>
+<td>Constructs a sampler that blends gradient contributions from the corners of a triangular simplex.</td>
+<td>An unsigned 32-bit seed sets the permutation once for the whole field. Keep integer lattice coordinates within the implementation&#x27;s 32-bit working range.</td>
+<td>Generate smooth park-density or height variation on the XZ plane.</td>
+<td>Do not use independent permutations per chunk when the map needs continuous terrain across borders.</td>
+<td><pre>density ← simplex2d(world seed)(scaled XZ)</pre></td>
+<td><a href="https://github.com/jwagner/simplex-noise.js/blob/main/simplex-noise.ts#L111">simplex-noise.js</a><br>simplex-noise.ts · TypeScript · MIT</td>
+<td>Stefan Gustavson 2005 &quot;Simplex noise demystified&quot;</td>
+<td>FastNoise Lite simplex</td>
+</tr>
+<tr><th colspan="12">Geometry</th></tr>
 <tr>
 <td>T5</td>
 <td>geometry-simplify-polyline.ts</td>
@@ -174,6 +102,20 @@ pre { margin: 0; white-space: pre-wrap; }
 <td><a href="https://ocw.camins.upc.edu/repositori/ocw/materials/250952/2025/Continuum_Mechanics_for_Engineers_Second_Edition.pdf#page=368">Continuum Mechanics for Engineers</a><br>§7.6.1 · Mathematical notation</td>
 <td>Oliver and Agelet de Saracibar, 2nd edition, equation 7.41</td>
 <td><a href="https://solidmechanics.org/Text/Chapter5_2/Chapter5_2.htm">Bower §5.2</a> for analytic plane stress examples</td>
+</tr>
+<tr>
+<td>T5</td>
+<td>geometry-clip-polyhedron.ts</td>
+<td>clipPolyhedron</td>
+<td>cpu</td>
+<td>Clips a convex 3D polyhedron against one half-space and closes the cut with a new cap face.</td>
+<td>Operates in Float64 meters on flat vertex and face-loop typed arrays. Returns the input unchanged when fully inside or null when fully cut away.</td>
+<td>Build 3D power-Voronoi, BCC, and FCC cells and slice organic volumes at horizontal floor datums.</td>
+<td>Do not use it on concave polyhedra or general boolean differences without convex decomposition.</td>
+<td><pre>clipped = clipPolyhedron(cell, normal, offset)</pre></td>
+<td><a href="https://github.com/chr1shr/voro/blob/master/src/cell.cc">Voro++ (Chris Rycroft)</a><br>src/cell.cc · C++ · BSD-3-Clause</td>
+<td>Rycroft 2009, Chaos 19, 041111</td>
+<td>CGAL Nef_polyhedron_3</td>
 </tr>
 <tr>
 <td>T5</td>
@@ -217,6 +159,124 @@ pre { margin: 0; white-space: pre-wrap; }
 <td>Spencer 1971 &quot;Fourier series representation of the position of the sun&quot;, Search 2(5), 172</td>
 <td>three/addons/objects/Sky.js for sky shading once the direction is known</td>
 </tr>
+<tr><th colspan="12">Grid</th></tr>
+<tr>
+<td>T5</td>
+<td>grid-trace-contour-rings.ts</td>
+<td>traceContourRings</td>
+<td>cpu</td>
+<td>Runs marching squares over a scalar raster and links threshold crossings into closed rings.</td>
+<td>Accepts a raster and one contour level. A fixed case table resolves saddles, rings close along the raster border, and linear interpolation can be turned off. Returns packed XY points in cells and ring offsets. Filled rings and holes have opposite winding.</td>
+<td>Use successive elevation contours as guides for terrace rows and contour-following paths.</td>
+<td>Avoid treating ring spacing as uniform in world space or interpolating across a cliff with coarse height samples.</td>
+<td><pre>rings ← traceContourRings(heights, width, height, terraceElevation)</pre></td>
+<td><a href="https://github.com/d3/d3-contour/blob/main/src/contours.js#L83">d3-contour</a><br>src/contours.js / isorings · JavaScript · ISC</td>
+<td>—</td>
+<td>ContourPy for isolines with explicit handling of boundaries and masks.</td>
+</tr>
+<tr>
+<td>T5</td>
+<td>grid-dual-multigrid.ts</td>
+<td>dualMultigrid</td>
+<td>cpu</td>
+<td>Tiles a rectangle with the rhombs dual to a multigrid of four or five line families.</td>
+<td>Five directions give Penrose rhombs, four give the Ammann–Beenker tiling of squares and 45° rhombs. Returns corners, one integer address per direction and the two directions of each rhomb. Address plus directions is a stable key. Phases select the pattern.</td>
+<td>Lay out aperiodic facade panels or plaza paving that stays the same when the rectangle grows.</td>
+<td>Do not use the address alone as a key, because neighboring rhombs can share it. Do not expect rhombs to be clipped at the rectangle.</td>
+<td><pre>corners, address, families = dualMultigrid(wallRectangle, directions: 5, edge: 1.5, phases)</pre></td>
+<td><a href="https://doi.org/10.1016/1385-7258(81)90016-0">de Bruijn</a><br>Equations 4.1–4.5 and 5.1 · Mathematical notation</td>
+<td>de Bruijn 1981 &quot;Algebraic theory of Penrose&#x27;s non-periodic tilings of the plane. I, II&quot;, Indagationes Mathematicae 43(1), 39–66; Beenker 1982, EUT Report 82-WSK-04, for four directions</td>
+<td>Penrose rhomb substitution; grid-spectre-monotile.ts for a single tile shape</td>
+</tr>
+<tr><th colspan="12">Graph</th></tr>
+<tr>
+<td>T5</td>
+<td>graph-shortest-path-tree.ts</td>
+<td>shortestPathTree</td>
+<td>cpu</td>
+<td>Computes distances and predecessor information from one origin to all reachable nodes.</td>
+<td>Uses Dijkstra on nonnegative weights. Records one finalized predecessor node and edge per vertex on flat CSR typed arrays with an optional cost cutoff.</td>
+<td>Precompute shortest walks from a market square and reuse the result for every reachable door.</td>
+<td>Avoid using the union of every tied predecessor edge as a tree or as a minimum construction-cost network.</td>
+<td><pre>distance, parents ← shortestPathTree(streetGraph, marketSquare, walkingCost)</pre></td>
+<td><a href="https://github.com/networkx/networkx/blob/main/networkx/algorithms/shortest_paths/weighted.py#L911">NetworkX</a><br>networkx/algorithms/shortest_paths/weighted.py / dijkstra_predecessor_and_distance · Python · BSD-3-Clause</td>
+<td>Dijkstra 1959 &quot;A Note on Two Problems in Connexion with Graphs&quot;</td>
+<td>Boost Graph Library dijkstra_shortest_paths supports an explicit predecessor map.</td>
+</tr>
+<tr>
+<td>T5</td>
+<td>graph-disjoint-set.ts</td>
+<td>disjointSet</td>
+<td>cpu</td>
+<td>Maintains disjoint connected components over integer indices with path compression and weighted union.</td>
+<td>Operates on Uint32Array parent and weight tables over indices 0..size-1. Supports find, cycle-checking union, same-component test, and optional deterministic first-root union.</td>
+<td>Track merged landmasses during bridge placement or merge neighboring blocks into superblocks without cycles.</td>
+<td>Do not use it when edges must later be split or removed dynamically, or when shortest path distances are needed.</td>
+<td><pre>sets ← disjointSet(componentCount); merged ← sets.union(a, b)</pre></td>
+<td><a href="https://github.com/networkx/networkx/blob/main/networkx/utils/union_find.py">NetworkX</a><br>networkx/utils/union_find.py / UnionFind · Python · BSD-3-Clause</td>
+<td>Tarjan 1975 &quot;Efficiency of a Good But Not Linear Set Union Algorithm&quot;</td>
+<td>Dynamic connectivity structures (link-cut trees or Euler-tour trees) when edge deletions are required.</td>
+</tr>
+<tr><th colspan="12">Water</th></tr>
+<tr>
+<td>T5</td>
+<td>water-sine-meander.ts</td>
+<td>sineMeander</td>
+<td>cpu</td>
+<td>Integrates a sinusoidal heading along channel length to form a repeating river centerline.</td>
+<td>Solves for the heading amplitude by bisection. Samples lateral offset in meters at signed distances along the valley axis for length ratios from 1 to 2.</td>
+<td>Lay out a continuous river through adjacent terrain tiles.</td>
+<td>Do not use it to simulate erosion, migration or bends that double back upstream.</td>
+<td><pre>offset ← sineMeander(wavelength, length ratio, phase)(downstream distance)</pre></td>
+<td><a href="https://pubs.usgs.gov/pp/0422h/report.pdf#page=10">USGS Professional Paper 422-H</a><br>Equation 10 · Mathematics</td>
+<td>Langbein and Leopold (1966), River Meanders — Theory of Minimum Variance</td>
+<td>A prescribed spline can follow surveyed bends and accommodate loops.</td>
+</tr>
+<tr><th colspan="12">Growth</th></tr>
+<tr>
+<td>T5</td>
+<td>growth-step-gray-scott.ts</td>
+<td>stepGrayScott</td>
+<td>cpu</td>
+<td>Advances the Gray–Scott reaction–diffusion model by one forward Euler step on a weighted stencil.</td>
+<td>Works on interleaved U and V concentrations. The caller supplies neighbor indices and weights, so diffusion can follow a direction field and borders can wrap or close. Returns a new array.</td>
+<td>Grow spot, worm and sponge patterns for perforated walls or ground cover masks.</td>
+<td>Do not use it with a time step that breaks the stability bound in the file header, or per frame on large grids on the CPU.</td>
+<td><pre>state = repeat(stepGrayScott(state, stencil, feed: 0.04, kill: 0.06), 6000 times)</pre></td>
+<td><a href="https://arxiv.org/abs/patt-sol/9304003">Pearson</a><br>Equation 2 with forward Euler · Mathematical notation</td>
+<td>Pearson 1993 &quot;Complex Patterns in a Simple System&quot;, Science 261, 189–192</td>
+<td>Turk 1991 reaction–diffusion textures; a compute shader version for live grids</td>
+</tr>
+<tr><th colspan="12">Shape</th></tr>
+<tr>
+<td>T5</td>
+<td>shape-split-axis.ts</td>
+<td>splitAxis</td>
+<td>cpu</td>
+<td>Cuts a shape into an ordered sequence of pieces along one local scope axis.</td>
+<td>Supports absolute lengths, fractions of the original span and floating weights that share the remaining length. Pieces beyond the available span are clipped or omitted.</td>
+<td>Mark out ground, upper-floor and cornice bands before placing facade details.</td>
+<td>Do not use it to split along a curved path or to distribute windows by desired room adjacency.</td>
+<td><pre>Split a 10 m wall into a 3 m base, one floating middle band and a 20 percent top band.</pre></td>
+<td><a href="https://doc.arcgis.com/en/cityengine/latest/cga/cga-split.htm">Esri ArcGIS CityEngine</a><br>cga-split.htm · CGA · Esri documentation, no open implementation license stated</td>
+<td>Müller et al. 2006 &quot;Procedural Modeling of Buildings&quot;</td>
+<td>Wonka et al. describe the earlier split grammar. Houdini Clip can implement the geometric half-space cuts.</td>
+</tr>
+<tr>
+<td>T5</td>
+<td>shape-divide-facade-into-bays.ts</td>
+<td>divideFacadeIntoBays</td>
+<td>cpu</td>
+<td>Packs a wall width with facade bay sizes and reports the leftover width.</td>
+<td>Uses available panel sizes, subtracts buffers at concave corners, then chooses a width combination with a knapsack solver. The source shuffles the chosen sizes before layout.</td>
+<td>Lay out window and blank-wall bays on a townhouse while keeping breathing room near recessed corners.</td>
+<td>Do not use a width-only packing step to preserve a strict symmetry pattern or decide which bay contains a door.</td>
+<td><pre>Pack 2 m and 3 m bays in the usable wall span, then return the bays and leftover margin.</pre></td>
+<td><a href="https://github.com/Syomus/ProceduralToolkit/blob/master/Samples/Buildings/Runtime/ProceduralFacadePlanner.cs#L208-L233">ProceduralToolkit</a><br>Samples/Buildings/Runtime/ProceduralFacadePlanner.cs · C# · MIT</td>
+<td>Wonka et al. 2003 &quot;Instant Architecture&quot;</td>
+<td>Wonka et al. give the split grammar background. https://erzherzog.cg.tuwien.ac.at/research/vr/instantarchitecture/instant_architecture.pdf</td>
+</tr>
+<tr><th colspan="12">Surface (CPU)</th></tr>
 <tr>
 <td>T5</td>
 <td>surface-sample-primitive-nodal-field.ts</td>
@@ -245,111 +305,7 @@ pre { margin: 0; white-space: pre-wrap; }
 <td>Schroeder 1979 &quot;Binaural dissimilarity and optimum ceilings for concert halls: More lateral sound diffusion&quot;, JASA 65, 958–963; Schroeder 1980 &quot;Toward better acoustics for concert halls&quot;, Physics Today 33(10), 24–30</td>
 <td>Maximum-length sequences (Schroeder 1975) for wells of equal depth</td>
 </tr>
-</tbody>
-</table>
-<h2>Grid</h2>
-<table>
-<thead>
-<tr>
-<th>Triage</th>
-<th>File</th>
-<th>Function</th>
-<th>Runs on</th>
-<th>What it does</th>
-<th>What it can do</th>
-<th>Use it for</th>
-<th>Do not use it for</th>
-<th>Example (pseudocode)</th>
-<th>Source</th>
-<th>Paper</th>
-<th>Alternatives</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>T5</td>
-<td>grid-trace-contour-rings.ts</td>
-<td>traceContourRings</td>
-<td>cpu</td>
-<td>Runs marching squares over a scalar raster and links threshold crossings into closed rings.</td>
-<td>Accepts a raster and one contour level. A fixed case table resolves saddles, rings close along the raster border, and linear interpolation can be turned off. Returns packed XY points in cells and ring offsets. Filled rings and holes have opposite winding.</td>
-<td>Use successive elevation contours as guides for terrace rows and contour-following paths.</td>
-<td>Avoid treating ring spacing as uniform in world space or interpolating across a cliff with coarse height samples.</td>
-<td><pre>rings ← traceContourRings(heights, width, height, terraceElevation)</pre></td>
-<td><a href="https://github.com/d3/d3-contour/blob/main/src/contours.js#L83">d3-contour</a><br>src/contours.js / isorings · JavaScript · ISC</td>
-<td></td>
-<td>ContourPy for isolines with explicit handling of boundaries and masks.</td>
-</tr>
-<tr>
-<td>T5</td>
-<td>grid-dual-multigrid.ts</td>
-<td>dualMultigrid</td>
-<td>cpu</td>
-<td>Tiles a rectangle with the rhombs dual to a multigrid of four or five line families.</td>
-<td>Five directions give Penrose rhombs, four give the Ammann–Beenker tiling of squares and 45° rhombs. Returns corners, one integer address per direction and the two directions of each rhomb. Address plus directions is a stable key. Phases select the pattern.</td>
-<td>Lay out aperiodic facade panels or plaza paving that stays the same when the rectangle grows.</td>
-<td>Do not use the address alone as a key, because neighboring rhombs can share it. Do not expect rhombs to be clipped at the rectangle.</td>
-<td><pre>corners, address, families = dualMultigrid(wallRectangle, directions: 5, edge: 1.5, phases)</pre></td>
-<td><a href="https://doi.org/10.1016/1385-7258(81)90016-0">de Bruijn</a><br>Equations 4.1–4.5 and 5.1 · Mathematical notation</td>
-<td>de Bruijn 1981 &quot;Algebraic theory of Penrose&#x27;s non-periodic tilings of the plane. I, II&quot;, Indagationes Mathematicae 43(1), 39–66; Beenker 1982, EUT Report 82-WSK-04, for four directions</td>
-<td>Penrose rhomb substitution; grid-spectre-monotile.ts for a single tile shape</td>
-</tr>
-</tbody>
-</table>
-<h2>Growth</h2>
-<table>
-<thead>
-<tr>
-<th>Triage</th>
-<th>File</th>
-<th>Function</th>
-<th>Runs on</th>
-<th>What it does</th>
-<th>What it can do</th>
-<th>Use it for</th>
-<th>Do not use it for</th>
-<th>Example (pseudocode)</th>
-<th>Source</th>
-<th>Paper</th>
-<th>Alternatives</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>T5</td>
-<td>growth-step-gray-scott.ts</td>
-<td>stepGrayScott</td>
-<td>cpu</td>
-<td>Advances the Gray–Scott reaction–diffusion model by one forward Euler step on a weighted stencil.</td>
-<td>Works on interleaved U and V concentrations. The caller supplies neighbor indices and weights, so diffusion can follow a direction field and borders can wrap or close. Returns a new array.</td>
-<td>Grow spot, worm and sponge patterns for perforated walls or ground cover masks.</td>
-<td>Do not use it with a time step that breaks the stability bound in the file header, or per frame on large grids on the CPU.</td>
-<td><pre>state = repeat(stepGrayScott(state, stencil, feed: 0.04, kill: 0.06), 6000 times)</pre></td>
-<td><a href="https://arxiv.org/abs/patt-sol/9304003">Pearson</a><br>Equation 2 with forward Euler · Mathematical notation</td>
-<td>Pearson 1993 &quot;Complex Patterns in a Simple System&quot;, Science 261, 189–192</td>
-<td>Turk 1991 reaction–diffusion textures; a compute shader version for live grids</td>
-</tr>
-</tbody>
-</table>
-<h2>Surface (fragment)</h2>
-<table>
-<thead>
-<tr>
-<th>Triage</th>
-<th>File</th>
-<th>Function</th>
-<th>Runs on</th>
-<th>What it does</th>
-<th>What it can do</th>
-<th>Use it for</th>
-<th>Do not use it for</th>
-<th>Example (pseudocode)</th>
-<th>Source</th>
-<th>Paper</th>
-<th>Alternatives</th>
-</tr>
-</thead>
-<tbody>
+<tr><th colspan="12">Surface (fragment)</th></tr>
 <tr>
 <td>T5</td>
 <td>surface-interior-map.ts</td>

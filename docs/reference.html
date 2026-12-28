@@ -122,7 +122,7 @@ pre { margin: 0; white-space: pre-wrap; }
 <h2>Candidates</h2>
 <p>Status: 🔴 not created · 🟡 file exists, not checked · 🟢 file exists, type check passed</p>
 <p>Order: basics (random, noise, geometry) → structure (grid, graph) → ground (terrain, water) → growth and shape → GPU (deform, surface).</p>
-<p>117 functions: Random (3) · Noise (2) · Geometry (23) · Grid (13) · Graph (23) · Terrain (6) · Water (16) · Growth (20) · Shape (8) · Surface (CPU) (2) · Surface (fragment) (1)</p>
+<p>The catalog covers 117 functions and two templates. The <a href="index.html">checked index</a> includes 18 functions and both templates. The remaining 99 functions are candidates.</p>
 <table>
 <thead>
 <tr>
@@ -155,8 +155,8 @@ pre { margin: 0; white-space: pre-wrap; }
 <td>Real work. It only demonstrates the layout.</td>
 <td><pre>heights = templateCpu(heights, scale: 2)</pre></td>
 <td>own</td>
-<td></td>
-<td></td>
+<td>—</td>
+<td>—</td>
 </tr>
 <tr>
 <td>🟢</td>
@@ -170,8 +170,8 @@ pre { margin: 0; white-space: pre-wrap; }
 <td>Real work. It only demonstrates the layout.</td>
 <td><pre>material.position = templateTsl(localPosition, time, speed: 0.5)</pre></td>
 <td>own</td>
-<td></td>
-<td></td>
+<td>—</td>
+<td>—</td>
 </tr>
 <tr><th colspan="13">Random</th></tr>
 <tr>
@@ -699,7 +699,7 @@ pre { margin: 0; white-space: pre-wrap; }
 <td>Avoid treating ring spacing as uniform in world space or interpolating across a cliff with coarse height samples.</td>
 <td><pre>rings ← traceContourRings(heights, width, height, terraceElevation)</pre></td>
 <td><a href="https://github.com/d3/d3-contour/blob/main/src/contours.js#L83">d3-contour</a><br>src/contours.js / isorings · JavaScript · ISC</td>
-<td></td>
+<td>—</td>
 <td>ContourPy for isolines with explicit handling of boundaries and masks.</td>
 </tr>
 <tr>
