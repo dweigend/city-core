@@ -16,7 +16,7 @@ import { stepCourses, uniformRing } from './step-chart.ts';
 import { closeStepDrum, roundCrown } from './step-drum.ts';
 import { partyFace, type StepSeat, type StepSite, stepFronts } from './step-fronts.ts';
 import type { StepCell, StepWall } from './step-lattice.ts';
-import { coarseSteps, type StepFit, type StepMap } from './step-map.ts';
+import { coarseSteps, type StepMap } from './step-map.ts';
 import { stepCheeks, stepLedges } from './step-returns.ts';
 
 /** Bays per window and storeys per merged row, a distant silhouette having no windows at all. */
@@ -52,10 +52,12 @@ interface StepShell {
 	readonly map: StepMap;
 	/** Clear width of the window in a cell as a share of its bay, at the step it is built with. */
 	readonly opening: (cell: StepCell, step: number) => number;
-	/** Own neighbor rule for merged storeys; by default unsupported bays recede. */
-	readonly fit?: StepFit;
 	/** Window seat of a wall; by default shallow and square. */
 	readonly seat?: (wall: StepWall) => StepSeat;
+	/** Adds cast parts in front of the finished walls and returns their number of openings. */
+	readonly dress?: (build: StepSite) => number;
+	/** Keeps every storey for a dress that follows them, even if the mesh exceeds its budget. */
+	readonly whole?: boolean;
 }
 
 /**
@@ -71,7 +73,7 @@ export function buildStepShell(
 	const simpler = (shell.map.drum ? DRUM_SIMPLER : SIMPLER)[lod];
 	let mesh = assemble(tier, design, lod, shell, simpler[0]);
 	for (const detail of simpler.slice(1)) {
-		if (fitsMesh(mesh, design.limits)) break;
+		if (fitsMesh(mesh, design.limits) || (shell.whole && detail.group)) break;
 		mesh = assemble(tier, design, lod, shell, detail);
 	}
 	return mesh;
@@ -84,7 +86,7 @@ function assemble(
 	shell: StepShell,
 	{ stride, group, slots: most = Infinity }: StepDetail
 ): FacadeMesh {
-	const map = detailMap(shell, group);
+	const map = detailMap(shell.map, group);
 	const bounds = foldBounds(tier, design);
 	const walls = map.walls.map((wall) => stepWall(wall, tier.seed));
 	const cells = map.count * map.rows.length;
@@ -102,6 +104,7 @@ function assemble(
 		: groundStorey(build, bounds, design);
 	for (const i of map.walls.keys()) openings += writeStepWall(build, i);
 	if (!map.drum) closeCrown(build, bounds, design);
+	openings += shell.dress?.(build) ?? 0;
 	const bays = map.walls.reduce((sum, { frame, bays }) => sum + (frame.party ? 0 : bays), 0);
 	// The chords of a drum count as one wall.
 	const counted = map.drum ? { ...site, walls: walls.slice(0, 1) } : site;
@@ -109,8 +112,8 @@ function assemble(
 }
 
 /** Merges the storeys of one detail and sets the crown of a drum clear of its last row. */
-function detailMap({ map: full, fit }: StepShell, group: number): StepMap {
-	const map = group ? coarseSteps(full, group, fit) : full;
+function detailMap(full: StepMap, group: number): StepMap {
+	const map = group ? coarseSteps(full, group) : full;
 	return map.drum ? { ...map, crown: roundCrown(map) } : map;
 }
 

@@ -1,7 +1,8 @@
 /** Seats a floor-aligned window in one flat triangle of a buckled drum. */
 
 import { Vector2 } from 'three/src/math/Vector2.js';
-import { aperturePane, type PanelPoint, writeAperturePanel } from '../core/aperture-panel.ts';
+import { aperturePane } from '../core/aperture-pane.ts';
+import { type PanelPoint, writeAperturePanel } from '../core/aperture-panel.ts';
 import type { SurfacePoint } from '../core/brutalist-frame.ts';
 import type { BrutalistStreams, SurfaceStyle } from '../core/brutalist-writer.ts';
 import type { DrumFrame } from '../core/drum-shell.ts';

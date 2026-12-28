@@ -4,7 +4,8 @@ import { Vector2 } from 'three/src/math/Vector2.js';
 import { Vector3 } from 'three/src/math/Vector3.js';
 import { hashSeed } from '../../../seeded-random.ts';
 import type { FacadeLod, FacadeMesh } from '../../facade/facade-types.ts';
-import { aperturePane, writeAperturePanel } from '../core/aperture-panel.ts';
+import { aperturePane } from '../core/aperture-pane.ts';
+import { writeAperturePanel } from '../core/aperture-panel.ts';
 import {
 	type FoldBounds,
 	foldBounds,

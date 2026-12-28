@@ -2,7 +2,7 @@
 
 import { study } from './brutalist-studies.ts';
 
-/** Complete designs by name, two of each skin system. */
+/** Complete designs by name: two of each skin system and three that raise convex hoods. */
 export const BRUTALIST_SKIN_STUDIES = {
 	'honeycomb-library': study(
 		'cobogo',
@@ -13,10 +13,17 @@ export const BRUTALIST_SKIN_STUDIES = {
 	),
 	'composition-house': study(
 		'cobogo',
-		{ bay: 4.8, order: 1, depth: 1.2, solid: 0.56, gradient: 0.2 },
+		{ bay: 4.8, order: 1, depth: 2.4, solid: 0.38, gradient: 0.2 },
 		{ base: 'arcade', crown: 1.6, cores: 0, cut: 1 },
 		{ finish: 'board', tone: 0.48, glow: 0.16, glass: 'mixed' },
-		{ pattern: 'mondrian', splay: 0.35 }
+		{ pattern: 'mondrian', splay: 1.1 }
+	),
+	'hooded-ministry': study(
+		'cobogo',
+		{ bay: 5.6, order: 1, depth: 2, solid: 0.38, gradient: 0 },
+		{ base: 'piers', crown: 1.8, cores: 1, cut: 1 },
+		{ finish: 'smooth', tone: 0.44, glow: 0.18, glass: 'mixed' },
+		{ pattern: 'hexagon', splay: -1 }
 	),
 	'pillow-conservatory': study(
 		'fabric',
@@ -62,6 +69,13 @@ export const BRUTALIST_SKIN_STUDIES = {
 		{ finish: 'smooth', tone: 0.16, glow: 0.12, glass: 'mixed' },
 		{ splay: 0.7 }
 	),
+	'prismatic-observatory': study(
+		'quasicrystal',
+		{ bay: 4.4, order: 1, depth: 2.2, solid: 0.42, gradient: 0 },
+		{ base: 'battered', crown: 2, cores: 0, cut: 0 },
+		{ finish: 'smooth', tone: 0.24, glow: 0.14, glass: 'mixed' },
+		{ splay: -1 }
+	),
 	'octagonal-mint': study(
 		'quasicrystal',
 		{ bay: 3.6, order: 1, depth: 0.7, solid: 0.66, gradient: 0 },
@@ -75,6 +89,13 @@ export const BRUTALIST_SKIN_STUDIES = {
 		{ base: 'arcade', crown: 2.2, cores: 1, cut: 0 },
 		{ finish: 'weathering', tone: 0.4, glow: 0.18, glass: 'mixed' },
 		{ pattern: 'a15', splay: 0.5 }
+	),
+	'crystal-consulate': study(
+		'foam',
+		{ bay: 4.8, order: 1, depth: 2, solid: 0.46, gradient: 0.2 },
+		{ base: 'piers', crown: 1.6, cores: 1, cut: 0 },
+		{ finish: 'aggregate', tone: 0.58, glow: 0.12, glass: 'opaque' },
+		{ splay: -0.8 }
 	),
 	'pumice-baths': study(
 		'foam',

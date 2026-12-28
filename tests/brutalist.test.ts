@@ -152,18 +152,21 @@ test('curated screens and grown pores keep closed walls with their concrete in o
 	expect(bone.stats.openings).toBeGreaterThanOrEqual((4 * (13.1 / 3.6) * 3.5) / 2);
 }, 20_000);
 
-test('splayed reveals change every LOD of the cell systems and keep shells, slabs and budgets', () => {
+test('hoods and splayed reveals change every LOD of the cell systems and keep shells, slabs and budgets', () => {
 	const laws = 'cobogo/hexagon cobogo/mondrian quasicrystal/auto quasicrystal/octagonal';
 	for (const law of `${laws} foam/auto foam/a15 trabecular/auto`.split(' ')) {
 		const [system, pattern] = law.split('/');
-		const funnels = { ...brutalist.presets[system as 'foam'], pattern: pattern as 'a15', splay: 1 };
-		for (const volume of [partyVolume, cylinder, extended[2]]) checkVolume(volume, funnels, true);
+		const design = { ...brutalist.presets[system as 'foam'], pattern: pattern as 'a15' };
+		for (const volume of [partyVolume, cylinder, extended[2]]) {
+			checkVolume(volume, { ...design, splay: 1 }, true);
+			checkVolume(volume, { ...design, splay: -1 }, true);
+		}
 		const meshes = ([0, 1, 2] as const).flatMap((lod) =>
-			[0, 1].map((splay) => variant(system, { pattern, splay }, undefined, { lod }))
+			[-1, 0, 1].map((splay) => variant(system, { pattern, splay }, undefined, { lod }))
 		);
-		expect(new Set(meshes.map((mesh) => meshHash(mesh).join())).size).toBe(6);
+		expect(new Set(meshes.map((mesh) => meshHash(mesh).join())).size).toBe(9);
 		// Only the plain panes of LOD 2 may cross a slab.
-		expect(meshes.slice(0, 4).map((mesh) => slabCrossings(mesh))).toEqual([0, 0, 0, 0]);
+		expect(meshes.slice(0, 6).map((mesh) => slabCrossings(mesh))).toEqual(Array(6).fill(0));
 	}
 	expect(splayShift({ pattern: 'meander', depth: 0.9, splay: 0.01 })).toBeLessThan(0.00901);
 	expect(splayShift({ bay: 9.6, depth: 0.4, splay: 1 }, extended[8])).toBeLessThan(0.40001);

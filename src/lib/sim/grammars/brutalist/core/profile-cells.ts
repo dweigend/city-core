@@ -1,13 +1,13 @@
 /** Carves the apertures of each architectural system into the cells of a tapered tier. */
 
-import { Vector3 } from 'three/src/math/Vector3.js';
+import type { Vector3 } from 'three/src/math/Vector3.js';
 import { hashSeed } from '../../../seeded-random.ts';
 import type { SurfacePoint } from './brutalist-frame.ts';
 import { WALL } from './brutalist-patch.ts';
 import type { TierDesign } from './brutalist-tier.ts';
 import type { BrutalistStreams, SurfaceStyle } from './brutalist-writer.ts';
 import { apertureCavity, rimDistance } from './glazing-seat.ts';
-import { APERTURES, type Aperture } from './profile-apertures.ts';
+import { APERTURES, type Aperture, apertureCorners, average, blend } from './profile-apertures.ts';
 
 /** Four corners from the lower left in outward winding. */
 type CellCorners = readonly [SurfacePoint, SurfacePoint, SurfacePoint, SurfacePoint];
@@ -35,6 +35,8 @@ const MAX_SLOPE = 0.9;
 const PANE_SCALE = 0.95;
 /** Largest share of its size that the pane of a fully splayed reveal loses. */
 const MAX_SPLAY = 0.5;
+/** Largest share of the reveal by which the sill of a hooded pane moves forward. */
+const BROW = 0.7;
 
 /** Writes a glazed cell and returns its opening count, or a blank face. */
 export function writeCell(
@@ -96,7 +98,8 @@ function carve(
 	const reveal = Math.min(depth * aperture.depth, site.clearance, Math.max(MIN_REVEAL, pier));
 	const scale = site.framed ? PANE_SCALE : aperture.across;
 	const share = aperture.splayed ? splay : 0;
-	const pane = seat(rim, normal, reveal, funnel(rim, scale, reveal, share));
+	const narrowed = funnel(rim, scale, reveal, Math.max(0, share));
+	const pane = seat(rim, normal, reveal, narrowed, Math.max(0, -share));
 	if (site.framed) frame(opaque, panel, mouth, site.finish);
 	for (const [i, from] of rim.entries()) {
 		const j = (i + 1) % rim.length;
@@ -128,64 +131,30 @@ function frame(
 	}
 }
 
-/** Mouth stations grouped by panel corner; an octagon clips each corner into two. */
-function apertureCorners(
-	panel: readonly SurfacePoint[],
-	{ shape, across, up }: Aperture,
-	framed: boolean
-): SurfacePoint[][] {
-	if (!framed) return panel.map((corner) => [corner]);
-	const middle = average(panel);
-	if (panel.length === 3) return panel.map((corner) => [blend(middle, corner, across)]);
-	const at = (x: number, y: number) => {
-		const low = blend(panel[0], panel[1], (1 + x) / 2);
-		return blend(low, blend(panel[3], panel[2], (1 + x) / 2), (1 + y) / 2);
-	};
-	const cut = shape === 'octagon' ? 0.42 : 0;
-	const signs = [
-		[-1, -1],
-		[1, -1],
-		[1, 1],
-		[-1, 1]
-	];
-	return signs.map(([x, y]) => {
-		if (!cut) return [at(x * across, y * up)];
-		const side = at(x * across, y * (up - cut));
-		const flat = at(x * (across - cut), y * up);
-		return x * y > 0 ? [side, flat] : [flat, side];
-	});
-}
-
-/** Projects the mouth behind its deepest rim station and draws it in, so the pane stays flat. */
+/**
+ * Projects the mouth behind its deepest rim station and draws it in, so the pane stays flat. A brow
+ * brings the sill of the pane forward, which leaves the reveal above it as a hood.
+ */
 function seat(
 	rim: readonly SurfacePoint[],
 	normal: Vector3,
 	depth: number,
-	scale: number
+	scale: number,
+	brow: number
 ): SurfacePoint[] {
 	const middle = average(rim);
 	const ao = apertureCavity(rimDistance(rim), depth);
 	const back =
 		depth + Math.max(0, ...rim.map(({ point }) => middle.point.clone().sub(point).dot(normal)));
+	const levels = rim.map(({ point }) => point.y);
+	const top = Math.max(...levels);
+	const span = top - Math.min(...levels);
 	return rim.map((station) => {
 		const { point, u } = blend(middle, station, scale);
 		const height = point.clone().sub(middle.point).dot(normal);
-		return { point: point.addScaledVector(normal, -height - back), u, ao };
+		const forward = (depth * BROW * brow * (top - station.point.y)) / span;
+		return { point: point.addScaledVector(normal, forward - height - back), u, ao };
 	});
-}
-
-function average(points: readonly SurfacePoint[]): SurfacePoint {
-	const point = new Vector3();
-	let u = 0;
-	for (const station of points) {
-		point.add(station.point);
-		u += station.u;
-	}
-	return { point: point.divideScalar(points.length), u: u / points.length };
-}
-
-function blend(from: SurfacePoint, to: SurfacePoint, t: number): SurfacePoint {
-	return { point: from.point.clone().lerp(to.point, t), u: from.u + (to.u - from.u) * t };
 }
 
 function cellNormal(corners: readonly SurfacePoint[]): Vector3 {

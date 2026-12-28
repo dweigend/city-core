@@ -86,12 +86,13 @@ const REFERENCE_PLATES = {
 	solar: {
 		...MONOLITH,
 		system: 'solar',
-		depth: 1.4,
+		depth: 2,
 		solid: 0.5,
 		gradient: 0.4,
 		base: 'piers',
 		crown: 1.8,
 		cut: 0,
+		azimuth: 35,
 		tone: 0.65,
 		glow: 0.1
 	},

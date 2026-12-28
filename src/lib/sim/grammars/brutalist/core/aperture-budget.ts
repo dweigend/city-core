@@ -2,7 +2,7 @@
 
 import type { Vector2 } from 'three/src/math/Vector2.js';
 import type { FacadeLod } from '../../facade/facade-types.ts';
-import { type AperturePane, aperturePane } from './aperture-panel.ts';
+import { type AperturePane, aperturePane } from './aperture-pane.ts';
 import type { FoldBounds } from './brutalist-frame.ts';
 import type { MeshLimits } from './brutalist-limits.ts';
 import { signedArea } from './convex-cell.ts';
@@ -38,8 +38,12 @@ export interface ApertureField {
 	readonly blind: boolean;
 	/** Mullion spacing in meters; `Infinity` leaves the panes undivided. */
 	readonly mullion?: number;
-	/** Funnel share of the reveals, [0, 1]. */
+	/** Crosses finer mullions with transoms. */
+	readonly lattice?: boolean;
+	/** Funnel share of the reveals, [0, 1.5]. */
 	readonly splay: number;
+	/** Rise in meters of the hoods in front of the panel, zero for none. */
+	readonly hood: number;
 }
 
 /** Panes planned for the holes that fit the budget. */
@@ -54,6 +58,7 @@ export function apertureCost(
 ): { vertices: number; triangles: number } {
 	const edges = panes.reduce((sum, { rim }) => sum + rim.length, 0);
 	const bevel = panes.reduce((sum, { rim, bevel }) => sum + (bevel ? rim.length : 0), 0);
+	const facets = panes.reduce((sum, { rim, hood }) => sum + (hood ? rim.length : 0), 0);
 	const cuts = panes.flatMap((pane) => pane.cuts).reduce((sum, edge) => sum + edge.length, 0);
 	const tiles = panes.flatMap((pane) => pane.tiles);
 	const tileVertices = tiles.reduce((sum, { ring }) => sum + ring.length, 0);
@@ -61,8 +66,8 @@ export function apertureCost(
 	const front = reduced ? edges + 2 * panes.length : 2 * edges;
 	const reveals = reduced ? 2 * (edges + panes.length) : 6 * edges + 4 * bevel;
 	return {
-		vertices: front + 4 * (edges + bevel) + cuts + tileVertices,
-		triangles: edges + reveals + cuts + tileVertices - 2 * tiles.length
+		vertices: front + 4 * (edges + bevel + facets) + cuts + tileVertices,
+		triangles: edges + reveals + 2 * facets + cuts + tileVertices - 2 * tiles.length
 	};
 }
 
@@ -126,8 +131,8 @@ function plannedFields<Field extends ApertureField>(
 	[detail, stride, cap]: GlazingFit
 ): (Field & FittedField)[] {
 	return largestHoles(fields, cap).map((field) => {
-		const { depth, mullion, blind, splay } = field;
-		const grid = { depth, mullion, blind, splay, detail, floor, datum, stride, mitred: true };
+		const { holes: _, ...seat } = field;
+		const grid = { ...seat, detail, floor, datum, stride, mitred: true };
 		return { ...field, panes: field.holes.map((hole) => aperturePane(hole, grid)) };
 	});
 }
@@ -145,10 +150,12 @@ function shellCost(
 	const panes = plans.flatMap((plan) => plan.panes);
 	const cost = apertureCost(panes, lod > 0);
 	const ground = bays * GROUND_BAY[lod];
-	const vertices = 200 + 38 * facets + ground + cost.vertices;
-	const triangles = 180 + 23 * facets + ground + cost.triangles;
-	const leastVertices = cost.vertices - 2 * panes.length + LEAST_FACET[0] * facets;
-	const leastTriangles = cost.triangles + LEAST_FACET[1] * facets;
+	// A field behind hoods ends in a sloped ledge at its foot and at its head.
+	const ledges = plans.some(({ hood }) => hood > 0) ? 2 * facets : 0;
+	const vertices = 200 + 38 * facets + 4 * ledges + ground + cost.vertices;
+	const triangles = 180 + 23 * facets + 2 * ledges + ground + cost.triangles;
+	const leastVertices = cost.vertices - 2 * panes.length + LEAST_FACET[0] * facets + 4 * ledges;
+	const leastTriangles = cost.triangles + LEAST_FACET[1] * facets + 2 * ledges;
 	return {
 		vertices,
 		fits: vertices <= vertexCap && triangles <= triangleCap,

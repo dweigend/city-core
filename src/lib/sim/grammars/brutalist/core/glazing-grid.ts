@@ -9,6 +9,9 @@ export interface GridLine {
 	readonly solidAbove: boolean;
 }
 
+/** Panes per storey between the transoms of a lattice. */
+const TRANSOMS = 6;
+
 /** Shifts slab band edges off near-grazing vertices so no glass crosses a floor level. */
 export function slabRows(
 	seat: readonly Vector2[],
@@ -33,14 +36,15 @@ export function slabRows(
 	return lines;
 }
 
-/** Places repeating vertical mullion bands that clear existing seat vertices. */
-export function mullionColumns(
-	ring: readonly Vector2[],
+/** Places repeating bars across one axis that clear the stations of a seat. */
+export function gridBars(
+	stations: readonly Vector2[],
+	axis: 'x' | 'y',
 	origin: number,
 	pitch: number,
 	width: number
 ): GridLine[] {
-	const values = ring.map((point) => point.x);
+	const values = stations.map((point) => point[axis]);
 	const low = Math.min(...values);
 	const high = Math.max(...values);
 	const lines: GridLine[] = [];
@@ -53,6 +57,24 @@ export function mullionColumns(
 		lines.push({ at: edges[0], solidAbove: true }, { at: edges[1], solidAbove: false });
 	}
 	return lines;
+}
+
+/** Divides every storey between its slab bands by level bars. */
+export function transomRows(
+	seat: readonly Vector2[],
+	slabs: readonly GridLine[],
+	datum: number,
+	floor: number,
+	width: number
+): GridLine[] {
+	const bars = gridBars(seat, 'y', datum, floor / TRANSOMS, width);
+	// Slab lines alternate between the lower and the upper edge of a band.
+	const clear = (at: number) =>
+		slabs.every(({ at: edge, solidAbove }, i) => {
+			const [low, high] = solidAbove ? [edge, slabs[i + 1].at] : [slabs[i - 1].at, edge];
+			return at + width < low || at - width > high;
+		});
+	return bars.filter((_, i) => clear(bars[i - (i % 2)].at) && clear(bars[i - (i % 2) + 1].at));
 }
 
 /** Splits a polygon across ordered grid lines into solid bands and open panes. */

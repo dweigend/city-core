@@ -1,4 +1,4 @@
-/** Assembles a grounded, mitred cantilever shell with terrace ribbons and cast coffers. */
+/** Assembles a grounded, mitred cantilever shell with balconies, consoles and cast coffers. */
 
 import { hashSeed } from '../../../seeded-random.ts';
 import type { FacadeLod, FacadeMesh } from '../../facade/facade-types.ts';
@@ -25,7 +25,11 @@ import {
 } from '../core/fold-site.ts';
 import { foldBand } from '../core/fold-wall.ts';
 import { glazingStyle } from '../core/glazing-seat.ts';
+import { castConsoles } from './overhang-consoles.ts';
 import { trayCourses } from './overhang-courses.ts';
+
+/** Depth in meters at which a service shaft rises in front of all slabs. */
+const SHAFT_DEPTH = 0.06;
 
 /** Fits cantilever courses to a drum or to straight walls with fixed service shafts. */
 export function buildOverhang(
@@ -46,6 +50,7 @@ export function buildOverhang(
 	const courses = walls.length * rows.length;
 	const site = foldSite(input, walls, courses * 38, lod === 2 ? 0 : courses * 8);
 	const [rim, openings] = trayBody(site, rows, lod, plan.base === 'flush' ? 0 : bounds.base);
+	castConsoles(site, rows);
 	const inset = rows[rows.length - 1].inset / site.scale;
 	levelCrown(site, rim, bounds, inset, [3.65, 3.05].slice(0, plan.cores), plan.covered);
 	return finishFold(site, bounds, bays, openings);
@@ -96,8 +101,8 @@ function trayBody(site: FoldSite, rows: readonly TrayCourse[], lod: FacadeLod, b
 }
 
 function trayRing({ walls }: FoldSite, course: TrayCourse): FoldRing {
-	const { y, inset, recess = 0, terrace = 0 } = course;
-	const offset = inset + recess * 0.42;
+	const { y, inset, recess = 0, terrace = 0, crest = y } = course;
+	const offset = inset + recess;
 	return walls.map(({ frame, stations }, i) => {
 		const before = walls[(i + walls.length - 1) % walls.length].frame.party;
 		const after = walls[(i + 1) % walls.length].frame.party;
@@ -110,8 +115,8 @@ function trayRing({ walls }: FoldSite, course: TrayCourse): FoldRing {
 		if (frame.party) return [start, end];
 		const middle = stations.slice(1, -1).map(({ u, fold }) => {
 			const cut = i === 0 && u > frame.width / 2 ? terrace : 0;
-			const depth = fold === 2 ? 0.06 : inset + recess + cut;
-			return wallPoint(frame, u, y, depth, recess * 0.18);
+			if (fold === 2) return wallPoint(frame, u, Math.max(y, crest), SHAFT_DEPTH);
+			return wallPoint(frame, u, y, inset + recess + cut, recess * 0.18);
 		});
 		return [start, ...middle, end];
 	});

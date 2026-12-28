@@ -72,7 +72,8 @@ export function buildCobogo(
 ): FacadeMesh {
 	const curated = curatedPatterns(design.pattern, lod)?.map((law) => sharedPlans(tier, law));
 	const patterns = curated ?? CASSETTE_MERGES[lod].map(cassettePattern);
-	const law = { patterns, blind: design.cut === 0, mullion: Infinity };
+	const lattice = design.pattern === 'mondrian';
+	const law = { patterns, blind: design.cut === 0, mullion: Infinity, lattice };
 	return buildCellFacade(tier, design, lod, law, drum);
 }
 

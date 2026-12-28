@@ -1,4 +1,4 @@
-/** Shades every wall for its own summer noon and steps it back toward the winter noon. */
+/** Sets every wall back behind shades for its summer noon and steps it toward the winter noon. */
 
 import { Vector3 } from 'three/src/math/Vector3.js';
 import type { FacadeLod, FacadeMesh } from '../../facade/facade-types.ts';
@@ -6,21 +6,23 @@ import type { WallFrame } from '../core/brutalist-frame.ts';
 import type { BrutalistTier, TierDesign } from '../core/brutalist-tier.ts';
 import type { DrumFrame } from '../core/drum-shell.ts';
 import { type StepWall, stepLattice } from '../core/step-lattice.ts';
-import { solveSteps } from '../core/step-map.ts';
+import { type StepMap, solveSteps } from '../core/step-map.ts';
 import { buildStepShell } from '../core/step-shell.ts';
+import { castShades, type WallShade } from './solar-shades.ts';
 
 /** Depth of one terrace as a share of the authored depth. */
 const TERRACE = 0.5;
 /** Clear window height as a share of a storey, which the hood has to shade. */
 const CLEAR = 0.64;
-/** Smallest reveal in meters and largest hood as a share of the free depth and of the bay. */
-const MIN_REVEAL = 0.25;
+/** Depth of the glass behind its wall in meters, and as a share of the free depth. */
+const REVEAL = 0.25;
 const FREE_SHARE = 0.14;
-const BAY_SHARE = 0.4;
+/** Largest share of the free depth by which hoods may stand in front of their wall. */
+const SHADE_SHARE = 0.13;
+/** Part of a step below which a hood does not reach for the next one. */
+const SPARE = 0.25;
 /** Width in meters that one slot between two fins aims at. */
 const SLOT = 1.1;
-/** Concrete left beside a leaning reveal in meters. */
-const WEB = 0.08;
 /** Width of a window without shade as a share of a shaded one. */
 const UNSHADED = 0.6;
 
@@ -53,8 +55,9 @@ interface WallSun {
 }
 
 /**
- * Builds brise-soleil bays with hoods of `height · (sun · normal) / sun.y` meters. Every bay of a
- * drum is a wall of its own here and answers the sun with its own normal. A positive
+ * Builds brise-soleil bays with hoods of `height · (sun · normal) / sun.y` meters, rounded up to
+ * whole steps. The hoods and the roof keep the wall plane and the wall stands back behind them. Every
+ * bay of a drum is a wall of its own here and answers the sun with its own normal. A positive
  * `gradient` steps the walls that face the winter sun back, a negative one the walls that turn away.
  */
 export function buildSolar(
@@ -68,35 +71,42 @@ export function buildSolar(
 	const unit = depth * TERRACE;
 	const lattice = stepLattice(tier, design, { unit }, drum);
 	const { levels, walls } = lattice;
-	const suns = new Map(walls.map((wall) => [wall, wallSun(wall.frame, site)]));
+	const share = 1.3 - design.solid;
+	const suns = walls.map((wall) => wallSun(wall.frame, site));
+	const shades = suns.map(({ hood, lean }, i): WallShade => {
+		const wished = Math.min(depth, hood * CLEAR * tier.floorHeight) / unit;
+		const room = Math.floor((walls[i].frame.clearance * SHADE_SHARE) / unit);
+		return { steps: Math.min(room, Math.ceil(Math.max(0, wished - SPARE))), lean, share };
+	});
 	const map = solveSteps(
 		lattice,
 		({ wall, row }) => {
-			const run = (suns.get(wall)?.terrace ?? 0) * gradient;
-			return (Math.max(0, run) * (levels[row] - levels[0])) / unit;
+			const index = walls.indexOf(wall);
+			const run = Math.max(0, suns[index].terrace * gradient);
+			return shades[index].steps + (run * (levels[row] - levels[0])) / unit;
 		},
 		design.covered
 	);
-	const share = 1.3 - design.solid;
-	const shade = (wall: StepWall) => suns.get(wall)?.hood ?? 0;
+	const isShaded = (wall: StepWall) => shades[walls.indexOf(wall)].steps > 0;
 	return buildStepShell(tier, design, lod, {
-		map,
+		map: { ...map, crown: roofStep(map, shades) },
 		seat: (wall) => {
-			const hood = shade(wall) * CLEAR * tier.floorHeight;
-			return shadedSeat(wall, Math.min(depth, hood), suns.get(wall)?.lean ?? 0, share);
+			const glass = Math.min(REVEAL, wall.frame.clearance * FREE_SHARE);
+			const slots = Math.max(1, Math.round((wall.pitch * share) / SLOT));
+			return { depth: glass, slots: isShaded(wall) ? slots : 1 };
 		},
-		opening: ({ wall }) => (shade(wall) ? share : share * UNSHADED)
+		opening: ({ wall }) => (isShaded(wall) ? share : share * UNSHADED),
+		dress: (build) => castShades(build, shades)
 	});
 }
 
-/** Sinks the glass below its hood and divides the window by fins where the wall needs shade. */
-function shadedSeat({ frame, pitch }: StepWall, hood: number, lean: number, share: number) {
-	const room = Math.min(frame.clearance * FREE_SHARE, pitch * BAY_SHARE);
-	const depth = Math.min(room, Math.max(MIN_REVEAL, hood));
-	if (!hood) return { depth };
-	const pier = Math.max(0, (pitch * (1 - share)) / 2 - WEB);
-	const slope = Math.min(Math.abs(lean), pier / depth) * Math.sign(lean);
-	return { depth, lean: slope, slots: Math.max(1, Math.round((pitch * share) / SLOT)) };
+/** Step of a flat roof that shades the highest storey like a hood of its own. */
+function roofStep({ walls, rows, crown }: StepMap, shades: readonly WallShade[]): number {
+	const last = rows[rows.length - 1];
+	const edges = walls.flatMap(({ frame, first, bays }, i) =>
+		frame.party ? [] : last.slice(first, first + bays).map((step) => step - shades[i].steps)
+	);
+	return Math.max(0, Math.min(crown, ...edges));
 }
 
 /** Finds both solstice suns of a site; the longer day is always the summer one. */

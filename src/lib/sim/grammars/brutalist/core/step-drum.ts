@@ -1,7 +1,8 @@
 /** Stands a faceted step shell on a round base storey and closes it with a round crown. */
 
 import type { Vector2 } from 'three/src/math/Vector2.js';
-import { aperturePane, writeAperturePanel } from './aperture-panel.ts';
+import { aperturePane } from './aperture-pane.ts';
+import { writeAperturePanel } from './aperture-panel.ts';
 import type { FoldBounds, SurfacePoint } from './brutalist-frame.ts';
 import { ARRIS, PLINTH, WALL } from './brutalist-patch.ts';
 import { hasRecessedFoot, type TierDesign } from './brutalist-tier.ts';

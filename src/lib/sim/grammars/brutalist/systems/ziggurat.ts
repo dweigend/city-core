@@ -1,4 +1,4 @@
-/** Steps the body back upward, or widens it upward on buttresses, by rewriting its bay ring. */
+/** Steps the body back upward behind parapets, or widens it upward on buttresses. */
 
 import { hashSeed } from '../../../seeded-random.ts';
 import type { FacadeLod, FacadeMesh } from '../../facade/facade-types.ts';
@@ -13,6 +13,7 @@ import {
 	stepRuns
 } from '../core/step-lattice.ts';
 import { solveSteps } from '../core/step-map.ts';
+import { terraceParapets } from '../core/step-parapets.ts';
 import { buildStepShell } from '../core/step-shell.ts';
 
 /** Bays between two buttresses. */
@@ -45,7 +46,11 @@ export function buildZiggurat(
 	const law = ({ ring, row }: { ring: number; row: number }) =>
 		trays[Math.floor(row / order)][ring];
 	const map = solveSteps(lattice, law, design.covered);
-	return buildStepShell(tier, design, lod, { map, opening: () => 1.2 - solid });
+	return buildStepShell(tier, design, lod, {
+		map,
+		opening: () => 1.2 - solid,
+		dress: terraceParapets
+	});
 }
 
 /**

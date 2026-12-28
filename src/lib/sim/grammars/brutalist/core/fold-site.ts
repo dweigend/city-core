@@ -42,6 +42,10 @@ export interface TrayCourse {
 	readonly terrace?: number;
 	readonly ribbon?: boolean;
 	readonly soffit?: boolean;
+	/** Marks the slab edge that closes a tray. */
+	readonly edge?: boolean;
+	/** Lowest elevation of a shaft beside a course that dips behind a parapet. */
+	readonly crest?: number;
 }
 
 /** A level course, optionally set back from the wall ring or raised along the parapet. */

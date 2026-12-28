@@ -40,7 +40,7 @@ The seventeen reference presets select their namesake system and store a full de
 | `pleat`        | Vertical concrete ridges with curved valleys and a folded crown      | Arcade base, hammered concrete, six-storey order     |
 | `hypar`        | Mirrored doubly ruled panels, leaning supports and a zigzag parapet  | Piers, board-marked concrete, wide bays              |
 | `continua`     | A nodal-field concrete curtain with recessed floor glazing           | Piers, cool smooth concrete, two-storey order        |
-| `overhang`     | Cantilevered courses with recessed terrace ribbons and cast coffers  | Piers, board-marked concrete, one-storey order       |
+| `overhang`     | Cantilevered courses with balconies on consoles and cast coffers     | Piers, board-marked concrete, one-storey order       |
 | `isostatic`    | Two principal stress-line families form a perforated concrete shell  | Arcade base, board-marked concrete, two-storey order |
 | `cobogo`       | One cassette repeated two by two per bay and order as a deep screen  | Piers, smooth concrete, 7.2 m bays, two-storey order |
 | `fabric`       | Hydrostatic formwork pillows between tied storey windows             | Piers, woven formwork finish, one-storey order       |
@@ -52,29 +52,29 @@ The seventeen reference presets select their namesake system and store a full de
 | `solar`        | Fins and hoods sized by the summer noon, terraces by the winter noon | Piers, smooth concrete, 1.4 m hoods at 52° north     |
 | `carved`       | Solid body with disjoint oblique voids at corners and roof edges     | Battered plinth, board marks, two voids              |
 | `ziggurat`     | Bay trays that step back or widen by a parallel ring rewrite         | Piers, exposed aggregate, 4.8 m bays                 |
-| `metabolist`   | Capsules and loggias plugged into a flush bearing frame              | Piers, smooth concrete, two roof cores               |
+| `metabolist`   | Free capsules and bridges in front of a recessed shaft               | Piers, smooth concrete, two roof cores               |
 
-Named studies, three of each of the first six systems and two of each other one, vary proportions, base, finish, glazing, pattern and reveals:
+Forty-three named studies, two or three per system, vary proportions, base, finish, glazing, pattern and reveals:
 
-| System         | Studies                                                 |
-| -------------- | ------------------------------------------------------- |
-| `monolith`     | `coastal-bunker`, `civic-archive`, `textile-block`      |
-| `pleat`        | `fluted-bank`, `organ-tower`, `pilgrim-hall`            |
-| `hypar`        | `shell-market`, `saddle-institute`, `kite-pavilion`     |
-| `continua`     | `cloister-screen`, `coral-laboratory`, `lunar-embassy`  |
-| `overhang`     | `terrace-housing`, `inverted-townhall`, `harbour-decks` |
-| `isostatic`    | `stress-library`, `ribbed-terminal`, `basket-tower`     |
-| `cobogo`       | `honeycomb-library`, `composition-house`                |
-| `fabric`       | `pillow-conservatory`, `quilted-depot`                  |
-| `acoustic`     | `broadcast-house`, `recital-hall`                       |
-| `origami`      | `folded-chapel`, `crease-tower`                         |
-| `quasicrystal` | `penrose-observatory`, `octagonal-mint`                 |
-| `foam`         | `crystal-exchange`, `pumice-baths`                      |
-| `trabecular`   | `bone-archive`, `marrow-clinic`                         |
-| `solar`        | `noon-ministry`, `polar-institute`                      |
-| `carved`       | `quarry-museum`, `split-courthouse`                     |
-| `ziggurat`     | `terraced-campus`, `inverted-granary`                   |
-| `metabolist`   | `capsule-hotel`, `plug-in-laboratory`                   |
+| System         | Studies                                                          |
+| -------------- | ---------------------------------------------------------------- |
+| `monolith`     | `coastal-bunker`, `civic-archive`, `textile-block`               |
+| `pleat`        | `fluted-bank`, `organ-tower`, `pilgrim-hall`                     |
+| `hypar`        | `shell-market`, `saddle-institute`, `kite-pavilion`              |
+| `continua`     | `cloister-screen`, `coral-laboratory`, `lunar-embassy`           |
+| `overhang`     | `terrace-housing`, `inverted-townhall`, `harbour-decks`          |
+| `isostatic`    | `stress-library`, `ribbed-terminal`, `basket-tower`              |
+| `cobogo`       | `honeycomb-library`, `composition-house`, `hooded-ministry`      |
+| `fabric`       | `pillow-conservatory`, `quilted-depot`                           |
+| `acoustic`     | `broadcast-house`, `recital-hall`                                |
+| `origami`      | `folded-chapel`, `crease-tower`                                  |
+| `quasicrystal` | `penrose-observatory`, `octagonal-mint`, `prismatic-observatory` |
+| `foam`         | `crystal-exchange`, `pumice-baths`, `crystal-consulate`          |
+| `trabecular`   | `bone-archive`, `marrow-clinic`                                  |
+| `solar`        | `noon-ministry`, `polar-institute`                               |
+| `carved`       | `quarry-museum`, `split-courthouse`                              |
+| `ziggurat`     | `terraced-campus`, `inverted-granary`                            |
+| `metabolist`   | `capsule-hotel`, `plug-in-laboratory`                            |
 
 `lerp(a, b, t)` blends two complete designs. It clamps `t` to [0, 1], rounds `order`, `cores` and `cut`, and switches the menu parameters at `t = 0.5`. A non-finite `t` throws `RangeError`. `sample(seed)` returns the same design for the same unsigned 32-bit integer: a blend of two presets of one system with the surface of any preset. Adding or reordering presets changes what a seed returns, so store the sampled design rather than its seed.
 
@@ -100,13 +100,18 @@ Fifteen systems cut their glazing on the authored storey grid `datum + k · floo
   - `hexagon` staggers two rows of upright hexagons per `order` group, each half a bay wide, adding row pairs at high aspect ratios and skipping residual walls below 0.2 m usable width.
   - `mondrian` divides every two bays and two orders anew into upright and level spans between ribs of one width.
   - `truchet` and `meander` cut ribbons and keys, with a bridge before every channel could split the wall.
-- **Splayed reveals:** `splay` narrows the reveals of Cobogo, Quasicrystal, Foam and Trabecular toward the glass or the blind back, at every LOD. A corner moves inward by at most `splay · depth` and by half of the way to its center. Winding apertures take a shallower funnel, and ones without room for any keep a straight reveal. The mouth in the wall plane never changes. Sloped tiers splay at LOD 0 and 1; their LOD 2 has no reveals. Other systems ignore `splay`.
+- **Splayed reveals and hoods:** `splay` shapes the reveals of Cobogo, Quasicrystal, Foam and Trabecular; other systems ignore it.
+  - A positive value narrows the reveal toward the glass or the blind back. A corner moves inward by at most `splay · depth` and by half of the way to its center. Winding apertures take a shallower funnel, and ones without room for any keep a straight reveal. The mouth in the wall plane never changes.
+  - A negative value sets the whole field back and lets a prismatic hood grow around every convex aperture, up to the wall plane and no further. Other apertures keep plain reveals in the recessed field.
+  - Sloped tiers tilt the pane forward at the sill instead of adding a hood, and their LOD 2 has no reveals.
+  - `mondrian` divides its large panes by a regular lattice of mullions and transoms.
 - **Concrete stays in one piece:** every aperture is simply connected and keeps a rib to its neighbors. In traced fields, small solid islands vanish and larger ones get a strut to the concrete below.
 - **Quasicrystal, Foam, Trabecular and the curated patterns:** walls of equal size in one tier share one plan. Distant or very large Quasicrystal and Foam walls keep the largest apertures instead of changing the module. On drums, parts that a chord edge would cut narrower than a 0.3 m slot stay concrete.
-- **Solar:** a wall with outward normal `n` gets hoods of `window height · (s · n) / s.y` for the summer noon sun `s`, capped by `depth`. The lateral part of `s` leans the fins. Walls with `s · n ≤ 0.04` get neither. A positive `gradient` steps walls that face the winter sun back, a negative one those that turn away. `azimuth` turns the lot like `rotateY`, so a placement or prototype turned by an angle needs the same `azimuth`; one prototype cannot serve two orientations. On a drum every bay answers the sun with its own normal.
+- **Solar:** a wall with outward normal `n` gets hoods of `window height · (s · n) / s.y` for the summer noon sun `s`, capped by `depth`. The lateral part of `s` leans the fins. The wall itself steps back by the depth of its shades, so storey-wide hood plates and fins end at the authored wall plane under an overhanging crown. Walls with `s · n ≤ 0.04` get neither and stay flush. A positive `gradient` steps walls that face the winter sun back, a negative one those that turn away. `azimuth` turns the lot like `rotateY`, so a placement or prototype turned by an angle needs the same `azimuth`; one prototype cannot serve two orientations. On a drum every bay answers the sun with its own normal.
+- **Overhang:** each course is a cantilevered tray. At LOD 0 and 1 its windows stand behind a balcony with a solid parapet. On straight walls, consoles grow out of the piers between two windows and carry the slab edge; drums have balconies without consoles. Balconies give way before storeys merge.
 - **Carved:** `cut` is the largest number of voids. Each one takes a corner between two free walls, or a free wall without such a corner, and stays within its own share of the plan, so voids never meet. Lots with few free walls hold fewer. The first void opens the roof. Upright cut faces carry floor-aligned windows, oblique ones stay concrete, and LOD 2 keeps the voids without windows.
-- **Ziggurat:** once per `order` storeys, a bay recedes by one step of `depth` when no neighbor stands further out and its seeded draw allows it. The amount of `gradient` sets how readily that happens, and a negative one widens the body upward instead. Every third bay is then a flush buttress (at most three bays apart around a drum), and the longest overhangs shrink until a moment estimate balances. A drum is one closed run of bays, so trays and buttresses continue across its seam.
-- **Metabolist:** each bay and group of `order` storeys collapses to a flush wall, a pod or a void. Bearing strips flank every pod and void, and no pod hangs over a void. `solid` is the probability of a flush bay, and `cut: 0` leaves out the voids. On a drum the first and last bay are neighbors under the same rules. Across all three stepped drum systems (`solar`, `ziggurat`, `metabolist`), very large drums first thin fins and windows and then merge storeys at LOD 1 and 2 to stay within budget while preserving floor-aligned glazing and neighbor rules.
+- **Ziggurat:** once per `order` storeys, a bay recedes by one step of `depth` when no neighbor stands further out and its seeded draw allows it. The amount of `gradient` sets how readily that happens, and a negative one widens the body upward instead. Every third bay is then a flush buttress (at most three bays apart around a drum), and the longest overhangs shrink until a moment estimate balances. Solid parapets line the open edges of the terraces. A drum is one closed run of bays, so trays and buttresses continue across its seam.
+- **Metabolist:** each bay and group of `order` storeys becomes a shaft bay, a pod or a void, and no pod hangs over a void. At LOD 0 and 1 the pods are free capsules in front of a recessed shaft, each with a gap on all sides and a large window with clipped corners. Closed bridges join two capsules across a single shaft bay. Where the budget or the plan has no room for capsules, and at LOD 2, pods are projecting bays of one shell. `solid` is the probability of a shaft bay, and `cut: 0` leaves out the voids. On a drum the first and last bay are neighbors under the same rules. Across all three stepped drum systems (`solar`, `ziggurat`, `metabolist`), very large drums first thin fins and windows and then merge storeys at LOD 1 and 2 to stay within budget while preserving floor-aligned glazing and neighbor rules.
 
 A `pattern` that a system does not know builds its `auto` law.
 
@@ -129,7 +134,7 @@ Layout and geometry edits rebuild the affected facade mesh. Uniform edits update
 | `latitude` | [−60, 60]°                      | 52         | geometry     | Site latitude of Solar                                                        |
 | `azimuth`  | [0, 360]°                       | 0          | geometry     | Rotation of a Solar lot against the site                                      |
 | `pattern`  | One of nineteen patterns, below | `auto`     | layout       | Aperture pattern of Cobogo, Acoustic, Quasicrystal and Foam; others ignore it |
-| `splay`    | [0, 1]                          | 0          | geometry     | Funnel shape of the reveals of the four cell systems                          |
+| `splay`    | [−1, 1.5]                       | 0          | geometry     | Hoods (below 0) or funnels (above 0) on the reveals of the four cell systems  |
 | `finish`   | One of six finishes, below      | `smooth`   | uniform      | Cast-concrete texture                                                         |
 | `tone`     | [0, 1]                          | 0.35       | uniform      | Concrete tint from cool gray to warm buff                                     |
 | `glow`     | [0, 0.3]                        | 0.1        | uniform      | Fraction of lit storeys, or mixed rooms                                       |
@@ -137,7 +142,7 @@ Layout and geometry edits rebuild the affected facade mesh. Uniform edits update
 
 Cobogo knows `funnel`, `capsule`, `chladni`, `moire`, `voronoi`, `karst`, `crystal`, `cairo`, `girih`, `truchet`, `weave`, `braid`, `meander`, `hexagon` and `mondrian`; Acoustic knows `root`, Quasicrystal `octagonal` and Foam `a15`.
 
-The finishes are `smooth` panels, `board` marks, `hammered` flutes, basket `weave`, exposed `aggregate` and rain-streaked `weathering`. They share one texture array. `opaque` glazing is a dark reflective pane. `mixed` glazing gives each bay and storey either a bright sky reflection or a recessed dark or lit room, behind mullions and transoms that fade to their average with distance. Both modes write depth.
+The finishes are `smooth` panels, `board` marks, `hammered` flutes, basket `weave`, exposed `aggregate` and rain-streaked `weathering`. They share one texture array. `opaque` glazing is a dark reflective pane. `mixed` glazing gives each bay and storey either a bright sky reflection or a recessed dark or lit room whose walls, floor and ceiling shift with the view, behind mullions and transoms that fade to their average with distance. Both modes write depth.
 
 Fractional values for `order`, `cores` and `cut` throw `RangeError`. Monolith's principal openings keep a minimum of three storeys where available, and its secondary openings keep a minimum of two. On the default Monolith block, `order: 1` and `order: 2` produce the same geometry. The authored value is preserved in JSON in both cases.
 
@@ -192,8 +197,8 @@ renderer.envelopeStyle.analyticFallback; // null, or why the mesh is still drawn
 ## Module map
 
 - The root exposes the grammar, coordinates, schema, presets, studies and sampling. [Dispatch](brutalist-build.ts) selects a system for each tier and retries at lower detail if needed.
-- [Core](core/) owns tier plans, shared `fitsMesh()` budgets (`brutalist-limits.ts`), metric frames, indexed mesh streams, profiles, folds, drums, shared chord geometry (`drum-chords.ts`), apertures, glazing and stepped shells (including round drum caps in `step-drum.ts` and step returns in `step-returns.ts`). The [analytic box](core/analytic-spec.ts) checks the volume and derives whole floor orders headlessly.
-- [Systems](systems/) assembles the seventeen architectural designs. The seven [skin plates](systems/brutalist-skin-plates.ts) complete the reference presets.
+- [Core](core/) owns tier plans, shared `fitsMesh()` budgets (`brutalist-limits.ts`), metric frames, indexed mesh streams, profiles, folds, drums, shared chord geometry (`drum-chords.ts`), apertures, glazing and stepped shells (including round drum caps in `step-drum.ts`, step returns in `step-returns.ts` and terrace parapets in `step-parapets.ts`). `cell-field.ts` plans the perforated field of a wall, `aperture-pane.ts` its panes and hoods, and `cast-block.ts` writes the closed solids of parapets, shades, consoles, capsules and bridges. The [analytic box](core/analytic-spec.ts) checks the volume and derives whole floor orders headlessly.
+- [Systems](systems/) assembles the seventeen architectural designs. `solar-shades.ts`, `overhang-consoles.ts` and `metabolist-capsules.ts` place the cast parts in front of a recessed wall. The seven [skin plates](systems/brutalist-skin-plates.ts) complete the reference presets.
 - [Patterns](patterns/) supplies tilings, fields and cell generators to the perforated systems.
 - In the renderer, `src/lib/gpu/facades/brutalist-{material,finish,glass,distant}.ts` shade the mesh, and the [analytic view](../../../gpu/facades/analytic/index.ts) owns the fillet, Menger and twist relief. Its [uniform layout](../../../gpu/facades/analytic/analytic-spec.ts) packs the face grids only when the structure changes.
 
@@ -207,6 +212,7 @@ renderer.envelopeStyle.analyticFallback; // null, or why the mesh is still drawn
 - `systems/solar.ts` adapts `city-reference/geometry-sun-direction.ts` after Spencer 1971, "Fourier series representation of the position of the sun", Search 2(5), 172.
 - `patterns/multigrid.ts` adapts `city-reference/grid-dual-multigrid.ts` after de Bruijn, and Beenker (EUT Report 82-WSK-04) for four directions. [de Bruijn 1981](https://doi.org/10.1016/1385-7258(81)90016-0)
 - `patterns/power-cells.ts` adapts `city-reference/geometry-power-cell.ts` after Aurenhammer. [Aurenhammer 1987](https://doi.org/10.1137/0216006)
+- `src/lib/gpu/facades/brutalist-glass.ts` adapts `city-reference/surface-interior-map.ts` after van Dongen 2008, "Interior Mapping: A new technique for rendering realistic buildings".
 - `core/convex-solid.ts` adapts `city-reference/geometry-clip-polyhedron.ts` after Rycroft's Voro++ under BSD-3-Clause. [Rycroft 2009](https://doi.org/10.1063/1.3215722)
 - `patterns/gray-scott.ts` adapts `city-reference/growth-step-gray-scott.ts` after Pearson. [Pearson 1993](https://arxiv.org/abs/patt-sol/9304003)
 - `patterns/contour-rings.ts` adapts `city-reference/grid-trace-contour-rings.ts` after Mike Bostock's d3-contour under ISC. [d3-contour source](https://github.com/d3/d3-contour/blob/main/src/contours.js#L83)

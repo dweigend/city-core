@@ -1,4 +1,4 @@
-/** Opaque Brutalist panes: a reflected horizon, or a live mix of daylight panes and rooms (A8). */
+/** Opaque Brutalist panes: a reflected horizon, or a live mix of daylight panes and deep rooms (A8). */
 
 import {
 	cameraPosition,
@@ -11,6 +11,7 @@ import {
 	normalWorldGeometry,
 	positionWorld,
 	smoothstep,
+	step,
 	uv,
 	varying,
 	vec2,
@@ -33,13 +34,18 @@ export interface GlazingUniforms {
 /** Target distance between mullions, in meters. */
 const LIGHT_WIDTH = 1.2;
 /** Share of panes that mirror the bright sky. */
-const DAYLIGHT = 0.42;
+const DAYLIGHT = 0.26;
 /** Room height and depth of the recessed interiors, in meters. */
 const ROOM = { height: 3.4, depth: 5.2 } as const;
 const UNLIT = vec3(0.025, 0.026, 0.025);
 /** Approximate 3000 K in linear RGB, added over a neutral unlit interior. */
 const LAMP = vec3(0.092, 0.041, 0.017);
-const BAR = vec3(0.043, 0.034, 0.025);
+const BAR = vec3(0.026, 0.022, 0.018);
+/** Daylit plaster of the rooms, and their lamps as a multiple of `LAMP`. */
+const PLASTER = vec3(0.13, 0.122, 0.108);
+const ROOM_LAMP = 5;
+/** Shade of each room face, and the mean of a room that shrinks below its pixels. */
+const FACE = { side: 0.72, back: 0.5, ceiling: 1.05, floor: 0.3, mean: 0.5 } as const;
 
 /**
  * Shared linear-radiance pane shading for standalone panes and merged instance streams.
@@ -57,10 +63,12 @@ export function brutalistGlassColor({ glow, glass }: GlazingUniforms, pixel: Vec
 	const horizon = view.y.mul(-3.2).add(0.48).clamp().toVar();
 	const reflected = mix(vec3(0.063, 0.073, 0.08), vec3(0.26, 0.3, 0.35), horizon);
 	const pane = reflected.toVar();
+	// The wall runs along `up × normal`; a view ray enters the room against `view`.
+	const across = view.z.mul(normal.x).sub(view.x.mul(normal.z));
 	If(glass.lessThan(0.5), () => {
 		pane.assign(mix(interior(glow, view.y, facing), pane, fresnel));
 	}).Else(() => {
-		pane.assign(mixedPane(pane, { glow, pixel, rayY: view.y, facing, fresnel, horizon }));
+		pane.assign(mixedPane(pane, { glow, pixel, across, rayY: view.y, facing, fresnel, horizon }));
 	});
 	return pane;
 }
@@ -91,6 +99,8 @@ function interior(glow: Scalar, rayY: Scalar, facing: Scalar): Vec3 {
 interface PaneOptics {
 	readonly glow: Scalar;
 	readonly pixel: Vec2;
+	/** Entering ray along the wall, view ray upward and its cosine against the pane. */
+	readonly across: Scalar;
 	readonly rayY: Scalar;
 	readonly facing: Scalar;
 	readonly fresnel: Scalar;
@@ -99,7 +109,7 @@ interface PaneOptics {
 
 /** One hash per bay and storey picks a sky pane or a room; bars cover every cell boundary. */
 function mixedPane(reflected: Vec3, optics: PaneOptics): Vec3 {
-	const { glow, pixel, rayY, facing, fresnel, horizon } = optics;
+	const { glow, pixel, across, rayY, facing, fresnel, horizon } = optics;
 	// Integers settle in the vertex stage, so interpolation cannot flip a cell between pixels.
 	const pitch = meta.z.max(0.1);
 	const lights = pitch.div(LIGHT_WIDTH).round().max(1);
@@ -110,25 +120,43 @@ function mixedPane(reflected: Vec3, optics: PaneOptics): Vec3 {
 	const blur = smoothstep(0.3, 0.8, pixel.y.max(pixel.x.mul(0.25)));
 	const daylight = mix(roll.lessThan(DAYLIGHT).toFloat(), DAYLIGHT, blur).toVar();
 	const lit = mix(glow.greaterThan(roll.mul(37).fract()).toFloat(), glow, blur);
-	const room = UNLIT.add(LAMP.mul(lit)).mul(roomShade(rayY, facing));
+	const ray = vec3(across, rayY.negate(), facing);
+	const shade = mix(roomShade(vec2(bay.fract(), uv().y.fract()), ray, pitch), FACE.mean, blur);
+	// Every lit room burns at its own warmth between a dim and a full lamp.
+	const lamp = LAMP.mul(lit.mul(roll.mul(91).fract().add(0.5)).mul(ROOM_LAMP));
+	const room = PLASTER.add(lamp).mul(shade);
 	const sky = mix(vec3(0.2, 0.23, 0.25), vec3(0.44, 0.52, 0.6), horizon);
 	const mirror = mix(fresnel, fresnel.mul(0.3).add(0.7), daylight);
 	const pane = mix(room, mix(reflected, sky, daylight), mirror);
 	return mix(pane, BAR, glazingBars(pixel, layout.x));
 }
 
-/** Darkens floor and ceiling with the distance a view ray travels before it meets them. */
-function roomShade(rayY: Scalar, facing: Scalar): Scalar {
-	const phase = uv().y.fract();
-	const clearance = rayY.lessThan(0).select(phase.oneMinus(), phase).mul(ROOM.height);
-	const travel = clearance.mul(facing).div(rayY.abs().max(0.02).mul(ROOM.depth));
-	return mix(float(1.15), float(0.42), travel.clamp());
+/**
+ * Shades the first wall, floor, ceiling or back that a ray meets in the room behind one bay.
+ *
+ * Adapted from `city-reference/surface-interior-map.ts` after Joost van Dongen (2008), "Interior
+ * Mapping: A New Technique for Rendering Realistic Buildings". The pane is the front of the room, so
+ * its back lies at one distance, and the hit needs neither a texture lookup nor a branch.
+ *
+ * @param entry - Position on the pane as shares of the room, with y up.
+ * @param ray - Direction into the room: along the wall, up and inward.
+ */
+function roomShade(entry: Vec2, ray: Vec3, width: Scalar): Scalar {
+	const clearance = step(0, ray.xy).sub(entry).abs().mul(vec2(width, ROOM.height));
+	const reach = clearance.div(ray.xy.abs().max(1e-3)).toVar();
+	const back = float(ROOM.depth).div(ray.z.max(0.02));
+	const level = ray.y.lessThan(0).select(float(FACE.floor), FACE.ceiling);
+	const side = reach.y.lessThan(reach.x).select(level, FACE.side);
+	const travel = reach.x.min(reach.y).div(back).toVar();
+	const face = travel.lessThan(1).select(side, FACE.back);
+	// Daylight falls off from the pane toward the back of the room.
+	return face.mul(travel.clamp().mul(-0.55).add(1));
 }
 
-/** Mullions at an equal division of the bay; per storey one transom and the slab edge. */
+/** Dark mullions at an equal division of the bay; per storey one transom and the slab edge. */
 function glazingBars(pixel: Vec2, rate: Scalar): Scalar {
-	const mullions = seam(uv().x.mul(rate), pixel.x.mul(rate), 1, 0.05);
-	const transom = seam(uv().y.add(0.3), pixel.y, 1, 0.018);
+	const mullions = seam(uv().x.mul(rate), pixel.x.mul(rate), 1, 0.06);
+	const transom = seam(uv().y.add(1 / 3), pixel.y, 1, 0.02);
 	const slab = seam(uv().y, pixel.y, 1, 0.07);
 	return mullions.max(transom).max(slab);
 }

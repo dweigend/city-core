@@ -1,10 +1,18 @@
-/** Fits the shared fold budget and samples the harmonic cantilever section in meters. */
+/** Fits the shared fold budget and samples harmonic cantilevers with balconies in meters. */
 
 import type { FacadeLod } from '../../facade/facade-types.ts';
 import type { FoldBounds } from '../core/brutalist-frame.ts';
 import { hasRecessedFoot, type TierDesign } from '../core/brutalist-tier.ts';
 import { courseBudget } from '../core/fold-fit.ts';
 import type { TrayCourse } from '../core/fold-site.ts';
+
+/** Shares of the free depth that the cantilevers and the balconies may take from the core. */
+const REACH_SHARE = 0.13;
+const RECESS_SHARE = 0.09;
+/** Deepest balcony, thickness of its parapet and height of its floor over the storey in meters. */
+const MAX_RECESS = 1.5;
+const PARAPET = 0.18;
+const FLOOR = 0.15;
 
 /** Fits harmonic setbacks and keeps the sign of the authored rise on all three LODs.
  * Circular shells omit the counts because they fit their azimuth samples separately. */
@@ -18,12 +26,16 @@ export function trayCourses(
 ): TrayCourse[] {
 	const span = head - base;
 	const count = Math.max(1, Math.min(24, Math.floor(span / (floor * design.order) + 1e-8)));
-	const reach = Math.min(design.depth * 2.5, clearance * 0.18) * Math.abs(design.gradient);
+	const reach = Math.min(design.depth * 2.5, clearance * REACH_SHARE) * Math.abs(design.gradient);
 	const setbacks = harmonic(count, reach, design.gradient > 0);
 	const start = setbacks[0];
-	const recess = Math.min(clearance * 0.075, 0.62, design.depth * 0.46);
+	const recess = Math.min(clearance * RECESS_SHARE, MAX_RECESS, design.depth * 1.1);
 	const rows = trayBase(base, start, recess, design, lod);
-	const groups = trayGroups(rows, design, lod, reach, edges, bays);
+	const fitted = (balcony: boolean) =>
+		trayGroups(rows, design, lod, { reach, edges, bays, balcony });
+	// Balconies give way before two storeys would have to share one tray.
+	const balcony = lod < 2 && fitted(true) >= count;
+	const groups = fitted(balcony);
 	const step = lod === 2 ? Math.ceil(count / 5) : 1;
 	const end =
 		groups < Math.ceil(count / step)
@@ -36,24 +48,31 @@ export function trayCourses(
 		const terrace = design.cut && i > 0 ? recess * 0.8 : 0;
 		const inset = setbacks[next];
 		if (reach > 0) rows.push({ y: low, inset, soffit: design.gradient > 0 });
-		rows.push(...tray(low, high, inset, recess, terrace, lod));
+		rows.push(...tray(low, high, { inset, recess, terrace }, lod, balcony));
 		i = next;
 	}
 	return rows;
+}
+
+/** What one tray costs: its edges and bays, and whether it overhangs or carries a balcony. */
+interface TrayLoad {
+	readonly reach: number;
+	readonly edges: number;
+	readonly bays: number;
+	readonly balcony: boolean;
 }
 
 function trayGroups(
 	rows: readonly TrayCourse[],
 	design: TierDesign,
 	lod: FacadeLod,
-	reach: number,
-	edges: number,
-	bays: number
+	{ reach, edges, bays, balcony }: TrayLoad
 ): number {
 	// Six vertices for a split ruled face, and nine quads for a cast coffer.
 	const coffer = lod === 0 ? 8 * Number(design.gradient > 0) : 0;
-	const courses = (lod === 0 ? 5 : 3) + Number(reach > 0);
-	const cost = edges * (courses + coffer) + (lod === 2 ? 0 : 5 * bays);
+	const courses = (lod === 0 ? 5 : 3) + 4 * Number(balcony) + Number(reach > 0);
+	// Five faces for a seated pane and six for the console beside it.
+	const cost = edges * (courses + coffer) + (lod === 2 ? 0 : 5 * bays) + 6 * bays * Number(balcony);
 	const plinth = (rows.length - 1) * edges + (rows.length > 2 ? 5 * bays : 0);
 	const capacity = courseBudget(lod, design, edges) - plinth;
 	return Math.max(1, Math.floor(capacity / Math.max(1, cost)));
@@ -88,19 +107,25 @@ function harmonic(count: number, reach: number, reverse: boolean): number[] {
 function tray(
 	low: number,
 	high: number,
-	inset: number,
-	recess: number,
-	terrace: number,
-	lod: FacadeLod
+	wall: Required<Pick<TrayCourse, 'inset' | 'recess' | 'terrace'>>,
+	lod: FacadeLod,
+	balcony: boolean
 ): TrayCourse[] {
+	const { inset, recess } = wall;
 	const rise = high - low;
 	const foot = low + Math.min(rise * 0.32, 0.86);
 	const head = high - Math.min(rise * 0.16, 0.32);
-	const rows: TrayCourse[] = [{ y: foot, inset, recess, terrace }];
-	if (lod === 0)
+	const parapet = { inset, recess: Math.min(PARAPET, recess * 0.4) };
+	const rows: TrayCourse[] = [{ y: foot, ...wall }];
+	if (balcony) {
+		const floor = Math.min(low + FLOOR, foot);
 		rows.unshift(
-			{ y: low + Math.min(rise * 0.04, 0.075), inset, recess: recess * 0.13 },
-			{ y: foot - Math.min(rise * 0.045, 0.075), inset }
+			{ y: foot, inset },
+			{ y: foot, ...parapet },
+			{ y: floor, ...parapet, crest: foot },
+			{ y: floor, ...wall, crest: foot }
 		);
-	return [...rows, { y: head, inset, recess, terrace, ribbon: true }, { y: high, inset }];
+	} else if (lod === 0) rows.unshift({ y: foot - Math.min(rise * 0.045, 0.075), inset });
+	if (lod === 0) rows.unshift({ y: low + Math.min(rise * 0.04, 0.075), inset, recess: 0.08 });
+	return [...rows, { y: head, ...wall, ribbon: true }, { y: high, inset, edge: balcony }];
 }

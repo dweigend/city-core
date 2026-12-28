@@ -94,7 +94,10 @@ export interface BrutalistParams {
 	readonly azimuth: number;
 	/** Aperture pattern. */
 	readonly pattern: BrutalistPattern;
-	/** Funnel shape of the reveals of the four cell systems, from straight to steepest, [0, 1]. */
+	/**
+	 * Relief of the four cell systems, [-1, 1.5]: a negative value raises convex hoods in front of a
+	 * recessed wall, 0 keeps straight reveals and a positive one funnels them toward the glass.
+	 */
 	readonly splay: number;
 	/** Cast concrete surface finish. */
 	readonly finish: BrutalistFinish;

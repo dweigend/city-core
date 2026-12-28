@@ -2,7 +2,8 @@
 
 import { Vector2 } from 'three/src/math/Vector2.js';
 import type { FacadeLod } from '../../facade/facade-types.ts';
-import { aperturePane, type PanelPoint, writeAperturePanel } from './aperture-panel.ts';
+import { aperturePane } from './aperture-pane.ts';
+import { type PanelPoint, writeAperturePanel } from './aperture-panel.ts';
 import { type ChartRect, type SurfacePoint, setbackFrame } from './brutalist-frame.ts';
 import { patch, WALL } from './brutalist-patch.ts';
 import { voidSpan } from './brutalist-ring.ts';
@@ -18,14 +19,12 @@ const SILL = 0.24;
 const LINTEL = 0.12;
 const MIN_WINDOW = 0.5;
 /** Width of the concrete fin between two slots of one window in meters. */
-const FIN = 0.2;
+export const FIN = 0.2;
 
 /** Seat of the windows of one wall behind their front. */
 export interface StepSeat {
 	/** Depth of the glass in meters. */
 	readonly depth: number;
-	/** Offset of the reveals along the wall per meter of depth; by default they stand square. */
-	readonly lean?: number;
 	/** Slots between fins in one window, by default one. */
 	readonly slots?: number;
 }
@@ -77,19 +76,17 @@ function frontWindows(build: StepSite, index: number, area: StepRectangle): Vect
 	const { map, seats } = build;
 	const { walls, levels, unit, rows } = map;
 	const { first, pitch } = walls[index];
-	const { depth, lean = 0, slots = 1 } = seats[index];
+	const { depth, slots = 1 } = seats[index];
 	const step = rows[area.row][first + area.bay];
 	const frames = walls.map(({ frame }) => frame);
 	const [start, end] = voidSpan(frames, index, step * unit + depth);
-	const shift = lean * depth;
 	const windows: Vector2[][] = [];
 	for (let i = 0; i < area.bays * area.rows; i++) {
 		const bay = area.bay + (i % area.bays);
 		const row = area.row + Math.floor(i / area.bays);
 		const half = (share(build, index, bay, row) * pitch) / 2;
-		// Front and glass of a leaning reveal both keep clear of the corners.
-		const left = Math.max(start - Math.min(0, shift), (bay + 0.5) * pitch - half);
-		const right = Math.min(end - Math.max(0, shift), (bay + 0.5) * pitch + half);
+		const left = Math.max(start, (bay + 0.5) * pitch - half);
+		const right = Math.min(end, (bay + 0.5) * pitch + half);
 		const rise = levels[row + 1] - levels[row];
 		const low = levels[row] + rise * SILL;
 		const high = levels[row + 1] - rise * LINTEL;
@@ -123,15 +120,15 @@ function writeFront(
 	shaded: boolean
 ): void {
 	const { frame, first, pitch } = map.walls[index];
-	const { depth, lean = 0, slots = 1 } = seats[index];
+	const { depth, slots = 1 } = seats[index];
 	const step = map.rows[area.row][first + area.bay];
 	const mullion = slots > 1 ? Infinity : pitch / 2;
 	const grid = { depth, detail: lod, floor: site.floor, datum: site.datum, stride: 1 };
 	const panes = windows.map((rim) => aperturePane(rim, { ...grid, mullion }));
 	const square = facetPoint(setbackFrame(frame, step * map.unit), 0, frame.width, 0);
 	const offset = runningOffset(map, index);
-	const point: PanelPoint = ({ x, y }, inward) => {
-		const seat = square(new Vector2(x + lean * inward, y), inward);
+	const point: PanelPoint = (station, inward) => {
+		const seat = square(station, inward);
 		return offset ? { ...seat, u: seat.u + offset } : seat;
 	};
 	const width = map.drum ? (map.count + 2) * pitch : frame.width;

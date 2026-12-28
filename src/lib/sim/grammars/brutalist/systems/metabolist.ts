@@ -1,7 +1,8 @@
-/** Plugs capsules into a flush frame and leaves loggias between them. */
+/** Hangs capsules on a recessed shaft and leaves loggias between them. */
 
 import { hashSeed } from '../../../seeded-random.ts';
 import type { FacadeLod, FacadeMesh } from '../../facade/facade-types.ts';
+import { fitsMesh } from '../core/brutalist-limits.ts';
 import type { BrutalistTier, TierDesign } from '../core/brutalist-tier.ts';
 import type { DrumFrame } from '../core/drum-shell.ts';
 import {
@@ -13,6 +14,7 @@ import {
 } from '../core/step-lattice.ts';
 import { solveSteps } from '../core/step-map.ts';
 import { buildStepShell } from '../core/step-shell.ts';
+import { hangCapsules, holdsCapsule } from './metabolist-capsules.ts';
 
 /** Domain bits; a collapsed cell keeps exactly one of them. */
 const FLUSH = 1;
@@ -47,12 +49,12 @@ interface Arc {
 
 /**
  * Compatible neighbors. Bearing strips stand on both sides of a void, a pod never hangs over one,
- * and equal states never meet in a mere diagonal edge.
+ * and voids never meet in a mere diagonal edge.
  */
 const ARCS: readonly Arc[] = [-1, 1].flatMap((side) => [
 	{ bay: side, row: 0, pod: FLUSH, void: FLUSH },
-	{ bay: side, row: -1, pod: ANY & ~POD, void: ANY & ~VOID },
-	{ bay: side, row: 1, pod: ANY & ~POD, void: ANY & ~VOID },
+	{ bay: side, row: -1, pod: ANY, void: ANY & ~VOID },
+	{ bay: side, row: 1, pod: ANY, void: ANY & ~VOID },
 	{ bay: 0, row: side, pod: side < 0 ? ANY & ~VOID : ANY, void: side > 0 ? ANY & ~POD : ANY }
 ]);
 
@@ -83,25 +85,25 @@ export function buildMetabolist(
 		if (drum) return states[0][group * lattice.count + ring];
 		return states[lattice.walls.indexOf(wall)][group * wall.bays + bay];
 	};
+	if (lod < 2) {
+		const isCapsule = (cell: StepCell) => state(cell) === POD && holdsCapsule({ map: shaft }, cell);
+		const shaft = solveSteps(
+			lattice,
+			(cell) => STEPS[state(cell) === POD ? FLUSH : state(cell)],
+			covered
+		);
+		const mesh = buildStepShell(tier, design, lod, {
+			map: shaft,
+			opening: (cell) => (isCapsule(cell) ? 0 : OPENINGS[state(cell)]),
+			dress: (build) => hangCapsules(build, isCapsule),
+			whole: true
+		});
+		if (fitsMesh(mesh, design.limits)) return mesh;
+	}
+	// Distant or crowded walls join stacked capsules into one projecting bay.
 	const map = solveSteps(lattice, (cell) => STEPS[state(cell)], covered);
 	const opening = (cell: StepCell, step: number) => OPENINGS[drum ? STATES[step] : state(cell)];
-	return buildStepShell(tier, design, lod, { map, opening, fit: drum && fitCapsules });
-}
-
-/**
- * Turns every capsule flush that does not suit the merged storey below it. Only drums need this
- * rule at LOD 1; straight walls keep the default one, which also joins their corners.
- */
-function fitCapsules(steps: readonly number[], below?: readonly number[]): readonly number[] {
-	if (!below) return steps;
-	const under = ARCS.filter(({ row }) => row < 0);
-	return steps.map((step, i) => {
-		const suits = under.every((arc) => {
-			const next = STATES[below[(i + arc.bay + steps.length) % steps.length]];
-			return step === STEPS[FLUSH] || next & (step === STEPS[POD] ? arc.pod : arc.void);
-		});
-		return suits ? step : STEPS[FLUSH];
-	});
+	return buildStepShell(tier, design, lod, { map, opening });
 }
 
 /** Allows pods above the lowest group, and voids away from the corners, ground and crown. */
@@ -159,7 +161,7 @@ function collapseCapsules(field: CapsuleField): Uint8Array {
 
 function pick(states: number, draw: number): number {
 	if (states !== (POD | VOID)) return states;
-	return draw < 0.6 ? POD : VOID;
+	return draw < 0.75 ? POD : VOID;
 }
 
 function propagate(
