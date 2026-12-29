@@ -8,6 +8,7 @@
  * reach past a party plane are left out.
  */
 
+import type { Extent } from '../../facade/facade-site.ts';
 import { MaterialRole } from '../../facade/facade-types.ts';
 import { type BubbleGraph, type BubbleVoid, growBubbles, MAX_NECKS } from './eco-bubble-growth.ts';
 import { bubbleChart, clearOfParties, isHostedBy, placeBubble } from './eco-bubble-placement.ts';
@@ -26,7 +27,6 @@ import {
 	rollOf,
 	type StoreyBand
 } from './eco-layout.ts';
-import type { Extent } from './eco-site.ts';
 import { wallSurfaces } from './eco-surface.ts';
 
 /** Wall region that carries one colony, in wall-local meters. */

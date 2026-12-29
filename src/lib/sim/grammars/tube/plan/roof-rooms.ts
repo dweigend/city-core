@@ -1,6 +1,6 @@
 /** Plant rooms sized by demand: one or two decks, or boxes at the corners of the roof. */
 
-import { clamp } from '../../eco/core/eco-bays.ts';
+import { clamp } from '../../facade/storey-bays.ts';
 import { type RoofField, roofField } from '../core/roof-field.ts';
 import type { TubeTier } from '../core/tube-types.ts';
 import { mix } from '../core/vector-math.ts';

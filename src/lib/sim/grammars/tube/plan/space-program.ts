@@ -1,7 +1,7 @@
 /** Stage 1, space: a seeded program of bands, clusters and cells behind every facade chart. */
 
 import { ringSignedArea2 } from '../../../envelope/ring-mitre.ts';
-import { clamp, divideBays, type StoreyBand } from '../../eco/core/eco-bays.ts';
+import { clamp, divideBays, type StoreyBand } from '../../facade/storey-bays.ts';
 import type { TubeTier, TubeWall } from '../core/tube-types.ts';
 import { mix } from '../core/vector-math.ts';
 import { roofDepth } from '../core/wall-rays.ts';

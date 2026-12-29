@@ -1,6 +1,6 @@
 /** Route of a glazed escalator: whole floors only, level landings and strict corner margins. */
 
-import { clamp, divideBays } from '../../eco/core/eco-bays.ts';
+import { clamp, divideBays } from '../../facade/storey-bays.ts';
 import { floorLevels } from '../core/circulation-sites.ts';
 import type { Point, TubeTier, TubeWall } from '../core/tube-types.ts';
 import { mix } from '../core/vector-math.ts';

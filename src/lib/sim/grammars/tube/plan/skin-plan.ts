@@ -1,6 +1,6 @@
 /** Skin stage: one material and one rib profile per bay run, from flat glass to deep silos. */
 
-import { clamp } from '../../eco/core/eco-bays.ts';
+import { clamp } from '../../facade/storey-bays.ts';
 import type { TubeTier, TubeWall } from '../core/tube-types.ts';
 import { mix } from '../core/vector-math.ts';
 import type { FramePlan } from './frame-plan.ts';

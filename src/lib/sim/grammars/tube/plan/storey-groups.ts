@@ -1,6 +1,6 @@
 /** Seeded vertical bands of storeys that share one partition into clusters. */
 
-import type { StoreyBand } from '../../eco/core/eco-bays.ts';
+import type { StoreyBand } from '../../facade/storey-bays.ts';
 import type { TubeTier } from '../core/tube-types.ts';
 import { rollOf } from './part-ranks.ts';
 

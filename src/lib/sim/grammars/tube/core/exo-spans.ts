@@ -1,6 +1,6 @@
 /** Spans and bay borders of the exoskeleton in front of one wall. */
 
-import { divideBays } from '../../eco/core/eco-bays.ts';
+import { divideBays } from '../../facade/storey-bays.ts';
 import type { TubeWall } from './tube-types.ts';
 import { mitredEnd } from './wall-frame.ts';
 

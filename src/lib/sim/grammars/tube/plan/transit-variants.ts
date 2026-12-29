@@ -1,6 +1,6 @@
 /** Chooses the element of a circulation spot and the more compact ones that may replace it. */
 
-import { clamp, divideBays } from '../../eco/core/eco-bays.ts';
+import { clamp, divideBays } from '../../facade/storey-bays.ts';
 import type { CirculationSite } from '../core/circulation-sites.ts';
 import type { TubeTier } from '../core/tube-types.ts';
 import { mix } from '../core/vector-math.ts';

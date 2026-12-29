@@ -58,7 +58,7 @@ Use `grammars.tube` through the [package entry point](../../../index.ts). The fi
 - [`tube-grammar.ts`](tube-grammar.ts) exposes the public methods; `tube-params.ts`, `tube-schema.ts`, `tube-presets.ts` and `tube-sample.ts` hold the design space. [`tube-surfaces.ts`](tube-surfaces.ts) is the reference for the `matMeta` and UV channels shared with the shader.
 - [Plan](plan/) solves the building. `tube-axes.ts` turns sliders, size and seed into solver axes. [`tube-plan.ts`](plan/tube-plan.ts) runs five stages per tier: space (`space-program.ts`), load and people (`frame-plan.ts`, `transit-plan.ts`), flow (`service-plan.ts`), roof and skin, emission (`emit-plan.ts`). `space-reservations.ts` keeps parts from colliding: a blocked part shifts, shrinks or drops.
 - [Kit](kit/) draws single components such as pipes, trusses, stairs and cowls in wall-local meters.
-- [Core](core/) owns wall frames, tiers, the loft map of pyramids and spheres, party-wall clipping and the mesh stream. Bays, storeys and walls come from the Eco [core](../eco/core/).
+- [Core](core/) owns wall frames, tiers, the loft map of pyramids and spheres, party-wall clipping and the mesh stream. Bays, storeys and walls come from the shared [facade kit](../facade/).
 
 ## Rendering & Invariants
 

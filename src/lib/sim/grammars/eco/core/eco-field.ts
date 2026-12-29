@@ -1,8 +1,8 @@
 /** Smooth scalar fields over a whole building; they continue across corners, drums and tiers. */
 
+import type { Extent } from '../../facade/facade-site.ts';
 import type { EcoField } from '../eco-params.ts';
 import { clamp, type EcoTier, type EcoWall } from './eco-layout.ts';
-import type { Extent } from './eco-site.ts';
 
 /** Target length of one horizontal wave in meters. */
 const WAVE_LENGTH = 14;

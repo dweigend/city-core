@@ -3,7 +3,7 @@
 import type { Envelope } from '../../../envelope/envelope.ts';
 import { tierProfile, widestProfileRing } from '../../../envelope/volume-profile.ts';
 import { hashSeed } from '../../../seeded-random.ts';
-import { clamp } from '../../eco/core/eco-bays.ts';
+import { clamp } from '../../facade/storey-bays.ts';
 import { mix } from '../core/vector-math.ts';
 import type { TubeParams } from '../tube-params.ts';
 import {

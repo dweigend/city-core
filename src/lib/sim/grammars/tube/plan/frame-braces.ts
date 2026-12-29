@@ -1,6 +1,6 @@
 /** Braced fields between neighboring posts, from bay crosses to mega-braces. */
 
-import { groupStoreys } from '../../eco/core/eco-bays.ts';
+import { groupStoreys } from '../../facade/storey-bays.ts';
 import type { TubeTier, TubeWall } from '../core/tube-types.ts';
 import { mix } from '../core/vector-math.ts';
 import { TUBE_COLOR, type TubeColor } from '../tube-surfaces.ts';

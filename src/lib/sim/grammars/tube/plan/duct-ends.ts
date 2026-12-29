@@ -1,6 +1,6 @@
 /** Ways of a trunk out of its lane: into the ground, a plant room, the roof or an inner shaft. */
 
-import { clamp } from '../../eco/core/eco-bays.ts';
+import { clamp } from '../../facade/storey-bays.ts';
 import { fieldDistance } from '../core/roof-field.ts';
 import { PARAPET } from '../core/tier-shell.ts';
 import type { TubeTier, TubeWall } from '../core/tube-types.ts';

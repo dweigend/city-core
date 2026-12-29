@@ -1,7 +1,7 @@
 /** Unrolled facades: one chart per straight wall and one periodic chart around a drum. */
 
 import type { Vec2, Vec3 } from '../../../ports.ts';
-import { clamp, divideBays } from '../../eco/core/eco-bays.ts';
+import { clamp, divideBays } from '../../facade/storey-bays.ts';
 import type { TubeTier, TubeWall } from '../core/tube-types.ts';
 import { mix } from '../core/vector-math.ts';
 import { mitredEnd, toTier } from '../core/wall-frame.ts';

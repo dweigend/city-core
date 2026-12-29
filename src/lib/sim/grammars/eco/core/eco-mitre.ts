@@ -1,12 +1,13 @@
 /** Wall surface that cuts relief at the wall ends and mitres it with its depth. */
 
 import type { FacadeLod, MaterialRole } from '../../facade/facade-types.ts';
+import type { CutPlane, FacadeWall as EcoWall } from '../../facade/facade-wall.ts';
 import { Surface } from '../../facade/surface-frame.ts';
 import type { Point } from './eco-curve.ts';
 import { fillLoftGrid, loadGridCell, type RowRoles } from './eco-loft-grid.ts';
 import { type EcoMeshWriter, MIN_FACING, type WallFrame, wallFrameOf } from './eco-mesh-writer.ts';
-import { CORNER_SIZE, type CutPlane, Polygon, type Vertex, WALL_PLANES } from './eco-polygon.ts';
-import { type EcoWall, localPartyPlanes, mitreShift } from './eco-wall.ts';
+import { CORNER_SIZE, Polygon, type Vertex, WALL_PLANES } from './eco-polygon.ts';
+import { localPartyPlanes, mitreShift } from './eco-wall.ts';
 
 /** Smallest cosine between the exact normal and the face of a round body, met by an octahedron. */
 const ROUND_FACING = 0.3;

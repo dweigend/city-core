@@ -1,13 +1,13 @@
 /** Footprint, height and sun of a whole building: the reference frame of all scalar fields. */
 
-import type { EnvelopeVolume } from '../../../envelope/envelope-volume.ts';
-import type { Vec2 } from '../../../ports.ts';
+import type { EnvelopeVolume } from '../../envelope/envelope-volume.ts';
+import type { Vec2 } from '../../ports.ts';
 
 /** Inclusive interval in meters. */
 export type Extent = readonly [min: number, max: number];
 
 /** World-space extents shared by all tiers of one building. */
-export interface EcoSite {
+export interface FacadeSite {
 	readonly bottomY: number;
 	readonly topY: number;
 	/** Footprint from west to east. */
@@ -28,7 +28,7 @@ export function sunVector(azimuth: number): Vec2 {
 }
 
 /** Measures the footprint of all tiers. */
-export function planSite({ tiers, bottomY, topY }: EnvelopeVolume, azimuth: number): EcoSite {
+export function planSite({ tiers, bottomY, topY }: EnvelopeVolume, azimuth: number): FacadeSite {
 	const corners = tiers.flatMap(({ ring }) => ring);
 	const sun = sunVector(azimuth);
 	return {

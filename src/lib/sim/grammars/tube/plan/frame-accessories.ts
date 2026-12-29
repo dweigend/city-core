@@ -1,6 +1,6 @@
 /** Secondary steel and air at the edges: maintenance decks, crown stays and street intakes. */
 
-import { divideBays } from '../../eco/core/eco-bays.ts';
+import { divideBays } from '../../facade/storey-bays.ts';
 import { exoSpan } from '../core/exo-spans.ts';
 import { widestWall } from '../core/roof-field.ts';
 import type { Point, TubeTier, TubeWall } from '../core/tube-types.ts';

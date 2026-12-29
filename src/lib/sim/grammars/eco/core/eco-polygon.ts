@@ -3,6 +3,8 @@
  * without an area. All steps keep the counterclockwise order, so closed surfaces stay closed.
  */
 
+import type { CutPlane } from '../../facade/facade-wall.ts';
+
 /**
  * Wall-local position and unnormalized smooth normal; a zero normal means flat shading. The optional
  * `s` and `t` replace the metric UVs; all vertices of a polygon carry them, or none.
@@ -17,13 +19,6 @@ export type Vertex = readonly [
 	s?: number,
 	t?: number
 ];
-
-/** Vertical plane with the unit normal `(x, z)`, `offset` meters from the origin along it. */
-export interface CutPlane {
-	readonly x: number;
-	readonly z: number;
-	readonly offset: number;
-}
 
 /** Planes across the start of a wall and along its face. */
 export const WALL_PLANES = { start: { x: 1, z: 0, offset: 0 }, face: { x: 0, z: 1, offset: 0 } };

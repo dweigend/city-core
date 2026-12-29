@@ -5,13 +5,20 @@ import type { Scope } from '../../../envelope/envelope-scope.ts';
 import { volumeToScopes } from '../../../envelope/envelope-scope-roots.ts';
 import type { TierVolume } from '../../../envelope/envelope-volume.ts';
 import { hashSeed } from '../../../seeded-random.ts';
+import { type FacadeSite as EcoSite, planSite } from '../../facade/facade-site.ts';
 import type { FacadeLod } from '../../facade/facade-types.ts';
+import {
+	type FacadeWall as EcoWall,
+	planReach,
+	planWalls,
+	type WallReach
+} from '../../facade/facade-wall.ts';
+import { divideStoreys, type StoreyBand } from '../../facade/storey-bays.ts';
 import type { EcoParams, EcoSystem } from '../eco-params.ts';
-import { divideStoreys, type StoreyBand } from './eco-bays.ts';
 import type { EcoMeshWriter } from './eco-mesh-writer.ts';
-import { type EcoSite, planSite } from './eco-site.ts';
-import { type EcoWall, planReach, planWalls, type WallReach } from './eco-wall.ts';
 
+export { type FacadeSite as EcoSite, sunVector } from '../../facade/facade-site.ts';
+export { type FacadeWall as EcoWall, MITRE_ZONE } from '../../facade/facade-wall.ts';
 export {
 	type BaySpan,
 	bayBorders,
@@ -20,9 +27,8 @@ export {
 	groupStoreys,
 	type StoreyBand,
 	type StoreyGroup
-} from './eco-bays.ts';
-export { type EcoSite, sunVector } from './eco-site.ts';
-export { type EcoWall, fanned, MITRE_ZONE } from './eco-wall.ts';
+} from '../../facade/storey-bays.ts';
+export { fanned } from './eco-wall.ts';
 
 /** One planned tier; all heights are tier-local meters above `volume.bottomY`. */
 export interface EcoTier extends WallReach {

@@ -1,7 +1,7 @@
 /** Stable rolls and ranks that gate every optional part (A6). */
 
 import { hashSeed } from '../../../seeded-random.ts';
-import { clamp } from '../../eco/core/eco-bays.ts';
+import { clamp } from '../../facade/storey-bays.ts';
 import type { TubeTier } from '../core/tube-types.ts';
 import { mix } from '../core/vector-math.ts';
 

@@ -3,9 +3,9 @@
 import type { Scope } from '../../../envelope/envelope-scope.ts';
 import type { TierVolume } from '../../../envelope/envelope-volume.ts';
 import type { Vec2 } from '../../../ports.ts';
-import type { StoreyBand } from '../../eco/core/eco-bays.ts';
-import type { EcoWall } from '../../eco/core/eco-wall.ts';
 import type { FacadeLod } from '../../facade/facade-types.ts';
+import type { FacadeWall } from '../../facade/facade-wall.ts';
+import type { StoreyBand } from '../../facade/storey-bays.ts';
 import type { TubePaint } from '../tube-paints.ts';
 import type { TierLoft } from './tier-loft.ts';
 
@@ -54,7 +54,7 @@ export interface DrawContext {
 }
 
 /** Wall of a tier with corner cuts, joints and party planes. */
-export interface TubeWall extends EcoWall {
+export interface TubeWall extends FacadeWall {
 	/** Carries the upright plan of the wall onto a tapered or curved profile. */
 	readonly loft?: TierLoft;
 }

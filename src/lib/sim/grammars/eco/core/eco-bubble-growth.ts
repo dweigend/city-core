@@ -1,7 +1,7 @@
 /** Branching growth graph of a bubble colony: seeds, shoots and closed loops around free circles. */
 
+import type { Extent } from '../../facade/facade-site.ts';
 import type { GeodesicSphere } from './eco-geodesic.ts';
-import type { Extent } from './eco-site.ts';
 
 /** Circle in wall meters that a colony leaves free, such as the center of a window. */
 export interface BubbleVoid {

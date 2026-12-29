@@ -1,7 +1,7 @@
 /** Overlap tests between capsules and boxes; XZ is world space and y is tier-local. */
 
 import type { Vec2, Vec3 } from '../../../ports.ts';
-import { clamp } from '../../eco/core/eco-bays.ts';
+import { clamp } from '../../facade/storey-bays.ts';
 import { clipLine, type Slab } from '../core/slab-clip.ts';
 import type { BoxSpec, TubeWall } from '../core/tube-types.ts';
 import { dot, minus } from '../core/vector-math.ts';

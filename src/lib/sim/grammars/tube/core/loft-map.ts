@@ -4,7 +4,7 @@
  */
 
 import type { Vec2 } from '../../../ports.ts';
-import { clamp } from '../../eco/core/eco-bays.ts';
+import { clamp } from '../../facade/storey-bays.ts';
 import type { TierLoft } from './tier-loft.ts';
 import type { Point, TubeWall } from './tube-types.ts';
 import { cross, minus, mix, normalize } from './vector-math.ts';
