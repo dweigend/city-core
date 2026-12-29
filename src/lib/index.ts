@@ -86,7 +86,10 @@ export {
 	type RecipesPresetName,
 	type SpectrumParams,
 	type SpectrumPlan,
-	type SpectrumPresetName
+	type SpectrumPresetName,
+	type TubePalette,
+	type TubeParams,
+	type TubePresetName
 } from './sim/grammars/index.ts';
 export * from './sim/grid/index.ts';
 export type { BridgeSection } from './sim/paths/bridge-axis.ts';
