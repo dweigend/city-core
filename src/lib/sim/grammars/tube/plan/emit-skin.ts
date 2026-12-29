@@ -1,5 +1,6 @@
 /** Parts of the enclosure: tier shells, parapets, skin runs and projecting rooms. */
 
+import { type CoarseSkin, coarseShell } from '../core/coarse-shell.ts';
 import { hasParapet, parapet, tierShell } from '../core/tier-shell.ts';
 import type { TubeBrush } from '../core/tube-brush.ts';
 import { roomModule } from '../kit/room-kit.ts';
@@ -41,10 +42,11 @@ const SILO = 0.6;
 /** Infill of framed buildings from which the roof is translucent. */
 const GLASS_ROOF = 0.3;
 
-/** All parts that close the building. */
-export function skinParts(plan: TierPlan): TubePart[] {
+/** All parts that close the building; `isCoarse` merges shell and skin of lofted tiers. */
+export function skinParts(plan: TierPlan, isCoarse: boolean): TubePart[] {
 	const { tier, axes, skin, pods } = plan;
-	const { roof: top = tier } = tier;
+	const { roof: top = tier, loft } = tier;
+	const coarseLoft = isCoarse ? loft : undefined;
 	const isLit = axes.frame * axes.infill > GLASS_ROOF && axes.opacity < 0.75;
 	const roofPaint = isLit ? PAINT.fluted : PAINT.roof;
 	return [
@@ -52,7 +54,10 @@ export function skinParts(plan: TierPlan): TubePart[] {
 			kind: 'shell',
 			rank: 0,
 			hasJoints: false,
-			draw: (context) => tierShell(context, tier, roofPaint)
+			draw: (context) => {
+				if (coarseLoft) coarseShell(context, tier, coarseLoft, coarseSkin(skin, roofPaint));
+				else tierShell(context, tier, roofPaint);
+			}
 		},
 		...top.dressed
 			.filter((wall) => hasParapet(top, wall))
@@ -60,9 +65,26 @@ export function skinParts(plan: TierPlan): TubePart[] {
 				const host = { key: `parapet/${wall.edgeIndex}`, wall };
 				return wallPart(plan, 'parapet', host, (brush) => parapet(brush, top));
 			}),
-		...skin.map((run) => wallPart(plan, 'skin', run, (brush) => drawRun(brush, run))),
+		...(coarseLoft ? [] : skin).map((run) =>
+			wallPart(plan, 'skin', run, (brush) => drawRun(brush, run))
+		),
 		...pods.map((pod) => wallPart(plan, 'pod', pod, (brush) => drawRoom(brush, plan, pod)))
 	];
+}
+
+/** Distant look of the runs, sampled at the first bay of every wall. */
+function coarseSkin(runs: readonly SkinRun[], roof: TubePaint): CoarseSkin {
+	const paintAt = (edge: number, y: number) => {
+		const run = runs.find(
+			({ wall, column, cells }) =>
+				wall.edgeIndex === edge &&
+				column === 0 &&
+				y >= cells[0].cell.storey.y0 &&
+				y <= cells[cells.length - 1].cell.storey.y1
+		);
+		return run && { ...DISTANT_PAINTS[run.material], shade: 0.85, isDistant: true };
+	};
+	return { roof, bays: Math.max(0, ...runs.map(({ column }) => column)) + 1, paintAt };
 }
 
 function drawRun(brush: TubeBrush, run: SkinRun): void {

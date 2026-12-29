@@ -17,7 +17,7 @@ const PARAPET_DEPTH = 0.2;
 /** Builds both caps, all party walls and the plinth `[0, facadeY0]`. */
 export function tierShell(context: DrawContext, tier: TubeTier, roofPaint: TubePaint): void {
 	const { height, facadeY0, walls, roof, loft, volume } = tier;
-	const brush = new TubeBrush(context, walls[0]).rigid;
+	const brush = tierBrush(context, tier);
 	if (roof) loftedRoof(context, tier, roof, roofPaint);
 	else fillRing(brush, { y: height, ring: volume.ring }, roofPaint, true);
 	fillRing(brush, { y: 0, ring: loft?.stations[0].ring ?? volume.ring }, PAINT.soffit, false);
@@ -25,6 +25,12 @@ export function tierShell(context: DrawContext, tier: TubeTier, roofPaint: TubeP
 		const top = wall.isParty ? height : facadeY0;
 		new TubeBrush(context, wall).panel(PAINT.concrete, 0, wall.width, 0, top, 0);
 	}
+}
+
+/** Rigid brush for surfaces of the whole tier, which end at the footprint and not at party planes. */
+export function tierBrush(context: DrawContext, { walls }: TubeTier): TubeBrush {
+	const { loft, ...wall } = walls[0];
+	return new TubeBrush(context, { ...wall, partyPlanes: [] });
 }
 
 /** Whether a wall of the tier ends in a parapet instead of another tier. */
@@ -39,13 +45,10 @@ export function parapet(brush: TubeBrush, { height }: TubeTier): void {
 }
 
 /** Closes a lofted tier above its facade: flat, with a podium, or along the profile to its tip. */
-function loftedRoof(
-	context: DrawContext,
-	tier: TubeTier,
-	{ walls, volume: { ring }, height, isCovered }: TubeTier,
-	paint: TubePaint
-): void {
-	const brush = new TubeBrush(context, walls[0]);
+function loftedRoof(context: DrawContext, tier: TubeTier, roof: TubeTier, paint: TubePaint): void {
+	const { walls, height, isCovered } = roof;
+	const { ring } = roof.volume;
+	const brush = tierBrush(context, roof);
 	if (isCovered && !tier.isCovered) {
 		steepTip(brush, [{ y: tier.height, ring }, ...(tier.loft?.tip ?? [])], paint);
 		return;
@@ -73,7 +76,7 @@ function steepTip(brush: TubeBrush, rings: readonly ProfileStation[], paint: Tub
 }
 
 /** Triangulates a ring at its height, facing up or down. */
-function fillRing(
+export function fillRing(
 	brush: TubeBrush,
 	{ y, ring }: ProfileStation,
 	paint: TubePaint,

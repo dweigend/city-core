@@ -3,7 +3,7 @@
  *
  * `matMeta` of every vertex is `(role, surface, color, shade)`:
  * - `x`: `MaterialRole` from `roleOf()`. Only glass surfaces use `glass`, so merged streams stay
- *   separable. `distant` marks opaque LOD 2 walls, whose `uv.x` counts bays and `uv.y` storeys while
+ *   separable. `distant` marks opaque far walls, whose `uv.x` counts bays and `uv.y` storeys while
  *   `y` and `z` name the skin that the shader imitates.
  * - `y`: `TUBE_SURFACE`.
  * - `z`: `TUBE_COLOR`.

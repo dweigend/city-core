@@ -68,7 +68,9 @@ export function mountGallery(template: CityTemplate, mode: Mode, sites: Lot[]) {
 function lotBounds({ volume }: Envelope, { x, z }: Lot) {
 	const box = new Box3();
 	for (const tier of volume.tiers) {
-		for (const [u, v] of tier.ring) box.expandByPoint(new Vector3(x + u, 0, z + v));
+		// The base ring of a sphere is its pole; only the profile holds the full width.
+		const corners = [tier.ring, ...(tier.profile ?? []).map(({ ring }) => ring)].flat();
+		for (const [u, v] of corners) box.expandByPoint(new Vector3(x + u, 0, z + v));
 	}
 	box.expandByScalar(2.5);
 	box.max.y = volume.topY + 4;

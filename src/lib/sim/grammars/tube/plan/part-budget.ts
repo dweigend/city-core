@@ -60,6 +60,8 @@ const LEVELS: readonly PartDetail[] = [
 const GONE = LEVELS.length;
 /** First level without joints. */
 const PLAIN = 1;
+/** Level at which the skin turns into distant walls, its coarsest form. */
+const DISTANT = 5;
 const FIRST_LEVEL: Readonly<Record<FacadeLod, number>> = { 0: 0, 1: 3, 2: 5 };
 
 type ShedStep = readonly [level: number, ...kinds: PartKind[]];
@@ -80,7 +82,7 @@ const SHED_ORDER: readonly ShedStep[] = [
 	[GONE, 'stay', 'deck'],
 	[GONE, 'minorBrace'],
 	[5, 'cowl', 'intake', 'branch', 'pod', 'rigging'],
-	[5, 'skin'],
+	[DISTANT, 'skin'],
 	[5, ...ROUND, ...BODIES],
 	[6, ...MINOR, ...ROUND, 'transit'],
 	[GONE, 'minorBeam', 'intake'],
@@ -94,8 +96,17 @@ const SHED_ORDER: readonly ShedStep[] = [
 	[GONE, 'transit', 'column', 'room']
 ];
 
-/** Chooses a level for every part so that the measured total stays within the budget of the LOD. */
-export function governParts(parts: readonly TubePart[], lod: FacadeLod): GovernedPart[] {
+/**
+ * Chooses a level for every part so that the measured total stays within the budget of the LOD.
+ *
+ * @param compose - Lists all parts; `isCoarse` replaces dense lofted shells by coarse ones.
+ */
+export function governParts(
+	compose: (isCoarse: boolean) => readonly TubePart[],
+	lod: FacadeLod
+): GovernedPart[] {
+	const detailed = compose(false);
+	const parts = enclosureCost(detailed) > BUDGETS[lod] ? compose(true) : detailed;
 	const first = FIRST_LEVEL[lod];
 	const levels = parts.map(({ hasJoints }) => (first === 0 && !hasJoints ? PLAIN : first));
 	const costs = parts.map((part, i) => measure(part, levels[i]));
@@ -110,6 +121,13 @@ export function governParts(parts: readonly TubePart[], lod: FacadeLod): Governe
 	return parts.flatMap((part, i) => {
 		return levels[i] === GONE ? [] : [{ part, detail: LEVELS[levels[i]] }];
 	});
+}
+
+/** Fewest triangles of the parts that close the building and therefore never drop. */
+function enclosureCost(parts: readonly TubePart[]): number {
+	return parts
+		.filter(({ kind }) => kind === 'shell' || kind === 'skin')
+		.reduce((sum, part) => sum + measure(part, DISTANT), 0);
 }
 
 /** Levels and part indices in the order of shedding, highest rank first within a step. */

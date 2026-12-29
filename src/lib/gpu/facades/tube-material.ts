@@ -76,7 +76,12 @@ export class TubeShading implements FacadeShading {
 		material.name = `tube-${pass}`;
 		material.shadowSide = BackSide;
 		material.receivedShadowPositionNode = context?.shadowReceiver.positionNode() ?? null;
-		if (pass !== 'distant') material.normalNode = sheetNormal(pixel);
+		// Distant walls count bays in their UVs, so metric ripples would not fit them.
+		if (pass !== 'distant')
+			material.normalNode = isRole(MaterialRole.distant).select(
+				normalViewGeometry,
+				sheetNormal(pixel)
+			);
 		const layer = layerCodes.element(tsl.int(meta.y.round()));
 		material.maskNode = this.layer.equal(0).or(this.layer.equal(layer));
 		material.outputNode = tsl.vec4(tsl.output.rgb.mul(this.silhouette.oneMinus()), 1);
@@ -99,17 +104,23 @@ export class TubeShading implements FacadeShading {
 	}
 
 	private shade(pass: Pass, out: TubeChannels, width: Pixel) {
+		const shadeColor = () => void out.color.mulAssign(meta.w.mul(0.68).add(0.32));
+		const far = () => farWall(out, width, this.glow);
+		const isFar = isRole(MaterialRole.distant);
 		const solid = () => {
 			relief(out, width, this.finish);
-			out.color.mulAssign(meta.w.mul(0.68).add(0.32));
+			shadeColor();
 		};
 		const glass = () => glazing(out, width, this.glow);
-		if (pass === 'solid') return solid();
+		// The triangle budget may turn single walls distant at every LOD.
+		if (pass === 'solid') return If(isFar, far).Else(solid);
 		if (pass === 'glass') return glass();
-		if (pass === 'merged') return If(isRole(MaterialRole.glass), glass).Else(solid);
-		If(isRole(MaterialRole.distant), () => farWall(out, width, this.glow))
+		if (pass === 'merged') {
+			return If(isFar, far).ElseIf(isRole(MaterialRole.glass), glass).Else(solid);
+		}
+		If(isFar, far)
 			.ElseIf(isRole(MaterialRole.glass), () => diffuseGlass(out, this.glow, float(0)))
-			.Else(() => void out.color.mulAssign(meta.w.mul(0.68).add(0.32)));
+			.Else(shadeColor);
 	}
 }
 
@@ -170,7 +181,7 @@ function room(out: TubeChannels, width: Pixel, glow: Scalar) {
 	});
 }
 
-// LOD 2 UVs count bays and storeys. Only glass and corrugated walls have openings.
+// Distant UVs count bays and storeys. Only glass and corrugated walls have openings.
 function farWall(out: TubeChannels, width: Pixel, glow: Scalar) {
 	const { x, y } = uv();
 	const roll = tsl.hash(x.floor().add(y.floor().mul(173)).add(1000));

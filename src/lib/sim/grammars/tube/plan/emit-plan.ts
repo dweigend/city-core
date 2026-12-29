@@ -12,16 +12,17 @@ import type { TierPlan, TubePlan } from './tube-plan.ts';
 /** Emits one LOD of a plan within its triangle budget. */
 export function emitTube(plan: TubePlan, lod: FacadeLod): FacadeMesh {
 	const [opaque, glass] = [new TubeMeshWriter(), new TubeMeshWriter(2048)];
-	for (const { part, detail } of governParts(plan.tiers.flatMap(partsOf), lod))
-		part.draw({ opaque, glass, detail });
+	const compose = (isCoarse: boolean) => plan.tiers.flatMap((tier) => partsOf(tier, isCoarse));
+	for (const { part, detail } of governParts(compose, lod)) part.draw({ opaque, glass, detail });
 	const streams = { opaque: opaque.finish(), glass: glass.finish() };
 	const vertices = streams.opaque.vertexCount + streams.glass.vertexCount;
 	const triangles = streams.opaque.triangleCount + streams.glass.triangleCount;
 	return { ...streams, stats: { ...countPlan(plan), vertices, triangles } };
 }
 
-function partsOf(plan: TierPlan): TubePart[] {
-	return [...skinParts(plan), ...structureParts(plan), ...serviceParts(plan), ...roofParts(plan)];
+function partsOf(plan: TierPlan, isCoarse: boolean): TubePart[] {
+	const skin = skinParts(plan, isCoarse);
+	return [...skin, ...structureParts(plan), ...serviceParts(plan), ...roofParts(plan)];
 }
 
 /** Counts of the plan, which do not depend on the LOD. */

@@ -1,7 +1,7 @@
 /** Headless contracts for Tube meshes on every volume, saved inputs and design coordinates. */
 
 import { expect, test } from 'bun:test';
-import { Group, Vector3 } from 'three/webgpu';
+import { Group, Triangle, Vector3 } from 'three/webgpu';
 import {
 	CityScene,
 	Envelope,
@@ -79,6 +79,16 @@ function flippedTriangles({ positions, normals, indices }: FacadeMeshBuffers): n
 	return flipped;
 }
 
+/** Area in square meters of all level concrete triangles, which are the roof and floor caps. */
+function capArea({ positions, normals, indices, matMeta }: FacadeMeshBuffers): number {
+	const at = (i: number) => new Vector3().fromArray(positions, indices[i] * 3);
+	return indices.reduce((area, vertex, i) => {
+		const isLevel = i % 3 === 0 && Math.abs(normals[vertex * 3 + 1]) > 0.9;
+		if (!isLevel || matMeta[vertex * 4 + 1] !== 0) return area;
+		return area + new Triangle(at(i), at(i + 1), at(i + 2)).getArea();
+	}, 0);
+}
+
 /** Largest distance in meters by which a vertex lies in front of a party plane. */
 function partyOverhang({ volume }: Envelope, { positions }: FacadeMeshBuffers): number {
 	let largest = 0;
@@ -115,6 +125,20 @@ test.each(Object.entries(VOLUMES))('presets fill budgets and party planes on: %s
 			expect(lod === 2 || mesh.glass.triangleCount > 0).toBe(true);
 		}
 	}
+});
+
+test.each([0, 1, 2, 3, 4, 5])('caps cover an L-shape beside an inner party wall: %i', (start) => {
+	const corners = '-14,12 14,12 14,0 2,0 2,-12 -14,-12'.split(' ');
+	const ring = [...corners.slice(start), ...corners.slice(0, start)];
+	const roles = ring.map((at) => (at === '2,0' ? 'party' : 'side'));
+	const house = building(tier(ring.join(' '), 0, 16, roles), defaults);
+	expect(capArea(tube.build(house, { lod: 2 }).opaque)).toBeCloseTo(1056, 2);
+});
+
+test('a dense sphere keeps the distant budget', () => {
+	const sphere = { shape: 'sphere', radius: 11, segments: 48, rings: 32 } as const;
+	const { stats } = tube.build(building(sphere, presets.pompidou), { lod: 2 });
+	expect(stats.triangles).toBeLessThanOrEqual(BUDGETS[2]);
 });
 
 test('a saved scene restores the inputs and mesh streams, and names vary the design', () => {
