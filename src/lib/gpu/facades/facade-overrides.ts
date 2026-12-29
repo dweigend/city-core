@@ -22,6 +22,7 @@ const STRUCTURAL_KEYS = new Set(
 	[
 		grammars.brutalist,
 		grammars.eco,
+		grammars.tube,
 		grammars.historic,
 		grammars.industrial,
 		grammars.spectrum

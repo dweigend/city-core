@@ -1,16 +1,19 @@
 /** Headless contracts for Tube meshes on every volume, saved inputs and design coordinates. */
 
 import { expect, test } from 'bun:test';
-import { Vector3 } from 'three/webgpu';
+import { Group, Vector3 } from 'three/webgpu';
 import {
 	CityScene,
 	Envelope,
+	EnvelopeSet,
 	type FacadeMesh,
 	type FacadeMeshBuffers,
 	grammars,
 	MaterialRole,
 	type VolumeInput
 } from '#lib';
+import { PrototypeDraw } from '#lib/gpu/envelope-set-prototype.ts';
+import { TubeShading } from '#lib/gpu/facades/tube-material.ts';
 import { edgeNormal } from '#lib/sim/envelope/ring-mitre.ts';
 import { meshHash, tier } from './brutalist-audit.ts';
 
@@ -162,4 +165,32 @@ test('designs resolve, blend smoothly and sample validly, and invalid inputs are
 	}
 	expect(() => tube.lerp(pompidou, cage, NaN)).toThrow(RangeError);
 	for (const seed of [-1, 0.5, 2 ** 32]) expect(() => tube.sample(seed)).toThrow(RangeError);
+});
+
+test('Tube retains all three instance meshes on look edits and releases each material once', () => {
+	const house = building(box, defaults);
+	const set = new EnvelopeSet({ placements: [{ prototype: house.name, position: [0, 0, 0] }] });
+	set.add(house);
+	const draw = new PrototypeDraw(new Group(), 'tube');
+	function builds(params: Partial<typeof defaults>) {
+		set.setValues({ params });
+		draw.sync(house, set.resolvedParams(house), 1);
+		draw.begin(set.transforms);
+		for (const lod of LODS) draw.place(lod, 0, -1);
+		draw.finish();
+		return draw.buildCount;
+	}
+	expect(builds({})).toBe(3);
+	expect(builds({ palette: 'crimson', finish: 0.1, glow: 1 })).toBe(3);
+	expect(builds({ ducts: 1 })).toBe(6);
+	draw.dispose();
+	for (const instanced of [false, true]) {
+		const shading = new TubeShading(instanced);
+		let releases = 0;
+		for (const pass of new Set([shading.opaque, shading.glass, shading.distant]))
+			pass?.addEventListener('dispose', () => releases++);
+		shading.dispose();
+		shading.dispose();
+		expect(releases).toBe(2);
+	}
 });

@@ -1,6 +1,6 @@
 # Tube
 
-High-tech facades with an exposed steel frame, ducts, stairs and plant, exposed as `grammars.tube`. A **mesh grammar**: it solves the whole [`Envelope`](../../envelope/README.md) once and emits it at LOD 0, 1 and 2. Six sliders span one continuous design space with 6 presets. `lerp()` blends two designs and `sample(seed)` rolls a complete one. Live uniforms: `palette`, `finish` and `glow`. The renderer does not draw this grammar yet.
+High-tech facades with an exposed steel frame, ducts, stairs and plant, exposed as `grammars.tube`. A **mesh grammar**: it solves the whole [`Envelope`](../../envelope/README.md) once and emits it at LOD 0, 1 and 2. Six sliders span one continuous design space with 6 presets. `lerp()` blends two designs and `sample(seed)` rolls a complete one. Live uniforms: `palette`, `finish` and `glow`. The [Tube lab](../../../../../preview/lab/tube/) shows standalone and instanced buildings.
 
 ## Usage
 
@@ -66,6 +66,7 @@ Use `grammars.tube` through the [package entry point](../../../index.ts). The fi
 - **A3:** the plan sets `facade: 'tube'` and `params`. Meshes are derived from the Envelope's inputs.
 - **A6:** variation hashes `envelope.seed` with stable tier, bay and part keys. Parameters never carry a seed.
 - **A8:** `palette`, `finish` and `glow` keep `geometryKey()`. Every other parameter rebuilds the streams.
+- **Shading:** [TubeShading](../../../gpu/facades/tube-material.ts) draws opaque glazing with room depth. Instances combine both streams, with a separate procedural wall shader at LOD 2.
 - **LOD:** `build()` enforces budgets of 48,000, 14,000 and 2,000 triangles. `part-budget.ts` sheds joints, pipe sides and minor steel first, and columns last.
 - **Volumes:** boxes, rings, `tiers`, prisms, drums, pyramids and spheres. Profiled volumes are solved on an upright reference prism and lofted onto the true surface.
 - **Party walls:** edges with `edgeRole: 'party'` stay blank, and no part crosses their plane by more than 0.1 mm.

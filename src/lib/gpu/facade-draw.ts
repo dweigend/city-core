@@ -13,6 +13,7 @@ import type { FacadeShading, FacadeShadingContext } from './facades/facade-shadi
 import { FacadeStream } from './facades/facade-stream.ts';
 import { HistoricShading } from './facades/historic-material.ts';
 import { IndustrialShading } from './facades/industrial-material.ts';
+import { TubeShading } from './facades/tube-material.ts';
 
 /** Guide line materials shared with the discrete Envelope draws. */
 type FacadeLineMaterials = Readonly<Record<'wire' | 'axis', THREE.LineBasicNodeMaterial>>;
@@ -44,6 +45,12 @@ const FACADES: Readonly<Record<string, FacadeKind>> = Object.freeze({
 		instancedParams: (params) => ({ ...grammars.eco.extract(params) }),
 		shadowProxy: 'lod2',
 		createShading: (instanced, context) => new EcoShading(instanced, context)
+	},
+	tube: {
+		grammar: grammars.tube,
+		instancedParams: (params) => ({ ...grammars.tube.extract(params) }),
+		shadowProxy: 'lod2',
+		createShading: (instanced, context) => new TubeShading(instanced, context)
 	},
 	historic: {
 		grammar: grammars.historic,

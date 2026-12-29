@@ -18,12 +18,12 @@ Every page mounts the same shell. On desktop, the TypeScript editor sits to the 
 | [`script-runner.ts`](script-runner.ts)                 | Runs one script at a time in the viewport, provides the virtual imports (`city-core`, `three`, `three/webgpu`, `three/tsl`, addons, `city-template`, `grammar-panel`) and tears down the previous run. |
 | [`script-imports.ts`](script-imports.ts)               | Transpiles the editor buffer with TypeScript and binds the virtual modules for a single run.                                                                                                           |
 | [`viewport-template.ts`](viewport-template.ts)         | `createCityTemplate`: sets up `CityScene`, `CityRenderer`, camera, orbit controls, GUI, stats and teardown.                                                                                            |
-| [`grammar-panel.ts`](grammar-panel.ts)                 | Builds labeled controls from `grammar.parameters` and the shared `View` folder of the six grammar labs, as the virtual import `grammar-panel`.                                                         |
+| [`grammar-panel.ts`](grammar-panel.ts)                 | Builds labeled controls from `grammar.parameters` and the optional `View` folder for the seven grammar labs, as the virtual import `grammar-panel`.                                                    |
 | [`default-scene-script.txt`](default-scene-script.txt) | Starter script for `/`: a valley city with Terrain, Grid, Paths, City massing and Skyways.                                                                                                             |
 
 ## Routes and labs
 
-The starter at `/` and 14 lab pages use the same shell.
+The starter at `/` and 15 lab pages use the same shell.
 
 Each lab folder holds its `+page.svelte`, an editable `*-script.txt` and any lab-specific modules exposed to the script as extra virtual imports.
 
@@ -40,12 +40,13 @@ Each lab folder holds its `+page.svelte`, an editable `*-script.txt` and any lab
 | `/lab/skyways-live` | [lab/skyways-live/](lab/skyways-live/) | Closed-loop Skyways host: topology → trips → requests with live loads.                     |
 | `/lab/brutalist`    | [lab/brutalist/](lab/brutalist/)       | 17 systems and 60 presets on nine single volumes, a street row and a 100-building campus.  |
 | `/lab/eco`          | [lab/eco/](lab/eco/)                   | 20 Eco systems and 60 presets in five views, including an instanced 100-building district. |
+| `/lab/tube`         | [lab/tube/](lab/tube/)                 | Six Tube presets, ten studies and live paint, finish and glow.                             |
 | `/lab/historic`     | [lab/historic/](lab/historic/)         | Historicist facades: 14 presets, morphing, live warmth and a 1,000-house LOD city.         |
 | `/lab/industrial`   | [lab/industrial/](lab/industrial/)     | Six industrial presets, components, party walls and the `district-1000` campus.            |
 | `/lab/spectrum`     | [lab/spectrum/](lab/spectrum/)         | Continuous parametric cell facades: nine presets, morphing and live chroma.                |
 | `/lab/recipes`      | [lab/recipes/](lab/recipes/)           | Five recipe presets, five slots and five volumes with live palettes.                       |
 
-The six grammar labs carry the names of their `grammars.<name>` namespace and share one panel layout: `Scene` holds shape, preset and seed, `Design` the grammar parameters, `View` (closed) the draw switches. Labels, ranges and menus come from `grammar.parameters`. Mesh grammars (`brutalist`, `eco`, `historic`, `industrial`) add LOD tiers to `View`, rule grammars (`spectrum`, `recipes`) add mass and depth.
+The seven grammar labs match their `grammars.<name>` namespace. Six use the same panel layout. `Scene` holds shape, preset and seed, `Design` the grammar parameters, `View` (closed) the draw switches. Labels, ranges and menus come from `grammar.parameters`. Mesh grammars (`brutalist`, `eco`, `historic`, `industrial`) add LOD tiers to `View`, rule grammars (`spectrum`, `recipes`) add mass and depth.
 
 ## Brutalist controls
 
@@ -56,6 +57,14 @@ The six grammar labs carry the names of their `grammars.<name>` namespace and sh
 Select `Scene → Volume → campus-100` to place four fixed prototype designs around cross avenues. `Scene → Seed` updates the placement layout. `View → Camera` offers **Campus Overview** and **Campus Street**. Select a single volume or the party-wall row to edit individual design coordinates.
 
 `/lab/brutalist` attaches a lab-local four-tap shadow filter for monograph contact shadows.
+
+## Tube controls
+
+The Tube panel keeps all controls at the top level. **🎲 Zufall** samples a design and seed. **🌱 Neuer Seed** rerolls the scene. The six geometry sliders apply on release. Palette, Finish and Glow update live.
+
+`/lab/tube` opens `shapes` with a sphere, pyramid and cube. Choose `hero`, `hybrids`, `seed-grid`, `morph`, `lineup`, `layers`, `block`, `silhouette` or `lod` from **Ansicht**. Try `/lab/tube?mode=morph&preset=pompidou&to=space-frame` or `/lab/tube?mode=lineup&sameBox=1`. The LOD view uses three placements of one prototype. Orbit or zoom to change their distance tiers.
+
+Use `window.__tubeLab.getStats()` for draw calls and CPU submission time. `window.gpuLabInfo` identifies the device. Call `gpuLabStart()` and `gpuLabStop()` to collect frame intervals and CPU samples in milliseconds.
 
 ## Eco controls
 
