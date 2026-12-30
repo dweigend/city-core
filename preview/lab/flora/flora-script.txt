@@ -1,0 +1,148 @@
+/** Urban Flora. Try ?scene=street-row&style=riso&day=285&years=8&camera=roof-terrace&seed=3 */
+import { Flora } from 'city-core';
+import { createCityTemplate } from 'city-template';
+import {
+	cameraNames, cameraPose, capture, createBuildings, palette, readStart, sceneNames, styleNames
+} from 'flora-scenes';
+import { Mesh, MeshStandardNodeMaterial, PlaneGeometry } from 'three/webgpu';
+
+const { style, abstraction, ...state } = readStart(location.search);
+const template = await createCityTemplate({
+	title: 'Urban Flora', seed: state.seed, antialias: true,
+	stage: {
+		toneMapping: 'none', ground: false, background: 0xf1ebdd,
+		fog: { near: 60, far: 150 },
+		sun: { azimuth: -0.52, elevation: 0.66, intensity: 2.1, color: 0xfff4e4 },
+		hemi: { intensity: 1.0, groundColor: 0xb9a98c }
+	}
+});
+const { scene, renderer, camera, controls, gui } = template;
+const { floraStyle } = renderer;
+renderer.envelopeStyle.palette = palette;
+Object.assign(floraStyle, { style, abstraction });
+const ground = new Mesh(
+	new PlaneGeometry(320, 320),
+	new MeshStandardNodeMaterial({ color: 0xe4dccb, emissive: 0x7a7162, roughness: 1 })
+);
+ground.rotation.x = -Math.PI / 2;
+ground.receiveShadow = true;
+renderer.threeScene.add(ground);
+
+const flora = new Flora({ name: 'greening', dayOfYear: state.dayOfYear, years: state.years });
+let buildings = createBuildings(state.scene, state.seed);
+scene.add(...buildings, flora);
+
+const { rainfall, irrigation, pioneers, blossoms, windDir, ecoHardware } = flora;
+const inputs = { rainfall, irrigation, pioneers, blossoms, windDir, ecoHardware };
+const metrics = { cohorts: 0, shannon: 0, massError: '', pioneers: 0, blossoms: 0 };
+const season = { auto: false };
+
+gui.folders[0].close();
+// Style, day, years, abstraction and wind are live (A8). The other controls plan again on release.
+gui.add(state, 'scene', [...sceneNames]).name('Scene').onChange(build);
+gui.add(floraStyle, 'style', [...styleNames]).name('Style');
+const day = gui.add(state, 'dayOfYear', 0, 365, 1).name('Day of year').decimals(0).onChange(grow);
+gui.add(state, 'years', 0, 30, 0.5).name('Years').onChange(grow);
+gui.add(inputs, 'rainfall', 0, 1, 0.01).name('Rainfall').onFinishChange(plan);
+gui.add(inputs, 'irrigation', 0, 1, 0.01).name('Irrigation').onFinishChange(plan);
+gui.add(inputs, 'pioneers', 0, 1, 0.01).name('Pioneers').onFinishChange(plan);
+gui.add(inputs, 'blossoms', 0, 1, 0.01).name('Blossoms').onFinishChange(plan);
+gui.add(floraStyle, 'abstraction', 0, 1, 0.01).name('Abstraction');
+gui.add(floraStyle, 'wind', 0, 1.5, 0.01).name('Wind');
+
+const debug = gui.addFolder('Debug & Stats').close();
+debug.add(state, 'seed', 0, 999, 1).name('Seed').onFinishChange(build);
+debug.add(inputs, 'windDir', 0, 360, 5).name('Wind dir').onFinishChange(plan);
+debug.add(floraStyle, 'showWater').name('Show water');
+debug.add(inputs, 'ecoHardware').name('Eco hardware').onChange(plan);
+debug.add(season, 'auto').name('Auto season').onChange(toggleSeason);
+debug.add(state, 'camera', [...cameraNames]).name('Camera').onChange(frame);
+debug.add(metrics, 'cohorts').name('Cohorts').disable();
+debug.add(metrics, 'shannon').name('Shannon H').decimals(2).disable();
+debug.add(metrics, 'massError').name('Mass err').disable();
+debug.add(metrics, 'pioneers').name('Pioneers').disable();
+debug.add(metrics, 'blossoms').name('Blossoms').disable();
+
+measure();
+const resize = new ResizeObserver(frame);
+resize.observe(renderer.domElement);
+frame();
+const stopCapture = capture(renderer);
+let last = 0;
+let tick = 0;
+
+/** Replaces the buildings; the Flora node stays and plans the new ones. */
+function build(): void {
+	scene.remove(...buildings);
+	buildings = createBuildings(state.scene, state.seed);
+	scene.setValues({ seed: state.seed }).add(...buildings);
+	measure();
+	frame();
+}
+
+function plan(): void {
+	flora.setValues(inputs);
+	measure();
+}
+
+/** Live inputs: the plan and its buffers stay the same. */
+function grow(): void {
+	flora.setValues({ dayOfYear: state.dayOfYear, years: state.years });
+}
+
+function measure(): void {
+	const { succession, hydrology, stats } = flora.plan;
+	Object.assign(metrics, {
+		cohorts: stats.cohorts,
+		shannon: succession.shannonIndex,
+		massError: hydrology.massBalance.relativeError.toExponential(1),
+		pioneers: stats.pioneers,
+		blossoms: stats.blossoms
+	});
+	for (const controller of debug.controllers) controller.updateDisplay();
+}
+
+/** A year passes in 15 seconds. The renderer shows it, the node keeps the day of the last stop. */
+function toggleSeason(): void {
+	cancelAnimationFrame(tick);
+	last = performance.now();
+	if (season.auto) return advance(last);
+	floraStyle.dayOfYear = null;
+	grow();
+}
+
+function advance(now: number): void {
+	state.dayOfYear = (state.dayOfYear + ((now - last) / 15000) * 365) % 365;
+	last = now;
+	floraStyle.dayOfYear = state.dayOfYear;
+	day.updateDisplay();
+	tick = requestAnimationFrame(advance);
+}
+
+/** Shows the preset beside the open panel. Narrow views widen the lens instead of moving away. */
+function frame(): void {
+	const { position, target } = cameraPose(state.camera, state.scene, flora.plan);
+	const width = renderer.domElement.clientWidth;
+	if (!width) return;
+	const isClosed = gui.domElement.classList.contains('closed');
+	const panel = isClosed ? 0 : Math.min(width * 0.32, gui.domElement.offsetWidth);
+	const widening = Math.max(1, 1.45 / (camera.aspect * (1 - panel / width)));
+	camera.fov = (Math.atan(Math.tan(Math.PI / 12) * widening) * 360) / Math.PI;
+	camera.setViewOffset(width, width / camera.aspect, panel / 2, 0, width, width / camera.aspect);
+	camera.position.set(...position);
+	controls.target.set(...target);
+	controls.update();
+}
+
+/** Stops the season and releases the ground and the viewport on rerun or navigation. */
+function dispose(): Promise<void> {
+	cancelAnimationFrame(tick);
+	resize.disconnect();
+	stopCapture();
+	ground.removeFromParent();
+	ground.geometry.dispose();
+	ground.material.dispose();
+	return template.dispose();
+}
+
+export { dispose };

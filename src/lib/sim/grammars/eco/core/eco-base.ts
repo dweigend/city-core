@@ -6,7 +6,7 @@
  */
 
 import { MaterialRole } from '../../facade/facade-types.ts';
-import { ECO_FAMILIES, type EcoBase, type EcoSystem } from '../eco-params.ts';
+import { ECO_FAMILIES, type EcoBase, type EcoParams, type EcoSystem } from '../eco-params.ts';
 import { type Point, trace } from './eco-curve.ts';
 import { perimeterWave } from './eco-field.ts';
 import {
@@ -46,6 +46,12 @@ const WAVE_STEP = [1, 2, 4] as const;
 const WAVE_LENGTH = 9;
 const BERM_ROWS = [7, 4, 2] as const;
 const TERRACES = [3, 2, 1] as const;
+
+/** Farthest reach in meters of the steps or the bank in front of a ground wall; other bases have none. */
+export function podiumReach({ base, depth }: Pick<EcoParams, 'base' | 'depth'>): number {
+	if (base === 'terrace') return clamp(depth * 1.4, 1.2, 2.8);
+	return base === 'earthberm' ? clamp(depth * 1.7, 1.4, 3.2) : 0;
+}
 
 /** Builds the ground floor of a tier that stands on the ground, and nothing for upper tiers. */
 export function buildEcoBase(context: EcoContext, tier: EcoTier): void {
@@ -140,7 +146,7 @@ function buildTerraces(base: BaseWall): void {
 	const { context, tier, wall, opaque, top } = base;
 	const steps = TERRACES[context.lod];
 	const height = Math.min(1.35, top * 0.5);
-	const reach = Math.min(clamp(context.params.depth * 1.4, 1.2, 2.8), tier.outReach);
+	const reach = Math.min(podiumReach(context.params), tier.outReach);
 	buildGroundWall(base, height + 0.25);
 	for (let step = 0; step < steps; step++) {
 		const share = 1 - step / steps;
@@ -160,7 +166,7 @@ function buildTerraces(base: BaseWall): void {
 function buildBerm(base: BaseWall): void {
 	const { context, tier, wall, opaque, top } = base;
 	const height = Math.min(1.5, top * 0.5);
-	const reach = Math.min(clamp(context.params.depth * 1.7, 1.4, 3.2), tier.outReach);
+	const reach = Math.min(podiumReach(context.params), tier.outReach);
 	buildGroundWall(base, height + 0.2);
 	const bank = (x: number): Section => {
 		const swell = perimeterWave(tier, wall, x, WAVE_LENGTH);

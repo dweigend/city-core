@@ -21,7 +21,7 @@ See [Grid, terrain and rendering](syntax-world.md) for spatial queries, ceilings
 
 ## Layers
 
-CityScene owns the seed, clock and tree. Terrain supplies ground and water. Grid owns addresses and shared edges. Space derives cells, portals and an optional ceiling. Paths owns connections. City reads Paths and optional Space to fit blocks, squares and optional CPU massing. Skyways sits above City and Paths to route composable multi-level connections. An Envelope can use rules or a mesh grammar on an authored volume independently of the world layers. EnvelopeSet instances named mesh prototypes.
+CityScene owns the seed, clock and tree. Terrain supplies ground and water. Grid owns addresses and shared edges. Space derives cells, portals and an optional ceiling. Paths owns connections. City reads Paths and optional Space to fit blocks, squares and optional CPU massing. Skyways sits above City and Paths to route composable multi-level connections. An Envelope can use rules or a mesh grammar on an authored volume independently of the world layers. EnvelopeSet instances named mesh prototypes. Flora reads its sibling Envelopes and greens them.
 
 ## Plan streets, bridges and blocks
 
@@ -338,8 +338,26 @@ The renderer caches each prototype by LOD and geometry key and draws it with one
 
 `renderer.envelopeStyle.lod` holds `enabled` (true; `false` draws every visible house at LOD 0), `near` (45 m), `mid` (135 m) and `budget` (140 houses). Distances are finite and non-negative, `near` never exceeds `mid` and `budget` is a non-negative integer; anything else throws `RangeError`. The `city-1000` shape of the [Historic lab](../preview/lab/historic/historic-script.txt) places ten prototypes 1,000 times around 25 courtyards.
 
+## Green buildings with Flora
+
+```ts
+import { CityScene, Envelope, Flora, grammars } from 'city-core';
+
+const scene = new CityScene({ seed: 7 });
+const design = grammars.recipes.resolve('limestone-classic');
+const volume = { width: 18, depth: 12, height: 10.8 };
+const flora = new Flora({ name: 'greening', rainfall: 0.6, trees: 0.5 });
+scene.add(new Envelope({ name: 'house', volume, floorHeight: 3.6, roofs: true, ...design }), flora);
+
+flora.setValues({ dayOfYear: 285, years: 8 }); // Live season and age, the plan stays.
+flora.setValues({ pioneers: 0.2 }); // Plans only lichens, mosses and joint tufts again.
+const { stats, hydrology, succession } = flora.plan; // Derived, never serialized.
+```
+
+One `Flora` next to the Envelopes plans climbers, hanging strands, roof beds, street trees, pioneers, blossoms and eco-hardware. `roofs: true` on an Envelope opens its roofs for planting. Party walls stay bare. `dayOfYear` in [0, 365] and `years` in [0, 30] are live inputs, all others are structural. `toJSON()` holds the inputs that differ from the defaults. The [Flora README](../src/lib/sim/flora/README.md) lists every input, layer and invariant, and [`renderer.floraStyle`](syntax-world.md#live-styles-and-structural-settings) controls the look. The [Flora lab](../preview/lab/flora/flora-script.txt) shows three scenes.
+
 ## Open
 
 - Explicit `paths.connect(a, b, options)`, `levels` and House portals are deferred.
 - House construction, placement, variation and parts (`Court`, `Wing`, `Floor`, `Roof`, `Frame`, `Passage`, `Asset`) remain open.
-- Place of trees, movement, transit and underground in the syntax.
+- Place of trees away from buildings, movement, transit and underground in the syntax.

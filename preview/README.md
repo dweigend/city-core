@@ -23,7 +23,7 @@ Every page mounts the same shell. On desktop, the TypeScript editor sits to the 
 
 ## Routes and labs
 
-The starter at `/` and 15 lab pages use the same shell.
+The starter at `/` and 16 lab pages use the same shell.
 
 Each lab folder holds its `+page.svelte`, an editable `*-script.txt` and any lab-specific modules exposed to the script as extra virtual imports.
 
@@ -45,6 +45,7 @@ Each lab folder holds its `+page.svelte`, an editable `*-script.txt` and any lab
 | `/lab/industrial`   | [lab/industrial/](lab/industrial/)     | Six industrial presets, components, party walls and the `district-1000` campus.            |
 | `/lab/spectrum`     | [lab/spectrum/](lab/spectrum/)         | Continuous parametric cell facades: nine presets, morphing and live chroma.                |
 | `/lab/recipes`      | [lab/recipes/](lab/recipes/)           | Five recipe presets, five slots and five volumes with live palettes.                       |
+| `/lab/flora`        | [lab/flora/](lab/flora/)               | Greened buildings in three scenes with live style, season, succession year and wind.       |
 
 The seven grammar labs match their `grammars.<name>` namespace. Six use the same panel layout. `Scene` holds shape, preset and seed, `Design` the grammar parameters, `View` (closed) the draw switches. Labels, ranges and menus come from `grammar.parameters`. Mesh grammars (`brutalist`, `eco`, `historic`, `industrial`) add LOD tiers to `View`, rule grammars (`spectrum`, `recipes`) add mass and depth.
 
@@ -72,3 +73,10 @@ Use `window.__tubeLab.getStats()` for draw calls and CPU submission time. `windo
 - **Design:** every grammar parameter. Changing geometry in a gallery opens the `single` view. In `family` and `studies`, `System` switches the gallery instead. `Finish`, `Tone` and `Glow` recolor all buildings of the current view. The [grammar guide](../src/lib/sim/grammars/eco/README.md) lists systems, patterns and parameters.
 
 The query parameters `view`, `volume`, `preset`, `finish` and `seed` set the start state, for example `/lab/eco?view=single&volume=drum&preset=symbiotic-chalices&finish=solarpunk`.
+
+## Flora controls
+
+- **Main panel:** `Scene` offers `courtyard-block`, `eco-terrace` and `street-row`. `Style`, `Day of year`, `Years`, `Abstraction` and `Wind` are live and never plan again. `Rainfall`, `Irrigation`, `Pioneers` and `Blossoms` replan their layers on release.
+- **Debug & Stats** (closed): `Seed`, `Wind dir`, `Show water`, `Eco hardware`, `Auto season`, five `Camera` presets and the ecological metrics of the current plan. `Auto season` runs through a year in 15 seconds.
+
+The query parameters `scene`, `style`, `day`, `years`, `abstraction`, `camera` and `seed` set the start state, for example `/lab/flora?scene=street-row&style=riso&day=285&years=8&camera=wisteria-berries`. Camera names also match in lowercase with hyphens: `hero-3-4`, `pioneers-sill`, `algae-cistern`, `wisteria-berries` and `roof-terrace`. `window.gpuLabInfo`, `gpuLabStart()` and `gpuLabStop()` work as in the Tube lab.

@@ -58,8 +58,9 @@ function itemOn(slot: FacadeSlot, kind: HardwareKind, size: ItemSize, seed: numb
 	// Columns are wider than their strip and must not reach past the corner.
 	const u = clamp(slot.u, size.width / 2, Math.max(size.width / 2, wall.width - size.width / 2));
 	const key = `${wall.key}/${kind}/${u.toFixed(1)}`;
-	const toWorld = kind === 'algae' ? surfaceToWorld : masonryToWorld;
-	const frame = { origin: toWorld(wall, u, 0, 0), u: wall.u, w: wall.w };
+	const origin =
+		kind === 'algae' ? surfaceToWorld(wall, u, 0, wall.footing) : masonryToWorld(wall, u, 0, 0);
+	const frame = { origin, u: wall.u, w: wall.w };
 	return { kind, key, ...frame, ...size, seed: hashSeed(seed, 'eco-hardware', key) };
 }
 

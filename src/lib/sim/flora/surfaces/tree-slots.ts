@@ -9,7 +9,7 @@ import {
 	type WallSurface
 } from '../contracts/surfaces.ts';
 
-/** Distance in meters between a facade and its row of trees. */
+/** Distance in meters between a facade or the steps at its foot and the row of trees. */
 const FACADE_DISTANCE = 4.6;
 /** Wall length in meters that one tree serves. */
 const TREE_PITCH = 8.5;
@@ -50,7 +50,7 @@ function slotAt(wall: WallSurface, index: number, count: number, seed: number): 
 	const u = ((index + 0.35 + 0.3 * share) / count) * wall.width;
 	return {
 		key,
-		position: surfaceToWorld(wall, u, 0, FACADE_DISTANCE),
+		position: surfaceToWorld(wall, u, 0, wall.footing + FACADE_DISTANCE),
 		pitRadius: PIT_RADIUS,
 		scale: SCALE.from + (SCALE.to - SCALE.from) * share,
 		lean: [0, 0]

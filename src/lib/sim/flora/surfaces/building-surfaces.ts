@@ -2,6 +2,8 @@
 
 import type { Envelope } from '../../envelope/envelope.ts';
 import type { Scope } from '../../envelope/envelope-scope.ts';
+import { podiumReach } from '../../grammars/eco/core/eco-base.ts';
+import { grammars } from '../../grammars/index.ts';
 import type { Vec3 } from '../../ports.ts';
 import { ringContains } from '../contracts/ring-geometry.ts';
 import type { DeckSurface, Ledge, Occluder, WallSurface } from '../contracts/surfaces.ts';
@@ -46,7 +48,10 @@ export function buildingSurfaces(
 	const open = faces.filter(({ context }) => context.edgeRole !== 'party');
 	return {
 		building,
-		walls: open.filter(isPlantable).map((root) => wallOf(root, building, relief.wall, reading)),
+		walls: open.filter(isPlantable).map((root) => ({
+			...wallOf(root, building, relief.wall, reading),
+			footing: footingOf(envelope, root)
+		})),
 		ledges: open
 			.filter((root) => isLedge(root, envelope.volume.bottomY, occluders))
 			.map((root) => ledgeOf(root, building, relief.ledge)),
@@ -64,7 +69,7 @@ function wallOf(
 	building: string,
 	reliefOffset: number,
 	{ openings }: FacadeReading
-): WallSurface {
+): Omit<WallSurface, 'footing'> {
 	const { wallKey } = root.context;
 	const { u, v, w } = root;
 	return {
@@ -79,6 +84,12 @@ function wallOf(
 		reliefOffset,
 		jointPitch: JOINT_PITCH
 	};
+}
+
+/** Only Eco buildings put steps or a bank in front of their ground walls. */
+function footingOf({ facade, params, volume }: Envelope, root: Scope): number {
+	const isGround = root.origin[1] - volume.bottomY < 0.5;
+	return facade === 'eco' && isGround ? podiumReach(grammars.eco.extract(params)) : 0;
 }
 
 function ledgeOf(root: Scope, building: string, overhang: number): Ledge {

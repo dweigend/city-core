@@ -155,6 +155,8 @@ Neither style changes scene JSON or rebuilds geometry.
 
 Its `view` is `'mesh'` (default) or `'analytic'`. The analytic view marches the first supported Brutalist box in the scene per pixel, with `analyticField` `'fillet'` (default), `'menger'` or `'twist'`, in a pass of at most 0.4 megapixels (`'twist'` 0.3). It needs a perspective camera and a standalone, axis-aligned box with a single tier, no party walls and [room for the relief](../src/lib/sim/grammars/brutalist/README.md#analytic-view). Otherwise the mesh is drawn and the read-only `analyticFallback` gives the reason, updated by each render. These settings belong to the renderer and never enter scene JSON.
 
+`renderer.floraStyle` controls `visible` (true), `style` (`'gouache'` by default, also `'solarpunk'`, `'moebius'` or `'riso'`), `abstraction` (0.14, in [0, 1]), `wind` (0.58, in [0, 1.5]) and `showWater` (true) of the [Flora](syntax.md#green-buildings-with-flora) layer. `dayOfYear` and `years` override the season and age of the node for display, `null` (default) follows it. All fields are uniforms or draw switches and upload no plant buffers. At `wind = 0` the plants settle and their physics stops. Invalid values throw `RangeError`.
+
 `init()` and `dispose()` are asynchronous. `dispose()` can be called repeatedly. `renderer.backend` is `'webgpu'` or `'webgl2'` after initialization and `null` before initialization or once disposal begins. `renderer.stats` reports draw calls and CPU submission time in milliseconds for the latest frame. Live terrain appearance uniforms (`renderer.terrainStyle.contours`, `renderer.terrainStyle.wireframe`) update without rebuilding CPU terrain snapshots.
 
 `renderer.gridStyle` controls the grid draw with a boolean `visible` switch, overall `opacity` and one opacity per edge class. Every opacity must be a finite number in [0, 1]. Opacity changes update uniforms. Invalid visibility or opacity throws `RangeError`.
@@ -175,6 +177,8 @@ renderer.gridStyle.interiorOpacity = 0.3; // Quieter parcel lines, no rebuild.
 renderer.spaceStyle.sectionY = 12; // Cut the Space above 12 m, no rebuild.
 renderer.pathsStyle.colorMode = 'heat';
 renderer.cityStyle.blockHeight = 12; // Renderer-only placeholder massing (never persisted in toJSON).
+renderer.floraStyle.style = 'riso'; // Printed look of all plants, no rebuild.
+renderer.floraStyle.dayOfYear = 285; // Show autumn without changing the Flora node.
 
 draw();
 ```

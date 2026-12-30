@@ -21,10 +21,11 @@ export function readRuleOpenings(envelope: Envelope): ReadonlyMap<string, readon
 	const openings = new Map<string, WallOpening[]>();
 	const cells = spectrumApertures(envelope);
 	for (const scope of envelope.scopes) {
-		const { wallKey, isTierTop } = scope.context;
+		const { wallKey } = scope.context;
 		const root = roots.get(wallKey);
 		const share = cells.get(scope) ?? (isGlazed(scope) ? 1 : 0);
-		if (!root || isTierTop || share === 0) continue;
+		// Leaves of the top story also carry `isTierTop`; only on a root it means a roof.
+		if (!root || root.context.isTierTop || share === 0) continue;
 		const rect = shrink(projectScope(scope, root), share);
 		if (Math.min(rect.u1 - rect.u0, rect.v1 - rect.v0) < MIN_WIDTH) continue;
 		const kind = DOOR_LABEL.test(scope.label) ? 'door' : 'window';

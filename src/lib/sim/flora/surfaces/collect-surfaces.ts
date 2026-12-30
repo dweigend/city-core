@@ -74,6 +74,6 @@ function dripLinesOf({ building, trellises }: SlotAllocation): DripLine[] {
 
 function cisternOf({ building, cistern }: SlotAllocation): Cistern[] {
 	if (!cistern) return [];
-	const position = slotPoint(cistern, 0, CISTERN.radius + CISTERN_GAP);
+	const position = slotPoint(cistern, 0, cistern.wall.footing + CISTERN.radius + CISTERN_GAP);
 	return [{ building, position, ...CISTERN }];
 }

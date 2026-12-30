@@ -100,7 +100,7 @@ function sunShare({ wall }: FacadeSlot): number {
 }
 
 function isClear(slot: FacadeSlot, occluders: readonly Occluder[]): boolean {
-	const [x, y, z] = slotPoint(slot, 1, CLEARANCE);
+	const [x, y, z] = slotPoint(slot, 1, slot.wall.footing + CLEARANCE);
 	return !occluders.some(
 		({ ring, bottomY, topY }) => y > bottomY && y < topY && ringContains(ring, x, z)
 	);

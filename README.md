@@ -99,6 +99,7 @@ CityScene → Envelope or EnvelopeSet → facade grammars
 | `Skyways`     | Composable multi-level connections between buildings                              |
 | `Envelope`    | An authored building volume, its local scopes, rules and optional facade grammar  |
 | `EnvelopeSet` | Named prototypes, placements and shared parameter overrides                       |
+| `Flora`       | Climbers, roof beds, trees and water on the buildings of a scene                  |
 
 Key principles:
 
@@ -174,6 +175,7 @@ Every page mounts the same playground. On desktop, an editable TypeScript scene 
 | `/lab/eco`          | 20 Eco systems, 60 presets, five views and an instanced 100-building district         |
 | `/lab/spectrum`     | Continuous parametric cell facades: nine presets, morphing and live chroma            |
 | `/lab/recipes`      | Five recipe presets, five slots and five volumes with live palettes                   |
+| `/lab/flora`        | Greened buildings with live style, season, succession year and wind                   |
 
 ## Project layout
 

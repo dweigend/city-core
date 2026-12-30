@@ -39,6 +39,8 @@ export interface WallSurface extends SurfaceFrame {
 	readonly guides: readonly number[];
 	/** Distance of the frame in front of the raw masonry, so vines clear the facade relief. */
 	readonly reliefOffset: number;
+	/** Reach of steps or a planted bank at the wall foot that standing hardware must clear. */
+	readonly footing: number;
 	/** Stone course pitch `[u, v]` in meters for habitats in mortar joints. */
 	readonly jointPitch: readonly [number, number];
 }
