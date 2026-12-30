@@ -3,6 +3,7 @@
 export { CityRenderer } from './gpu/city-renderer.ts';
 export type { EnvelopeLodStyle, EnvelopeOverrides, EnvelopeStyle } from './gpu/envelope-style.ts';
 export type { AnalyticField, EnvelopeView } from './gpu/envelope-style-options.ts';
+export type { FloraStyle, FloraStyleName } from './gpu/flora/flora-style.ts';
 export type { CityStyle, PathsStyle } from './gpu/flow-style.ts';
 export type { GridStyle } from './gpu/grid-style.ts';
 export type {

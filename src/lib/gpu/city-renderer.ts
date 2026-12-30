@@ -7,6 +7,8 @@ import { ceilingUniformBytes } from './ceiling-contours.ts';
 import { EnvelopeOverlay } from './envelope-overlay.ts';
 import { SHADOW_CASTER_LAYER } from './envelope-set-shadow.ts';
 import type { EnvelopeStyle } from './envelope-style.ts';
+import { FloraOverlay } from './flora/flora-overlay.ts';
+import type { FloraStyle } from './flora/flora-style.ts';
 import { FlowOverlay } from './flow-overlay.ts';
 import type { CityStyle, PathsStyle } from './flow-style.ts';
 import { GridOverlay } from './grid-overlay.ts';
@@ -51,6 +53,9 @@ export class CityRenderer {
 	private readonly envelope = new EnvelopeOverlay({ shadowReceiver: this.shadowReceiver });
 	/** Live A8 appearance controls and material palette for procedural building envelopes. */
 	readonly envelopeStyle: EnvelopeStyle = this.envelope.style;
+	private readonly flora = new FloraOverlay({ shadowReceiver: this.shadowReceiver });
+	/** Live A8 season, look, wind and water controls of the greening. */
+	readonly floraStyle: FloraStyle = this.flora.style;
 	private readonly ground: ReturnType<typeof buildGround>;
 	private readonly shadowWindow: SunShadowWindow;
 	private radius: number | null;
@@ -142,6 +147,7 @@ export class CityRenderer {
 		this.flow.track();
 		this.skyways.track();
 		const changed = this.envelope.track(camera);
+		this.flora.step(this.renderer, camera);
 		this.shadowWindow.update(this.threeScene, this.ground.group, camera, changed);
 		this.renderer.info.reset();
 		this.envelope.prepare(this.renderer, camera);
@@ -164,6 +170,7 @@ export class CityRenderer {
 		this.flow.dispose();
 		this.skyways.dispose();
 		this.envelope.dispose();
+		this.flora.dispose();
 		for (const item of this.disposables) item.dispose();
 		if (this.domElement.parentElement === this.ownedContainer) this.domElement.remove();
 		this.disposal = this.renderer.dispose().catch((error: unknown) => {
@@ -193,6 +200,7 @@ export class CityRenderer {
 		this.grid.sync(this.threeScene, scene, surface, tiles);
 		this.space.sync(this.threeScene, scene);
 		this.skyways.sync(this.threeScene, scene);
+		this.flora.sync(this.renderer, this.threeScene, scene);
 		const castersChanged = this.envelope.sync(this.threeScene, scene);
 		if (castersChanged || this.autoUpdateShadows) this.shadowWindow.sun.shadow.needsUpdate = true;
 		// Cleared only after success, so a failed sync retries on the next render.
