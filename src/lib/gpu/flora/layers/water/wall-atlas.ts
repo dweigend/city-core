@@ -9,9 +9,9 @@ import type {
 } from '../../../../sim/flora/hydrology/hydrology-types.ts';
 import { masonryMask } from '../../../../sim/flora/hydrology/masonry.ts';
 
-/** Atlas widths to try, and the largest height, in texels. Every WebGL2 device supports them. */
+/** Atlas widths to try, and the largest side, in texels. Every WebGL2 device supports them. */
 const WIDTHS = [512, 1024, 2048, 4096] as const;
-const MAX_HEIGHT = 4096;
+const MAX_SIDE = 4096;
 /** Texels repeated around each field, so filtering never reads a neighbor. */
 const BORDER = 1;
 
@@ -38,12 +38,16 @@ export function arrangeWalls(
 ): WallAtlas {
 	const sources = walls.flatMap((wall) => {
 		const water = surfaces.get(wall.key);
-		return water ? [{ wall, water }] : [];
+		if (!water) return [];
+		const fits = paddedCols(water.moisture) <= MAX_SIDE && paddedRows(water.moisture) <= MAX_SIDE;
+		return fits ? [{ wall, water }] : [];
 	});
-	const atlases = WIDTHS.map((width) => packShelves(sources, width));
-	const atlas = atlases.find(({ height }) => height <= MAX_HEIGHT) ?? atlases[WIDTHS.length - 1];
-	const tiles = atlas.tiles.filter(({ water, y }) => y + paddedRows(water.moisture) <= MAX_HEIGHT);
-	return { ...atlas, tiles, height: Math.min(atlas.height, MAX_HEIGHT) };
+	const needed = Math.max(WIDTHS[0], ...sources.map(({ water }) => paddedCols(water.moisture)));
+	const candidates = WIDTHS.filter((width) => width >= needed);
+	const atlases = candidates.map((width) => packShelves(sources, width));
+	const atlas = atlases.find(({ height }) => height <= MAX_SIDE) ?? atlases[atlases.length - 1];
+	const tiles = atlas.tiles.filter(({ water, y }) => y + paddedRows(water.moisture) <= MAX_SIDE);
+	return { ...atlas, tiles, height: Math.min(atlas.height, MAX_SIDE) };
 }
 
 /** Atlas coordinates in [0, 1] of a wall point in local meters. */
@@ -89,7 +93,7 @@ export function paintAtlas({ tiles, width, height }: WallAtlas): DataTexture {
 function packShelves(sources: readonly Omit<AtlasTile, 'x' | 'y'>[], width: number): WallAtlas {
 	let [x, y, shelf] = [0, 0, 0];
 	const tiles = sources.map((source): AtlasTile => {
-		const cols = Math.min(width, source.water.moisture.cols + BORDER * 2);
+		const cols = paddedCols(source.water.moisture);
 		if (x + cols > width) [x, y, shelf] = [0, y + shelf, 0];
 		const tile = { ...source, x, y };
 		x += cols;
@@ -97,6 +101,10 @@ function packShelves(sources: readonly Omit<AtlasTile, 'x' | 'y'>[], width: numb
 		return tile;
 	});
 	return { tiles, width, height: Math.max(1, y + shelf) };
+}
+
+function paddedCols({ cols }: SurfaceField): number {
+	return cols + BORDER * 2;
 }
 
 function paddedRows({ rows }: SurfaceField): number {

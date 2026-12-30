@@ -26,7 +26,7 @@ flora.setValues({ dayOfYear: 285, years: 8 }); // Live: `flora.plan` stays the s
 flora.setValues({ blossoms: 0.3 }); // Plans only the blossoms again.
 ```
 
-Add `Flora` as a direct child of the scene. The renderer draws the first one. A detached node has an empty plan. `EnvelopeSet` instances are not greened, and trees stand at the foot of their wall without following Terrain.
+Add `Flora` as a direct child of the scene. The renderer draws the first one. A detached node has an empty plan. `EnvelopeSet` instances are not greened, and trees stand at the foot of their wall without following Terrain. Planning runs synchronously for all sibling Envelopes together (~100–350 ms for 1–6 buildings, ~4 s for 40 buildings).
 
 ## Parameters
 

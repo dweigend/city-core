@@ -21,7 +21,7 @@ const DRIP = { end: 0.4, belowEaves: 0.25, litersPerHourPerMeter: 1.9 } as const
 
 /** Derives walls, ledges, decks, trees, water links, irrigation and hardware strips. */
 export function collectSurfaces(envelopes: readonly Envelope[], seed: number): FloraSurfaces {
-	const names = envelopes.map(({ name }, i) => name || `env-${i}`);
+	const names = buildingNames(envelopes);
 	const occluders = envelopes.flatMap(({ volume }, i) =>
 		volume.tiers.map(
 			({ ring, bottomY, topY }): Occluder => ({ building: names[i], ring, bottomY, topY })
@@ -76,4 +76,22 @@ function cisternOf({ building, cistern }: SlotAllocation): Cistern[] {
 	if (!cistern) return [];
 	const position = slotPoint(cistern, 0, cistern.wall.footing + CISTERN.radius + CISTERN_GAP);
 	return [{ building, position, ...CISTERN }];
+}
+
+/** Assigns collision-free building keys while preserving unique authored Envelope names (A6). */
+function buildingNames(envelopes: readonly Envelope[]): string[] {
+	const authored = new Set(envelopes.map(({ name }) => name).filter(Boolean));
+	const used = new Set<string>();
+	let fallback = 0;
+	return envelopes.map(({ name }) => {
+		if (name && !used.has(name)) {
+			used.add(name);
+			return name;
+		}
+		const prefix = name ? `${name}#` : 'env-';
+		while (authored.has(`${prefix}${fallback}`) || used.has(`${prefix}${fallback}`)) fallback++;
+		const key = `${prefix}${fallback++}`;
+		used.add(key);
+		return key;
+	});
 }

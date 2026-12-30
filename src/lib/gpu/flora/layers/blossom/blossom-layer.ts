@@ -35,6 +35,7 @@ interface Family {
 	/** Plan records behind `rows`. */
 	source?: BlossomRecords;
 	count: number;
+	lastDay: number;
 }
 
 /** Owns the cluster buffers and one draw per host. Must sync after its hosts. */
@@ -54,7 +55,7 @@ export class BlossomLayer implements FloraLayer {
 				material: createBlossomMaterial(source, uniforms),
 				order: 3
 			});
-			return { kind, rows, draw, count: 0 };
+			return { kind, rows, draw, count: 0, lastDay: Number.NaN };
 		});
 	}
 
@@ -70,13 +71,16 @@ export class BlossomLayer implements FloraLayer {
 			family.rows.replace(family.count, records);
 			family.draw.fill(family.count, new Box3());
 			family.source = source;
+			family.lastDay = Number.NaN;
 		}
 	}
 
 	/** Draws every family up to its last cluster with a bud, flower or fruit. */
 	track({ dayOfYear }: FloraLook): void {
-		for (const { rows, draw, count } of this.families) {
-			draw.show(activeCount(rows.data, count, dayOfYear));
+		for (const family of this.families) {
+			if (dayOfYear === family.lastDay) continue;
+			family.lastDay = dayOfYear;
+			family.draw.show(activeCount(family.rows.data, family.count, dayOfYear));
 		}
 	}
 

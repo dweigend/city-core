@@ -26,7 +26,7 @@ const RELIEF: Readonly<Record<string, { readonly wall: number; readonly ledge: n
 };
 const PLAIN_RELIEF = { wall: 0.06, ledge: 0.18 } as const;
 /** Mortar joints in meters along and up the wall. */
-const JOINT_PITCH = [1.35, 0.65] as const;
+const JOINT_PITCH: readonly [number, number] = Object.freeze([1.35, 0.65] as const);
 /** Largest vertical part of a wall normal; steeper faces are roofs. */
 const MAX_SLOPE = 0.25;
 /** Largest difference in meters between the lower and upper edge of a plantable face. */

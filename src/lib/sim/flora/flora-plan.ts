@@ -26,6 +26,7 @@ import { planTrees } from './growers/tree/tree-plan.ts';
 import type { TreePlan } from './growers/tree/tree-types.ts';
 import { planHydrology } from './hydrology/hydrology-plan.ts';
 import type { HydrologyPlan } from './hydrology/hydrology-types.ts';
+import { isolateLayer } from './isolate-layer.ts';
 import { remember } from './remember.ts';
 import { collectSurfaces } from './surfaces/collect-surfaces.ts';
 import { readFacade } from './surfaces/facade-reading.ts';
@@ -93,10 +94,23 @@ export class FloraPlanner {
 		...[surfaces, hydrology, seed],
 		...[needs.isEquipped, needs.hasClimbers, needs.hasDecks, needs.hasTrees]
 	]);
+	private readonly published = {
+		surfaces: remember(isolateLayer<FloraSurfaces>),
+		hydrology: remember(isolateLayer<HydrologyPlan>),
+		succession: remember(isolateLayer<SuccessionPlan>),
+		hanging: remember(isolateLayer<HangingPlan>),
+		climbing: remember(isolateLayer<ClimbPlan>),
+		deck: remember(isolateLayer<DeckPlan>),
+		tree: remember(isolateLayer<TreePlan>),
+		pioneers: remember(isolateLayer<PioneerPlan>),
+		blossoms: remember(isolateLayer<BlossomPlan>),
+		hardware: remember(isolateLayer<HardwarePlan>)
+	};
 
 	/** Returns the plan for the current inputs. The same inputs return the same object. */
 	read(envelopes: readonly Envelope[], inputs: FloraStructure, seed: number): FloraPlan {
-		const layers = this.planLayers(envelopes, inputs, seed);
+		const internal = this.planLayers(envelopes, inputs, seed);
+		const layers = this.publishLayers(internal);
 		const { latest } = this;
 		const changed = changedLayers(layers, latest);
 		if (latest && changed.length === 0) return latest;
@@ -104,8 +118,8 @@ export class FloraPlanner {
 		const isBase = changed.some((name) => name !== 'pioneers' && name !== 'blossoms');
 		this.latest = Object.freeze({
 			...layers,
-			stats: floraStats(layers),
-			structuralKey: structuralKey(this.signature(layers.surfaces), inputs, seed),
+			stats: floraStats(internal),
+			structuralKey: structuralKey(this.signature(internal.surfaces), inputs, seed),
 			revisions: Object.freeze({
 				base: base + (isBase ? 1 : 0),
 				pioneers: pioneers + (changed.includes('pioneers') ? 1 : 0),
@@ -113,6 +127,21 @@ export class FloraPlanner {
 			})
 		});
 		return this.latest;
+	}
+
+	private publishLayers(internal: FloraLayers): FloraLayers {
+		return {
+			surfaces: this.published.surfaces(internal.surfaces),
+			hydrology: this.published.hydrology(internal.hydrology),
+			succession: this.published.succession(internal.succession),
+			hanging: this.published.hanging(internal.hanging),
+			climbing: this.published.climbing(internal.climbing),
+			deck: this.published.deck(internal.deck),
+			tree: this.published.tree(internal.tree),
+			pioneers: this.published.pioneers(internal.pioneers),
+			blossoms: this.published.blossoms(internal.blossoms),
+			hardware: this.published.hardware(internal.hardware)
+		};
 	}
 
 	private planLayers(

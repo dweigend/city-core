@@ -45,8 +45,27 @@ export function readFacade(envelope: Envelope): FacadeReading {
 	const reading = grammar
 		? readMeshFacade(envelope, grammar)
 		: { openings: readRuleOpenings(envelope), roofs: new Map() };
+	if (!grammar && cached?.roots === envelope.roots && sameOpenings(cached.reading, reading)) {
+		readings.set(envelope, { roots: envelope.roots, key, reading: cached.reading });
+		return cached.reading;
+	}
 	readings.set(envelope, { roots: envelope.roots, key, reading });
 	return reading;
+}
+
+/** True when two rule-grammar readings carry identical openings on every wall. */
+function sameOpenings(a: FacadeReading, b: FacadeReading): boolean {
+	if (a.openings.size !== b.openings.size) return false;
+	for (const [wall, listA] of a.openings) {
+		const listB = b.openings.get(wall);
+		if (!listB || listA.length !== listB.length) return false;
+		if (!listA.every((item, i) => sameOpening(item, listB[i]))) return false;
+	}
+	return true;
+}
+
+function sameOpening(a: WallOpening, b: WallOpening): boolean {
+	return a.u0 === b.u0 && a.u1 === b.u1 && a.v0 === b.v0 && a.v1 === b.v1 && a.kind === b.kind;
 }
 
 /** Leaves live finishes out, so recoloring a facade never replans its plants. */

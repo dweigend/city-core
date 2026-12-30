@@ -2,7 +2,7 @@
 
 import { clamp, lerp } from 'three/src/math/MathUtils.js';
 
-/** Row-major scalar samples. The first and last sample lie on the surface edges. */
+/** Row-major scalar samples at cell centers, matching exposure, runoff and the GPU wall atlas. */
 export interface SurfaceField {
 	readonly surfaceKey: string;
 	readonly cols: number;
@@ -29,11 +29,11 @@ export function createSurfaceField(
 	return { surfaceKey, cols, rows, cellSize, width, height, data };
 }
 
-/** Samples a field bilinearly at local meters, clamped to the surface edges. */
+/** Samples a field bilinearly at local meters, clamped to the outer cell centers. */
 export function sampleField(field: SurfaceField, u: number, v: number): number {
 	const { cols, rows, data } = field;
-	const x = clamp((u / field.width) * (cols - 1), 0, cols - 1);
-	const y = clamp((v / field.height) * (rows - 1), 0, rows - 1);
+	const x = clamp((u / field.width) * cols - 0.5, 0, cols - 1);
+	const y = clamp((v / field.height) * rows - 0.5, 0, rows - 1);
 	const col = Math.floor(x);
 	const row = Math.floor(y);
 	const right = Math.min(cols - 1, col + 1);
