@@ -26,6 +26,7 @@ export interface FacadeReading {
 interface CachedReading {
 	readonly roots: readonly Scope[];
 	readonly key: unknown;
+	readonly isRule: boolean;
 	readonly reading: FacadeReading;
 }
 
@@ -40,16 +41,22 @@ const readings = new WeakMap<Envelope, CachedReading>();
 export function readFacade(envelope: Envelope): FacadeReading {
 	const grammar = MESH_GRAMMARS.get(envelope.facade ?? '');
 	const key = grammar ? geometryKey(grammar, envelope) : envelope.scopes;
+	const isRule = !grammar;
 	const cached = readings.get(envelope);
 	if (cached?.roots === envelope.roots && cached.key === key) return cached.reading;
 	const reading = grammar
 		? readMeshFacade(envelope, grammar)
 		: { openings: readRuleOpenings(envelope), roofs: new Map() };
-	if (!grammar && cached?.roots === envelope.roots && sameOpenings(cached.reading, reading)) {
-		readings.set(envelope, { roots: envelope.roots, key, reading: cached.reading });
+	if (
+		isRule &&
+		cached?.isRule &&
+		cached.roots === envelope.roots &&
+		sameOpenings(cached.reading, reading)
+	) {
+		readings.set(envelope, { roots: envelope.roots, key, isRule, reading: cached.reading });
 		return cached.reading;
 	}
-	readings.set(envelope, { roots: envelope.roots, key, reading });
+	readings.set(envelope, { roots: envelope.roots, key, isRule, reading });
 	return reading;
 }
 
