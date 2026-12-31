@@ -59,6 +59,8 @@ flowchart LR
         S4 --> S6
         S5 --> S7
         S1 --> S8["Envelope / EnvelopeSet"] --> S9["Facade grammars"]
+        S1 --> S10["Flora"]
+        S8 --> S10
     end
 
     subgraph GPU["city-core: src/lib/gpu/"]
@@ -76,7 +78,7 @@ flowchart LR
 
 - **`src/lib/sim/`** — headless, deterministic simulations in plain TypeScript. Data in, plain objects and typed arrays out. Construction, `add`, `setValues`, `tick` and `toJSON` run in Bun without a canvas.
 - **`src/lib/gpu/`** — `CityRenderer`, built on three.js (WebGPU + TSL). It owns the three.js scene and meshes and only reads simulation data.
-- **`preview/`** — a SvelteKit playground with a live TypeScript editor next to a WebGPU viewport, plus 13 interactive labs.
+- **`preview/`** — a SvelteKit playground with a live TypeScript editor next to a WebGPU viewport, plus 16 interactive labs.
 
 ## Architecture
 
@@ -86,6 +88,7 @@ The world layers share a scene. Paths can run without Space. Envelopes can stand
 CityScene → Terrain → Grid → Paths → City → Skyways
                          ↘ Space ↗
 CityScene → Envelope or EnvelopeSet → facade grammars
+                                   ↘ Flora
 ```
 
 | Layer         | Owns                                                                              |
@@ -150,7 +153,7 @@ Install [Bun](https://bun.sh). Use a WebGPU browser for the full preview. `CityR
 bun install
 bun run dev                     # start the preview playground
 bun run lint && bun run check   # Biome + svelte-check
-bun run test                    # scene, Brutalist and Eco contracts
+bun run test                    # scene, Brutalist, Eco, Tube and Flora contracts
 bun run build                   # production build of the preview app
 ```
 
@@ -173,6 +176,7 @@ Every page mounts the same playground. On desktop, an editable TypeScript scene 
 | `/lab/industrial`   | Six industrial presets, components, party walls and a 1,000-building LOD campus       |
 | `/lab/brutalist`    | 17 Brutalist systems, 60 presets, 11 scenarios, morphing and an analytic view         |
 | `/lab/eco`          | 20 Eco systems, 60 presets, five views and an instanced 100-building district         |
+| `/lab/tube`         | Six high-tech presets with exposed frames, ducts, circulation and volume morphing     |
 | `/lab/spectrum`     | Continuous parametric cell facades: nine presets, morphing and live chroma            |
 | `/lab/recipes`      | Five recipe presets, five slots and five volumes with live palettes                   |
 | `/lab/flora`        | Greened buildings with live style, season, succession year and wind                   |

@@ -49,10 +49,29 @@ Instanced Brutalist, Eco and Tube buildings cast detailed shadows at LOD 0. Othe
 
 Tube shades the steelwork, service pipes and glazing in metric UVs. Standalone buildings use separate opaque and glazing draws. Instances merge both streams into one opaque draw per prototype and LOD. At LOD 2 the shader reads bay and storey counts to reconstruct windows, flutes and grilles.
 
-## Proposed extensions
+## Exploration status and target architecture
 
-The current name `part: 'spectrum'` couples a rule part to one style and reads Envelope-wide parameters. The renderer-wide palette also limits independent color schemes. The following ideas remain proposals outside the public API.
+### Temporary exploration status
 
-- Compare the existing Historic grammar with a future postmodern study of multi-story arches, asymmetric cuts and color blocking. Use [Experiments first](../AGENTS.md#experiments-first) to establish which operations the designs share.
-- If several styles need them, generalize Spectrum cells to a geometric sweep with per-leaf inputs and evaluate molding profiles or arch heads as shared parts. Keep the vocabulary closed and dispatch by part kind.
-- Evaluate an authored per-Envelope palette with live uniform updates. Keep the renderer's part drawing code separate from style definitions.
+The current architectural diversity across `historic`, `industrial`, `brutalist`, `eco`, `tube`, `recipes` and `spectrum` — including grammar-specific mesh writers, wall frames, material instances and differing lighting or tone-mapping setups — is a **deliberate temporary intermediate state** during style exploration.
+
+Before running one clean consolidation refactor, the remaining style families and parallel systems are worked out end-to-end under [Experiments first](../AGENTS.md#experiments-first):
+
+- **Eco-building (`eco`)** and **Vegetation (`flora`)** — shipped in `src/lib/`, pending shared `PlanterSocket` integration during consolidation
+- **Avant-garde / Utopian architecture**
+- **Sculptural architecture**
+- Parallel **House / Vertical Old+New Architecture** system
+
+**Rule until consolidation:** do not force premature partial refactors across existing grammars, and do not introduce unnecessary new silos or cross-grammar dependencies. New grammars must satisfy `GrammarDefinition` / `FacadeGrammar` and align with the target architecture below. Known interim couplings (such as `part: 'spectrum'` and the renderer-wide palette) remain deferred to the consolidation pass rather than being patched piecemeal.
+
+### Final target architecture
+
+Once all style families are proven, a single consolidation refactor will split the library along two axes:
+
+1. **Core Grammar System vs. Style Grammars.** Shared foundational machinery — volume/stratum/cell context, wall frames, party-wall guards, opening/roof/balcony primitives, `Port` respect, `PlanterSocket` contracts, mesh writers and LOD budgets — moves into the Core Grammar System. Individual style grammars stay lean, extensible sets of style rules, parameters and presets built from clear architectural guidelines and recipes so new styles can be added continuously.
+2. **Five orthogonal layers** separating currently mixed responsibilities:
+   1. **Architecture / Massing** — blocks, parcels, vertical strata / old+new layering, structural cores/connectors and ports.
+   2. **Classical Grammar** — bay rhythm, openings, relief rules, roofs and planter sockets.
+   3. **Geometry / Vertex Shaders** — folding, bending, wind sway and instancing.
+   4. **Unified Shader Families** — harmonized lighting, tone mapping and shared reusable TSL material cores instead of per-style silos.
+   5. **Textures & Surfaces** — procedural and texture-array libraries for concrete, timber, earth/clay, brick, metal and foliage.

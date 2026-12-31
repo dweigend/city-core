@@ -25,6 +25,31 @@ const house = new Envelope({
 const { opaque, glass, stats } = grammars.historic.build(house, { lod: 0 });
 ```
 
+## Exploration Status & Target Architecture
+
+**Temporary exploration state (deliberate).** The current implementation diversity across `historic`, `industrial`, `brutalist`, `eco`, `tube`, `recipes` and `spectrum` — separate mesh writers, wall frames, material instances and differing lighting or tone-mapping setups — is an intentional intermediate state during style exploration. Do **not** force premature piecemeal refactors across existing grammars yet.
+
+Before the single consolidation refactor, the remaining style families and parallel systems are finished first via [`Experiments first`](../../../../AGENTS.md#experiments-first):
+
+- **Eco-building (`eco`)** and **Vegetation (`flora`)** — shipped in `src/lib/`, pending shared `PlanterSocket` integration during consolidation
+- **Avant-garde / Utopian architecture**
+- **Sculptural architecture**
+- Parallel **House / Vertical Old+New Architecture** system
+
+**Rule until consolidation:** avoid premature cross-grammar refactors, and do not harden unnecessary new silos or dependencies. Every new grammar must follow `GrammarDefinition` / `FacadeGrammar` and align with the target architecture below.
+
+**Final target architecture (one clean consolidation pass):**
+
+- **Core Grammar System vs. Style Grammars:** separate shared foundations (volume/stratum/cell context, wall frames, party-wall guards, opening/roof/balcony primitives, `Port` respect, `PlanterSocket` contracts, mesh writers, LOD budgets) from lean, extensible style grammars (style rules, parameters and presets following clear architectural guidelines and recipes).
+- **Five orthogonal layers:**
+  1. **Architecture / Massing** — blocks, parcels, vertical strata (old+new layering), structural cores/connectors, ports.
+  2. **Classical Grammar** — bay rhythm, openings, relief rules, roofs, planter sockets.
+  3. **Geometry / Vertex Shaders** — folding, bending, wind sway, instancing.
+  4. **Unified Shader Families** — harmonized lighting, tone mapping and shared reusable TSL material cores instead of per-style silos.
+  5. **Textures & Surfaces** — procedural and texture-array libraries for concrete, timber, earth/clay, brick, metal and foliage.
+
+See [`docs/facade-grammars.md`](../../../../docs/facade-grammars.md#exploration-status-and-target-architecture) for the full architectural overview.
+
 ## What Lives Here
 
 | Folder        | Files                                                     | Responsibility                                                                                                       |
@@ -40,6 +65,7 @@ const { opaque, glass, stats } = grammars.historic.build(house, { lod: 0 });
 | `facade/`     | `surface-frame.ts`, `mesh-writer.ts`, `corner-profile.ts` | Metric local wall frame (A9), growable indexed writer with unit normals, corner-mitered profile sweeps               |
 | `brutalist/`  | `core/`, `systems/`, `patterns/`                          | Shared geometry and budgets, one design per system, aperture patterns of the perforated systems                      |
 | `facade/`     | `convex-cell.ts`, `power-cells.ts`                        | Convex cells of a metric wall chart and weighted cell diagrams, shared by Brutalist and Eco                          |
+| `facade/`     | `facade-site.ts`, `facade-wall.ts`, `storey-bays.ts`      | Shared tier-site, wall and storey-bay planning helpers                                                               |
 | `eco/`        | `core/`, `systems/`, `patterns/`, `presets/`              | Shared walls, organs and roofs, one design per system, clipped tilings and the presets of every family               |
 | `tube/`       | `core/`, `kit/`, `plan/`                                  | Profile mapping, component geometry and planning of the frame, services and skin                                     |
 | `<name>/`     | see the README of each grammar                            | Rules, geometry and presets of one grammar                                                                           |
