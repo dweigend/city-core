@@ -23,7 +23,9 @@ const DRIP = { end: 0.4, belowEaves: 0.25, litersPerHourPerMeter: 1.9 } as const
 export function collectSurfaces(placed: readonly PlacedBuilding[], seed: number): FloraSurfaces {
 	const names = buildingNames(placed);
 	const occluders = buildingOccluders(placed, names);
-	const buildings = placed.map((item, i) => buildingSurfaces(item, names[i], occluders));
+	const buildings = placed.flatMap((item, i) =>
+		item.planted ? [buildingSurfaces(item, names[i], occluders)] : []
+	);
 	const slots = buildings
 		.filter(({ walls }) => walls.length > 0)
 		.map(({ building, walls }) => allocateSlots(building, walls, occluders));

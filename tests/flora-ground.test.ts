@@ -157,3 +157,20 @@ test('two Flora roots are drawn together and release only their own buffers', ()
 	overlay.dispose();
 	expect([stage.children.length, released[1].length]).toEqual([0, 1]);
 });
+
+test('houses past the 64-building planting cap still occlude meadows and keep footprints free', () => {
+	const placements = Array.from({ length: 70 }, (_, i) => ({
+		prototype: 'box',
+		position: [i === 69 ? 0 : (i + 2) * 30, 0, 0] as const
+	}));
+	const set = new core.EnvelopeSet({ placements }).add(
+		new Envelope({ name: 'box', volume: { width: 12, depth: 12, height: 8 } })
+	);
+	const meadow = new Flora({ groundWidth: 24, groundDepth: 24, trees: 1 });
+	new CityScene({ seed: 7 }).add(set, meadow);
+	expect(meadow.plan.surfaces.grounds[0].obstacles).toHaveLength(1);
+	const inside = meadow.plan.surfaces.treeSlots.filter(
+		({ position: [x, , z] }) => Math.abs(x) < 6 && Math.abs(z) < 6
+	);
+	expect(inside).toHaveLength(0);
+});

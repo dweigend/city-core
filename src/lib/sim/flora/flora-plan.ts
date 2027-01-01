@@ -76,7 +76,12 @@ export class FloraPlanner {
 	private latest?: FloraPlan;
 	private readonly surfaces = remember(collectSurfaces, (buildings, seed) => [
 		seed,
-		...buildings.flatMap((item) => [item.name, readFacade(item), ...poseKeys(item)])
+		...buildings.flatMap((item) => [
+			item.name,
+			item.planted,
+			item.planted ? readFacade(item) : item.envelope.volume,
+			...poseKeys(item)
+		])
 	]);
 	private readonly relief = remember(reliefReader(), (area, terrain) => [
 		...[area.groundX, area.groundZ, area.groundWidth, area.groundDepth, terrain]

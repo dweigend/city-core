@@ -20,6 +20,8 @@ export interface PlacedBuilding {
 	readonly rotationY: number;
 	/** Local scale per axis. */
 	readonly scale: Vec3;
+	/** True when this house receives plants; false keeps it as an obstacle and shade caster only. */
+	readonly planted: boolean;
 }
 
 /** Most houses per EnvelopeSet or Buildings node that get plants, so large cities stay fast. */
@@ -31,8 +33,10 @@ export function placedBuildings(node: CityNode): PlacedBuilding[] {
 	return [...sceneNodes(sceneOf(node))].flatMap((owner) => {
 		if (owner instanceof EnvelopeSet) return setBuildings(owner);
 		if (owner instanceof Buildings)
-			return owner.envelopes.slice(0, MAX_NODE_BUILDINGS).map(standaloneBuilding);
-		return owner instanceof Envelope ? [standaloneBuilding(owner)] : [];
+			return owner.envelopes.map((envelope, i) =>
+				standaloneBuilding(envelope, i < MAX_NODE_BUILDINGS)
+			);
+		return owner instanceof Envelope ? [standaloneBuilding(owner, true)] : [];
 	});
 }
 
@@ -41,12 +45,12 @@ export function poseKeys({ position, rotationY, scale }: PlacedBuilding): readon
 	return [...position, rotationY, ...scale];
 }
 
-function standaloneBuilding(envelope: Envelope): PlacedBuilding {
+function standaloneBuilding(envelope: Envelope, planted: boolean): PlacedBuilding {
 	const { name, params, worldPosition: position, rotationY } = envelope;
-	return { name, envelope, params, position, rotationY, scale: UNSCALED };
+	return { name, envelope, params, position, rotationY, scale: UNSCALED, planted };
 }
 
-/** The first placements with a prototype, keyed by their place in the authored list (A6). */
+/** All placements with a prototype, keyed by their place in the authored list (A6). */
 function setBuildings(set: EnvelopeSet): PlacedBuilding[] {
 	const prototypes = new Map(
 		set.prototypes.map((envelope) => [
@@ -54,11 +58,14 @@ function setBuildings(set: EnvelopeSet): PlacedBuilding[] {
 			{ envelope, params: set.resolvedParams(envelope) }
 		])
 	);
-	const buildings = set.placements.flatMap((placement, i): PlacedBuilding[] => {
+	let plantedCount = 0;
+	return set.placements.flatMap((placement, i): PlacedBuilding[] => {
 		const { prototype, position, rotationY = 0, scale = UNSCALED } = placement;
 		const source = prototypes.get(prototype);
+		if (!source) return [];
+		const planted = plantedCount < MAX_NODE_BUILDINGS;
+		plantedCount++;
 		const name = `${set.name || 'set'}/${i}/${prototype}`;
-		return source ? [{ name, ...source, position, rotationY, scale }] : [];
+		return [{ name, ...source, position, rotationY, scale, planted }];
 	});
-	return buildings.slice(0, MAX_NODE_BUILDINGS);
 }
