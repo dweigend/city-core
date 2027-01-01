@@ -61,9 +61,9 @@ Select `Scene → Volume → campus-100` to place four fixed prototype designs a
 
 ## Tube controls
 
-The Tube panel keeps all controls at the top level. **🎲 Zufall** samples a design and seed. **🌱 Neuer Seed** rerolls the scene. The six geometry sliders apply on release. Palette, Finish and Glow update live.
+The Tube panel keeps all controls at the top level. **Random design** samples a design and seed. **New seed** rerolls the scene. The six geometry sliders apply on release. Palette, Finish and Glow update live.
 
-`/lab/tube` opens `shapes` with a sphere, pyramid and cube. Choose `hero`, `hybrids`, `seed-grid`, `morph`, `lineup`, `layers`, `block`, `silhouette` or `lod` from **Ansicht**. Try `/lab/tube?mode=morph&preset=pompidou&to=space-frame` or `/lab/tube?mode=lineup&sameBox=1`. The LOD view uses three placements of one prototype. Orbit or zoom to change their distance tiers.
+`/lab/tube` opens `shapes` with a sphere, pyramid and cube. Choose `hero`, `hybrids`, `seed-grid`, `morph`, `lineup`, `layers`, `block`, `silhouette` or `lod` from **View**. Try `/lab/tube?mode=morph&preset=pompidou&to=space-frame` or `/lab/tube?mode=lineup&sameBox=1`. The LOD view uses three placements of one prototype. Orbit or zoom to change their distance tiers.
 
 Use `window.__tubeLab.getStats()` for draw calls and CPU submission time. `window.gpuLabInfo` identifies the device. Call `gpuLabStart()` and `gpuLabStop()` to collect frame intervals and CPU samples in milliseconds.
 

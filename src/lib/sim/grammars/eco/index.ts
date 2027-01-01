@@ -4,6 +4,7 @@ export { eco } from './eco-grammar.ts';
 export type {
 	EcoBase,
 	EcoCrown,
+	EcoFamily,
 	EcoField,
 	EcoFinish,
 	EcoParams,

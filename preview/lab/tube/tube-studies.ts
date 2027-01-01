@@ -166,13 +166,13 @@ class Study {
 		const presets = Object.keys(tube.presets) as TubePresetName[];
 		const actions = { randomize: this.randomize, newSeed: this.newSeed };
 		gui.folders.find((folder) => folder.$title.textContent === 'renderer.stats')?.hide();
-		const roll = gui.add(actions, 'randomize').name('🎲 Zufall');
+		const roll = gui.add(actions, 'randomize').name('Random design');
 		roll.domElement.style.setProperty('--widget-color', '#23634e');
 		roll.domElement.style.setProperty('--widget-height', '30px');
-		gui.add(actions, 'newSeed').name('🌱 Neuer Seed');
+		gui.add(actions, 'newSeed').name('New seed');
 		gui
 			.add(this.options, 'mode', [...modes])
-			.name('Ansicht')
+			.name('View')
 			.onChange(this.setMode);
 		const selection = { preset: String(this.options.preset) };
 		const choose = (name: string) => this.setPreset(name as TubePresetName);
@@ -181,7 +181,7 @@ class Study {
 		addGrammarControls(gui, tube.parameters, this.params, change, { finishKeys: structural });
 		const target = gui
 			.add(this.options, 'morphTarget', presets)
-			.name('Morph Ziel')
+			.name('Morph target')
 			.onChange(this.setMorphTarget);
 		return () => {
 			const source = tube.presets[this.options.preset];

@@ -19,6 +19,7 @@ export type {
 export type {
 	EcoBase,
 	EcoCrown,
+	EcoFamily,
 	EcoField,
 	EcoFinish,
 	EcoParams,
@@ -31,7 +32,7 @@ export type { HistoricParams, HistoricPresetName } from './historic/index.ts';
 export type { IndustrialParams, IndustrialPresetName } from './industrial/index.ts';
 export type * from './recipes/index.ts';
 export type { SpectrumParams, SpectrumPlan, SpectrumPresetName } from './spectrum/index.ts';
-export type { TubePalette, TubeParams, TubePresetName } from './tube/index.ts';
+export type { TubePalette, TubeParams, TubePlan, TubePresetName } from './tube/index.ts';
 
 /**
  * Curated namespace of facade grammars, e.g. `grammars.historic.resolve('haussmann-boulevard')`.

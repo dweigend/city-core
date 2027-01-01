@@ -49,6 +49,7 @@ export {
 	type CoordinateGrammar,
 	type EcoBase,
 	type EcoCrown,
+	type EcoFamily,
 	type EcoField,
 	type EcoFinish,
 	type EcoParams,
@@ -91,6 +92,7 @@ export {
 	type SpectrumPresetName,
 	type TubePalette,
 	type TubeParams,
+	type TubePlan,
 	type TubePresetName
 } from './sim/grammars/index.ts';
 export * from './sim/grid/index.ts';
