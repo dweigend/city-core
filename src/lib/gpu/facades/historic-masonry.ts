@@ -38,6 +38,12 @@ export function rgb(hex: number): Tone {
 	return tsl.vec3(r, g, b);
 }
 
+/** Random value in [0, 1) per integer step of `seed`; negative seeds keep distinct values. */
+export function signedHash(seed: Scalar): Scalar {
+	// WGSL clamps negative floats to 0u, while i32 to u32 keeps the bits.
+	return tsl.hash(floor(seed).toInt());
+}
+
 /**
  * Wall, trim, quoin, plinth and spandrel albedo along the plaster → ashlar → brick axis.
  *
@@ -107,6 +113,6 @@ function joints(coord: Node<'vec2'>, { size, joint }: typeof BRICK, pixel: Scala
 	const gap = min(min(fx, fx.oneMinus()).mul(size.x), min(fy, fy.oneMinus()).mul(size.y));
 	const edge = smoothstep(float(joint).sub(pixel), float(joint).add(pixel), gap);
 	const fade = smoothstep(size.y.mul(0.2), size.y.mul(0.55), pixel).oneMinus();
-	const tint = tsl.hash(floor(shifted).mul(7.13).add(row.mul(91.7)).add(311)).sub(0.5);
+	const tint = signedHash(floor(shifted).mul(7.13).add(row.mul(91.7)).add(311)).sub(0.5);
 	return { face: mix(1, edge, fade), tint: tint.mul(fade) };
 }

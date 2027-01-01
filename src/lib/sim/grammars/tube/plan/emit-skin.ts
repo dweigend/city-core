@@ -42,7 +42,7 @@ const SILO = 0.6;
 /** Infill of framed buildings from which the roof is translucent. */
 const GLASS_ROOF = 0.3;
 
-/** All parts that close the building; `isCoarse` merges shell and skin of lofted tiers. */
+/** All parts that close the building; `isCoarse` merges the skin per wall, or into a loft's shell. */
 export function skinParts(plan: TierPlan, isCoarse: boolean): TubePart[] {
 	const { tier, axes, skin, pods } = plan;
 	const { roof: top = tier, loft } = tier;
@@ -65,9 +65,13 @@ export function skinParts(plan: TierPlan, isCoarse: boolean): TubePart[] {
 				const host = { key: `parapet/${wall.edgeIndex}`, wall };
 				return wallPart(plan, 'parapet', host, (brush) => parapet(brush, top));
 			}),
-		...(coarseLoft ? [] : skin).map((run) =>
+		...(isCoarse ? [] : skin).map((run) =>
 			wallPart(plan, 'skin', run, (brush) => drawRun(brush, run))
 		),
+		...(isCoarse && !loft ? runsByWall(skin) : []).map((runs) => {
+			const host = { key: `skin/wall/${runs[0].wall.edgeIndex}`, wall: runs[0].wall };
+			return wallPart(plan, 'skin', host, (brush) => drawWall(brush, runs));
+		}),
 		...pods.map((pod) => wallPart(plan, 'pod', pod, (brush) => drawRoom(brush, plan, pod)))
 	];
 }
@@ -85,6 +89,28 @@ function coarseSkin(runs: readonly SkinRun[], roof: TubePaint): CoarseSkin {
 		return run && { ...DISTANT_PAINTS[run.material], shade: 0.85, isDistant: true };
 	};
 	return { roof, bays: Math.max(0, ...runs.map(({ column }) => column)) + 1, paintAt };
+}
+
+function runsByWall(runs: readonly SkinRun[]): SkinRun[][] {
+	return [...Map.groupBy(runs, ({ wall }) => wall).values()];
+}
+
+/** One distant rectangle over all runs of a wall, in the material of its first bay. */
+function drawWall(brush: TubeBrush, runs: readonly SkinRun[]): void {
+	const storeys = runs.flatMap(({ cells }) => cells.map(({ cell }) => cell.storey));
+	const columns = runs.map(({ column }) => column);
+	distantRect(brush, {
+		x0: Math.min(...runs.map(({ x0 }) => x0)),
+		x1: Math.max(...runs.map(({ x1 }) => x1)),
+		y0: Math.min(...storeys.map(({ y0 }) => y0)),
+		y1: Math.max(...storeys.map(({ y1 }) => y1)),
+		bays: [Math.min(...columns), Math.max(...columns) + 1],
+		storeys: [
+			Math.min(...storeys.map(({ index }) => index)),
+			Math.max(...storeys.map(({ index }) => index)) + 1
+		],
+		paint: DISTANT_PAINTS[runs[0].material]
+	});
 }
 
 function drawRun(brush: TubeBrush, run: SkinRun): void {

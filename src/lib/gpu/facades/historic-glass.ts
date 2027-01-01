@@ -1,9 +1,9 @@
 /** Opaque historic glazing: a dim room behind each pane, drawn curtains and a Fresnel sky sheen. */
 
 import * as tsl from 'three/tsl';
-import { rgb } from './historic-masonry.ts';
+import { rgb, signedHash } from './historic-masonry.ts';
 
-const { float, floor, hash, mix, positionWorld, smoothstep, vec3 } = tsl;
+const { float, floor, mix, positionWorld, smoothstep, vec3 } = tsl;
 
 /** Room cell in meters (along the wall, story height): one interior tone per cell. */
 const ROOM = { width: 2.6, height: 3.4 };
@@ -20,13 +20,13 @@ export function glazing() {
 	const along = tsl.uv().x;
 	const cell = floor(vec3(along.div(ROOM.width), positionWorld.y.div(ROOM.height), 0));
 	const house = floor(positionWorld.x.mul(0.05)).add(floor(positionWorld.z.mul(0.05)).mul(31));
-	const room = hash(cell.x.mul(7.31).add(cell.y.mul(53.7)).add(house.mul(0.917)));
+	const room = signedHash(cell.x.mul(7.31).add(cell.y.mul(53.7)).add(house.mul(0.917)));
 	const lit = smoothstep(1 - LIT_SHARE, 1 - LIT_SHARE * 0.7, room);
 	const facing = tsl.normalView.dot(tsl.positionViewDirection).abs();
 	const fresnel = facing.oneMinus().pow(3);
 	const depth = mix(1, 0.55, facing);
 	const folds = tsl.sin(along.mul(48)).mul(0.25).add(0.75);
-	const drape = smoothstep(0.45, 0.8, hash(cell.x.mul(3.7).add(cell.y.mul(11.3)).add(5)));
+	const drape = smoothstep(0.45, 0.8, signedHash(cell.x.mul(3.7).add(cell.y.mul(11.3)).add(5)));
 	const interior = mix(rgb(0x1d1a17), rgb(0x463627), room.mul(0.6)).mul(depth);
 	const sky = mix(rgb(0x0e1218), rgb(0x9fb6cc), fresnel.mul(0.7).add(0.16)).mul(0.5);
 	return {

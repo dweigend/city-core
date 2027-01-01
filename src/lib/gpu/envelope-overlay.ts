@@ -64,17 +64,21 @@ export class EnvelopeOverlay {
 		return changed;
 	}
 
-	/** Applies A8 switches, overrides and camera LOD tiers; never rebuilds on overrides. */
+	/**
+	 * Applies A8 switches, overrides and camera LOD tiers; never rebuilds on overrides. Reports
+	 * changed shadow casters.
+	 */
 	track(camera: THREE.Camera): boolean {
 		const hero = this.analytic.track(this.stage, this.envelopes, this.style, camera);
 		this.style.analyticFallback = this.analytic.fallback;
+		let changed = false;
 		for (const [node, draw] of this.draws) {
 			if (draw instanceof FacadeDraw) draw.track(this.style, node === hero);
-			else draw.track(node, this.style);
+			else changed = draw.track(node, this.style) || changed;
 		}
 		const visible = this.style.visible && this.style.parts;
 		const field = hero ? this.style.analyticField : null;
-		let changed = this.castersVisible !== visible || hero !== this.hero || field !== this.heroField;
+		changed ||= this.castersVisible !== visible || hero !== this.hero || field !== this.heroField;
 		this.hero = hero;
 		this.heroField = field;
 		for (const draw of this.sets.values()) changed = draw.track(camera, this.style) || changed;

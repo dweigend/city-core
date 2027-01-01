@@ -99,7 +99,8 @@ const SHED_ORDER: readonly ShedStep[] = [
 /**
  * Chooses a level for every part so that the measured total stays within the budget of the LOD.
  *
- * @param compose - Lists all parts; `isCoarse` replaces dense lofted shells by coarse ones.
+ * @param compose - Lists all parts; `isCoarse` merges the skin of every wall and thins lofts.
+ * @throws RangeError when the closed walls and caps alone exceed the budget.
  */
 export function governParts(
 	compose: (isCoarse: boolean) => readonly TubePart[],
@@ -117,6 +118,11 @@ export function governParts(
 		const cost = measure(parts[i], level);
 		total += cost - costs[i];
 		[levels[i], costs[i]] = [level, cost];
+	}
+	if (total > BUDGETS[lod]) {
+		throw new RangeError(
+			`Tube volume needs ${total} triangles at LOD ${lod}; expected at most ${BUDGETS[lod]}`
+		);
 	}
 	return parts.flatMap((part, i) => {
 		return levels[i] === GONE ? [] : [{ part, detail: LEVELS[levels[i]] }];

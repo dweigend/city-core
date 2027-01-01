@@ -1,6 +1,10 @@
 /** Scene contracts that every cache and local update must keep: A3 inputs, A4 edits, A6 seeds. */
 
 import { expect, test } from 'bun:test';
+import { PerspectiveCamera, Scene } from 'three/webgpu';
+import { EnvelopeOverlay } from '#lib/gpu/envelope-overlay.ts';
+import type { EnvelopeStyle } from '#lib/gpu/envelope-style.ts';
+import { ShadowReceiver } from '#lib/gpu/shadow-receiver.ts';
 import {
 	type BlockOverrides,
 	City,
@@ -118,4 +122,45 @@ test('a lower industrial detail level thins the near view only', () => {
 	const near = [1, 0.7, 0.45, 0.1].map((level) => triangles(level, 0));
 	expect(near).toEqual([...new Set(near)].sort((a, b) => b - a));
 	expect(triangles(0, 2)).toBe(triangles(1, 2));
+});
+
+test('live Envelope style edits report changed shadow casters exactly once', () => {
+	const overlay = new EnvelopeOverlay({ shadowReceiver: new ShadowReceiver() });
+	const camera = new PerspectiveCamera();
+	const scene = new CityScene();
+	scene.add(new Envelope({ volume }));
+	overlay.style.palette = { glass: { color: 1 } };
+	overlay.sync(new Scene(), scene);
+	overlay.track(camera);
+	const reports = (edit: Partial<EnvelopeStyle>) => {
+		Object.assign(overlay.style, edit);
+		return [overlay.track(camera), overlay.track(camera)];
+	};
+	const palette = { glass: { color: 1, opacity: 0.5 } };
+	for (const edit of [{ depth: 0 }, { palette }, { mass: !overlay.style.mass }])
+		expect(reports(edit)).toEqual([true, false]);
+	expect(reports({ palette: { glass: { color: 2, opacity: 0.5 } } })).toEqual([false, false]);
+	overlay.dispose();
+});
+
+test('stacked Tube drums keep the distant budget or are rejected', () => {
+	const drum = { shape: 'cylinder', radius: 20, height: 6, segments: 64 } as const;
+	const { ring } = new Envelope({ volume: drum }).volume.tiers[0];
+	const design = grammars.tube.resolve({ ...grammars.tube.presets.pompidou, skin: 0.5 });
+	const triangles = (count: number) => {
+		const tiers = Array.from({ length: count }, (_, i) => {
+			return { ring, bottomY: i * 6, topY: i * 6 + 6 };
+		});
+		const house = new Envelope({ name: 'house', volume: { tiers }, floorHeight: 3, ...design });
+		return grammars.tube.build(house, { lod: 2 }).stats.triangles;
+	};
+	expect(triangles(7)).toBeLessThanOrEqual(2_000);
+	expect(() => triangles(8)).toThrow(RangeError);
+});
+
+test('mesh grammars reject storey grids without a bounded, advancing step', () => {
+	for (const grid of [{ floorHeight: 1e-7 }, { datum: 1e20 }, { datum: -1e20 }]) {
+		const house = new Envelope({ volume, ...grammars.tube.resolve(), ...grid });
+		expect(() => grammars.tube.build(house, { lod: 2 })).toThrow(RangeError);
+	}
 });

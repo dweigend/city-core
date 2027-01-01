@@ -53,6 +53,8 @@ export interface StoreyGrid {
 const MIN_GLAZED = 2;
 /** Bands below this height join their neighbor, in meters. */
 const MIN_BAND = 1e-3;
+/** Most storeys of one tier. */
+const MAX_STOREYS = 2_000;
 
 /** Clamps `value` to `[min, max]`. */
 export function clamp(value: number, min: number, max: number): number {
@@ -62,11 +64,21 @@ export function clamp(value: number, min: number, max: number): number {
 /**
  * Cuts a tier at `datum + k * floorHeight`. The bands cover its full height without gaps; partial
  * storeys at either end are too low for windows.
+ *
+ * @throws RangeError when `floorHeight` yields more than 2,000 storeys or `datum` lies so far away
+ * that storey numbers lose integer precision.
  */
 export function divideStoreys({ bottomY, topY, datum, floorHeight }: StoreyGrid): StoreyBand[] {
 	const height = topY - bottomY;
+	if (!(height / floorHeight <= MAX_STOREYS)) {
+		throw new RangeError(`floorHeight must divide a tier into at most ${MAX_STOREYS} storeys`);
+	}
+	const first = Math.ceil((bottomY - datum) / floorHeight);
+	if (!Number.isSafeInteger(first) || !Number.isSafeInteger(first + MAX_STOREYS)) {
+		throw new RangeError('datum must lie within 2^53 storeys of the tier');
+	}
 	const levels = [0];
-	for (let k = Math.ceil((bottomY - datum) / floorHeight); ; k++) {
+	for (let k = first; ; k++) {
 		const y = datum + k * floorHeight - bottomY;
 		if (y > height - MIN_BAND) break;
 		if (y > MIN_BAND) levels.push(y);

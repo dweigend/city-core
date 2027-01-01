@@ -27,6 +27,7 @@ export class EnvelopeDraw {
 	private roots?: readonly Scope[];
 	private scopes?: readonly Scope[];
 	private version = -1;
+	private castsMass = false;
 
 	/** Attaches the node's persistent groups to the stage. */
 	constructor(
@@ -69,8 +70,11 @@ export class EnvelopeDraw {
 		this.group.add(this.wireLines);
 	}
 
-	/** Applies live state without touching vertex data. */
-	track(node: Envelope, style: EnvelopeUniforms): void {
+	/** Applies live state and rebuilds on a new geometry version; reports changed shadow casters. */
+	track(node: Envelope, style: EnvelopeUniforms): boolean {
+		const castsMass = style.visible && style.mass;
+		const changed = this.version !== style.geometryVersion || castsMass !== this.castsMass;
+		this.castsMass = castsMass;
 		if (this.version !== style.geometryVersion) this.sync(node, style);
 		this.group.visible = style.visible;
 		if (this.massMesh) this.massMesh.visible = style.mass;
@@ -81,6 +85,7 @@ export class EnvelopeDraw {
 			this.spectrum.mesh.visible = style.parts;
 			this.spectrum.uChroma.value = style.overrides.chroma ?? this.spectrum.nodeChroma;
 		}
+		return changed;
 	}
 
 	/** Detaches the draw and releases each owned geometry once, even on repeated teardown. */
