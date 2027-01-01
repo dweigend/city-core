@@ -21,7 +21,30 @@ See [Grid, terrain and rendering](syntax-world.md) for spatial queries, ceilings
 
 ## Layers
 
-CityScene owns the seed, clock and tree. Terrain supplies ground and water. Grid owns addresses and shared edges. Space derives cells, portals and an optional ceiling. Paths owns connections. City reads Paths and optional Space to fit blocks, squares and optional CPU massing. Skyways sits above City and Paths to route composable multi-level connections. An Envelope can use rules or a mesh grammar on an authored volume independently of the world layers. EnvelopeSet instances named prototypes with a mesh grammar or a bare volume. Flora reads its sibling Envelopes and greens them.
+CityScene owns the seed, clock and tree. Terrain supplies ground and water. Grid owns addresses and shared edges. Space derives cells, portals and an optional ceiling. Paths owns connections. City reads Paths and optional Space to fit blocks, squares and optional CPU massing. Skyways sits above City and Paths to route composable multi-level connections. An Envelope can use rules or a mesh grammar on an authored volume independently of the world layers. EnvelopeSet instances named prototypes with a mesh grammar or a bare volume. Flora greens its sibling Envelopes or grows on its own ground.
+
+## Use only the layers you need
+
+No layer requires a full city. The [SDK lab](../preview/lab/sdk/sdk-script.txt) builds each row with the nodes it names and can save and reload every scene.
+
+| Scene | Nodes |
+| --- | --- |
+| Meadow | `Flora` with `groundWidth` and `groundDepth` |
+| Landscape with vegetation | `Terrain` and `Flora` |
+| Grid with volumes | `Grid` and an `EnvelopeSet` of Envelopes without `facade` |
+| Cubes with surfaces | `Envelope` with `surfaces` |
+| Cube with facade and surfaces | `Envelope` with `grammars.historic.resolve()` and `surfaces` |
+| House | `Envelope` with `steppedVolume()` |
+| House with surfaces and vegetation | the same `Envelope` with `surfaces`, and `Flora` |
+
+```ts
+import { CityScene, Envelope, Flora, steppedVolume } from 'city-core';
+
+const volume = steppedVolume({ footprint: [[-9, 7], [9, 7], [9, -7], [-9, -7]], floors: 10 });
+const surfaces = { Wall: { color: 0xe6d3b1 }, Roof: { color: 0x7d8a6a } };
+const scene = new CityScene({ seed: 7 });
+scene.add(new Envelope({ name: 'house', volume, roofs: true, surfaces }), new Flora({ name: 'greening' }));
+```
 
 ## Plan streets, bridges and blocks
 
@@ -363,7 +386,7 @@ renderer.envelopeStyle.lod.near = 30; // Live camera tiers, no rebuild.
 
 `EnvelopeSet` instances its `Envelope` children (the prototypes, authored around the origin with `edgeRole: 'party'` on shared walls) at `placements`. A placement names a prototype, a world `position` in meters, an optional `rotationY` in radians, a positive `scale` per axis and an optional per-house `tone` in [0, 1], a neutral material tone mapped to historic warmth, industrial brightness, Brutalist concrete tint, Eco surface tint, Tube brightness or the brightness of a bare volume. `params` is merged over each prototype's own `params` when building (`resolvedParams(prototype)`). A `bayWidth` shared by historic and industrial prototypes has to stay within [2.2, 4.5]. Invalid placements, array holes, `null`, non-finite values, non-positive scales and unknown keys throw `RangeError` and leave the set unchanged. `toJSON()` holds the prototypes, placements and params only; `transforms` (16 floats per placement) and `spheres` (the circumsphere of the scaled prototype volume bounds widened by a 2.5 m relief margin and raised by 0.6 × the wider plan side for roofs) are derived from the placements and prototype volumes. Edits to the set’s parameter overlay reuse both arrays. A placement whose prototype is missing gets radius `0` and is not drawn.
 
-The renderer caches each prototype by LOD and geometry key and draws it with one `InstancedMesh` per (prototype × LOD), with opaque and glazing geometry merged for those draws. The renderer caches each prototype sphere in world space at layout time and refreshes it if a built LOD grows the bounds. When the camera moves, it culls against these spheres and sorts only visible houses inside `mid` when they exceed the budget. The nearest `budget` houses get LOD 0 below `near` and LOD 1 below `mid`. Other visible instances use LOD 2, the coarsest representation. A LOD is built when a visible instance or shadow proxy first needs it. A prototype without `facade` and `rules` is its bare volume: one draw for all distances, with `Wall` and `Roof` from its `surfaces`, then from `envelopeStyle.palette`. Such volumes are always solid. An unknown facade or a placed prototype with `rules` but no facade throws `RangeError` before any draw changes. The default shadow batch uses boxes. Brutalist, Eco, Tube and bare volumes use detailed casters at LOD 0 and a batch per prototype sharing its coarsest geometry for its other placements, including culled placements that can cast into the view. A static camera and scene changes outside the set upload nothing; `envelopeStyle.overrides.warmth` keeps each house's tone offset from its prototype's warmth and only writes uniforms.
+The renderer caches each prototype by LOD and geometry key and draws it with one `InstancedMesh` per (prototype × LOD), with opaque and glazing geometry merged for those draws. The renderer caches each prototype sphere in world space at layout time and refreshes it if a built LOD grows the bounds. When the camera moves, it culls against these spheres and sorts only visible houses inside `mid` when they exceed the budget. The nearest `budget` houses get LOD 0 below `near` and LOD 1 below `mid`. Other visible instances use LOD 2, the coarsest representation. A LOD is built when a visible instance or shadow proxy first needs it. A prototype without `facade` and `rules` is its bare volume: one draw for all distances, with `Wall` and `Roof` from its `surfaces`, then from `envelopeStyle.palette`. Such volumes are always solid. An unknown facade or a placed prototype with `rules` but no facade throws `RangeError` before any draw changes. The default shadow batch uses boxes. Brutalist, Eco and Tube use detailed casters at LOD 0 and a batch per prototype sharing its coarsest geometry for its other placements, including culled placements that can cast into the view. A bare volume has one level of detail, so that batch casts for all its placements and camera motion leaves the shadow map alone. A static camera and scene changes outside the set upload nothing; `envelopeStyle.overrides.warmth` keeps each house's tone offset from its prototype's warmth and only writes uniforms.
 
 `renderer.envelopeStyle.lod` holds `enabled` (true; `false` draws every visible house at LOD 0), `near` (45 m), `mid` (135 m) and `budget` (140 houses). Distances are finite and non-negative, `near` never exceeds `mid` and `budget` is a non-negative integer; anything else throws `RangeError`. The `city-1000` shape of the [Historic lab](../preview/lab/historic/historic-script.txt) places ten prototypes 1,000 times around 25 courtyards.
 

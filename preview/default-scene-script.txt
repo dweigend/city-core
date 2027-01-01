@@ -78,7 +78,7 @@ camera.position.set(135, 115, 155);
 controls.target.set(0, 12, 0);
 controls.update();
 
-renderer.threeScene.fog = null;
+renderer.setStage({ fog: false });
 renderer.gridStyle.visible = false;
 renderer.skywaysStyle.cores = false;
 renderer.terrainStyle.contours = 0.12;

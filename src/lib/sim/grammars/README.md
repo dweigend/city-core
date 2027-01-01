@@ -25,30 +25,11 @@ const house = new Envelope({
 const { opaque, glass, stats } = grammars.historic.build(house, { lod: 0 });
 ```
 
-## Exploration Status & Target Architecture
+## Status After M0
 
-**Temporary exploration state (deliberate).** The current implementation diversity across `historic`, `industrial`, `brutalist`, `eco`, `tube`, `recipes` and `spectrum` — separate mesh writers, wall frames, material instances and differing lighting or tone-mapping setups — is an intentional intermediate state during style exploration. Do **not** force premature piecemeal refactors across existing grammars yet.
+M0 unified the grammar contract: `facade/` owns validation, `extract()`, `lerp()`, `sample()`, geometry keys and the `params` merge of `build()`. Mesh writers, wall frames and materials still differ per grammar. That is deliberate while styles are explored, so avoid piecemeal cross-grammar refactors. A new grammar follows `GrammarDefinition` or `FacadeGrammar` and adds no dependency on another grammar.
 
-Before the single consolidation refactor, the remaining style families and parallel systems are finished first via [`Experiments first`](../../../../AGENTS.md#experiments-first):
-
-- **Eco-building (`eco`)** and **Vegetation (`flora`)** — shipped in `src/lib/`, pending shared `PlanterSocket` integration during consolidation
-- **Avant-garde / Utopian architecture**
-- **Sculptural architecture**
-- Parallel **House / Vertical Old+New Architecture** system
-
-**Rule until consolidation:** avoid premature cross-grammar refactors, and do not harden unnecessary new silos or dependencies. Every new grammar must follow `GrammarDefinition` / `FacadeGrammar` and align with the target architecture below.
-
-**Final target architecture (one clean consolidation pass):**
-
-- **Core Grammar System vs. Style Grammars:** separate shared foundations (volume/stratum/cell context, wall frames, party-wall guards, opening/roof/balcony primitives, `Port` respect, `PlanterSocket` contracts, mesh writers, LOD budgets) from lean, extensible style grammars (style rules, parameters and presets following clear architectural guidelines and recipes).
-- **Five orthogonal layers:**
-  1. **Architecture / Massing** — blocks, parcels, vertical strata (old+new layering), structural cores/connectors, ports.
-  2. **Classical Grammar** — bay rhythm, openings, relief rules, roofs, planter sockets.
-  3. **Geometry / Vertex Shaders** — folding, bending, wind sway, instancing.
-  4. **Unified Shader Families** — harmonized lighting, tone mapping and shared reusable TSL material cores instead of per-style silos.
-  5. **Textures & Surfaces** — procedural and texture-array libraries for concrete, timber, earth/clay, brick, metal and foliage.
-
-See [`docs/facade-grammars.md`](../../../../docs/facade-grammars.md#exploration-status-and-target-architecture) for the full architectural overview.
+Lit Terrain with `surface-lab`, `vertical-houses` and `modular-assets` come next. They are experiments and export nothing yet. See the [roadmap and target architecture](../../../../docs/facade-grammars.md#roadmap-after-m0).
 
 ## What Lives Here
 
@@ -97,6 +78,7 @@ Assign the picked palette to `renderer.envelopeStyle.palette` in a [browser view
 
 - **Switching:** every plan carries `facade`, `params` and `rules`, so `setValues(plan)` replaces the previous grammar of the same Envelope. Mesh grammars return empty `rules`. Only `spectrum` prescribes a `floorHeight`; it stays set after a switch. Edit Spectrum through `resolve()`, because `floorHeight` and the row offset follow its parameters.
 - **A3:** a plan holds Envelope inputs only. `Envelope.toJSON()` stores them and omits empty `rules`.
+- **Surfaces:** `Envelope.surfaces` is not a grammar parameter and survives a grammar switch. Rule grammars read it by `material` token, `historic` by `MaterialRole` name. Spectrum cells and the other mesh grammars ignore it. See [Surfaces per Envelope](../../../../docs/syntax.md#surfaces-per-envelope).
 - **A6/A8:** grammar params never carry a seed. Historic, Brutalist, Eco and Tube use the default geometry `seedCadence` and derive variation from `envelope.seed` and stable keys. Industrial declares `seedCadence: 'uniform'` and uses the derived seed for shader detail only.
 - **Renderer views:** `renderer.envelopeStyle.view = 'analytic'` marches one Brutalist box instead of drawing its mesh. The view is renderer-only and leaves plans, `build()` and scene JSON unchanged. See the [Brutalist README](brutalist/README.md#analytic-view).
 - **Mesh reuse:** renderers rebuild a LOD when its geometry key changes. `facade-geometry-key.ts` joins the seed, the LOD and every non-uniform parameter for the renderer and `flora`. Industrial keys its detail tier instead of the LOD, so `detailLevel` steps within one tier keep the meshes.

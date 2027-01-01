@@ -46,7 +46,7 @@ export class PrototypeDraw {
 	/** Wanted geometry key per LOD. */
 	private keys: readonly string[] = [];
 	private builds = 0;
-	/** Shadow-only draw for the placements absent from the detailed color batch. */
+	/** Shadow-only draw for the placements without a detailed caster. */
 	lodShadow?: LodShadowBatch;
 
 	/**
@@ -134,7 +134,9 @@ export class PrototypeDraw {
 		}
 		const [detail] = this.batches;
 		const coarsest = this.batches[this.batches.length - 1];
-		const moved = proxy.place(this.transforms, detail.placements, detail.mesh.count);
+		// Without a coarser LOD the proxy casts for every placement, whatever the camera sees.
+		const heroes = detail.mesh.castShadow ? detail.mesh.count : 0;
+		const moved = proxy.place(this.transforms, detail.placements, heroes);
 		let shadowsChanged = moved;
 		for (const batch of this.batches) {
 			const shadowUsesGeometry = batch === coarsest && proxy.count > 0;
@@ -186,7 +188,8 @@ export class PrototypeDraw {
 			const mesh = new THREE.InstancedMesh(new THREE.BufferGeometry(), material, capacity);
 			mesh.geometry.setAttribute(INSTANCE_TONE, tones);
 			mesh.frustumCulled = false;
-			mesh.castShadow = lod === 0 && this.kind.shadowProxy === 'coarsest';
+			const isDetail = lod === 0 && this.lods.length > 1;
+			mesh.castShadow = isDetail && this.kind.shadowProxy === 'coarsest';
 			mesh.receiveShadow = true;
 			mesh.count = 0;
 			mesh.visible = false;

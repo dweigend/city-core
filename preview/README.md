@@ -23,7 +23,7 @@ Every page mounts the same shell. On desktop, the TypeScript editor sits to the 
 
 ## Routes and labs
 
-The starter at `/` and 16 lab pages use the same shell.
+The starter at `/` and 17 lab pages use the same shell.
 
 Each lab folder holds its `+page.svelte`, an editable `*-script.txt` and any lab-specific modules exposed to the script as extra virtual imports.
 
@@ -46,8 +46,15 @@ Each lab folder holds its `+page.svelte`, an editable `*-script.txt` and any lab
 | `/lab/spectrum`     | [lab/spectrum/](lab/spectrum/)         | Continuous parametric cell facades: nine presets, morphing and live chroma.                |
 | `/lab/recipes`      | [lab/recipes/](lab/recipes/)           | Five recipe presets, five slots and five volumes with live palettes.                       |
 | `/lab/flora`        | [lab/flora/](lab/flora/)               | Greened buildings in three scenes with live style, season, succession year and wind.       |
+| `/lab/sdk`          | [lab/sdk/](lab/sdk/)                   | Seven minimal scenes that combine single layers without a City, with a JSON round trip.    |
 
 The seven grammar labs match their `grammars.<name>` namespace. Six use the same panel layout. `Scene` holds shape, preset and seed, `Design` the grammar parameters, `View` (closed) the draw switches. Labels, ranges and menus come from `grammar.parameters`. Mesh grammars (`brutalist`, `eco`, `historic`, `industrial`) add LOD tiers to `View`, rule grammars (`spectrum`, `recipes`) add mass and depth.
+
+## SDK cases
+
+`Case` switches between seven scenes: meadow, landscape with vegetation, Grid with volumes, cubes with surfaces, cube with Historic facade and surfaces, house, and house with surfaces and vegetation. Every builder in the script uses the public API only and can be copied into a host. `Wall color` edits the saved `surfaces` of the first Envelope live. `Save and load JSON` replaces the scene with a copy restored from its own JSON.
+
+`/lab/sdk?case=6` opens a case by its number. `window.gpuLabInfo`, `gpuLabStart()` and `gpuLabStop()` work as in the Tube lab. The modules on the [roadmap](../docs/facade-grammars.md#roadmap-after-m0) (`surface-lab`, `vertical-houses` and `modular-assets`) are experiments without a lab page.
 
 ## Brutalist controls
 

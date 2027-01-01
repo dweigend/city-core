@@ -78,7 +78,7 @@ flowchart LR
 
 - **`src/lib/sim/`** — headless, deterministic simulations in plain TypeScript. Data in, plain objects and typed arrays out. Construction, `add`, `setValues`, `tick` and `toJSON` run in Bun without a canvas.
 - **`src/lib/gpu/`** — `CityRenderer`, built on three.js (WebGPU + TSL). It owns the three.js scene and meshes and only reads simulation data.
-- **`preview/`** — a SvelteKit playground with a live TypeScript editor next to a WebGPU viewport, plus 16 interactive labs.
+- **`preview/`** — a SvelteKit playground with a live TypeScript editor next to a WebGPU viewport, plus 17 interactive labs.
 
 ## Architecture
 
@@ -102,7 +102,7 @@ CityScene → Envelope or EnvelopeSet → facade grammars
 | `Skyways`     | Composable multi-level connections between buildings                              |
 | `Envelope`    | An authored building volume, its local scopes, rules and optional facade grammar  |
 | `EnvelopeSet` | Named prototypes, placements and shared parameter overrides                       |
-| `Flora`       | Climbers, roof beds, trees and water on the buildings of a scene                  |
+| `Flora`       | Climbers, roof beds, trees and water on buildings, or a meadow on its own ground  |
 
 Key principles:
 
@@ -180,6 +180,7 @@ Every page mounts the same playground. On desktop, an editable TypeScript scene 
 | `/lab/spectrum`     | Continuous parametric cell facades: nine presets, morphing and live chroma            |
 | `/lab/recipes`      | Five recipe presets, five slots and five volumes with live palettes                   |
 | `/lab/flora`        | Greened buildings with live style, season, succession year and wind                   |
+| `/lab/sdk`          | Seven minimal scenes that use single layers without a City                            |
 
 ## Project layout
 

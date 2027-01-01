@@ -1,3 +1,5 @@
+/** Public headless grammar for seventeen cast-concrete facade systems on any Envelope volume. */
+
 import { hashSeed, resolveSeed } from '../../seeded-random.ts';
 import { schemaGeometryKey } from '../facade/facade-geometry-key.ts';
 import { facadeBuilder, resolveFacade } from '../facade/facade-schema.ts';

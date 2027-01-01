@@ -2,7 +2,7 @@
 
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import type { GUI } from 'three/addons/libs/lil-gui.module.min.js';
-import { Color, PerspectiveCamera } from 'three/webgpu';
+import { PerspectiveCamera } from 'three/webgpu';
 import { type CityNode, CityRenderer, type CityScene } from '#lib';
 import {
 	guardFrame,
@@ -96,8 +96,7 @@ function styleRenderer(renderer: CityRenderer): void {
 	renderer.gridStyle.visible = false;
 	renderer.spaceStyle.visible = false;
 	renderer.terrainStyle.contours = look.contours;
-	renderer.threeScene.fog = null;
-	renderer.threeScene.background = new Color(look.sky);
+	renderer.setStage({ background: look.sky, fog: false });
 }
 
 function addViews(

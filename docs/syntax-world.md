@@ -54,6 +54,8 @@ JSON holds the root's authored profile, omits the default base of 4 m and retain
 
 ## Generative terrain
 
+Terrain shades its own relief and does not react to the stage sun or its shadows yet. Lit Terrain is on the [roadmap](facade-grammars.md#roadmap-after-m0).
+
 ```ts
 import { CityScene, Terrain } from 'city-core';
 
@@ -93,7 +95,7 @@ Its unit is rise per horizontal meter, with a finite minimum of zero. JSON omits
 `shore: 'clip'` drops every cell that is underwater at its ring center or at half or more of its ring vertices. An edge facing a dropped cell becomes an open border, `cellAt` returns `undefined` in removed cells and `cell(key)` throws `RangeError` for a dropped address.
 Every new terrain surface adapts the stitched planar mesh again, so a migrating river never accumulates drift. A detached tree or a scene without Terrain uses the original planar mesh.
 
-With Terrain present, CityRenderer drapes the visible grid lines on the ground, even when CPU elevation sampling is off.
+With Terrain present, CityRenderer drapes the visible grid lines on the ground, even when CPU elevation sampling is off. Without Terrain it draws no grid lines. Addresses and queries work either way.
 Draping runs on the GPU: edges are split along the terrain triangles once per mesh, terrain size and spacing, and the vertex shader reads ground and water elevation from the terrain's height texture. A terrain change that leaves the mesh untouched uploads no grid buffers.
 Height-only changes preserve the planar lookup and line buffers. Streaming reads resident terrain layers directly. Lines fade out under water.
 
@@ -138,7 +140,7 @@ async function dispose() {
 
 `renderer.setSun(pose)` updates the primary sun and schedules a shadow refit on the next render. Angles are in radians. A Cartesian `position` in world meters takes precedence over polar coordinates. Both forms can use `targetY`, `color` and `intensity`. Omitted pose fields use the standard pose defaults. Omitted color and intensity keep their current values. Invalid stage or sun inputs throw `RangeError`.
 
-`renderer.setStage(patch)` changes `background`, `fog` and `exposure` from the next render on, for example `renderer.setStage({ background: 0xf2c9a0, fog: { near: 30, far: 90 } })`. Omitted keys keep their current value. A `fog` object replaces the whole fog, so its omitted fields take the defaults and its color follows the background. `fog: false` and `background: null` switch them off. Switching fog on or off recompiles lit materials, other edits only write uniforms. All other stage inputs are fixed at construction, and passing one throws `RangeError`.
+`renderer.setStage(patch)` changes `background`, `fog` and `exposure` from the next render on, for example `renderer.setStage({ background: 0xf2c9a0, fog: { near: 30, far: 90 } })`. Omitted keys keep their current value. A `fog` object replaces the whole fog, so its omitted fields take the defaults and its color follows the background. `fog: false` and `background: null` switch them off. Without a background color, fog and the streamed horizon fade to the default background. The patch is copied, so later edits of the passed object have no effect. Switching fog on or off recompiles lit materials, other edits only write uniforms. All other stage inputs are fixed at construction, and passing one throws `RangeError`.
 
 In a custom receiving TSL material, set `material.receivedShadowPositionNode = renderer.shadowReceiver.positionNode()`. The node uses shared uniforms for the active shadow camera's depth and normal bias. Pass an optional scalar TSL node for extra lift along the world normal in meters. Use `sheetPositionNode()` for thin or double-sided sheets that cast from their own plane. Stage settings and the shadow receiver belong to the renderer and stay outside scene JSON.
 

@@ -69,7 +69,9 @@ test('Historic surfaces edit live per house without touching its geometry or mat
 test('live stage patches keep omitted inputs and reject invalid ones as a whole', () => {
 	const stage = new Scene();
 	const output = { toneMappingExposure: 0 };
-	const atmosphere = new StageAtmosphere(stage, output, { fog: { near: 10, far: 20 } });
+	const haze = { near: 10, far: 20 };
+	const atmosphere = new StageAtmosphere(stage, output, { fog: haze });
+	haze.near = 15; // The stage keeps its own copy.
 	const { fog } = stage;
 	const state = () => ({
 		background: stage.background instanceof Color ? stage.background.getHex() : stage.background,

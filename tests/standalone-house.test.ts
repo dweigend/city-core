@@ -38,10 +38,7 @@ test('a stepped house with surfaces and Flora needs no City, Grid or Terrain', (
 
 test('an EnvelopeSet on a Grid draws each bare volume once and releases it', () => {
 	const grid = new Grid({ cellSize: 30 });
-	const placements = grid.mesh.cellKeys.slice(0, 12).map((key, i) => {
-		const { x, y, z } = grid.point(key, 0.5, 0.5);
-		return { prototype: i % 2 ? 'stepped' : 'box', position: [x, y, z] as const };
-	});
+	const placements = alternatingPlacements(grid);
 	const stepped = new Envelope({
 		name: 'stepped',
 		volume: steppedVolume({ footprint, floors: 8 })
@@ -66,6 +63,9 @@ test('an EnvelopeSet on a Grid draws each bare volume once and releases it', () 
 	};
 	const before = draws();
 	expect(before.map(({ count }) => count)).toEqual([6, 6]);
+	camera.lookAt(0, 500, 1); // Turning away culls draws but keeps every caster.
+	expect([overlay.track(camera), before[0].visible]).toEqual([false, false]);
+	camera.lookAt(0, 0, 0);
 	let released = 0;
 	for (const { geometry, material } of before)
 		for (const owned of [geometry, material].flat())
@@ -97,3 +97,11 @@ test('City keeps the buildings and ports of the W0 baseline', () => {
 	);
 	expect(keys).toEqual(tiers.map((unit) => `city:square/${unit.replace(':', '/0#0:')}`));
 });
+
+/** Twelve cells of the Grid, alternating between the two bare prototypes. */
+function alternatingPlacements(grid: core.Grid): core.EnvelopePlacement[] {
+	return grid.mesh.cellKeys.slice(0, 12).map((key, i) => {
+		const { x, y, z } = grid.point(key, 0.5, 0.5);
+		return { prototype: i % 2 ? 'stepped' : 'box', position: [x, y, z] };
+	});
+}

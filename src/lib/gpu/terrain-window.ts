@@ -59,7 +59,9 @@ export class HorizonView {
 		const { x, z } = this.focus;
 		this.world.value.set(x, z);
 		this.local.value.set(x - this.pool.origin.x, z - this.pool.origin.z);
-		if (scene.background instanceof THREE.Color) this.sky.value.copy(scene.background);
+		const { background } = scene;
+		if (background instanceof THREE.Color) this.sky.value.copy(background);
+		else this.sky.value.setHex(defaults.background);
 	}
 
 	/** Exclude grid fragments beyond the loaded radius, where array slots can hold other tiles. */

@@ -14,7 +14,7 @@ An [Envelope](../src/lib/sim/envelope/README.md) owns a volume and its authored 
 | [Eco](../src/lib/sim/grammars/eco/README.md) | 20 timber, earth, terrace, solar, kinetic and exoskeleton systems and 40 studies, 60 presets in all | `finish`, `tone` and `glow` | [`/lab/eco`](../preview/lab/eco/) |
 | [Tube](../src/lib/sim/grammars/tube/README.md) | Six high-tech presets with exposed frames, ducts and circulation | `palette`, `finish` and `glow` | [`/lab/tube`](../preview/lab/tube/) |
 
-Every grammar exposes `name`, `defaults`, `presets`, `parameters`, `validate()` and `resolve()`. The [shared types](../src/lib/sim/grammars/facade/facade-types.ts) describe the public contract. Parameter descriptors supply labels, ranges, choices and update cadence. The preview owns the controls and their grouping.
+Every grammar exposes `name`, `defaults`, `presets`, `parameters`, `validate()` and `resolve()`. All but Recipes add `extract()`, `lerp()` and `sample()`. Mesh grammars add `geometryKey()` and `build(envelope, { lod, params })`. The [shared types](../src/lib/sim/grammars/facade/facade-types.ts) describe the public contract. Parameter descriptors supply labels, ranges, choices and update cadence. The preview owns the controls and their grouping.
 
 ## From design to drawing
 
@@ -39,39 +39,47 @@ house.setValues({ ...grammars.recipes.resolve(slots, options), floorHeight: 3.2 
 const { palette } = grammars.recipes.pick(slots, options);
 ```
 
-In a [browser view](syntax-world.md#render-and-save), assign `renderer.envelopeStyle.palette = palette`. One renderer shares its palette across discrete parts. The Spectrum shader has its own colors. `renderer.envelopeStyle.overrides` supports `warmth` and `chroma`. Assign `null` to restore the authored value.
+In a [browser view](syntax-world.md#render-and-save), assign `renderer.envelopeStyle.palette = palette`. One renderer shares this palette across discrete parts, and [`Envelope.surfaces`](syntax.md#surfaces-per-envelope) overrides it for one building and is saved with it. Rule grammars, `historic` and bare volumes read `surfaces`; the other mesh grammars ignore it for now. Spectrum cells keep their own colors. `renderer.envelopeStyle.overrides` supports `warmth` and `chroma`. Assign `null` to restore the authored value.
 
 ### Brutalist, Eco and Tube rendering
 
 The [analytic view](../src/lib/sim/grammars/brutalist/README.md#analytic-view) draws the first supported standalone Brutalist box with a `fillet`, `menger` or `twist` relief. The [headless specification](../src/lib/sim/grammars/brutalist/core/analytic-spec.ts) checks the volume and floor grid. The [GPU view](../src/lib/gpu/facades/analytic/) owns the rendering pass and its shadow proxy. Unsupported buildings keep their meshes.
 
-Instanced Brutalist, Eco and Tube buildings cast detailed shadows at LOD 0. Other placements use the prototype's LOD 2 geometry for shadows. Historic and Industrial use box proxies. Standalone Eco buildings draw the `glass` stream in a separate pass, where only the geodesic bio-bubbles are translucent, except in the `clay` finish. Architectural panes, membranes and algae reactors render opaque. Instances shade both streams, including bio-bubbles, in one opaque pass. These are renderer policies, independent of the scene inputs and `StageSpec`.
+Instanced Brutalist, Eco and Tube buildings cast detailed shadows at LOD 0. Other placements use the prototype's LOD 2 geometry for shadows. Historic and Industrial use box proxies. Bare volumes have a single level of detail, so one batch casts for all their placements. Standalone Eco buildings draw the `glass` stream in a separate pass, where only the geodesic bio-bubbles are translucent, except in the `clay` finish. Architectural panes, membranes and algae reactors render opaque. Instances shade both streams, including bio-bubbles, in one opaque pass. These are renderer policies, independent of the scene inputs and `StageSpec`.
 
 Tube shades the steelwork, service pipes and glazing in metric UVs. Standalone buildings use separate opaque and glazing draws. Instances merge both streams into one opaque draw per prototype and LOD. At LOD 2 the shader reads bay and storey counts to reconstruct windows, flutes and grilles.
 
 ## Exploration status and target architecture
 
-### Temporary exploration status
+### What M0 consolidated
 
-The current architectural diversity across `historic`, `industrial`, `brutalist`, `eco`, `tube`, `recipes` and `spectrum` — including grammar-specific mesh writers, wall frames, material instances and differing lighting or tone-mapping setups — is a **deliberate temporary intermediate state** during style exploration.
+Milestone M0 unified the contracts around the seven grammars and left their looks alone:
 
-Before running one clean consolidation refactor, the remaining style families and parallel systems are worked out end-to-end under [Experiments first](../AGENTS.md#experiments-first):
+- **One grammar contract.** Validation, `extract()`, `lerp()`, `sample()`, `geometryKey()` and the `params` merge of `build()` come from the shared kit in `facade/`.
+- **Savable surfaces.** `Envelope.surfaces` stores finishes per building, and edits of their values only write uniforms.
+- **Independent layers.** `steppedVolume()` builds a house without a City, an `EnvelopeSet` accepts bare volumes, and `Flora` grows on its own ground. The [SDK lab](../preview/lab/sdk/) shows each combination.
+- **Live stage.** `renderer.setStage()` edits background, fog and exposure, and `renderer.shadowReceiver` serves custom materials.
 
-- **Eco-building (`eco`)** and **Vegetation (`flora`)** — shipped in `src/lib/`, pending shared `PlanterSocket` integration during consolidation
-- **Avant-garde / Utopian architecture**
-- **Sculptural architecture**
-- Parallel **House / Vertical Old+New Architecture** system
+Mesh writers, wall frames and materials still differ between the grammars. This is deliberate while styles are explored. New grammars must satisfy `GrammarDefinition` or `FacadeGrammar` and add no cross-grammar dependencies. Known interim couplings such as `part: 'spectrum'` stay until the work below replaces them.
 
-**Rule until consolidation:** do not force premature partial refactors across existing grammars, and do not introduce unnecessary new silos or cross-grammar dependencies. New grammars must satisfy `GrammarDefinition` / `FacadeGrammar` and align with the target architecture below. Known interim couplings (such as `part: 'spectrum'` and the renderer-wide palette) remain deferred to the consolidation pass rather than being patched piecemeal.
+### Roadmap after M0
 
-### Final target architecture
+These modules are local [experiments](../AGENTS.md#experiments-first) and not part of the library API. Each one passes the refactor and transfer stages before it lands in `src/lib/`.
 
-Once all style families are proven, a single consolidation refactor will split the library along two axes:
+| Work | Goal |
+| --- | --- |
+| Lit Terrain and `surface-lab` | Terrain that receives the stage lights, and shared procedural surfaces for ground, walls and volumes |
+| `vertical-houses` | Houses that stack old and new architecture in vertical strata |
+| `modular-assets` | A library of modular bricks to dress `Envelope`, `City` and `Skyways` data |
 
-1. **Core Grammar System vs. Style Grammars.** Shared foundational machinery — volume/stratum/cell context, wall frames, party-wall guards, opening/roof/balcony primitives, `Port` respect, `PlanterSocket` contracts, mesh writers and LOD budgets — moves into the Core Grammar System. Individual style grammars stay lean, extensible sets of style rules, parameters and presets built from clear architectural guidelines and recipes so new styles can be added continuously.
-2. **Five orthogonal layers** separating currently mixed responsibilities:
-   1. **Architecture / Massing** — blocks, parcels, vertical strata / old+new layering, structural cores/connectors and ports.
-   2. **Classical Grammar** — bay rhythm, openings, relief rules, roofs and planter sockets.
-   3. **Geometry / Vertex Shaders** — folding, bending, wind sway and instancing.
-   4. **Unified Shader Families** — harmonized lighting, tone mapping and shared reusable TSL material cores instead of per-style silos.
-   5. **Textures & Surfaces** — procedural and texture-array libraries for concrete, timber, earth/clay, brick, metal and foliage.
+Still open from the exploration are avant-garde, utopian and sculptural style families and a shared `PlanterSocket` contract between `eco` and `flora`.
+
+### Target architecture
+
+1. **Core Grammar System and style grammars.** Shared foundations (volume, stratum and cell context, wall frames, party-wall guards, opening, roof and balcony primitives, `Port` and `PlanterSocket` contracts, mesh writers, LOD budgets) stay apart from lean style grammars that hold only rules, parameters and presets.
+2. **Five orthogonal layers:**
+   1. **Architecture and massing:** blocks, parcels, vertical strata, cores, connectors and ports.
+   2. **Classical grammar:** bay rhythm, openings, relief rules, roofs and planter sockets.
+   3. **Geometry and vertex shaders:** folding, bending, wind sway and instancing.
+   4. **Unified shader families:** harmonized lighting, tone mapping and reusable TSL material cores.
+   5. **Textures and surfaces:** procedural and texture-array libraries for concrete, timber, earth, brick, metal and foliage.

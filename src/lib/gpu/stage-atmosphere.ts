@@ -19,7 +19,7 @@ export class StageAtmosphere {
 		stage: StageSpec = {}
 	) {
 		const { background, fog, exposure } = stage;
-		this.inputs = { background, fog, exposure };
+		this.inputs = { background, fog: copyFog(fog), exposure };
 		this.apply();
 	}
 
@@ -31,7 +31,8 @@ export class StageAtmosphere {
 	set(patch: LiveStageSpec): void {
 		validateLiveStage(patch);
 		const given = Object.entries(patch).filter(([, value]) => value !== undefined);
-		this.inputs = { ...this.inputs, ...Object.fromEntries(given) };
+		const next: LiveStageSpec = { ...this.inputs, ...Object.fromEntries(given) };
+		this.inputs = { ...next, fog: copyFog(next.fog) };
 		this.apply();
 	}
 
@@ -55,4 +56,9 @@ export class StageAtmosphere {
 		const { background } = this.scene;
 		return (background instanceof THREE.Color ? background : new THREE.Color()).setHex(hex);
 	}
+}
+
+/** Detaches the stored fog from the caller's object, so later edits of it cannot leak in. */
+function copyFog(fog: StageSpec['fog']): StageSpec['fog'] {
+	return fog ? { ...fog } : fog;
 }
