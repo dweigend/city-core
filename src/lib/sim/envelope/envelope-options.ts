@@ -9,9 +9,10 @@ import {
 	resolveVolume,
 	type VolumeInput
 } from './envelope-volume.ts';
-import type { RuleMap } from './grammar-rules.ts';
+import type { Palette, RuleMap } from './grammar-rules.ts';
 import { validateRules } from './grammar-validate.ts';
 import { assertSafeKey, validatePrimitiveValue } from './grammar-when-validate.ts';
+import { parsePalette } from './surface-finish.ts';
 
 /** Inputs accepted by `new Envelope(...)` and `envelope.setValues(...)`. */
 export interface EnvelopeOptions extends CityNodeOptions {
@@ -29,6 +30,12 @@ export interface EnvelopeOptions extends CityNodeOptions {
 	readonly rules?: RuleMap;
 	/** Optional facade grammar name (a key of `grammars`); `facade: undefined` clears it. */
 	readonly facade?: string;
+	/**
+	 * Finishes of this Envelope alone, keyed by a rule's `material` token or by the label of an
+	 * unstyled scope (`Wall`, `Roof`). Wins over the renderer palette. A patch replaces the map;
+	 * `{}` clears it.
+	 */
+	readonly surfaces?: Palette;
 }
 
 /** Inputs-only JSON snapshot produced by `envelope.toJSON()` (A3). */
@@ -43,6 +50,7 @@ export interface EnvelopeJSON extends CityNodeJSON {
 	readonly rules?: RuleMap;
 	/** Included only when a facade grammar name was authored. */
 	readonly facade?: string;
+	readonly surfaces?: Palette;
 }
 
 /** Resolved validated state stored inside `Envelope`. */
@@ -57,6 +65,7 @@ export interface EnvelopeState {
 	readonly rules: RuleMap;
 	/** Authored facade grammar name, or `undefined` when unset. */
 	readonly facade: string | undefined;
+	readonly surfaces: Palette;
 	readonly hasVolume: boolean;
 }
 
@@ -76,10 +85,12 @@ const ALLOWED_KEYS = new Set([
 	'roofs',
 	'params',
 	'rules',
-	'facade'
+	'facade',
+	'surfaces'
 ]);
 const FACADE_NAME = /^[a-z][a-z0-9-]*$/;
 const EMPTY_ATTRS: EnvelopeAttributes = Object.freeze({});
+const EMPTY_SURFACES: Palette = Object.freeze({});
 const EMPTY_RULES: RuleMap = Object.freeze({});
 
 /** Validates initial `EnvelopeOptions` with defaults, rejecting `null` and unknown keys. */
@@ -100,6 +111,7 @@ export function initEnvelopeState(options: EnvelopeOptions): EnvelopeState {
 		params: options.params === undefined ? EMPTY_ATTRS : validateParams(options.params),
 		rules: options.rules === undefined ? EMPTY_RULES : validateRules(options.rules),
 		facade: validateFacade(options.facade),
+		surfaces: validateSurfaces(options.surfaces, EMPTY_SURFACES),
 		hasVolume
 	};
 }
@@ -124,6 +136,7 @@ export function patchEnvelopeState(current: EnvelopeState, patch: EnvelopeOption
 		rules: patch.rules !== undefined ? validateRules(patch.rules) : current.rules,
 		// An own `facade: undefined` clears the grammar; an absent key keeps it.
 		facade: Object.hasOwn(patch, 'facade') ? validateFacade(patch.facade) : current.facade,
+		surfaces: validateSurfaces(patch.surfaces, current.surfaces),
 		hasVolume: current.hasVolume || volumeChanged
 	};
 }
@@ -139,7 +152,8 @@ export function serializeEnvelopeState(
 		...(state.datum !== defaults.datum ? { datum: state.datum } : {}),
 		...(Object.keys(state.params).length > 0 ? { params: state.params } : {}),
 		...(Object.keys(state.rules).length > 0 ? { rules: state.rules } : {}),
-		...(state.facade === undefined ? {} : { facade: state.facade })
+		...(state.facade === undefined ? {} : { facade: state.facade }),
+		...(Object.keys(state.surfaces).length > 0 ? { surfaces: state.surfaces } : {})
 	};
 }
 
@@ -176,6 +190,11 @@ function validateFinite(field: string, value: unknown): number {
 function validateRoofs(value: unknown): boolean {
 	if (typeof value !== 'boolean') throw new RangeError('Envelope roofs must be a boolean');
 	return value;
+}
+
+/** `undefined` keeps `current`. */
+function validateSurfaces(value: unknown, current: Palette): Palette {
+	return value === undefined ? current : parsePalette(value, 'Envelope surfaces');
 }
 
 /** `undefined` leaves the facade unset. */

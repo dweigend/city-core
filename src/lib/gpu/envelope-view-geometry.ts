@@ -19,7 +19,7 @@ import { type Scope, scopePoint } from '../sim/envelope/envelope-scope.ts';
 import { buildTrapezoidFrame, type TrapezoidFrame } from '../sim/envelope/scope-frame.ts';
 import { sampleProfileSubEdge } from '../sim/envelope/volume-profile.ts';
 import type { Vec2, Vec3 } from '../sim/ports.ts';
-import type { EnvelopeUniforms } from './envelope-style.ts';
+import type { EnvelopePalette } from './envelope-palette.ts';
 import { resolveHashRgb, resolveShade } from './scope-debug-color.ts';
 
 const PANEL_OFFSET = 0.018;
@@ -45,7 +45,7 @@ type PanelInstance = { readonly scope: Scope; readonly frame: TrapezoidFrame };
  * explicit world coordinates from per-instance interleaved attributes (never `positionLocal`).
  */
 export function createPanelMaterial(
-	style: EnvelopeUniforms,
+	palette: EnvelopePalette,
 	translucent = false
 ): MeshStandardNodeMaterial {
 	const shape = attribute('panelShape', 'vec4');
@@ -54,7 +54,7 @@ export function createPanelMaterial(
 	const tv = positionGeometry.y;
 	const uMetric = mix(tu.mul(shape.x), shape.z.add(tu.mul(shape.w)), tv);
 	const vMetric = tv.mul(shape.y);
-	const material = style.createMaterial({
+	const material = palette.createMaterial({
 		slot: pStyle.x,
 		fallback: attribute('panelFallback', 'vec3'),
 		shade: pStyle.y,
@@ -73,7 +73,7 @@ export function createPanelMaterial(
 export function buildPanelMesh(
 	material: MeshStandardNodeMaterial,
 	scopes: readonly Scope[],
-	style: EnvelopeUniforms,
+	palette: EnvelopePalette,
 	offset = PANEL_OFFSET
 ): InstancedMesh {
 	const instances = collectPanelInstances(scopes, offset);
@@ -91,7 +91,7 @@ export function buildPanelMesh(
 		data.set(frame.u, at + 3);
 		data.set(frame.v, at + 6);
 		data.set([frame.bottomSpan, frame.height, frame.topOffset, frame.topSpan], at + 9);
-		data.set([style.slotFor(scope.part?.material), resolveShade(scope)], at + 13);
+		data.set([palette.slotFor(palette.tokenOf(scope)), resolveShade(scope)], at + 13);
 		data.set(resolveHashRgb(scope.label), at + 15);
 		mesh.setMatrixAt(i, panelBoundsBasis(frame, basis, scratch));
 	}

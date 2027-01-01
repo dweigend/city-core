@@ -14,8 +14,8 @@ import { reliefExtent } from '../sim/envelope/envelope-relief-math.ts';
 import { type Scope, scopePoint } from '../sim/envelope/envelope-scope.ts';
 import { MAX_INWARD_DEPTH } from '../sim/grammars/spectrum/spectrum-types.ts';
 import { buildOpeningMesh, OPENING_DEFAULTS } from './envelope-opening.ts';
+import type { EnvelopePalette } from './envelope-palette.ts';
 import { buildReliefMesh } from './envelope-relief.ts';
-import type { EnvelopeUniforms } from './envelope-style.ts';
 import { buildPanelMesh } from './envelope-view-geometry.ts';
 import { resolveShade } from './scope-debug-color.ts';
 
@@ -42,21 +42,22 @@ const AXIS_COLORS = [
 /** Builds opaque + translucent leaf meshes (empty kinds and `void` leaves are skipped). */
 export function buildPartMeshes(
 	partition: ReturnType<typeof partitionScopes>,
-	style: EnvelopeUniforms,
+	palette: EnvelopePalette,
 	materials: PartMaterials
 ): Object3D[] {
 	const { panels, glassPanels, solids, glassSolids, openings } = partition;
 	const out: Object3D[] = [];
-	if (panels.length > 0) out.push(buildPanelMesh(materials.panel, panels, style, 0));
-	if (glassPanels.length > 0) out.push(buildPanelMesh(materials.glassPanel, glassPanels, style, 0));
+	if (panels.length > 0) out.push(buildPanelMesh(materials.panel, panels, palette, 0));
+	if (glassPanels.length > 0)
+		out.push(buildPanelMesh(materials.glassPanel, glassPanels, palette, 0));
 	if (solids.length > 0) {
-		out.push(buildReliefMesh(materials.relief, solids, style, resolveShade));
+		out.push(buildReliefMesh(materials.relief, solids, palette, resolveShade));
 	}
 	if (openings.length > 0) {
-		out.push(buildOpeningMesh(materials.opening, openings, style, resolveShade));
+		out.push(buildOpeningMesh(materials.opening, openings, palette, resolveShade));
 	}
 	if (glassSolids.length > 0) {
-		out.push(...buildGlassPass(glassSolids, style, materials));
+		out.push(...buildGlassPass(glassSolids, palette, materials));
 	}
 	return out;
 }
@@ -64,17 +65,17 @@ export function buildPartMeshes(
 /** Builds opaque + translucent panel meshes for a non-leaf depth cut. */
 export function buildDepthMeshes(
 	scopes: readonly Scope[],
-	style: EnvelopeUniforms,
+	palette: EnvelopePalette,
 	materials: PartMaterials
 ): Object3D[] {
 	const panels: Scope[] = [];
 	const glassPanels: Scope[] = [];
 	for (const scope of scopes) {
-		(style.isTranslucent(scope.part?.material) ? glassPanels : panels).push(scope);
+		(palette.isTranslucent(palette.tokenOf(scope)) ? glassPanels : panels).push(scope);
 	}
 	const out: Object3D[] = [];
-	if (panels.length > 0) out.push(buildPanelMesh(materials.panel, panels, style));
-	if (glassPanels.length > 0) out.push(buildPanelMesh(materials.glassPanel, glassPanels, style));
+	if (panels.length > 0) out.push(buildPanelMesh(materials.panel, panels, palette));
+	if (glassPanels.length > 0) out.push(buildPanelMesh(materials.glassPanel, glassPanels, palette));
 	return out;
 }
 
@@ -135,7 +136,7 @@ export function buildAxisGeometry(roots: readonly Scope[]): BufferGeometry {
 /** Separates indexed Spectrum cells from the shared discrete part passes. */
 export function partitionScopes(
 	scopes: readonly Scope[],
-	style: EnvelopeUniforms
+	palette: EnvelopePalette
 ): {
 	panels: Scope[];
 	glassPanels: Scope[];
@@ -155,7 +156,7 @@ export function partitionScopes(
 	for (const scope of scopes) {
 		const kind = scope.part?.part ?? 'panel';
 		if (kind === 'void') continue;
-		const glass = style.isTranslucent(scope.part?.material);
+		const glass = palette.isTranslucent(palette.tokenOf(scope));
 		const pass = glass ? translucent : opaque;
 		if (kind === 'spectrum') spectrum.push(scope);
 		else if (kind === 'opening') openings.push(scope);
@@ -167,10 +168,10 @@ export function partitionScopes(
 
 function buildGlassPass(
 	glassSolids: readonly Scope[],
-	style: EnvelopeUniforms,
+	palette: EnvelopePalette,
 	materials: PartMaterials
 ): Object3D[] {
-	const glass = buildReliefMesh(materials.glassRelief, glassSolids, style, resolveShade, {
+	const glass = buildReliefMesh(materials.glassRelief, glassSolids, palette, resolveShade, {
 		translucent: true
 	});
 	glass.renderOrder = 2;

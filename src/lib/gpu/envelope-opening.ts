@@ -17,7 +17,7 @@ import {
 } from 'three/webgpu';
 import type { Scope } from '../sim/envelope/envelope-scope.ts';
 import { appendOpeningUnit, OPENING_VERTEX_STRIDE } from './envelope-opening-unit.ts';
-import type { EnvelopeUniforms } from './envelope-style.ts';
+import type { EnvelopePalette } from './envelope-palette.ts';
 
 /** Defaults in meters for `opening` leaves that omit a thickness. */
 export const OPENING_DEFAULTS = Object.freeze({ frame: 0.08, reveal: 0.18, depth: 0 });
@@ -27,7 +27,7 @@ const INSTANCE_STRIDE = 21;
 const FALLBACK_GRAY = 0.62;
 
 /** Builds the live 9-slice material: vertex deformation plus role-selected palette slots. */
-export function createOpeningMaterial(style: EnvelopeUniforms): MeshStandardNodeMaterial {
+export function createOpeningMaterial(palette: EnvelopePalette): MeshStandardNodeMaterial {
 	const sliceU = attribute('sliceU', 'vec2');
 	const sliceV = attribute('sliceV', 'vec3');
 	const sliceW = attribute('sliceW', 'vec3');
@@ -49,7 +49,7 @@ export function createOpeningMaterial(style: EnvelopeUniforms): MeshStandardNode
 	);
 	const w = frontW.sub(sliceW.y.mul(depth.y));
 	const role = sliceW.z;
-	const material = style.createMaterial({
+	const material = palette.createMaterial({
 		slot: select(role.lessThan(0.5), slots.x, select(role.lessThan(1.5), slots.y, slots.z)),
 		fallback: vec3(FALLBACK_GRAY, FALLBACK_GRAY, FALLBACK_GRAY),
 		shade: slots.w,
@@ -67,7 +67,7 @@ export function createOpeningMaterial(style: EnvelopeUniforms): MeshStandardNode
 export function buildOpeningMesh(
 	material: MeshStandardNodeMaterial,
 	scopes: readonly Scope[],
-	style: EnvelopeUniforms,
+	palette: EnvelopePalette,
 	shadeOf: (scope: Scope) => number
 ): InstancedMesh {
 	const geometry = buildUnitGeometry();
@@ -75,7 +75,7 @@ export function buildOpeningMesh(
 	const mesh = new InstancedMesh(geometry, material, scopes.length);
 	const basis = new Matrix4();
 	for (let i = 0; i < scopes.length; i++) {
-		writeInstance(data, i * INSTANCE_STRIDE, scopes[i], style, shadeOf(scopes[i]));
+		writeInstance(data, i * INSTANCE_STRIDE, scopes[i], palette, shadeOf(scopes[i]));
 		mesh.setMatrixAt(i, boundsBasis(scopes[i], basis));
 	}
 	attachOpeningAttributes(geometry, data);
@@ -120,7 +120,7 @@ function writeInstance(
 	data: Float32Array,
 	at: number,
 	scope: Scope,
-	style: EnvelopeUniforms,
+	palette: EnvelopePalette,
 	shade: number
 ): void {
 	const part = scope.part;
@@ -132,9 +132,9 @@ function writeInstance(
 		height * MAX_FRAME_SHARE
 	);
 	const sill = Math.min(part?.sill ?? frame, height * MAX_FRAME_SHARE);
-	const glass = style.slotFor(part?.material);
-	const frameSlot = part?.frameMaterial ? style.slotFor(part.frameMaterial) : glass;
-	const revealSlot = part?.revealMaterial ? style.slotFor(part.revealMaterial) : frameSlot;
+	const glass = palette.slotFor(palette.tokenOf(scope));
+	const frameSlot = part?.frameMaterial ? palette.slotFor(part.frameMaterial) : glass;
+	const revealSlot = part?.revealMaterial ? palette.slotFor(part.revealMaterial) : frameSlot;
 	data.set(scope.origin, at);
 	data.set(scope.u, at + 3);
 	data.set(scope.v, at + 6);

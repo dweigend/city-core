@@ -8,7 +8,7 @@ import {
 } from '../sim/envelope/envelope-relief-math.ts';
 import type { Scope } from '../sim/envelope/envelope-scope.ts';
 import type { Vec3 } from '../sim/ports.ts';
-import type { EnvelopeUniforms } from './envelope-style.ts';
+import type { EnvelopePalette } from './envelope-palette.ts';
 import { resolveHashRgb } from './scope-debug-color.ts';
 
 /** Options for `buildReliefMesh`. */
@@ -54,7 +54,7 @@ interface PreparedScope {
 export function buildReliefMesh(
 	material: MeshStandardNodeMaterial,
 	scopes: readonly Scope[],
-	style: EnvelopeUniforms,
+	palette: EnvelopePalette,
 	shadeOf: (scope: Scope) => number,
 	options: ReliefMeshOptions = {}
 ): Mesh {
@@ -71,7 +71,7 @@ export function buildReliefMesh(
 	let cursor = 0;
 	for (const item of prepared) {
 		const finish: ReliefFinish = {
-			slot: style.slotFor(item.scope.part?.material),
+			slot: palette.slotFor(palette.tokenOf(item.scope)),
 			rgb: resolveHashRgb(item.scope.label),
 			shade: shadeOf(item.scope)
 		};

@@ -15,7 +15,7 @@ import {
 import { type EnvelopeAttributes, type Scope, volumeToScopes } from './envelope-scope.ts';
 import type { EnvelopeVolume } from './envelope-volume.ts';
 import { type DerivationResult, deriveEnvelope } from './grammar-derive.ts';
-import type { RuleMap } from './grammar-rules.ts';
+import type { Palette, RuleMap } from './grammar-rules.ts';
 
 export type { EnvelopeJSON, EnvelopeOptions } from './envelope-options.ts';
 
@@ -68,6 +68,11 @@ export class Envelope extends CityNode {
 		return this.state.facade;
 	}
 
+	/** Authored finishes of this Envelope, empty when none are set. Renderers read them live. */
+	get surfaces(): Palette {
+		return this.state.surfaces;
+	}
+
 	/** Whether closed quad caps are exposed as Roof root scopes. */
 	get roofs(): boolean {
 		return this.state.roofs;
@@ -106,13 +111,21 @@ export class Envelope extends CityNode {
 			? volumeToScopes(nextState.volume, nextState.floorHeight, nextState.datum, nextState.roofs)
 			: this.cachedRoots;
 		const nextSeed = this.plannedSeed(name);
-		const nextResult = deriveEnvelope({
-			roots: nextRoots,
-			rules: nextState.rules,
-			params: nextState.params,
-			seed: nextSeed,
-			datum: nextState.datum
-		});
+		// Scopes keep their identity when only `surfaces` or `facade` change, so renderers can skip them.
+		const rederive =
+			rootsChanged ||
+			nextState.rules !== this.state.rules ||
+			nextState.params !== this.state.params ||
+			nextSeed !== this.cachedDerivation.seed;
+		const nextResult = rederive
+			? deriveEnvelope({
+					roots: nextRoots,
+					rules: nextState.rules,
+					params: nextState.params,
+					seed: nextSeed,
+					datum: nextState.datum
+				})
+			: this.cachedDerivation.result;
 		this.state = nextState;
 		if (name !== this.name) super.applyValue('name', name);
 		this.cachedRoots = nextRoots;

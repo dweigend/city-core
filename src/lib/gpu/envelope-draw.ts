@@ -6,6 +6,7 @@ import type { Scope } from '../sim/envelope/envelope-scope.ts';
 import { buildMassMesh } from './envelope-mass-geometry.ts';
 import { EnvelopeSpectrumDraw } from './envelope-spectrum.ts';
 import type { EnvelopeUniforms } from './envelope-style.ts';
+import { EnvelopeSurfaces } from './envelope-surfaces.ts';
 import { buildWireGeometry } from './envelope-view-geometry.ts';
 import * as view from './envelope-view-parts.ts';
 
@@ -24,6 +25,8 @@ export class EnvelopeDraw {
 	private wireLines?: THREE.LineSegments;
 	private axisLines?: THREE.LineSegments;
 	private spectrum?: EnvelopeSpectrumDraw;
+	/** Own palette and materials, only while the node authors `surfaces`. */
+	private surfaces?: EnvelopeSurfaces;
 	private roots?: readonly Scope[];
 	private scopes?: readonly Scope[];
 	private version = -1;
@@ -40,6 +43,7 @@ export class EnvelopeDraw {
 
 	/** Refreshes guides on root changes and geometry only on structural edits. */
 	sync(node: Envelope, style: EnvelopeUniforms): void {
+		this.updateSurfaces(node, style);
 		const rootsChanged = node.roots !== this.roots;
 		if (rootsChanged) {
 			disposeRenderable(this.axisLines);
@@ -48,23 +52,26 @@ export class EnvelopeDraw {
 			this.group.add(this.axisLines);
 		}
 		const scopes = view.activeScopes(node, style.depth);
-		const changed = this.version !== style.geometryVersion;
+		const version = this.wantedVersion(style);
+		const changed = this.version !== version;
+		const mats = { ...this.mats, ...this.surfaces?.materials };
+		const palette = this.surfaces?.palette ?? style.paletteSlots;
 		if (!changed && this.scopes === scopes) return;
-		const partition = style.depth === 'leaves' ? view.partitionScopes(scopes, style) : null;
+		const partition = style.depth === 'leaves' ? view.partitionScopes(scopes, palette) : null;
 		const layout = this.updateSpectrum(node, partition?.spectrum ?? []);
 		const reuse =
 			!layout && !changed && !rootsChanged && this.scopes && sameDiscreteParts(scopes, this.scopes);
 		this.scopes = scopes;
-		this.version = style.geometryVersion;
+		this.version = version;
 		if (reuse) return;
 		this.clearParts();
 		const inset = partition ? view.coreInset(scopes) : 0;
-		this.massMesh = buildMassMesh(node, inset, this.mats.mass, !!this.spectrum);
+		this.massMesh = buildMassMesh(node, inset, mats.mass, !!this.spectrum);
 		this.group.add(this.massMesh);
 		if (!scopes.length) return;
 		const meshes = partition
-			? view.buildPartMeshes(partition, style, this.mats)
-			: view.buildDepthMeshes(scopes, style, this.mats);
+			? view.buildPartMeshes(partition, palette, mats)
+			: view.buildDepthMeshes(scopes, palette, mats);
 		if (meshes.length) this.parts.add(...meshes);
 		this.wireLines = new THREE.LineSegments(buildWireGeometry(scopes), this.mats.wire);
 		this.group.add(this.wireLines);
@@ -73,9 +80,11 @@ export class EnvelopeDraw {
 	/** Applies live state and rebuilds on a new geometry version; reports changed shadow casters. */
 	track(node: Envelope, style: EnvelopeUniforms): boolean {
 		const castsMass = style.visible && style.mass;
-		const changed = this.version !== style.geometryVersion || castsMass !== this.castsMass;
+		this.updateSurfaces(node, style);
+		const stale = this.version !== this.wantedVersion(style);
+		const changed = stale || castsMass !== this.castsMass;
 		this.castsMass = castsMass;
-		if (this.version !== style.geometryVersion) this.sync(node, style);
+		if (stale) this.sync(node, style);
 		this.group.visible = style.visible;
 		if (this.massMesh) this.massMesh.visible = style.mass;
 		this.parts.visible = style.parts;
@@ -93,9 +102,27 @@ export class EnvelopeDraw {
 		this.clearParts();
 		this.spectrum?.dispose();
 		this.spectrum = undefined;
+		this.surfaces?.dispose();
+		this.surfaces = undefined;
 		disposeRenderable(this.axisLines);
 		this.axisLines = undefined;
 		this.group.removeFromParent();
+	}
+
+	/** Applies finishes as uniforms. Gaining or losing `surfaces` swaps materials and rebuilds. */
+	private updateSurfaces(node: Envelope, style: EnvelopeUniforms): void {
+		const authored = Object.keys(node.surfaces).length > 0;
+		if (authored !== !!this.surfaces) {
+			this.surfaces?.dispose();
+			this.surfaces = authored ? new EnvelopeSurfaces() : undefined;
+			this.version = -1;
+		}
+		this.surfaces?.update(style.palette, node.surfaces);
+	}
+
+	/** Grows with depth, token and transparency changes of the renderer and of `surfaces`. */
+	private wantedVersion(style: EnvelopeUniforms): number {
+		return style.geometryVersion + (this.surfaces?.palette.revision ?? 0);
 	}
 
 	private updateSpectrum(node: Envelope, cells: readonly Scope[]): boolean {

@@ -1,17 +1,15 @@
 /** Owns per-Envelope and per-EnvelopeSet draws and shared materials. Live controls are A8. */
 
-import { attribute } from 'three/tsl';
 import * as THREE from 'three/webgpu';
 import type { CityNode } from '../sim/city-node.ts';
 import type { CityScene } from '../sim/city-scene.ts';
 import { Envelope } from '../sim/envelope/envelope.ts';
 import { EnvelopeSet } from '../sim/envelope/envelope-set.ts';
 import { EnvelopeDraw, type OverlayMaterials } from './envelope-draw.ts';
-import { createOpeningMaterial } from './envelope-opening.ts';
 import { EnvelopeSetDraw } from './envelope-set-draw.ts';
 import { EnvelopeUniforms } from './envelope-style.ts';
 import type { AnalyticField } from './envelope-style-options.ts';
-import { createPanelMaterial } from './envelope-view-geometry.ts';
+import { createPaletteMaterials, MASS_COLOR } from './envelope-surfaces.ts';
 import { FacadeDraw } from './facade-draw.ts';
 import { AnalyticHero } from './facades/analytic/index.ts';
 import { createBrutalistFinish } from './facades/brutalist-finish.ts';
@@ -151,18 +149,13 @@ export class EnvelopeOverlay {
 	}
 
 	private createMaterials(): OverlayMaterials {
-		const uv = attribute('surfaceUV', 'vec2');
 		return {
 			mass: new THREE.MeshStandardNodeMaterial({
-				color: 0xd8cfc4,
+				color: MASS_COLOR,
 				roughness: 0.9,
 				flatShading: true
 			}),
-			panel: createPanelMaterial(this.style),
-			glassPanel: createPanelMaterial(this.style, true),
-			relief: this.style.createMaterial({ uv }),
-			opening: createOpeningMaterial(this.style),
-			glassRelief: this.style.createMaterial({ uv, translucent: true }),
+			...createPaletteMaterials(this.style.paletteSlots),
 			glassEdge: new THREE.LineBasicNodeMaterial({
 				color: 0xffffff,
 				transparent: true,

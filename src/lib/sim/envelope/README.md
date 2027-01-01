@@ -6,14 +6,14 @@ For the broader multi-style architecture plan, see [docs/facade-grammars.md](../
 
 ## What Lives Here
 
-| Group          | Files                                                                                                                                       | Responsibility                                                                                                  |
-| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| Entry          | `index.ts`                                                                                                                                  | Public re-exports (`Envelope`, `EnvelopeSet`, rule and part types)                                              |
-| Node & inputs  | `envelope.ts`, `envelope-options.ts`                                                                                                        | `Envelope` `CityNode`, atomic `setValues()`, inputs-only `toJSON()` (A3), `roofs` opt-in, `facade` grammar name |
-| Instancing     | `envelope-set.ts`, `envelope-placement.ts`                                                                                                  | `EnvelopeSet`: prototype `Envelope` children, validated placements, params overlay, derived matrices & spheres  |
-| Volumes        | `envelope-volume.ts`, `volume-primitives.ts`, `volume-profile.ts`, `ring-mitre.ts`                                                          | Box, ring, stepped tiers, prism, cylinder, pyramid, sphere profiles & mitered insets                            |
-| Scopes         | `scope-frame.ts`, `envelope-scope.ts`, `envelope-scope-roots.ts`, `envelope-scope-slice.ts`, `envelope-datum.ts`, `envelope-relief-math.ts` | Right-handed `Wall` & `Roof` roots, planar/curved axis slicing, `scopePoint`                                    |
-| Grammar engine | `grammar-{rules,validate,when-validate,eval,repeat,pack,part,derive}.ts`, `split-axis.ts`, `divide-bays.ts`                                 | JSON-AST validation & evaluation (`split`, `repeat` with `stations`/`stagger`, `pick`, `stack`, `use`, `part`)  |
+| Group          | Files                                                                                                                                       | Responsibility                                                                                                 |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| Entry          | `index.ts`                                                                                                                                  | Public re-exports (`Envelope`, `EnvelopeSet`, rule and part types)                                             |
+| Node & inputs  | `envelope.ts`, `envelope-options.ts`, `surface-finish.ts`                                                                                   | `Envelope` `CityNode`, atomic `setValues()`, inputs-only `toJSON()` (A3), `roofs`, `facade`, `surfaces`        |
+| Instancing     | `envelope-set.ts`, `envelope-placement.ts`                                                                                                  | `EnvelopeSet`: prototype `Envelope` children, validated placements, params overlay, derived matrices & spheres |
+| Volumes        | `envelope-volume.ts`, `volume-primitives.ts`, `volume-profile.ts`, `ring-mitre.ts`                                                          | Box, ring, stepped tiers, prism, cylinder, pyramid, sphere profiles & mitered insets                           |
+| Scopes         | `scope-frame.ts`, `envelope-scope.ts`, `envelope-scope-roots.ts`, `envelope-scope-slice.ts`, `envelope-datum.ts`, `envelope-relief-math.ts` | Right-handed `Wall` & `Roof` roots, planar/curved axis slicing, `scopePoint`                                   |
+| Grammar engine | `grammar-{rules,validate,when-validate,eval,repeat,pack,part,derive}.ts`, `split-axis.ts`, `divide-bays.ts`                                 | JSON-AST validation & evaluation (`split`, `repeat` with `stations`/`stagger`, `pick`, `stack`, `use`, `part`) |
 
 ## Using a volume
 
