@@ -75,4 +75,4 @@ Access `grammars.recipes` through the [package entry point](../../../index.ts).
 - **One palette per renderer:** `renderer.envelopeStyle.palette` styles discrete parts across all Envelopes in the scene.
 - **Party walls:** the rules cover every wall, party edges included.
 - **Switching:** a plan clears the mesh grammar of the Envelope but carries no `floorHeight`. A value set by `spectrum` stays until you set another.
-- **Sets:** an `EnvelopeSet` instances mesh grammars only, so recipe facades need their own Envelope.
+- **Sets:** an `EnvelopeSet` instances mesh grammars and bare volumes, not rules, so recipe facades need their own Envelope.

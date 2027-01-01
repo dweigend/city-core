@@ -1,19 +1,15 @@
 /** Palette and materials of one Envelope with authored `surfaces`. Finish edits are uniforms (A8). */
 
-import * as tsl from 'three/tsl';
-import { Color, type MeshStandardNodeMaterial, type UniformNode } from 'three/webgpu';
+import { attribute } from 'three/tsl';
+import type { MeshStandardNodeMaterial } from 'three/webgpu';
 import type { Palette } from '../sim/envelope/grammar-rules.ts';
 import { MAX_FINISHES } from '../sim/envelope/surface-finish.ts';
+import { MassFinish } from './envelope-mass-finish.ts';
 import { createOpeningMaterial } from './envelope-opening.ts';
 import { EnvelopePalette } from './envelope-palette.ts';
 import { createPanelMaterial } from './envelope-view-geometry.ts';
 import type { PartMaterials } from './envelope-view-parts.ts';
 import type { ShadowReceiver } from './shadow-receiver.ts';
-
-const { attribute, float, normalGeometry, positionGeometry, select, uniform, vec2, vec3 } = tsl;
-
-/** Color of the closed volume behind the facade parts. */
-export const MASS_COLOR = 0xd8cfc4;
 
 /** Lit materials of the discrete parts, without the shared line materials. */
 export type PaletteMaterials = Omit<PartMaterials, 'glassEdge'>;
@@ -41,15 +37,14 @@ export function createPaletteMaterials(
 export class EnvelopeSurfaces {
 	// Both maps can be full without sharing a token.
 	readonly palette = new EnvelopePalette(MAX_FINISHES * 2);
-	private readonly uWallSlot = uniform(0);
-	private readonly uRoofSlot = uniform(0);
+	private readonly mass = new MassFinish();
 	readonly materials: PaletteMaterials & { readonly mass: MeshStandardNodeMaterial };
 	private base?: Palette;
 	private surfaces?: Palette;
 
 	/** Builds the materials once; `receiver` supplies their live shadow lookup. */
 	constructor(receiver: ShadowReceiver) {
-		const mass = createMassMaterial(this.palette, this.uWallSlot, this.uRoofSlot);
+		const { material: mass } = this.mass;
 		mass.receivedShadowPositionNode = receiver.sheetPositionNode();
 		this.materials = { ...createPaletteMaterials(this.palette, receiver), mass };
 	}
@@ -60,34 +55,11 @@ export class EnvelopeSurfaces {
 		this.palette.replace(base, surfaces);
 		this.base = base;
 		this.surfaces = surfaces;
-		const slot = (label: string) =>
-			Object.hasOwn(surfaces, label) ? this.palette.slotFor(label) : 0;
-		this.uWallSlot.value = slot('Wall');
-		this.uRoofSlot.value = slot('Roof') || slot('Wall');
+		this.mass.write(surfaces);
 	}
 
 	/** Releases the materials; repeated calls are harmless. */
 	dispose(): void {
 		for (const material of Object.values(this.materials)) material.dispose();
 	}
-}
-
-/** Shades the top cap as `Roof` and every other face as `Wall`, always solid. */
-function createMassMaterial(
-	palette: EnvelopePalette,
-	wallSlot: UniformNode<'float', number>,
-	roofSlot: UniformNode<'float', number>
-): MeshStandardNodeMaterial {
-	const { x, y, z } = positionGeometry;
-	const isCap = normalGeometry.y.abs().greaterThan(0.999);
-	const material = palette.createMaterial({
-		slot: select(normalGeometry.y.greaterThan(0.999), roofSlot, wallSlot),
-		fallback: vec3(...new Color(MASS_COLOR).toArray()),
-		shade: float(1),
-		uv: select(isCap, vec2(x, z), vec2(x.add(z), y))
-	});
-	material.opacityNode = null;
-	material.alphaTest = 0;
-	material.flatShading = true;
-	return material;
 }

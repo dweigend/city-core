@@ -59,7 +59,7 @@ export function volumeBounds(volume: EnvelopeVolume): Box3 {
 }
 
 /** Extrudes/lofts all tiers of an `EnvelopeVolume` (floor-sampled inset core when `inset > 0`). */
-function buildVolumeGeometry(
+export function buildVolumeGeometry(
 	volume: EnvelopeVolume,
 	inset: number,
 	datum: number,

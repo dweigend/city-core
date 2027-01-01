@@ -100,7 +100,7 @@ export class BoxShadowBatch {
 	}
 }
 
-/** Shares the color batch's LOD-2 geometry and casts for every placement outside LOD 0. */
+/** Shares the color batch's coarsest geometry and casts for every placement outside LOD 0. */
 export class LodShadowBatch {
 	/** Indices of this prototype, rebound when the EnvelopeSet layout changes. */
 	readonly placements: number[] = [];
@@ -109,7 +109,7 @@ export class LodShadowBatch {
 	private transforms?: Float32Array;
 	private disposed = false;
 
-	/** The proxy borrows the LOD-2 batch's geometry and material. */
+	/** The proxy borrows the coarsest batch's geometry and material. */
 	constructor(group: Group, detail: InstancedMesh, capacity: number) {
 		const mesh = new InstancedMesh(detail.geometry, detail.material, capacity);
 		mesh.layers.set(SHADOW_CASTER_LAYER);

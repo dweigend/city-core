@@ -47,8 +47,11 @@ export interface FacadeShading {
 	 * grammar without this method keeps its own colors.
 	 */
 	setSurfaces?(surfaces: Palette): void;
-	/** Frame cadence: writes uniforms from authored params and renderer overrides only. */
-	track(overrides: Readonly<EnvelopeOverrides>): void;
+	/**
+	 * Frame cadence: writes uniforms from authored params and renderer overrides only. Instanced
+	 * draws also pass the renderer `palette`, which only bare volumes read.
+	 */
+	track(overrides: Readonly<EnvelopeOverrides>, palette?: Palette): void;
 	/** Idempotently releases every material. */
 	dispose(): void;
 }

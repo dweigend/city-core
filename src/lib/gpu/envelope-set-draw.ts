@@ -38,7 +38,7 @@ export class EnvelopeSetDraw {
 	 * Scene cadence: reconciles prototypes, params, placements and shadow proxies; an unchanged
 	 * set keeps its layout. Returns whether the shadow proxies changed.
 	 *
-	 * @throws RangeError before any draw changes for a missing or unknown placed facade.
+	 * @throws RangeError before any draw changes for an unknown facade or a placed rule prototype.
 	 */
 	sync(set: EnvelopeSet): boolean {
 		// The set replaces transforms for any change of placements, bounds or prototype binding.
@@ -48,9 +48,9 @@ export class EnvelopeSetDraw {
 			for (const { prototype } of set.placements) {
 				this.counts.set(prototype, (this.counts.get(prototype) ?? 0) + 1);
 			}
-			checkFacades(set, this.counts);
-			this.reconcile(set);
 		}
+		checkPrototypes(set, this.counts);
+		if (changed) this.reconcile(set);
 		for (const [prototype, draw] of this.draws) {
 			const count = this.counts.get(prototype.name) ?? 0;
 			if (draw.sync(prototype, set.resolvedParams(prototype), count)) this.needsBuild = true;
@@ -63,7 +63,7 @@ export class EnvelopeSetDraw {
 	track(camera: Camera, style: Readonly<EnvelopeStyle>): boolean {
 		this.group.visible = style.visible && style.parts;
 		if (!this.group.visible) return false;
-		for (const draw of this.draws.values()) draw.track(style.overrides);
+		for (const draw of this.draws.values()) draw.track(style.overrides, style.palette);
 		const buckets = this.buckets;
 		if (!buckets) return false;
 		if (buckets.changed(camera, style.lod)) {
@@ -98,14 +98,14 @@ export class EnvelopeSetDraw {
 		return this.buckets?.cullingSphere(index, target) ?? target.makeEmpty();
 	}
 
-	/** Reuses matching draws only after every facade has passed validation. */
+	/** Reuses matching draws only after every prototype has passed validation. */
 	private reconcile(set: EnvelopeSet): void {
 		const active = new Map<Envelope, PrototypeDraw>();
 		for (const prototype of set.prototypes) {
 			const draw = this.draws.get(prototype);
-			if (draw && draw.facade === prototype.facade) active.set(prototype, draw);
-			else if (prototype.facade)
-				active.set(prototype, new PrototypeDraw(this.group, prototype.facade, this.context));
+			const reusable = draw && draw.facade === prototype.facade;
+			const { group, context } = this;
+			active.set(prototype, reusable ? draw : new PrototypeDraw(group, prototype.facade, context));
 		}
 		for (const [prototype, draw] of this.draws) if (active.get(prototype) !== draw) draw.dispose();
 		this.draws = active;
@@ -120,10 +120,13 @@ export class EnvelopeSetDraw {
 	}
 }
 
-/** Placed prototypes need a facade and every facade must name a known grammar. */
-function checkFacades(set: EnvelopeSet, counts: ReadonlyMap<string, number>): void {
-	for (const { name, facade } of set.prototypes) {
-		if (facade !== undefined) facadeKind(facade);
-		else if (counts.has(name)) throw new RangeError(`Placed prototype '${name}' has no facade`);
+/** Every facade must name a known grammar. Rule parts are not instanced, so rules need a facade. */
+function checkPrototypes(set: EnvelopeSet, counts: ReadonlyMap<string, number>): void {
+	for (const { name, facade, rules } of set.prototypes) {
+		facadeKind(facade);
+		if (facade === undefined && counts.has(name) && Object.keys(rules).length > 0)
+			throw new RangeError(
+				`Placed prototype '${name}' has rules, which an EnvelopeSet cannot draw`
+			);
 	}
 }

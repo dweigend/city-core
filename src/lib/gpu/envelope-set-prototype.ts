@@ -1,9 +1,10 @@
-/** One `EnvelopeSet` prototype: grammar shading plus lazily built instanced LOD 0/1/2 draws. */
+/** One `EnvelopeSet` prototype: facade or volume shading plus lazily built instanced LOD draws. */
 
 import * as THREE from 'three/webgpu';
 import type { Envelope } from '../sim/envelope/envelope.ts';
 import { reliefBounds } from '../sim/envelope/envelope-placement.ts';
 import type { EnvelopeAttributes, Scope } from '../sim/envelope/envelope-scope.ts';
+import type { Palette } from '../sim/envelope/grammar-rules.ts';
 import type { FacadeLod } from '../sim/grammars/index.ts';
 import {
 	type FacadeBatch,
@@ -27,13 +28,14 @@ const glazing = new THREE.Box3();
 const bounds = new THREE.Sphere();
 
 /**
- * Instanced draws of one prototype, one per LOD. Structure changes only outdate geometry keys;
+ * Instanced draws of one prototype, one per LOD of its kind. Structure changes only outdate geometry keys;
  * a LOD is rebuilt when instances first need it, so far tiers never pay for near relief.
  */
 export class PrototypeDraw {
 	/** Local culling sphere: the relief bounds of the volume, grown to every built LOD. */
 	readonly sphere = new THREE.Sphere();
 	private readonly kind: FacadeKind;
+	private readonly lods: readonly FacadeLod[];
 	private readonly shading: FacadeShading;
 	private batches: FacadeBatch[] = [];
 	private transforms: Float32Array = EMPTY_TRANSFORMS;
@@ -46,13 +48,18 @@ export class PrototypeDraw {
 	/** Shadow-only draw for the placements absent from the detailed color batch. */
 	lodShadow?: LodShadowBatch;
 
-	/** Creates the shading, or throws `RangeError` for an unknown `facade`; no draws yet. */
+	/**
+	 * Creates the shading; no draws yet. Without a `facade` the prototype is its bare volume.
+	 *
+	 * @throws RangeError for an unknown `facade`.
+	 */
 	constructor(
 		private readonly group: THREE.Group,
-		readonly facade: string,
+		readonly facade: string | undefined,
 		context?: FacadeShadingContext
 	) {
 		this.kind = facadeKind(facade);
+		this.lods = this.kind.lods ?? LODS;
 		this.shading = this.kind.createShading(true, context);
 	}
 
@@ -71,7 +78,7 @@ export class PrototypeDraw {
 		this.shading.setValues(effective, prototype.seed);
 		this.shading.setSurfaces?.(prototype.surfaces);
 		const resized = prototype.roots !== this.roots;
-		const keys = LODS.map((lod) =>
+		const keys = this.lods.map((lod) =>
 			facadeGeometryKey(this.kind.grammar, prototype.seed, effective, lod)
 		);
 		const structural = resized || keys.some((key, lod) => key !== this.keys[lod]);
@@ -90,9 +97,9 @@ export class PrototypeDraw {
 		return structural || grow;
 	}
 
-	/** Frame cadence: live uniforms and renderer overrides only. */
-	track(overrides: Readonly<EnvelopeOverrides>): void {
-		this.shading.track(overrides);
+	/** Frame cadence: live uniforms, renderer overrides and renderer finishes only. */
+	track(overrides: Readonly<EnvelopeOverrides>, palette: Palette): void {
+		this.shading.track(overrides, palette);
 	}
 
 	/** Empties every LOD before a new camera layout. */
@@ -104,9 +111,9 @@ export class PrototypeDraw {
 		for (const batch of this.batches) batch.mesh.count = 0;
 	}
 
-	/** Appends one placement to a LOD draw; `tone < 0` keeps the authored tone. */
+	/** Appends one placement to the draw of `lod`, or to the coarsest; `tone < 0` is neutral. */
 	place(lod: FacadeLod, index: number, tone: number): void {
-		const batch = this.batches[lod];
+		const batch = this.batches[Math.min(lod, this.batches.length - 1)];
 		const slot = batch.mesh.count++;
 		if (batch.placements[slot] === index) return;
 		batch.placements[slot] = index;
@@ -125,10 +132,11 @@ export class PrototypeDraw {
 			return false;
 		}
 		const [detail] = this.batches;
+		const coarsest = this.batches[this.batches.length - 1];
 		const moved = proxy.place(this.transforms, detail.placements, detail.mesh.count);
 		let shadowsChanged = moved;
 		for (const batch of this.batches) {
-			const shadowUsesGeometry = batch.lod === 2 && proxy.count > 0;
+			const shadowUsesGeometry = batch === coarsest && proxy.count > 0;
 			const rebuilt = this.finishBatch(batch, shadowUsesGeometry);
 			if (batch.mesh.castShadow && batch.mesh.visible && (moved || rebuilt))
 				batch.mesh.computeBoundingBox();
@@ -169,7 +177,7 @@ export class PrototypeDraw {
 
 	private allocate(capacity: number): void {
 		this.release();
-		this.batches = LODS.map((lod) => {
+		this.batches = this.lods.map((lod) => {
 			const placements = new Int32Array(capacity);
 			const tones = new THREE.InstancedBufferAttribute(new Float32Array(capacity), 1);
 			const material =
@@ -177,15 +185,16 @@ export class PrototypeDraw {
 			const mesh = new THREE.InstancedMesh(new THREE.BufferGeometry(), material, capacity);
 			mesh.geometry.setAttribute(INSTANCE_TONE, tones);
 			mesh.frustumCulled = false;
-			mesh.castShadow = lod === 0 && this.kind.shadowProxy === 'lod2';
+			mesh.castShadow = lod === 0 && this.kind.shadowProxy === 'coarsest';
 			mesh.receiveShadow = true;
 			mesh.count = 0;
 			mesh.visible = false;
 			this.group.add(mesh);
 			return { lod, mesh, placements, tones, first: Infinity, end: 0 };
 		});
-		if (this.kind.shadowProxy === 'lod2')
-			this.lodShadow = new LodShadowBatch(this.group, this.batches[2].mesh, capacity);
+		if (this.kind.shadowProxy !== 'coarsest') return;
+		const { mesh } = this.batches[this.batches.length - 1];
+		this.lodShadow = new LodShadowBatch(this.group, mesh, capacity);
 	}
 	private release(): void {
 		this.lodShadow?.dispose();

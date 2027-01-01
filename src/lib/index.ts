@@ -28,6 +28,7 @@ export type {
 } from './sim/city/city-options.ts';
 export type { CityChanges, CitySnapshot } from './sim/city/city-snapshot.ts';
 export type { BuildingTier, CityUnit } from './sim/city/massing.ts';
+export { type SteppedVolumeOptions, steppedVolume } from './sim/city/stepped-volume.ts';
 export type {
 	ChangeEvent,
 	ChangeListener,

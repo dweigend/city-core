@@ -14,20 +14,26 @@ import { FacadeStream } from './facades/facade-stream.ts';
 import { HistoricShading } from './facades/historic-material.ts';
 import { IndustrialShading } from './facades/industrial-material.ts';
 import { TubeShading } from './facades/tube-material.ts';
+import { buildVolumeMesh, VolumeShading } from './facades/volume-shading.ts';
 
 /** Guide line materials shared with the discrete Envelope draws. */
 type FacadeLineMaterials = Readonly<Record<'wire' | 'axis', THREE.LineBasicNodeMaterial>>;
 /** Builders of the scope guides that use these materials. */
 const GUIDES = { wire: buildWireGeometry, axis: buildAxisGeometry } as const;
 
+/** What a draw needs of a grammar to build and cache its streams. */
+type FacadeBuilder = Pick<FacadeGrammar, 'build' | 'geometryKey' | 'parameters' | 'seedCadence'>;
+
 /** A facade grammar paired with the shading that reads its mesh streams. */
 export interface FacadeKind {
 	/** Generates the mesh streams read by the matching shading. */
-	readonly grammar: FacadeGrammar;
+	readonly grammar: FacadeBuilder;
+	/** Instanced levels of detail from near to far. Defaults to all three. */
+	readonly lods?: readonly FacadeLod[];
 	/** Validates and adapts authored parameters to a single opaque instanced stream. */
 	readonly instancedParams?: (params: EnvelopeAttributes) => EnvelopeAttributes;
-	/** Instanced caster geometry. Defaults to one box per placement. */
-	readonly shadowProxy?: 'box' | 'lod2';
+	/** Instanced caster geometry: a box per placement (default) or the coarsest level of detail. */
+	readonly shadowProxy?: 'box' | 'coarsest';
 	/** `instanced` shading reads per-instance attributes and shades glazing in `opaque`. */
 	readonly createShading: (instanced: boolean, context?: FacadeShadingContext) => FacadeShading;
 }
@@ -37,19 +43,19 @@ const FACADES: Readonly<Record<string, FacadeKind>> = Object.freeze({
 	brutalist: {
 		grammar: grammars.brutalist,
 		instancedParams: (params) => ({ ...grammars.brutalist.extract(params) }),
-		shadowProxy: 'lod2',
+		shadowProxy: 'coarsest',
 		createShading: (instanced, context) => new BrutalistShading(instanced, context)
 	},
 	eco: {
 		grammar: grammars.eco,
 		instancedParams: (params) => ({ ...grammars.eco.extract(params) }),
-		shadowProxy: 'lod2',
+		shadowProxy: 'coarsest',
 		createShading: (instanced, context) => new EcoShading(instanced, context)
 	},
 	tube: {
 		grammar: grammars.tube,
 		instancedParams: (params) => ({ ...grammars.tube.extract(params) }),
-		shadowProxy: 'lod2',
+		shadowProxy: 'coarsest',
 		createShading: (instanced, context) => new TubeShading(instanced, context)
 	},
 	historic: {
@@ -62,6 +68,14 @@ const FACADES: Readonly<Record<string, FacadeKind>> = Object.freeze({
 		createShading: (instanced, context) => new IndustrialShading(instanced, context)
 	}
 });
+
+/** Prototype without a facade: its closed volume looks the same at every distance. */
+const VOLUME: FacadeKind = {
+	grammar: { parameters: {}, seedCadence: 'uniform', build: buildVolumeMesh },
+	lods: [0],
+	shadowProxy: 'coarsest',
+	createShading: (_instanced, context) => new VolumeShading(context)
+};
 
 /**
  * Draws one Envelope through its facade grammar. Layout and geometry params rebuild CPU data and
@@ -171,11 +185,12 @@ export class FacadeDraw {
 }
 
 /**
- * Grammar and shading registered for an `Envelope.facade` name.
+ * Grammar and shading registered for an `Envelope.facade` name, or the bare volume without one.
  *
  * @throws RangeError when `facade` names no known grammar.
  */
-export function facadeKind(facade: string): FacadeKind {
+export function facadeKind(facade: string | undefined): FacadeKind {
+	if (facade === undefined) return VOLUME;
 	if (Object.hasOwn(FACADES, facade)) return FACADES[facade];
 	const known = Object.keys(FACADES).join(', ');
 	throw new RangeError(`Unknown Envelope facade '${facade}'; expected one of: ${known}`);
@@ -183,7 +198,7 @@ export function facadeKind(facade: string): FacadeKind {
 
 /** Identifies the seed and params behind one LOD; streams with an equal key need no rebuild. */
 export function facadeGeometryKey(
-	grammar: FacadeGrammar,
+	grammar: FacadeBuilder,
 	seed: number,
 	params: EnvelopeAttributes,
 	lod: FacadeLod

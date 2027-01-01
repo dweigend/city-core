@@ -4,34 +4,13 @@
  * and floor heights defer to sibling Space.floorHeight when present so elevated layers align.
  */
 
-import {
-	area,
-	bounds,
-	center,
-	edges,
-	normal,
-	type Point,
-	type Ring
-} from '../grid/planar-geometry.ts';
+import { area, center, type Point, type Ring } from '../grid/planar-geometry.ts';
 import { hashSeed, rng } from '../seeded-random.ts';
-import { halfPlane } from './block-inset.ts';
 import type { CityBlock } from './blocks.ts';
 import type { CityMassingInputs } from './city-options.ts';
+import { type BuildingTier, buildTiers, minArea } from './stepped-volume.ts';
 
-/** One convex horizontal slice of a stepped CPU building volume. */
-export interface BuildingTier {
-	readonly tierIndex: number;
-	readonly ring: Ring;
-	readonly minX: number;
-	readonly maxX: number;
-	readonly minZ: number;
-	readonly maxZ: number;
-	readonly bottomY: number;
-	readonly topY: number;
-	readonly bottomFloor: number;
-	readonly topFloor: number;
-	readonly isTerraceBase: boolean;
-}
+export type { BuildingTier } from './stepped-volume.ts';
 
 /** One deterministic CPU building unit derived from a built CityBlock piece. */
 export interface CityUnit {
@@ -54,7 +33,6 @@ export interface CityUnit {
 	readonly tags: readonly string[];
 }
 
-const minArea = 28;
 const noUnits: readonly CityUnit[] = Object.freeze([]);
 
 /** Inputs shared by all units of one City. */
@@ -92,7 +70,8 @@ function buildUnit(
 			: Math.max(0, Math.min(raw, Math.floor(block.roofLimit / floorHeight) - groundFloor));
 	if (capped < 1) return undefined;
 	const topFloor = groundFloor + capped;
-	const tiers = buildTiers(piece, block.low, groundFloor, topFloor, floorHeight, setbacks);
+	const levels = { groundY: block.low, groundFloor, topFloor };
+	const tiers = buildTiers(piece, { ...levels, floorHeight, setbacks });
 	const topTier = tiers[tiers.length - 1];
 	const span = Math.sqrt(Math.abs(area(topTier.ring)));
 	const tag = capped >= 8 ? 'tower' : unitBand(capped);
@@ -109,7 +88,7 @@ function buildUnit(
 		topY: topTier.topY,
 		footprint: piece,
 		center: center(piece),
-		tiers: Object.freeze(tiers),
+		tiers,
 		coreCenter: center(topTier.ring),
 		coreRadius: Math.max(1.2, Math.min(2.6, span * 0.14)),
 		tags: Object.freeze([tag])
@@ -118,67 +97,4 @@ function buildUnit(
 
 function unitBand(floors: number): string {
 	return floors >= 5 ? 'mid' : 'low';
-}
-
-function buildTiers(
-	base: Ring,
-	groundY: number,
-	groundFloor: number,
-	topFloor: number,
-	floorHeight: number,
-	setbacks: boolean
-): BuildingTier[] {
-	const splits = tierSplits(topFloor - groundFloor, setbacks);
-	const tiers: BuildingTier[] = [];
-	let ring = base;
-	let floor = groundFloor;
-	for (let i = 0; i < splits.length; i++) {
-		const next = Math.min(topFloor, floor + splits[i]);
-		if (next <= floor) break;
-		const isLast = i === splits.length - 1 || next >= topFloor;
-		const upper = isLast ? [] : insetTier(ring, i);
-		const hasUpper = !isLast && upper.length >= 3;
-		const endFloor = hasUpper ? next : topFloor;
-		const { min, max } = bounds(ring);
-		tiers.push(
-			Object.freeze({
-				tierIndex: tiers.length,
-				ring,
-				minX: min[0],
-				maxX: max[0],
-				minZ: min[1],
-				maxZ: max[1],
-				bottomY: tiers.length === 0 ? groundY : floor * floorHeight,
-				topY: endFloor * floorHeight,
-				bottomFloor: floor,
-				topFloor: endFloor,
-				isTerraceBase: hasUpper
-			})
-		);
-		if (!hasUpper) break;
-		ring = upper;
-		floor = endFloor;
-	}
-	return tiers;
-}
-
-function tierSplits(floors: number, setbacks: boolean): number[] {
-	if (!setbacks || floors < 6) return [floors];
-	if (floors >= 10) {
-		const first = Math.max(3, Math.floor(floors * 0.38));
-		const second = Math.max(3, Math.floor(floors * 0.34));
-		return [first, second, floors - first - second];
-	}
-	const first = Math.max(3, Math.floor(floors * 0.48));
-	return [first, floors - first];
-}
-
-function insetTier(ring: Ring, step: number): Ring {
-	const span = Math.sqrt(Math.abs(area(ring)));
-	const depth = Math.max(1.8, Math.min(4.2, span * (step === 0 ? 0.14 : 0.12)));
-	const shrunk = edges(ring).reduce<Ring>(
-		(piece, [from, to]) => halfPlane(piece, from, normal(from, to), depth),
-		ring
-	);
-	return shrunk.length >= 3 && Math.abs(area(shrunk)) >= minArea ? Object.freeze(shrunk) : [];
 }

@@ -82,4 +82,4 @@ Access `grammars.spectrum` through the [package entry point](../../../index.ts).
 - **Volumes:** `roofs: true` also covers closed quadrilateral caps. `sphereRings(radius, bayWidth)` matches the rings of a sphere to the cells.
 - **Party walls:** the rules cover every wall, party edges included.
 - **Switching:** a plan clears the mesh grammar of the Envelope. Its `floorHeight` stays set after a switch to another grammar.
-- **Sets:** an `EnvelopeSet` instances mesh grammars only, so Spectrum facades need their own Envelope.
+- **Sets:** an `EnvelopeSet` instances mesh grammars and bare volumes, not rules, so Spectrum facades need their own Envelope.
