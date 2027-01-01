@@ -163,6 +163,7 @@ export class CityNode {
 	private static restoreSubtree({ node, variation, children }: ParsedNode): void {
 		node.variation = variation;
 		const parsed = Array.from(children, (child) => readNode(child));
+		for (const child of parsed) child.node.variation = child.variation;
 		node.add(...parsed.map((child) => child.node));
 		for (const child of parsed) CityNode.restoreSubtree(child);
 	}

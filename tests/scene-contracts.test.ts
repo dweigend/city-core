@@ -208,3 +208,11 @@ test('massing without any unit draws no placeholder blocks', () => {
 	expect(city.snapshot.units).toBeEmpty();
 	expect(Reflect.get(overlay, 'blocks')).toBeUndefined();
 });
+
+test('rerolled child districts restore identical Grid meshes from JSON', () => {
+	const child = new Grid({ name: 'v', pattern: 'voronoi', cellSize: 20 });
+	const scene = new CityScene({ seed: 7 }).add(new Grid({ name: 'root' }).add(child));
+	child.reroll().reroll();
+	const restored = CityScene.fromJSON(JSON.parse(JSON.stringify(scene)));
+	expect(requireNode(restored, Grid).mesh.vertexX).toEqual(requireNode(scene, Grid).mesh.vertexX);
+});
