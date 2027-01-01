@@ -11,6 +11,7 @@ export {
 } from './tube-params.ts';
 export type { TubePresetName } from './tube-presets.ts';
 export {
+	roleOf,
 	TUBE_COLOR,
 	TUBE_SURFACE,
 	TUBE_SURFACE_LAYER,

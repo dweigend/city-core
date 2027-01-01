@@ -55,7 +55,7 @@ export interface RecipesOptions {
 	readonly overrides?: EnvelopeAttributes;
 	/** Rules merged over the picked recipes; only `resolve()` returns them. */
 	readonly rules?: RuleMap;
-	/** Finishes merged over the picked palette; only `pick()` returns them. */
+	/** Finishes merged over the picked palette. */
 	readonly palette?: Palette;
 }
 
@@ -63,9 +63,11 @@ export interface RecipesOptions {
 export interface RecipesPlan extends GrammarPlan {
 	/** Clears the mesh grammar of an Envelope that switches to these rules. */
 	readonly facade: undefined;
+	/** The merged palette of `pick()`, so every Envelope keeps its own colors. */
+	readonly surfaces: Palette;
 }
 
-/** Recipes behind a plan, for `renderer.envelopeStyle.palette` and readouts. */
+/** Recipes behind a plan, for readouts and live edits of `Envelope.surfaces`. */
 export interface RecipesPick {
 	readonly seed: number;
 	/** Name of the chosen recipe per slot. */

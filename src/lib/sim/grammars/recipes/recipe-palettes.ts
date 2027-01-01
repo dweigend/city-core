@@ -29,6 +29,8 @@ const FINISH_FIELDS = Object.keys(FIELD_CHECKS) as (keyof Finish)[];
 const FINISH_KEYS: ReadonlySet<string> = new Set(FINISH_FIELDS);
 
 const SHARED_ACCENTS: Palette = {
+	// Keeps the closed top of the volume plain; without `roof` it would repeat the wall pattern.
+	roof: finish(0xd8cfc4, 0.9),
 	timber: finish(0xb77b46, 0.82),
 	shadowCore: finish(0x262938, 0.92),
 	accentBlue: finish(0x4463d6, 0.74),

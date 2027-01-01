@@ -193,7 +193,7 @@ renderer.envelopeStyle.analyticFallback; // null, or why the mesh is still drawn
 | `twist`         | Filleted stories that stay level and turn inside the authored box | 0.30 MP   |
 
 - The relief reads the authored bays, orders, depth, solid share, base, crown and surface parameters. It has its own form, so `system`, `pattern`, `cut` and `cores` have no effect. `menger` also ignores `bay`, `order` and `gradient`. For `twist`, the sign of `gradient` sets the direction of the turn.
-- The first supported Envelope in scene order is drawn. It needs the Brutalist facade, a single upright axis-aligned box without party walls, room for one story and one bay, and a perspective camera. Members of an `EnvelopeSet` keep their mesh. Every other case draws the mesh, and `analyticFallback` names the reason after the next render.
+- The first supported Envelope in scene order is drawn. It needs the Brutalist facade, a single upright axis-aligned box without party walls or own `surfaces`, room for one story and one bay, and a perspective camera. Members of an `EnvelopeSet` keep their mesh. Every other case draws the mesh, and `analyticFallback` names the reason after the next render.
 - `finish`, `tone`, `glow` and `glass` are live uniforms (A8): editing them on the Envelope updates the shader table with zero hull or shadow-proxy rebuilds.
 - The marched pass renders at most the listed number of pixels and is upsampled with its depth, so silhouettes look coarser than the mesh. A coarse shell casts the shadow.
 - Each field is its own program, compiled on its first frame. Changing the field or returning to `'mesh'` releases it.

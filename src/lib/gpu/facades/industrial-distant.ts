@@ -2,6 +2,7 @@
 
 import { float, hash, mix, uniform, uv, vec2, vec4 } from 'three/tsl';
 import { type Node, Vector4 } from 'three/webgpu';
+import { MaterialRole } from '../../sim/grammars/index.ts';
 import * as codes from '../../sim/grammars/industrial/industrial-mesh.ts';
 import * as openings from '../../sim/grammars/industrial/industrial-opening-plan.ts';
 import * as params from '../../sim/grammars/industrial/industrial-params.ts';
@@ -11,6 +12,7 @@ import { meta } from './facade-shading.ts';
 import { groundShade, hashSalt, periodicCover } from './facade-surface.ts';
 import { doorTone, roomColor } from './industrial-glass.ts';
 import type { PaletteLookup } from './industrial-palettes.ts';
+import type { RoleFinishes } from './role-finishes.ts';
 
 type Scalar = Node<'float'>;
 type Vec2 = Node<'vec2'>;
@@ -34,6 +36,9 @@ export class DistantWall {
 	/** Belt height, pier width and palette tone of the relief. */
 	private readonly relief = uniform(new Vector4());
 
+	/** Borrows the finishes of panes and gates; hull tones arrive through the palette. */
+	constructor(private readonly finishes: RoleFinishes) {}
+
 	/** Scene cadence: copies the authored proportions without touching geometry. */
 	set({ openings: family, zoning, structure }: params.IndustrialParams): void {
 		const regular = OPENING_RULES[family];
@@ -55,8 +60,9 @@ export class DistantWall {
 		const sill = plinth.and(gate.not()).select(rule.z.max(PLINTH_SILL), rule.z).toVar();
 		const window = paneCover(wall, pixel, vec4(rule.xy, sill, rule.w).toVar(), shape);
 		const room = hash(wall.column.mul(47).add(wall.row.mul(131)).add(hashSalt(seed)));
-		const glass = mix(roomColor(room), palette('glass'), PANE.reflection);
-		const leaf = gate.select(doorTone(palette), glass);
+		const pane = mix(roomColor(room), palette('glass'), PANE.reflection);
+		const glass = this.finishes.tint(MaterialRole.glass, pane);
+		const leaf = gate.select(doorTone(palette, this.finishes), glass);
 		const base = palette(plinth.select(float(Tone.plinth), float(Tone.wall)).add(0.5));
 		const clad = base.mul(cladding).mul(groundShade());
 		const filled = rule.x.greaterThan(0).and(sill.lessThan(MAX_SPANDREL)).and(plinth.not());

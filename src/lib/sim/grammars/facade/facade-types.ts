@@ -2,7 +2,7 @@
 
 import type { Envelope } from '../../envelope/envelope.ts';
 import type { EnvelopeAttributes, Scope } from '../../envelope/envelope-scope.ts';
-import type { RuleMap } from '../../envelope/grammar-rules.ts';
+import type { Palette, RuleMap } from '../../envelope/grammar-rules.ts';
 
 /** Neutral material slots written to `matMeta.x`; renderers map each slot to a shader branch. */
 export const MaterialRole = Object.freeze({
@@ -19,6 +19,8 @@ export const MaterialRole = Object.freeze({
 	/** Flat procedural facade cell drawn at distance (LOD 2). */ distant: 10
 } as const);
 export type MaterialRole = (typeof MaterialRole)[keyof typeof MaterialRole];
+/** Role that `Envelope.surfaces` can style. Distant cells take the finishes of the near roles. */
+export type SurfaceRole = Exclude<keyof typeof MaterialRole, 'distant'>;
 
 /** Level of detail: `0` full relief, `1` reduced relief, `2` flat procedural cells. */
 export type FacadeLod = 0 | 1 | 2;
@@ -107,8 +109,8 @@ export type ParameterMap<Params extends object> = Readonly<
 >;
 
 /**
- * Envelope inputs of `resolve()` for `new Envelope({...})` or `setValues()`. `facade` and `rules`
- * are always present, so a plan replaces whichever grammar the Envelope used before. Plans never
+ * Envelope inputs of `resolve()` for `new Envelope({...})` or `setValues()`. `facade`, `rules`
+ * and `surfaces` are always present, so a plan replaces the whole previous design. Plans never
  * set `floorHeight`, so an Envelope keeps its own across the switch.
  */
 export interface GrammarPlan {
@@ -118,6 +120,8 @@ export interface GrammarPlan {
 	readonly params: EnvelopeAttributes;
 	/** Rules stored as `Envelope.rules`; empty for mesh grammars. */
 	readonly rules: RuleMap;
+	/** Finishes stored as `Envelope.surfaces`; empty when the grammar colors itself by `params`. */
+	readonly surfaces: Palette;
 }
 
 /** Names of the grammars that mesh an Envelope, as stored in `Envelope.facade`. */

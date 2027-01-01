@@ -93,7 +93,7 @@ Access `grammars.industrial` through the [package entry point](../../../index.ts
 - **GPU:** `facade-draw.ts` draws one Envelope, `envelope-set-prototype.ts` instances an `EnvelopeSet` with parallax panes only. `facades/industrial-material.ts` with `industrial-palettes.ts`, `industrial-glass.ts` and `industrial-distant.ts` shade the streams.
 - **A3:** the plan sets `facade: 'industrial'` and `params` and clears earlier rules. The Envelope retains its volume and other authored inputs. Meshes are derived.
 - **A6:** `sample(roll)` is deterministic. `seedCadence: 'uniform'` means `envelope.seed` varies shader detail, never geometry.
-- **A8:** `cladding` and `palette` only write uniforms. `detailLevel` acts in four steps: `geometryKey()` names the step, so renderers rebuild LOD 0 once per step and keep LOD 1 and 2.
+- **A8:** `cladding`, `palette` and `surfaces` only write uniforms. `metal` also covers pipes and glazing frames. `detailLevel` acts in four steps: `geometryKey()` names the step, so renderers rebuild LOD 0 once per step and keep LOD 1 and 2.
 - **Detail steps:** below 0.85 flanges, middle pipe clips, tie-rods and foot rings drop out, below 0.6 railings and louvers, below 0.35 mullions, inner truss posts and webs. Pipes and trusses keep their wall anchors at every step.
 - **LOD:** `0` full relief, `1` primary components, `2` flat procedural panels. An `EnvelopeSet` picks tiers from `renderer.envelopeStyle.lod`.
 - **Party walls:** edges with `edgeRole: 'party'` stay blank, and no component crosses their plane.

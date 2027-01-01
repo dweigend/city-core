@@ -36,9 +36,9 @@ export interface EnvelopeOptions extends CityNodeOptions {
 	/** Registered mesh grammar (a `FacadeName`); `facade: undefined` clears it. */
 	readonly facade?: string;
 	/**
-	 * Finishes of this Envelope alone, keyed by a rule's `material` token or by the label of an
-	 * unstyled scope (`Wall`, `Roof`). The `historic` facade takes `MaterialRole` names instead.
-	 * Wins over the renderer palette. A patch replaces the map; `{}` clears it.
+	 * Finishes of this Envelope alone. `wall` and `roof` style bare volumes and unstyled scopes,
+	 * rules add their `material` tokens, and a `facade` accepts only its own surface roles. Wins
+	 * over the renderer palette. A patch replaces the map; `{}` clears it.
 	 */
 	readonly surfaces?: Palette;
 }
@@ -116,7 +116,7 @@ export function initEnvelopeState(options: EnvelopeOptions): EnvelopeState {
 		params: options.params === undefined ? EMPTY_ATTRS : validateParams(options.params, facade),
 		rules: options.rules === undefined ? EMPTY_RULES : validateRules(options.rules),
 		facade,
-		surfaces: validateSurfaces(options.surfaces, EMPTY_SURFACES),
+		surfaces: validateSurfaces(options.surfaces, EMPTY_SURFACES, facade),
 		hasVolume
 	};
 }
@@ -149,7 +149,10 @@ export function patchEnvelopeState(current: EnvelopeState, patch: EnvelopeOption
 				? current.rules
 				: keepEqual(current.rules, validateRules(patch.rules)),
 		facade,
-		surfaces: keepEqual(current.surfaces, validateSurfaces(patch.surfaces, current.surfaces)),
+		surfaces: keepEqual(
+			current.surfaces,
+			validateSurfaces(patch.surfaces, current.surfaces, facade)
+		),
 		hasVolume: current.hasVolume || patch.volume !== undefined
 	};
 	const keys = Object.keys(next) as (keyof EnvelopeState)[];
@@ -207,9 +210,16 @@ function validateRoofs(value: unknown): boolean {
 	return value;
 }
 
-/** `undefined` keeps `current`. */
-function validateSurfaces(value: unknown, current: Palette): Palette {
-	return value === undefined ? current : parsePalette(value, 'Envelope surfaces');
+/** `undefined` keeps `current`, which a newly set `facade` has to accept as well. */
+function validateSurfaces(value: unknown, current: Palette, facade?: string): Palette {
+	const surfaces = value === undefined ? current : parsePalette(value, 'Envelope surfaces');
+	if (facade === undefined) return surfaces;
+	const { surfaceRoles } = facadeContract(facade);
+	const unknown = Object.keys(surfaces).find((key) => !surfaceRoles.includes(key));
+	if (unknown === undefined) return surfaces;
+	throw new RangeError(
+		`Envelope surfaces '${unknown}' is no role of '${facade}'; expected: ${surfaceRoles.join(', ')}`
+	);
 }
 
 /** `undefined` leaves the facade unset. */

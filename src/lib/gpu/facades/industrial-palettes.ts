@@ -2,6 +2,7 @@
 
 import { uniformArray, uniformGroup } from 'three/tsl';
 import { Color, type Node } from 'three/webgpu';
+import type { Palette } from '../../sim/envelope/grammar-rules.ts';
 import { Tone } from '../../sim/grammars/industrial/industrial-mesh.ts';
 import type { IndustrialParams } from '../../sim/grammars/industrial/industrial-params.ts';
 
@@ -55,6 +56,13 @@ const PALETTES: Readonly<Record<IndustrialParams['palette'], PaletteColors>> = {
 const TONES = Object.keys(Tone).length;
 const SLOTS: Readonly<Record<PaletteRole, number>> = { ...Tone, glass: TONES, frame: TONES + 1 };
 
+/** Keys of `Envelope.surfaces` behind the roles that have no surface of their own. */
+const SURFACE_KEYS: Partial<Record<PaletteRole, string>> = {
+	pipe: 'metal',
+	frame: 'metal',
+	infill: 'spandrel'
+};
+
 export type PaletteLookup = IndustrialPalette['lookup'];
 
 /** A single palette shared by all material passes of one facade or prototype. */
@@ -64,6 +72,7 @@ export class IndustrialPalette {
 		uniformGroup('industrialPalette')
 	);
 	private current?: IndustrialParams['palette'];
+	private surfaces: Palette = {};
 
 	/** Reads a hull tone or one of the two glazing slots in linear working space. */
 	readonly lookup = (index: number | Node<'float'> | 'glass' | 'frame'): Node<'vec3'> =>
@@ -73,7 +82,21 @@ export class IndustrialPalette {
 	set(name: IndustrialParams['palette']): void {
 		if (name === this.current) return;
 		this.current = name;
-		for (const [i, role] of ROLES.entries()) this.colors[SLOTS[role]].setHex(PALETTES[name][i]);
+		this.write(name);
+	}
+
+	/** Lays authored finishes over the tones of their roles, in every pass and at every distance. */
+	setSurfaces(surfaces: Palette): void {
+		if (surfaces === this.surfaces) return;
+		this.surfaces = surfaces;
+		if (this.current) this.write(this.current);
+	}
+
+	private write(name: IndustrialParams['palette']): void {
+		for (const [i, role] of ROLES.entries()) {
+			const finish = this.surfaces[SURFACE_KEYS[role] ?? role];
+			this.colors[SLOTS[role]].setHex(finish?.color ?? PALETTES[name][i]);
+		}
 		this.table.updateType = 'none';
 		if (this.table.value) this.table.updateBuffer();
 		this.table.groupNode.needsUpdate = true;

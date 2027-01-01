@@ -114,11 +114,12 @@ test('picked recipes rebuild the plan they describe', () => {
 	const { rules } = recipes.library.get('brick') ?? {};
 	const own = { name: 'own-brick', slot: 'construction', tags: ['own'], rules } as const;
 	const options = { seed: 7, library: recipes.library.extend([own]), tags: ['timber'] };
-	const { picked } = recipes.pick({ construction: 'own' }, options);
+	const { picked, palette } = recipes.pick({ construction: 'own' }, options);
 	expect(picked.construction).toBe('own-brick');
 	expect(recipes.resolve(picked, options)).toEqual(
 		recipes.resolve({ construction: 'own' }, options)
 	);
+	expect(recipes.resolve(picked, options).surfaces).toEqual(palette);
 });
 
 test('a lower industrial detail level thins the near view only', () => {

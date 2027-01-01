@@ -21,6 +21,12 @@ type CoordinateReader<Params extends object> = Pick<
 	'validate' | 'extract'
 >;
 
+/** Mesh grammars need no rules, and their parameters already carry the colors. */
+const EMPTY = Object.freeze({});
+
+/** Keys of `Envelope.surfaces` that every mesh grammar accepts. */
+const SHARED_ROLES: readonly contract.SurfaceRole[] = ['wall', 'roof', 'trim', 'glass', 'metal'];
+
 /** Describes a continuous parameter with inclusive bounds and a suggested slider step. */
 export function numberParam(
 	label: string,
@@ -129,7 +135,7 @@ export function resolveFacade<Params extends object, PresetName extends string>(
 	input: PresetName | Partial<Params>
 ): contract.FacadePlan {
 	const params = resolvePresetOrPatch(schema, presets, input) as EnvelopeAttributes;
-	return Object.freeze({ facade: schema.name, params, rules: Object.freeze({}) });
+	return Object.freeze({ facade: schema.name, params, rules: EMPTY, surfaces: EMPTY });
 }
 
 /** Reads the optional LOD before a mesh builder touches the Envelope or allocates buffers. */
@@ -146,15 +152,15 @@ export function buildLod(name: string, options: contract.FacadeBuildOptions): co
  * Binds a mesh builder to the Envelope params with the validated patch of the options on top.
  * Registers the grammar as a side effect, so Envelopes accept its name and check its params.
  *
- * @param surfaceRoles - Keys of `Envelope.surfaces` that the grammar reads.
+ * @param ownRoles - Keys of `Envelope.surfaces` that the grammar accepts besides `SHARED_ROLES`.
  */
 export function facadeBuilder<Params extends object>(
 	name: contract.FacadeName,
 	{ validate, extract }: CoordinateReader<Params>,
 	assemble: (envelope: Envelope, params: Params, lod: contract.FacadeLod) => contract.FacadeMesh,
-	surfaceRoles: readonly string[] = []
+	ownRoles: readonly contract.SurfaceRole[]
 ): contract.FacadeGrammar<Params>['build'] {
-	defineFacadeGrammar(name, { validate, surfaceRoles });
+	defineFacadeGrammar(name, { validate, surfaceRoles: [...SHARED_ROLES, ...ownRoles] });
 	return (envelope, options = {}) => {
 		const lod = buildLod(name, options);
 		const { params = {} } = options;

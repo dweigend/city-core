@@ -13,9 +13,9 @@ import { Mesh, MeshStandardNodeMaterial, PlaneGeometry } from 'three/webgpu';
 /** A camera position and orbit target in meters, and the nodes of the scene. */
 type Case = { readonly eye: Vec3; readonly target: Vec3; readonly build: () => CityNode[] };
 
-const clay: Palette = { Wall: { color: 0xb5543c, pattern: 'brick' }, Roof: { color: 0x303840 } };
-const slate: Palette = { Wall: { color: 0x5f8fa8, roughness: 0.5 }, Roof: { color: 0xe3d9c6 } };
-const limewash: Palette = { Wall: { color: 0xe6d3b1 }, Roof: { color: 0x7d8a6a } };
+const clay: Palette = { wall: { color: 0xb5543c, pattern: 'brick' }, roof: { color: 0x303840 } };
+const slate: Palette = { wall: { color: 0x5f8fa8, roughness: 0.5 }, roof: { color: 0xe3d9c6 } };
+const limewash: Palette = { wall: { color: 0xe6d3b1 }, roof: { color: 0x7d8a6a } };
 const cube = { width: 10, height: 10, depth: 10 };
 const footprint = [[-9, 7], [9, 7], [9, -7], [-9, -7]] as const;
 
@@ -117,26 +117,23 @@ function saveAndLoad(): void {
 	scene.add(...nodes);
 }
 
-/** First standalone Envelope with surfaces, and the key of its wall finish. */
-function painted() {
+/** First standalone Envelope, if it has a wall finish. */
+function painted(): Envelope | null {
 	const house = scene.children.find((node): node is Envelope => node instanceof Envelope);
-	const key = house?.facade ? 'wall' : 'Wall';
-	return house?.surfaces[key] ? { house, key } : null;
+	return house?.surfaces.wall ? house : null;
 }
 
 function syncWall(): void {
-	const found = painted();
-	wall.show(found !== null);
-	if (found) wall.setValue(found.house.surfaces[found.key].color);
+	const house = painted();
+	wall.show(house !== null);
+	if (house) wall.setValue(house.surfaces.wall.color);
 }
 
 /** Live A8 edit of one saved finish. */
 function paint(color: number): void {
-	const found = painted();
-	if (!found) return;
-	const { house, key } = found;
-	if (house.surfaces[key].color === color) return;
-	house.setValues({ surfaces: { ...house.surfaces, [key]: { ...house.surfaces[key], color } } });
+	const house = painted();
+	if (!house || house.surfaces.wall.color === color) return;
+	house.setValues({ surfaces: { ...house.surfaces, wall: { ...house.surfaces.wall, color } } });
 }
 
 gui.add(state, 'case', names).name('Case').onChange(show);

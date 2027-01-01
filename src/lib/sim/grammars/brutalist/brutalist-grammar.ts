@@ -30,7 +30,8 @@ export const brutalist = Object.freeze({
 	build: facadeBuilder<BrutalistParams>(
 		'brutalist',
 		{ validate: validateBrutalist, extract: extractBrutalist },
-		buildBrutalist
+		buildBrutalist,
+		['accent', 'plinth', 'spandrel']
 	),
 	/** Live finishes keep the key, so they never rebuild meshes. */
 	geometryKey: schemaGeometryKey<BrutalistParams>(BRUTALIST_SCHEMA, extractBrutalist)

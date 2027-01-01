@@ -43,10 +43,10 @@ export interface FacadeShading {
 	 */
 	setValues(params: EnvelopeAttributes, seed?: number): void;
 	/**
-	 * Scene cadence: writes the authored finishes keyed by `MaterialRole` names as uniforms. A
-	 * grammar without this method keeps its own colors.
+	 * Scene cadence: writes the authored finishes, keyed by the surface roles of the grammar, as
+	 * uniforms. An empty map restores the grammar's own look.
 	 */
-	setSurfaces?(surfaces: Palette): void;
+	setSurfaces(surfaces: Palette): void;
 	/**
 	 * Frame cadence: writes uniforms from authored params and renderer overrides only. Instanced
 	 * draws also pass the renderer `palette`, which only bare volumes read.

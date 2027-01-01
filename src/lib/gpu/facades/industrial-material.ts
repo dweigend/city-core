@@ -3,6 +3,7 @@
 import { attribute, Fn, float, fwidth, If, mix, property, uniform, uv, vec3 } from 'three/tsl';
 import { MeshStandardNodeMaterial, type Node } from 'three/webgpu';
 import type { EnvelopeAttributes } from '../../sim/envelope/envelope-scope.ts';
+import type { Palette } from '../../sim/envelope/grammar-rules.ts';
 import { CLADDING_KINDS, grammars, MaterialRole as Role } from '../../sim/grammars/index.ts';
 import { Finish, type FinishName } from '../../sim/grammars/industrial/industrial-mesh.ts';
 import { hashSeed } from '../../sim/seeded-random.ts';
@@ -11,6 +12,7 @@ import { claddingFactor, distantReflectance, groundShade, seam } from './facade-
 import { DistantWall } from './industrial-distant.ts';
 import * as glazing from './industrial-glass.ts';
 import { IndustrialPalette } from './industrial-palettes.ts';
+import { RoleFinishes } from './role-finishes.ts';
 
 const { isCode, isRole, meta, write } = shading;
 type Channels = Parameters<typeof write>[0];
@@ -24,7 +26,8 @@ export class IndustrialShading implements shading.FacadeShading {
 	readonly glass: MeshStandardNodeMaterial;
 	readonly distant?: MeshStandardNodeMaterial;
 	private readonly palette = new IndustrialPalette();
-	private readonly wall = new DistantWall();
+	private readonly finishes = new RoleFinishes();
+	private readonly wall = new DistantWall(this.finishes);
 	private readonly claddingIndex = uniform(0);
 	private readonly detailSeed = uniform(0);
 	private readonly reflectance = uniform(1);
@@ -36,7 +39,7 @@ export class IndustrialShading implements shading.FacadeShading {
 		this.tone = instanced ? attribute<'float'>(shading.INSTANCE_TONE, 'float') : float(-1);
 		this.opaque = this.opaqueMaterial();
 		if (instanced) this.distant = this.distantMaterial();
-		this.glass = instanced ? this.opaque : glazing.clearGlass(this.palette.lookup);
+		this.glass = instanced ? this.opaque : glazing.clearGlass(this.palette.lookup, this.finishes);
 		for (const material of [this.opaque, this.distant, this.glass]) {
 			if (!material) continue;
 			// The inner hull sheet casts almost in the plane of the outer one.
@@ -54,6 +57,12 @@ export class IndustrialShading implements shading.FacadeShading {
 		this.detailSeed.value = hashSeed(seed, 'industrial', 'surface') & 0xff;
 	}
 
+	/** Recolors the palette tones of each role. Its cladding stays unless a finish has a pattern. */
+	setSurfaces(surfaces: Palette): void {
+		this.palette.setSurfaces(surfaces);
+		this.finishes.set(surfaces);
+	}
+
 	/** Industrial shading has no frame-cadence style overrides. */
 	track(): void {}
 
@@ -65,6 +74,7 @@ export class IndustrialShading implements shading.FacadeShading {
 	}
 
 	private opaqueMaterial(): MeshStandardNodeMaterial {
+		const { finishes } = this;
 		const { lookup } = this.palette;
 		const { material, channels } = shading.createChannelMaterial();
 		material.colorNode = Fn(({ material }) => {
@@ -74,11 +84,12 @@ export class IndustrialShading implements shading.FacadeShading {
 			const facet = glazing.facetNormal().toVar();
 			write(channels, { emission: vec3(0), roughness: 0.86, metalness: 0 });
 			If(isRole(Role.glass), () => {
-				write(channels, glazing.parallaxGlass(lookup, detail, pixel, facet));
+				write(channels, glazing.parallaxGlass({ lookup, finishes, pixel }, detail, facet));
 			})
 				.ElseIf(isRole(Role.door), () => {
-					const door = glazing.slattedDoor(lookup, pixel);
-					write(channels, { color: door, roughness: 0.58, metalness: SHEEN });
+					const color = glazing.slattedDoor({ lookup, finishes, pixel });
+					const leaf = { color, roughness: float(0.58), metalness: float(SHEEN) };
+					write(channels, { ...finishes.over(Role.door, leaf), color });
 				})
 				.Else(() => this.writeHull(channels, pixel, detail));
 			return channels.color.mul(brightness);
@@ -101,7 +112,10 @@ export class IndustrialShading implements shading.FacadeShading {
 			.ElseIf(is('steel'), () => write(channels, { roughness: 0.45, metalness: SHEEN }))
 			.ElseIf(is('pipe'), () => write(channels, { roughness: 0.42, metalness: SHEEN }))
 			.ElseIf(is('louver'), () => write(channels, { shade: slats() }));
-		write(channels, { color: base.mul(shade) });
+		const { finishes } = this;
+		const plain = base.mul(shade).toVar();
+		write(channels, { color: plain });
+		If(finishes.isStyled(), () => write(channels, { ...finishes.surface(uv(), plain) }));
 	}
 
 	private distantMaterial(): MeshStandardNodeMaterial {

@@ -51,6 +51,10 @@ export class AnalyticHero {
 		if (!(camera instanceof PerspectiveCamera)) return this.rest('needs a perspective camera');
 		let reason = 'needs an Envelope outside of an EnvelopeSet';
 		for (const node of nodes) {
+			if (Object.keys(node.surfaces).length > 0) {
+				reason = 'has own surfaces, which only its mesh shows';
+				continue;
+			}
 			const verdict = this.verdictOf(node, style.analyticField);
 			if ('spec' in verdict) {
 				const view = this.viewFor(stage, style.analyticField, camera);

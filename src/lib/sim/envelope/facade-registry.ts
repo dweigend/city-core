@@ -4,7 +4,7 @@
 export interface FacadeContract {
 	/** Throws `RangeError` for unknown keys or invalid values of a partial parameter set. */
 	validate(params: unknown): void;
-	/** Keys of `Envelope.surfaces` that the grammar reads; empty when it ignores them. */
+	/** Every key of `Envelope.surfaces` that the grammar accepts. */
 	readonly surfaceRoles: readonly string[];
 }
 

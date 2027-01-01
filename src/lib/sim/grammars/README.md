@@ -66,19 +66,18 @@ Every grammar satisfies `GrammarDefinition`: `name`, `defaults`, `parameters`, `
 
 `lerp()` clamps `t` to [0, 1] and switches menus and booleans at the midpoint. `sample()` takes an unsigned 32-bit integer and always returns the same complete design for it. `recipes` has no continuous space: its slots stay on `'auto'` and follow `options.seed`. `build()` validates `params` and merges it over `envelope.params`, so unknown keys throw `RangeError`. Use `extract()` to drop the keys of other grammars first.
 
-`recipes.resolve(input, options)` and `recipes.pick(input, options)` take the same `{ seed, tags, library, overrides, rules, palette }`. A slot accepts a recipe name, a tag or `'auto'`. Its `parameters` list the recipe names of the built-in catalog. To switch the `house` from the first example, resolve the new rules and select the palette with the same seed.
+`recipes.resolve(input, options)` and `recipes.pick(input, options)` take the same `{ seed, tags, library, overrides, rules, palette }`. A slot accepts a recipe name, a tag or `'auto'`. Its `parameters` list the recipe names of the built-in catalog. To switch the `house` from the first example, resolve the new design with its seed.
 
 ```ts
 const options = { seed: house.seed };
 house.setValues(grammars.recipes.resolve('timber-screen', options));
-const { palette } = grammars.recipes.pick('timber-screen', options);
 ```
 
-Assign the picked palette to `renderer.envelopeStyle.palette` in a [browser view](../../../../docs/syntax-world.md#render-and-save).
+The plan carries the picked palette as `surfaces`, so every Envelope keeps and saves its own colors.
 
-- **Switching:** every plan carries `facade`, `params` and `rules`, so `setValues(plan)` replaces the previous grammar of the same Envelope. Mesh grammars return empty `rules`. No plan sets `floorHeight`, so the Envelope keeps its own. Edit Spectrum through `resolve()`, because its row offset follows the parameters.
+- **Switching:** every plan carries `facade`, `params`, `rules` and `surfaces`, so `setValues(plan)` replaces the previous grammar of the same Envelope. Mesh grammars return empty `rules`. No plan sets `floorHeight`, so the Envelope keeps its own. Edit Spectrum through `resolve()`, because its row offset follows the parameters.
 - **A3:** a plan holds Envelope inputs only. `Envelope.toJSON()` stores them and omits empty `rules`.
-- **Surfaces:** `Envelope.surfaces` is not a grammar parameter and survives a grammar switch. Rule grammars read it by `material` token, `historic` by `MaterialRole` name. Spectrum cells and the other mesh grammars ignore it. See [Surfaces per Envelope](../../../../docs/syntax.md#surfaces-per-envelope).
+- **Surfaces:** a plan replaces `Envelope.surfaces` as well: recipes return their palette, all other grammars `{}`. Add own finishes in one step with `{ ...grammar.resolve(name), surfaces }`. Every mesh grammar accepts `wall`, `roof`, `trim`, `glass`, `metal`, `accent`, `plinth` and `spandrel`. Historic, Industrial and Eco add `door`, Historic and Eco `timber`. Any other key throws `RangeError`. Edits only write uniforms (A8). Historic and Eco replace the whole look of a role, while Industrial cladding, Brutalist casting and Tube relief stay unless the finish has a `pattern`. Brutalist concrete has no gloss, so it ignores `roughness` and `metalness`. Spectrum cells ignore `surfaces`.
 - **A6/A8:** grammar params never carry a seed. Historic, Brutalist, Eco and Tube use the default geometry `seedCadence` and derive variation from `envelope.seed` and stable keys. Industrial declares `seedCadence: 'uniform'` and uses the derived seed for shader detail only.
 - **Renderer views:** `renderer.envelopeStyle.view = 'analytic'` marches one Brutalist box instead of drawing its mesh. The view is renderer-only and leaves plans, `build()` and scene JSON unchanged. See the [Brutalist README](brutalist/README.md#analytic-view).
 - **Mesh reuse:** renderers rebuild a LOD when its geometry key changes. `facade-geometry-key.ts` joins the seed, the LOD and every non-uniform parameter for the renderer and `flora`. Industrial keys its detail tier instead of the LOD, so `detailLevel` steps within one tier keep the meshes.

@@ -11,7 +11,7 @@ const volume = { width: 12, height: 14, depth: 12 };
 
 test('surfaces stay with their Envelope through JSON and live edits', () => {
 	const scene = new CityScene({ seed: 42 });
-	const clay = { Wall: { color: 0xb5543c, pattern: 'brick' }, Roof: { color: 0x404040 } } as const;
+	const clay = { wall: { color: 0xb5543c, pattern: 'brick' }, roof: { color: 0x404040 } } as const;
 	const first = new Envelope({ name: 'first', volume, surfaces: clay });
 	const second = new Envelope({ name: 'second', volume, surfaces: { Wall: { color: 0x336699 } } });
 	const plain = new Envelope({ name: 'plain', volume });
@@ -27,7 +27,7 @@ test('surfaces stay with their Envelope through JSON and live edits', () => {
 	const before = walls();
 	expect(before.map(({ color }) => color)).toEqual([0xb5543c, 0x336699, null]);
 
-	first.setValues({ surfaces: { ...clay, Wall: { color: 0x88aa44 } } });
+	first.setValues({ surfaces: { ...clay, wall: { color: 0x88aa44 } } });
 	overlay.sync(stage, scene);
 	expect(overlay.track(new PerspectiveCamera())).toBe(true); // First frame reports the casters.
 	expect(walls().map(({ color }) => color)).toEqual([0x88aa44, 0x336699, null]);
@@ -63,6 +63,34 @@ test('Historic surfaces edit live per house without touching its geometry or mat
 	expect(overlay.sync(stage, scene)).toBe(false);
 	expect(look().map(([mask]) => mask)).toEqual([0, 0]);
 	expect(houses().map(({ buffers }) => buffers)).toEqual(before.map(({ buffers }) => buffers));
+	overlay.dispose();
+});
+
+test('every mesh grammar takes its surface roles live and keeps its buffers', () => {
+	const scene = new CityScene({ seed: 42 });
+	const { recipes: _rules, spectrum: _cells, ...meshed } = grammars;
+	const houses = Object.values(meshed).map(({ name, resolve }) => {
+		return new Envelope({ name, volume, ...resolve() });
+	});
+	scene.add(...houses);
+	const overlay = new EnvelopeOverlay({ shadowReceiver: new ShadowReceiver() });
+	const stage = new Scene();
+	overlay.sync(stage, scene);
+	const buffers = () => stage.children.map((draw) => historicHouse(draw).buffers);
+	const before = buffers();
+	const finish = { color: 0x336699 };
+	const surfaces = { wall: finish, roof: finish, trim: finish, glass: finish, metal: finish };
+	for (const house of houses) {
+		const saved = house.setValues({ surfaces }).toJSON();
+		expect(Envelope.fromJSON(saved).surfaces).toEqual(surfaces);
+		for (const key of ['Wall', 'distant', 'wal']) {
+			const wrong = { surfaces: { [key]: finish } };
+			expect(() => house.setValues(wrong)).toThrow(`'${key}'`);
+			expect(() => Envelope.fromJSON({ ...saved, ...wrong })).toThrow(RangeError);
+		}
+		expect(house.toJSON()).toEqual(saved);
+	}
+	expect([overlay.sync(stage, scene), buffers()]).toEqual([false, before]);
 	overlay.dispose();
 });
 

@@ -2,15 +2,24 @@
 
 import * as tsl from 'three/tsl';
 import { DoubleSide, MeshStandardNodeMaterial, type Node } from 'three/webgpu';
+import { MaterialRole } from '../../sim/grammars/index.ts';
 import { PANE_CODES, Pane, Tone } from '../../sim/grammars/industrial/industrial-mesh.ts';
 import { meta } from './facade-shading.ts';
 import { hashSalt, seam } from './facade-surface.ts';
 import type { PaletteLookup } from './industrial-palettes.ts';
+import type { RoleFinishes } from './role-finishes.ts';
 
-const { color, cross, Fn, fract, hash, mix, smoothstep, uv, vec2, vec3 } = tsl;
+const { color, cross, float, Fn, fract, hash, mix, smoothstep, uv, vec2, vec3 } = tsl;
 type Scalar = Node<'float'>;
 type Vec2 = Node<'vec2'>;
 type Vec3 = Node<'vec3'>;
+
+/** Live colors of one pane or door, and the screen derivative `pixel` of its UVs. */
+interface PaneLook {
+	readonly lookup: PaletteLookup;
+	readonly finishes: RoleFinishes;
+	readonly pixel: Vec2;
+}
 
 const SKY_HORIZON = color(0xb0cadb).rgb;
 const SKY_ZENITH = color(0x7ca6bf).rgb;
@@ -20,17 +29,22 @@ const WARM_ROOM = color(0xe4b472).rgb;
 const BAR = 0.022;
 
 /** Opaque glass over a recessed room, whose walls need the flat normal `facet` to stay straight. */
-export function parallaxGlass(lookup: PaletteLookup, seed: Scalar, pixel: Vec2, facet: Vec3) {
+export function parallaxGlass({ lookup, finishes, pixel }: PaneLook, seed: Scalar, facet: Vec3) {
 	const { view, fresnel, sky } = glassView();
 	const code = paneCode();
 	const mask = frameMask(pixel, code.shape).toVar();
 	const room = interiorRoom(facet, view, code.room.add(hashSalt(seed)));
 	const reflection = mix(lookup('glass'), sky, 0.55);
+	const pane = finishes.over(MaterialRole.glass, {
+		color: mix(room, reflection, fresnel.mul(0.75).add(0.12)),
+		roughness: float(0.12),
+		metalness: float(0.27)
+	});
 	return {
-		color: mix(mix(room, reflection, fresnel.mul(0.75).add(0.12)), lookup('frame'), mask),
+		color: mix(pane.color, lookup('frame'), mask),
 		emission: sky.mul(fresnel.mul(0.36)).add(room.mul(0.24)).mul(mask.oneMinus()),
-		roughness: mix(0.12, 0.67, mask),
-		metalness: mix(0.27, 0.5, mask)
+		roughness: mix(pane.roughness, 0.67, mask),
+		metalness: mix(pane.metalness, 0.5, mask)
 	};
 }
 
@@ -45,23 +59,30 @@ export function roomColor(room: Scalar): Vec3 {
 }
 
 /** Real clear glass for individual envelopes, with solid steel mullions and live palette colors. */
-export function clearGlass(lookup: PaletteLookup): MeshStandardNodeMaterial {
+export function clearGlass(
+	lookup: PaletteLookup,
+	finishes: RoleFinishes
+): MeshStandardNodeMaterial {
 	const flags = { side: DoubleSide, transparent: true, depthWrite: false } as const;
 	const material = new MeshStandardNodeMaterial(flags);
 	const mask = Fn(() => frameMask(tsl.fwidth(uv()), paneCode().shape))().toVar();
 	const { fresnel, sky } = glassView();
-	const pane = mix(lookup('glass').mul(0.85), sky, fresnel.mul(0.75).add(0.15));
-	material.colorNode = mix(pane, lookup('frame'), mask);
+	const pane = finishes.over(MaterialRole.glass, {
+		color: mix(lookup('glass').mul(0.85), sky, fresnel.mul(0.75).add(0.15)),
+		roughness: float(0.08),
+		metalness: float(0.18)
+	});
+	material.colorNode = mix(pane.color, lookup('frame'), mask);
 	material.emissiveNode = sky.mul(fresnel.mul(0.42)).mul(mask.oneMinus());
 	material.opacityNode = mix(mix(0.28, 0.78, fresnel), 1, mask);
-	material.roughnessNode = mix(0.08, 0.66, mask);
-	material.metalnessNode = mix(0.18, 0.5, mask);
+	material.roughnessNode = mix(pane.roughness, 0.66, mask);
+	material.metalnessNode = mix(pane.metalness, 0.5, mask);
 	return material;
 }
 
 /** Sheet-metal tone of door leaves, light enough to read in the shadow of a canopy. */
-export function doorTone(lookup: PaletteLookup): Vec3 {
-	return mix(lookup(Tone.metal), lookup(Tone.trim), 0.22);
+export function doorTone(lookup: PaletteLookup, finishes: RoleFinishes): Vec3 {
+	return finishes.tint(MaterialRole.door, mix(lookup(Tone.metal), lookup(Tone.trim), 0.22));
 }
 
 /** Slats lit on their upper edge; `rate` is the derivative of `coord` and averages narrow ones. */
@@ -70,15 +91,15 @@ export function slatShade(coord: Scalar, rate: Scalar, pitch: number, contrast: 
 	return fract(coord.div(pitch)).sub(0.5).mul(resolved).mul(contrast).add(1);
 }
 
-/** Roller door with a solid perimeter frame; `pixel` is the pane UV derivative. */
-export function slattedDoor(lookup: PaletteLookup, uvPixel: Vec2): Vec3 {
+/** Roller door with a solid perimeter frame. */
+export function slattedDoor({ lookup, finishes, pixel: uvPixel }: PaneLook): Vec3 {
 	const size = meta.yz.max(0.01);
 	const metric = uv().mul(size);
 	const pixel = uvPixel.mul(size).toVar();
 	const rim = metric.min(size.sub(metric));
 	const edge = smoothstep(0.07, pixel.x.max(pixel.y).add(0.09), rim.x.min(rim.y)).oneMinus();
 	const gaps = seam(metric.y, pixel.y, 0.14, 0.018).mul(-0.45).add(1.06);
-	const slats = doorTone(lookup).mul(slatShade(metric.y, pixel.y, 0.14, 0.5));
+	const slats = doorTone(lookup, finishes).mul(slatShade(metric.y, pixel.y, 0.14, 0.5));
 	return mix(slats.mul(gaps), lookup('frame'), edge);
 }
 

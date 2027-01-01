@@ -3,10 +3,12 @@
 import * as tsl from 'three/tsl';
 import { BackSide, type MeshStandardNodeMaterial, type Node } from 'three/webgpu';
 import type { EnvelopeAttributes } from '../../sim/envelope/envelope-scope.ts';
+import type { Palette } from '../../sim/envelope/grammar-rules.ts';
 import { grammars, MaterialRole as Role } from '../../sim/grammars/index.ts';
 import * as pattern from './eco-material-patterns.ts';
 import type { FacadeShading, FacadeShadingContext } from './facade-shading.ts';
 import * as shading from './facade-shading.ts';
+import { RoleFinishes } from './role-finishes.ts';
 
 const { createChannelMaterial, INSTANCE_TONE, isCode, isRole, meta, write } = shading;
 const { color, float, Fn, If, mix, property, smoothstep, uniform, uv, vec3 } = tsl;
@@ -17,6 +19,7 @@ type Surface = {
 	finish: Float;
 	tone: Float;
 	glow: Float;
+	finishes: RoleFinishes;
 	pixel: ReturnType<typeof pattern.pixelSize>;
 };
 
@@ -37,6 +40,7 @@ export class EcoShading implements FacadeShading {
 	private readonly finish = uniform(0);
 	private readonly tone = uniform(0.5);
 	private readonly glow = uniform(0.12);
+	private readonly finishes = new RoleFinishes();
 	private disposed = false;
 
 	/** Builds the shader graphs once per Envelope or prototype. */
@@ -51,6 +55,11 @@ export class EcoShading implements FacadeShading {
 		this.finish.value = grammars.eco.parameters.finish.options.indexOf(finish);
 		this.tone.value = tone;
 		this.glow.value = glow;
+	}
+
+	/** Replaces every face of a role, including planted beds, solar cells and algae. */
+	setSurfaces(surfaces: Palette): void {
+		this.finishes.set(surfaces);
 	}
 
 	/** Eco reads authored values and placement tones directly. */
@@ -77,7 +86,8 @@ export class EcoShading implements FacadeShading {
 		if (material.transparent) material.opacityNode = output.opacity;
 		material.colorNode = Fn(({ material }) => {
 			if ('isShadowPassMaterial' in material && material.isShadowPassMaterial) return vec3(0);
-			const surface = { tone, finish: this.finish, glow: this.glow, pixel: pattern.pixelSize() };
+			const { finish, glow, finishes } = this;
+			const surface = { tone, finish, glow, finishes, pixel: pattern.pixelSize() };
 			write(output, { emission: vec3(0), metalness: 0, roughness: 0.9, opacity: 1 });
 			if (pass === 'merged') {
 				If(isRole(Role.glass).or(bubble), () => glazing(output, surface)).Else(() =>
@@ -85,6 +95,7 @@ export class EcoShading implements FacadeShading {
 				);
 			} else if (pass === 'glass') glazing(output, surface);
 			else solid(output, surface);
+			If(finishes.isStyled(), () => write(output, { ...finishes.surface(uv()) }));
 			return output.color.mul(meta.w.mul(0.55).add(0.45));
 		})();
 		return material;
@@ -92,7 +103,7 @@ export class EcoShading implements FacadeShading {
 }
 
 function solid(output: Channels, surface: Surface): void {
-	const { finish, tone, glow, pixel } = surface;
+	const { finish, tone, glow, finishes, pixel } = surface;
 	If(isCode(finish, 0), () => write(output, { color: modelClay(tone) })).Else(() =>
 		natural(output, surface)
 	);
@@ -102,7 +113,8 @@ function solid(output: Channels, surface: Surface): void {
 		const width = pixel.width.x.add(pixel.width.y).mul(0.35).max(0.001);
 		const pane = smoothstep(half.sub(width), half.add(width), edge.x.max(edge.y)).oneMinus();
 		const seed = uv().x.floor().add(uv().y.floor().mul(137)).add(10000);
-		output.color.assign(mix(output.color, color(0x263840), pane));
+		const wall = finishes.tint(Role.wall, output.color);
+		output.color.assign(mix(wall, finishes.tint(Role.glass, color(0x263840).rgb), pane));
 		output.emission.assign(color(0xffbb69).mul(pane).mul(lit(seed, glow)));
 	});
 }

@@ -2,13 +2,26 @@
 
 import { uniformArray } from 'three/tsl';
 import { Color, Vector2, Vector4 } from 'three/webgpu';
-import type { Finish } from '../sim/envelope/grammar-rules.ts';
+import type { Finish, Palette } from '../sim/envelope/grammar-rules.ts';
 import * as pattern from './envelope-pattern.ts';
 
 /** Default color, roughness, and metalness for unstyled or reset slots. */
 export const DEFAULT_COLOR = 0xc7c2b8;
 export const DEFAULT_ROUGHNESS = 0.86;
 export const DEFAULT_METALNESS = 0;
+
+/** Canonical `surfaces` keys of the scope labels. The labels themselves stay valid as a fallback. */
+const LABEL_KEYS: ReadonlyMap<string, string> = new Map([
+	['Wall', 'wall'],
+	['Roof', 'roof']
+]);
+
+/** Key of `surfaces` that styles scopes with `label`, lowercase first, or `undefined`. */
+export function labelKey(surfaces: Palette, label: string): string | undefined {
+	const key = LABEL_KEYS.get(label);
+	if (key !== undefined && Object.hasOwn(surfaces, key)) return key;
+	return Object.hasOwn(surfaces, label) ? label : undefined;
+}
 
 /** One finish per slot. Writing a slot changes uniforms only. */
 export class FinishTable {

@@ -119,7 +119,7 @@ export class FacadeDraw {
 	/** Scene cadence: rebuilds geometry only when roots or a geometry-dependent input changed. */
 	sync(node: Envelope): boolean {
 		const { roots, seed, params } = node;
-		this.shading.setSurfaces?.(node.surfaces);
+		this.shading.setSurfaces(node.surfaces);
 		const rootsChanged = roots !== this.roots;
 		if (!rootsChanged && params === this.params && seed === this.seed) return false;
 		this.shading.setValues(params, seed);

@@ -96,7 +96,7 @@ Use `grammars.eco` through the [package entry point](../../../index.ts). The fil
 - **GPU:** `facade-draw.ts` draws one Envelope with an `opaque` and a `glass` stream; only bio-bubbles in `glass` are translucent, except in the `clay` finish. `envelope-set-prototype.ts` instances an `EnvelopeSet` with both streams merged. `facades/eco-material.ts` with `eco-material-patterns.ts` shade them. Placement `tone` replaces the authored tone of a copy. Placements outside LOD 0 cast shadows with the prototype's LOD 2 geometry.
 - **A3:** the plan sets `facade: 'eco'` and `params` and clears earlier rules. The Envelope retains its volume and other authored inputs. Meshes are derived.
 - **A6:** variation hashes `envelope.seed` with stable tier, bay and organ keys. Parameters never carry a seed. A new seed rebuilds geometry.
-- **A8:** `finish`, `tone` and `glow` only write uniforms and keep `geometryKey()`. Every other parameter rebuilds the streams.
+- **A8:** `finish`, `tone`, `glow` and `surfaces` only write uniforms and keep `geometryKey()`. Every other parameter rebuilds the streams.
 - **LOD:** `0` full relief, `1` reduced relief, `2` coarse shell with procedural cells. The [tests](../../../../../tests/eco.test.ts) hold all presets on a 24 × 24 × 18 m box below 40,000, 12,000 and 2,000 triangles. `build()` itself enforces no budget, so larger volumes cost more.
 - **Volumes:** boxes, rings, `tiers`, prisms and regular drums. Walls are always vertical: a pyramid or sphere is built as an upright body on its ring footprint.
 - **Party walls:** edges with `edgeRole: 'party'` stay blank, and no relief crosses their plane.

@@ -59,7 +59,8 @@ function resolve(input: SpectrumPresetName | Partial<SpectrumParams> = {}): Spec
 	return Object.freeze({
 		facade: undefined,
 		params: Object.freeze({ ...params, staggerShift: 0.5 * stagger * bayWidth }),
-		rules: RULES
+		rules: RULES,
+		surfaces: Object.freeze({})
 	});
 }
 

@@ -26,7 +26,8 @@ export const tube = Object.freeze({
 	build: facadeBuilder<TubeParams>(
 		'tube',
 		{ validate: validateTube, extract: extractTube },
-		(envelope, design, lod) => emitTube(planTube(envelope, design), lod)
+		(envelope, design, lod) => emitTube(planTube(envelope, design), lod),
+		['accent', 'plinth', 'spandrel']
 	),
 	/** Live finishes keep the key, so they never rebuild meshes. */
 	geometryKey: schemaGeometryKey<TubeParams>(TUBE_SCHEMA, extractTube),

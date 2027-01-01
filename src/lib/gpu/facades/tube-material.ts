@@ -3,9 +3,12 @@
 import * as tsl from 'three/tsl';
 import { BackSide, type MeshStandardNodeMaterial, type Node } from 'three/webgpu';
 import type { EnvelopeAttributes } from '../../sim/envelope/envelope-scope.ts';
+import type { Palette } from '../../sim/envelope/grammar-rules.ts';
 import { MaterialRole } from '../../sim/grammars/index.ts';
 import {
+	roleOf,
 	TUBE_SURFACE as Surface,
+	TUBE_COLOR,
 	TUBE_DEFAULTS,
 	TUBE_SURFACE_LAYER,
 	tube
@@ -15,21 +18,36 @@ import {
 	type FacadeShading,
 	type FacadeShadingContext,
 	INSTANCE_TONE,
+	isCode,
 	isRole,
 	meta,
 	write
 } from './facade-shading.ts';
+import { RoleFinishes } from './role-finishes.ts';
+import { diffuseGlass, farWall, glazing, type Panes } from './tube-glass.ts';
 import { TubePaint } from './tube-palettes.ts';
-import { relief, seam, sheetNormal, surface, type TubeChannels, wave } from './tube-patterns.ts';
+import { relief, sheetNormal, surface, type TubeChannels } from './tube-patterns.ts';
 
-const { color, float, Fn, If, mix, smoothstep, uniform, uv, vec3 } = tsl;
-const { normalViewGeometry, positionViewDirection } = tsl;
-type Scalar = Node<'float'>;
+const { float, Fn, If, normalViewGeometry, uniform, uv, vec3 } = tsl;
 type Pixel = Node<'vec2'>;
 type Pass = 'solid' | 'glass' | 'merged' | 'distant';
 const layers = { structure: 1, services: 2, skin: 3 };
 const layerCodes = tsl.array(Object.values(TUBE_SURFACE_LAYER).map((key) => float(layers[key])));
-const sky = normalViewGeometry.dot(positionViewDirection).abs().saturate().oneMinus().pow(2.6);
+/** Painted hardware and catwalk grates are metal, so `roof` colors the roof slab alone. */
+const finishRoles = tsl.array(
+	Object.values(Surface).map((code) => {
+		const isMetal = code === Surface.hardware || code === Surface.grate;
+		return float(isMetal ? MaterialRole.metal : roleOf(code));
+	})
+);
+const isRoofSlab = surface(Surface.concrete).and(isCode(meta.z, TUBE_COLOR.charcoal));
+/** Far glass walls carry the color of their mullions. */
+const isFarFrame = isRole(MaterialRole.distant).and(surface(Surface.glass));
+/** Role that styles a fragment. */
+const styleRole = isRoofSlab.select(
+	float(MaterialRole.roof),
+	isFarFrame.select(float(MaterialRole.metal), finishRoles.element(tsl.int(meta.y.round())))
+);
 
 /** Owns the retained Tube programs for one Envelope or instanced prototype. */
 export class TubeShading implements FacadeShading {
@@ -39,6 +57,8 @@ export class TubeShading implements FacadeShading {
 	private readonly paint = new TubePaint();
 	private readonly finish = uniform(TUBE_DEFAULTS.finish);
 	private readonly glow = uniform(TUBE_DEFAULTS.glow);
+	private readonly finishes = new RoleFinishes(styleRole);
+	private readonly panes: Panes = { glow: this.glow, finishes: this.finishes };
 	private readonly layer = uniform(0);
 	private readonly silhouette = uniform(0);
 	private disposed = false;
@@ -56,6 +76,11 @@ export class TubeShading implements FacadeShading {
 		this.paint.set(palette);
 		this.finish.value = finish;
 		this.glow.value = glow;
+	}
+
+	/** Repaints roles under the steel, duct and sheet relief, which a pattern replaces. */
+	setSurfaces(surfaces: Palette): void {
+		this.finishes.set(surfaces);
 	}
 
 	/** Tube has no renderer-wide overrides. */
@@ -90,7 +115,7 @@ export class TubeShading implements FacadeShading {
 			if ('isShadowPassMaterial' in material && material.isShadowPassMaterial) return vec3(0);
 			const width = pixel.toVar();
 			write(channels, {
-				color: this.paint.at(meta.z),
+				color: this.finishes.tint(styleRole, this.paint.at(meta.z)),
 				metalness: 0.14,
 				roughness: this.finish.mul(-0.37).add(0.66),
 				emission: vec3(0)
@@ -105,13 +130,15 @@ export class TubeShading implements FacadeShading {
 
 	private shade(pass: Pass, out: TubeChannels, width: Pixel) {
 		const shadeColor = () => void out.color.mulAssign(meta.w.mul(0.68).add(0.32));
-		const far = () => farWall(out, width, this.glow);
+		const { finishes, panes } = this;
+		const far = () => farWall(out, width, panes);
 		const isFar = isRole(MaterialRole.distant);
 		const solid = () => {
 			relief(out, width, this.finish);
+			If(finishes.isStyled(), () => write(out, { ...finishes.surface(uv(), out.color) }));
 			shadeColor();
 		};
-		const glass = () => glazing(out, width, this.glow);
+		const glass = () => glazing(out, width, panes);
 		// The triangle budget may turn single walls distant at every LOD.
 		if (pass === 'solid') return If(isFar, far).Else(solid);
 		if (pass === 'glass') return glass();
@@ -119,89 +146,7 @@ export class TubeShading implements FacadeShading {
 			return If(isFar, far).ElseIf(isRole(MaterialRole.glass), glass).Else(solid);
 		}
 		If(isFar, far)
-			.ElseIf(isRole(MaterialRole.glass), () => diffuseGlass(out, this.glow, float(0)))
+			.ElseIf(isRole(MaterialRole.glass), () => diffuseGlass(out, panes, float(0)))
 			.Else(shadeColor);
 	}
-}
-
-function diffuseGlass(out: TubeChannels, glow: Scalar, rib: Scalar) {
-	const milk = color(0xd7e9e3).mul(rib.mul(0.13).add(0.93));
-	write(out, { color: milk, emission: milk.mul(glow.mul(0.32).add(0.11)), roughness: 0.38 });
-}
-
-function glazing(out: TubeChannels, width: Pixel, glow: Scalar) {
-	write(out, { roughness: 0.17, metalness: 0.07 });
-	If(surface(Surface.fluted), () => diffuseGlass(out, glow, wave(uv().x, width.x, 0.125)))
-		.ElseIf(surface(Surface.capsule), () => {
-			const rail = seam(uv().x.add(0.5), width.x, 1, 0.055);
-			write(out, {
-				color: mix(color(0x74aeba), color(0xe4fafb), sky),
-				emission: color(0xffbb60).mul(rail.mul(1.7).add(0.18)).mul(glow)
-			});
-		})
-		.Else(() => room(out, width, glow));
-}
-
-// Intersect the inward view ray with the first exit plane of a unit room.
-function roomExit() {
-	const up = tsl.cameraViewMatrix.mul(tsl.vec4(0, 1, 0, 0)).xyz;
-	const inward = positionViewDirection.negate();
-	const size = vec3(4.2, 3, 3.6);
-	const origin = vec3(uv(), 0).div(size).fract();
-	const ray = vec3(
-		inward.dot(up.cross(normalViewGeometry)),
-		inward.dot(up),
-		inward.dot(normalViewGeometry).abs()
-	).div(size);
-	const remaining = vec3(0.5).sub(origin.sub(0.5).mul(ray.sign()));
-	const exit = remaining.div(ray.abs().max(0.00001));
-	return origin.add(ray.mul(exit.x.min(exit.y).min(exit.z)));
-}
-
-function room(out: TubeChannels, width: Pixel, glow: Scalar) {
-	const hit = roomExit();
-	const slab = smoothstep(0.015, 0.095, hit.y.min(hit.y.oneMinus())).oneMinus();
-	const wall = color(0x244652).mul(smoothstep(0.92, 1, hit.z).mul(0.4).add(0.66));
-	const interior = mix(wall, mix(color(0x142932), color(0x56717b), hit.y), slab);
-	const beam = smoothstep(0.04, 0.115, hit.y.sub(0.82).abs()).oneMinus();
-	const strip = smoothstep(0.02, 0.072, hit.z.sub(0.42).abs())
-		.oneMinus()
-		.mul(hit.y.saturate().pow(12));
-	const light = beam
-		.max(strip)
-		.mul(smoothstep(0.04, 0.36, hit.z))
-		.mul(smoothstep(0.39, 0.92, meta.w))
-		.mul(glow);
-	const mullion = seam(uv().x, width.x, 1.4, 0.023).max(seam(uv().y, width.y, 3, 0.056));
-	const reflection = color(0xa6cde6).mul(sky);
-	const lamp = color(0xffcc8e).mul(light).mul(sky.oneMinus());
-	write(out, {
-		color: mix(interior.mul(sky.oneMinus()).add(reflection), color(0x14222a), mullion),
-		emission: lamp.add(reflection.mul(0.42)).mul(mullion.oneMinus())
-	});
-}
-
-// Distant UVs count bays and storeys. Only glass and corrugated walls have openings.
-function farWall(out: TubeChannels, width: Pixel, glow: Scalar) {
-	const { x, y } = uv();
-	const roll = tsl.hash(x.floor().add(y.floor().mul(173)).add(1000));
-	const transom = seam(y.sub(0.085), width.y, 1, 0.095);
-	const curtain = seam(x, width.x, 1 / 3, 0.008)
-		.max(transom)
-		.oneMinus();
-	const ribbon = seam(y.sub(0.55), width.y, 1, 0.2).mul(seam(x.sub(0.5), width.x, 1, 0.34));
-	const pane = surface(Surface.glass).select(
-		curtain,
-		surface(Surface.corrugated).select(ribbon, float(0))
-	);
-	const grille = wave(y, width.y, 0.06).mul(0.27).add(0.46);
-	const wall = out.color.mul(surface(Surface.louver).select(grille, float(0.77)));
-	const warm = smoothstep(0.55, 0.95, roll).mul(glow).mul(pane).mul(y.fract()).mul(0.34);
-	If(surface(Surface.fluted), () => diffuseGlass(out, glow, wave(x, width.x, 0.1))).Else(() =>
-		write(out, {
-			color: mix(wall, mix(color(0x244652), color(0xa6cde6), sky), pane),
-			emission: color(0xffcc8e).mul(warm),
-			roughness: pane.mul(-0.38).add(0.55)
-		})
-	);
 }

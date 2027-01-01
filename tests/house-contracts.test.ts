@@ -11,7 +11,7 @@ import type { CoordinateGrammar, FacadeGrammar, GrammarPlan } from '#lib/sim/gra
 const { CityScene, Envelope, EnvelopeSet, Flora, Grid, grammars, steppedVolume } = core;
 /** A rectangle around the origin in the winding that `steppedVolume` has to turn. */
 const footprint = [-9, 9].flatMap((x) => [-7, 7].map((z) => [x, x < 0 ? z : -z] as const));
-const surfaces = { Wall: { color: 0xb5543c }, Roof: { color: 0x404040 } } as const;
+const surfaces = { wall: { color: 0xb5543c }, roof: { color: 0x404040 } } as const;
 
 type Design = Record<string, string | number | boolean>;
 

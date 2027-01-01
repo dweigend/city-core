@@ -7,6 +7,7 @@
  */
 
 import type { EnvelopeAttributes, EnvelopeValue } from '../../envelope/envelope-scope.ts';
+import type { Palette } from '../../envelope/grammar-rules.ts';
 import { validateRules } from '../../envelope/grammar-validate.ts';
 import {
 	assertAllowedKeys,
@@ -68,17 +69,18 @@ export function chooseRecipes(
 	});
 }
 
-/** Merges params and rules of the chosen recipes into Envelope inputs. */
+/** Merges params, rules and finishes of the chosen recipes into Envelope inputs. */
 export function composePlan(
 	chosen: readonly Recipe[],
-	{ seed, overrides, rules }: CheckedOptions
+	{ seed, overrides, rules, palette }: CheckedOptions
 ): RecipesPlan {
 	const specs: Record<string, ParamSpec> = Object.assign({}, ...chosen.map(({ params }) => params));
 	const sampled = Object.entries(specs).map(([key, spec]) => [key, sampleParam(key, spec, seed)]);
 	return Object.freeze({
 		facade: undefined,
 		params: Object.freeze({ ...Object.fromEntries(sampled), ...overrides }),
-		rules: validateRules(Object.assign({}, ...chosen.map((recipe) => recipe.rules), rules))
+		rules: validateRules(Object.assign({}, ...chosen.map((recipe) => recipe.rules), rules)),
+		surfaces: mergePalette(chosen, palette)
 	});
 }
 
@@ -87,15 +89,20 @@ export function composePick(
 	chosen: readonly Recipe[],
 	{ seed, palette }: CheckedOptions
 ): RecipesPick {
-	const finishes = Object.assign({}, ...chosen.map((recipe) => recipe.palette), palette);
 	return Object.freeze({
 		seed,
 		picked: Object.freeze(
 			Object.fromEntries(chosen.map(({ slot, name }) => [slot, name]))
 		) as Readonly<RecipesParams>,
 		tags: Object.freeze([...new Set(chosen.flatMap(({ tags }) => tags))]),
-		palette: validatePalette(finishes, `${LABEL} palette`)
+		palette: mergePalette(chosen, palette)
 	});
+}
+
+/** Lays the authored `palette` over the finishes of the chosen recipes. */
+function mergePalette(chosen: readonly Recipe[], palette: Palette): Palette {
+	const finishes = Object.assign({}, ...chosen.map((recipe) => recipe.palette), palette);
+	return validatePalette(finishes, `${LABEL} palette`);
 }
 
 /** Prefers recipes with the most requested tags, then the highest weighted score. */

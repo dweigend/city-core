@@ -1,4 +1,4 @@
-/** Finish of a closed Envelope volume: `Roof` on its top caps, `Wall` elsewhere. Live uniforms (A8). */
+/** Finish of a closed Envelope volume: `roof` on its top caps, `wall` elsewhere. Live uniforms (A8). */
 
 import {
 	attribute,
@@ -11,10 +11,10 @@ import {
 	vec3
 } from 'three/tsl';
 import { Color, type MeshStandardNodeMaterial } from 'three/webgpu';
-import type { Palette } from '../sim/envelope/grammar-rules.ts';
+import type { Finish, Palette } from '../sim/envelope/grammar-rules.ts';
 import { createEnvelopeMaterial } from './envelope-material.ts';
 import { INSTANCE_TONE } from './facades/facade-shading.ts';
-import { FinishTable } from './finish-table.ts';
+import { FinishTable, labelKey } from './finish-table.ts';
 
 /** Color of a volume without an authored finish. */
 export const MASS_COLOR = 0xd8cfc4;
@@ -55,14 +55,21 @@ export class MassFinish {
 		this.write({});
 	}
 
-	/** Writes `Wall` and `Roof` as uniforms. A missing `Roof` takes `Wall`. */
-	write({ Wall = { color: MASS_COLOR }, Roof = Wall }: Palette): void {
-		this.table.write(wallSlot, Wall);
-		this.table.write(roofSlot, Roof);
+	/** Writes `wall` and `roof` of `surfaces`, then of `base`. A missing `roof` takes `wall`. */
+	write(surfaces: Palette, base: Palette = {}): void {
+		const find = (label: string) => finishOf(surfaces, label) ?? finishOf(base, label);
+		const wall = find('Wall') ?? { color: MASS_COLOR };
+		this.table.write(wallSlot, wall);
+		this.table.write(roofSlot, find('Roof') ?? wall);
 	}
 
 	/** Releases the material; repeated calls are harmless. */
 	dispose(): void {
 		this.material.dispose();
 	}
+}
+
+function finishOf(palette: Palette, label: string): Finish | undefined {
+	const key = labelKey(palette, label);
+	return key === undefined ? undefined : palette[key];
 }

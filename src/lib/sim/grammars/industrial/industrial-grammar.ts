@@ -32,5 +32,10 @@ export const industrial = Object.freeze({
 			input
 		),
 	/** Builds the opaque and glass streams of an Envelope; party edges stay blank. */
-	build: facadeBuilder<IndustrialParams>('industrial', industrialCoordinates, buildIndustrial)
+	build: facadeBuilder<IndustrialParams>('industrial', industrialCoordinates, buildIndustrial, [
+		'accent',
+		'plinth',
+		'spandrel',
+		'door'
+	])
 }) satisfies facade.FacadeGrammar<IndustrialParams, PresetName>;

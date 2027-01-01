@@ -65,7 +65,7 @@ Use `grammars.tube` through the [package entry point](../../../index.ts). The fi
 - **Flow:** ducts follow shortest-path trees over half-bay lanes and storeys. Air and smoke extraction rise to the roof, power and water run to the ground. Cross-sections grow with the flow, and heavy trunks split into bundles.
 - **A3:** the plan sets `facade: 'tube'` and `params`. Meshes are derived from the Envelope's inputs.
 - **A6:** variation hashes `envelope.seed` with stable tier, bay and part keys. Parameters never carry a seed.
-- **A8:** `palette`, `finish` and `glow` keep `geometryKey()`. Every other parameter rebuilds the streams.
+- **A8:** `palette`, `finish` and `glow` keep `geometryKey()`. Every other parameter rebuilds the streams. `surfaces` are uniforms too: `roof` is the roof slab, `accent` the ducts, `plinth` other concrete, `spandrel` the louvers, and `metal` frames, hardware and grates.
 - **Shading:** [TubeShading](../../../gpu/facades/tube-material.ts) draws opaque glazing with room depth. Instances combine both streams, with a separate procedural wall shader at LOD 2.
 - **LOD:** `build()` enforces budgets of 48,000, 14,000 and 2,000 triangles. `part-budget.ts` sheds joints, pipe sides and minor steel first, and columns last. When the bare walls exceed the budget, a dense sphere gets a coarser closed shell and an upright tier one distant panel per wall. A volume that still does not fit throws `RangeError`, as does a storey grid with more than 2,000 storeys per tier.
 - **Volumes:** boxes, rings, `tiers`, prisms, drums, pyramids and spheres. Profiled volumes are solved on an upright reference prism and lofted onto the true surface.

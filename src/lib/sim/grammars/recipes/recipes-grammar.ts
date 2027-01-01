@@ -46,7 +46,7 @@ function resolve(input: RecipesInput = {}, options: RecipesOptions = {}): Recipe
 /**
  * Reports the recipes that `resolve()` uses for the same arguments, with their merged palette.
  *
- * @returns Picked names and tags for readouts and `palette` for `renderer.envelopeStyle`.
+ * @returns Picked names and tags for readouts and the `palette` that plans carry as `surfaces`.
  * @throws RangeError for unknown presets, slots, recipes or tags and invalid options.
  */
 function pick(input: RecipesInput = {}, options: RecipesOptions = {}): RecipesPick {

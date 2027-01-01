@@ -5,7 +5,7 @@ import type { Scope } from '../sim/envelope/envelope-scope.ts';
 import type { Finish, Palette } from '../sim/envelope/grammar-rules.ts';
 import { MAX_FINISHES } from '../sim/envelope/surface-finish.ts';
 import * as material from './envelope-material.ts';
-import { DEFAULT_COLOR, FinishTable } from './finish-table.ts';
+import { DEFAULT_COLOR, FinishTable, labelKey } from './finish-table.ts';
 
 const NO_FINISHES: Palette = Object.freeze({});
 
@@ -42,9 +42,9 @@ export class EnvelopePalette {
 		return token !== undefined && isTranslucentFinish(this.finishes[token]);
 	}
 
-	/** Authored material token, or the scope label when `surfaces` styles that label. */
+	/** Authored material token, or the key of `surfaces` that styles the scope label. */
 	tokenOf({ part, label }: Scope): string | undefined {
-		return part?.material ?? (Object.hasOwn(this.surfaces, label) ? label : undefined);
+		return part?.material ?? labelKey(this.surfaces, label);
 	}
 
 	/** Builds a material that reads this table. The caller disposes it. */

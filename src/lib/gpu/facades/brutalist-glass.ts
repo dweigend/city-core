@@ -7,6 +7,7 @@ import {
 	fwidth,
 	hash,
 	If,
+	luminance,
 	mix,
 	normalWorldGeometry,
 	positionWorld,
@@ -18,8 +19,10 @@ import {
 	vec3
 } from 'three/tsl';
 import { MeshBasicNodeMaterial, type Node } from 'three/webgpu';
+import { MaterialRole } from '../../sim/grammars/index.ts';
 import { meta } from './facade-shading.ts';
 import { seam } from './facade-surface.ts';
+import type { RoleFinishes } from './role-finishes.ts';
 
 type Scalar = Node<'float'>;
 type Vec2 = Node<'vec2'>;
@@ -37,6 +40,8 @@ const LIGHT_WIDTH = 1.2;
 const DAYLIGHT = 0.26;
 /** Room height and depth of the recessed interiors, in meters. */
 const ROOM = { height: 3.4, depth: 5.2 } as const;
+/** Share of an authored pane color that shows even in the darkest room. */
+const AMBIENT = 0.25;
 const UNLIT = vec3(0.025, 0.026, 0.025);
 /** Approximate 3000 K in linear RGB, added over a neutral unlit interior. */
 const LAMP = vec3(0.092, 0.041, 0.017);
@@ -71,13 +76,21 @@ export function brutalistGlassColor({ glow, glass }: GlazingUniforms, pixel: Vec
 	return pane;
 }
 
-/** Creates an opaque pane sharing the caller's live A8 uniforms. */
-export function createBrutalistGlass(uniforms: GlazingUniforms): MeshBasicNodeMaterial {
+/** Authored `glass` keeps the light and dark of the unlit `pane`, so rooms and bars stay visible. */
+export function tintedPane(pane: Vec3, finishes: RoleFinishes): Vec3 {
+	return finishes.tint(MaterialRole.glass, pane, luminance(pane).add(AMBIENT));
+}
+
+/** Creates an opaque pane sharing the caller's live A8 uniforms and finishes. */
+export function createBrutalistGlass(
+	uniforms: GlazingUniforms,
+	finishes: RoleFinishes
+): MeshBasicNodeMaterial {
 	const material = new MeshBasicNodeMaterial({ name: 'brutalist-glass' });
 	material.lights = false;
 	material.colorNode = Fn(({ material }) => {
 		if ('isShadowPassMaterial' in material && material.isShadowPassMaterial) return vec3(0);
-		return brutalistGlassColor(uniforms, fwidth(uv()).toVar());
+		return tintedPane(brutalistGlassColor(uniforms, fwidth(uv()).toVar()), finishes);
 	})();
 	return material;
 }

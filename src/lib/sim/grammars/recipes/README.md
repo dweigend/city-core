@@ -16,22 +16,22 @@ const slots = { ...recipes.presets['limestone-classic'], layer: 'screen' };
 const options = { seed: building.seed };
 building.setValues(recipes.resolve(slots, options));
 
-const { palette, picked } = recipes.pick(slots, options);
+const { picked } = recipes.pick(slots, options);
 ```
 
-In a [browser view](../../../../../docs/syntax-world.md#render-and-save), assign `renderer.envelopeStyle.palette = palette` to apply the selected finishes.
+The plan stores the selected finishes as `Envelope.surfaces`. `pick()` names the recipes and returns the same `palette` for live edits.
 
 ## Parameters
 
 A slot takes a recipe name, one of its tags (e.g. `wood`), or `auto` to follow the seed. `resolve()` and `pick()` share one options object: `seed`, `tags`, `library`, `overrides`, `rules` and `palette`. `parametersFor(library)` describes the slots of an extended catalog.
 
-| Parameter      | Type / Range                                                                    | Default | Cadence (A8) | Meaning                                                        |
-| -------------- | ------------------------------------------------------------------------------- | ------- | ------------ | -------------------------------------------------------------- |
-| `typology`     | `auto`, `residential`, `industrial`, `gallery`                                  | `auto`  | `layout`     | Building type that sets floors and bays                        |
-| `construction` | `auto`, `masonry`, `brick`, `timber`, `concrete`                                | `auto`  | `layout`     | Load-bearing system of the bay                                 |
-| `detail`       | `auto`, `plain`, `classic`, `factory`, `shading`, `adaptive-reuse`              | `auto`  | `layout`     | Openings and infill of the bay                                 |
-| `layer`        | `auto`, `none`, `screen`, `veil`, `folded`                                      | `auto`  | `layout`     | Outer skin in front of the wall                                |
-| `palette`      | `auto`, `limestone`, `red-brick`, `warm-timber`, `raw-concrete`, `folded-model` | `auto`  | `uniform`    | Material finishes, applied to `renderer.envelopeStyle.palette` |
+| Parameter      | Type / Range                                                                    | Default | Cadence (A8) | Meaning                                          |
+| -------------- | ------------------------------------------------------------------------------- | ------- | ------------ | ------------------------------------------------ |
+| `typology`     | `auto`, `residential`, `industrial`, `gallery`                                  | `auto`  | `layout`     | Building type that sets floors and bays          |
+| `construction` | `auto`, `masonry`, `brick`, `timber`, `concrete`                                | `auto`  | `layout`     | Load-bearing system of the bay                   |
+| `detail`       | `auto`, `plain`, `classic`, `factory`, `shading`, `adaptive-reuse`              | `auto`  | `layout`     | Openings and infill of the bay                   |
+| `layer`        | `auto`, `none`, `screen`, `veil`, `folded`                                      | `auto`  | `layout`     | Outer skin in front of the wall                  |
+| `palette`      | `auto`, `limestone`, `red-brick`, `warm-timber`, `raw-concrete`, `folded-model` | `auto`  | `uniform`    | Material finishes, stored in `Envelope.surfaces` |
 
 ## Presets
 
@@ -69,10 +69,10 @@ Access `grammars.recipes` through the [package entry point](../../../index.ts).
 ## Rendering & Invariants
 
 - **GPU:** `envelope-draw.ts` draws panels, openings, relief and mass. `envelope-style.ts`, `envelope-material.ts` and `envelope-pattern.ts` own the live palette. `envelopeStyle.mass` and `depth` apply, LOD tiers do not.
-- **A3:** the Envelope stores the resolved `params` and `rules`, not the slot choices. The palette belongs to the renderer and is not part of scene JSON.
+- **A3:** the Envelope stores the resolved `params`, `rules` and `surfaces`, not the slot choices.
 - **A6:** an `auto` slot scores each candidate by a hash of `options.seed`, slot and recipe name, so a new recipe in one slot never changes the pick of another. A sampled size hashes `options.seed` with its parameter name, so recipes that share a parameter draw the same share of their ranges. Pass `envelope.seed`.
-- **A8:** the first four slots derive new scopes. A palette change only needs `pick()` and writes uniforms while `parametersFor(library).palette.cadence` is `'uniform'`, as in the built-in catalog. Palettes of an extended catalog may carry `params` or `rules`; the slot then has cadence `layout` and needs `resolve()` too. Spectrum cells have their own shader and ignore the recipe palette.
-- **One palette per renderer:** `renderer.envelopeStyle.palette` styles discrete parts across all Envelopes in the scene.
+- **A8:** the first four slots derive new scopes. A palette change only needs `setValues({ surfaces: pick(...).palette })` and writes uniforms while `parametersFor(library).palette.cadence` is `'uniform'`, as in the built-in catalog. Palettes of an extended catalog may carry `params` or `rules`; the slot then has cadence `layout` and needs `resolve()` too. Spectrum cells have their own shader and ignore the recipe palette.
+- **Palette per Envelope:** `surfaces` win over `renderer.envelopeStyle.palette`, so two recipe houses keep their own colors.
 - **Party walls:** the rules cover every wall, party edges included.
 - **Switching:** a plan clears the mesh grammar of the Envelope but carries no `floorHeight`, so the Envelope keeps its own.
 - **Sets:** an `EnvelopeSet` instances mesh grammars and bare volumes, not rules, so recipe facades need their own Envelope.

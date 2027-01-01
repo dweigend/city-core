@@ -33,7 +33,13 @@ export const eco = Object.freeze({
 	sample: sampleEco,
 	resolve,
 	/** Builds the opaque and glass streams of an Envelope. */
-	build: facadeBuilder<EcoParams>('eco', { validate: validateEco, extract: extractEco }, buildEco),
+	build: facadeBuilder<EcoParams>('eco', { validate: validateEco, extract: extractEco }, buildEco, [
+		'accent',
+		'plinth',
+		'spandrel',
+		'timber',
+		'door'
+	]),
 	/** Live finishes keep the key, so they never rebuild meshes. */
 	geometryKey: schemaGeometryKey<EcoParams>(ECO_SCHEMA, extractEco),
 	projection,

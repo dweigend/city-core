@@ -33,7 +33,7 @@ export class VolumeShading implements FacadeShading {
 	track(_overrides: Readonly<EnvelopeOverrides>, palette: Palette = {}): void {
 		const { surfaces, written } = this;
 		if (written?.palette === palette && written.surfaces === surfaces) return;
-		this.finish.write({ ...palette, ...surfaces });
+		this.finish.write(surfaces, palette);
 		this.written = { palette, surfaces };
 	}
 
