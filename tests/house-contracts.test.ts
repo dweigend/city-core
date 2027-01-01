@@ -11,18 +11,16 @@ import type { CoordinateGrammar, FacadeGrammar, GrammarPlan } from '#lib/sim/gra
 const { CityScene, Envelope, EnvelopeSet, Flora, Grid, grammars, steppedVolume } = core;
 /** A rectangle around the origin in the winding that `steppedVolume` has to turn. */
 const footprint = [-9, 9].flatMap((x) => [-7, 7].map((z) => [x, x < 0 ? z : -z] as const));
+const pose = { position: [8, 1, -4], rotationY: 0.5, ground: 'terrain' } as const;
 const surfaces = { wall: { color: 0xb5543c }, roof: { color: 0x404040 } } as const;
 
 type Design = Record<string, string | number | boolean>;
+type Continuous = CoordinateGrammar<Design, string, GrammarPlan>;
 
 const volume = { width: 16, depth: 12, height: 12 };
 const { recipes, spectrum, ...meshed } = grammars;
 const meshGrammars = Object.values(meshed) as unknown as FacadeGrammar<Design>[];
-const continuous = [spectrum, ...meshGrammars] as unknown as CoordinateGrammar<
-	Design,
-	string,
-	GrammarPlan
->[];
+const continuous = [spectrum, ...meshGrammars] as unknown as Continuous[];
 
 test('a stepped house with surfaces and Flora needs no City, Grid or Terrain', () => {
 	const volume = steppedVolume({ footprint, floors: 10, floorHeight: 3, bottomY: 2 });
@@ -33,24 +31,20 @@ test('a stepped house with surfaces and Flora needs no City, Grid or Terrain', (
 	]);
 	const reach = volume.tiers.map(({ ring }) => Math.max(...ring.map(([x]) => x)));
 	expect(reach[0] > reach[1] && reach[1] > reach[2]).toBe(true);
-	const options = { volume, floorHeight: 3, datum: 2, roofs: true };
+	const options = { volume, floorHeight: 3, datum: 2, roofs: true, ...pose };
 	const house = new Envelope({ name: 'house', ...options, surfaces });
 	const scene = new CityScene({ seed: 7 }).add(house, new Flora({ name: 'green' }));
 	const restored = CityScene.fromJSON(JSON.parse(JSON.stringify(scene)));
 	expect(restored.toJSON()).toEqual(scene.toJSON());
 	const [copy, green] = restored.children as [core.Envelope, core.Flora];
-	expect([copy.volume, copy.surfaces]).toEqual([house.volume, surfaces]);
+	expect(copy.toJSON()).toMatchObject({ ...options, surfaces });
 	expect(green.plan.stats.walls).toBeGreaterThanOrEqual(4);
 	expect(green.plan.stats.climbers).toBeGreaterThan(0);
 	expect(green.plan.stats).toEqual((scene.children[1] as core.Flora).plan.stats);
 
 	const corner = [...footprint.slice(0, 3), [-4, 4] as const];
-	for (const patch of [
-		{ floors: 0 },
-		{ footprint: corner },
-		{ storeys: 3 },
-		{ floorHeight: null as never }
-	])
+	const invalid = [{ floors: 0 }, { footprint: corner }, { storeys: 3 }, { floorHeight: NaN }];
+	for (const patch of [...invalid, { floorHeight: null as never }])
 		expect(() => steppedVolume({ footprint, floors: 6, ...patch })).toThrow(RangeError);
 	const tall = { bottomY: 0, topY: 2000, floorHeight: 1 };
 	expect(divideStoreys({ ...tall, datum: 0 })).toHaveLength(2000);
@@ -97,6 +91,21 @@ test('an EnvelopeSet on a Grid draws each bare volume once and releases it', () 
 	expect(draws).toThrow(RangeError);
 	overlay.dispose();
 	expect([released, stage.children.length]).toEqual([4, 0]);
+});
+
+test('a placed Envelope follows the Terrain without new geometry', () => {
+	const scene = new CityScene().add(new Envelope({ volume, ...pose, facade: 'historic' }));
+	const terrain = new core.Terrain({ size: 64, relief: 20 });
+	const overlay = new EnvelopeOverlay({ shadowReceiver: new ShadowReceiver() });
+	const stage = new Scene();
+	overlay.sync(stage, scene);
+	const [group] = stage.children;
+	const { position } = (group.children[0] as InstancedMesh).geometry.attributes;
+	const { version } = position;
+	scene.add(terrain);
+	expect([overlay.sync(stage, scene), overlay.sync(stage, scene)]).toEqual([true, false]);
+	const placed = [...group.position, group.rotation.y, position.version];
+	expect(placed).toEqual([8, 1 + terrain.heightAt(8, -4), -4, 0.5, version]);
 });
 
 test('City keeps the buildings and ports of the W0 baseline', () => {
@@ -192,6 +201,7 @@ test('an Envelope rejects facades and params that no grammar accepts, and ignore
 	}
 	for (const facade of ['gothic', 'spectrum', 'eco'])
 		expect(() => house.setValues({ facade })).toThrow(RangeError);
+	expect(() => house.setValues({ position: [0, NaN, 0] })).toThrow(RangeError);
 	expect([changes, house.toJSON()]).toEqual([0, saved]);
 	house.setParams({ arch: 0.9 });
 	expect([changes, house.params]).toEqual([1, { ...rest, bayWidth, arch: 0.9 }]);

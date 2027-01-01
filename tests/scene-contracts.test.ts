@@ -6,27 +6,18 @@ import { EnvelopeOverlay } from '#lib/gpu/envelope-overlay.ts';
 import type { EnvelopeStyle } from '#lib/gpu/envelope-style.ts';
 import { FlowOverlay } from '#lib/gpu/flow-overlay.ts';
 import { ShadowReceiver } from '#lib/gpu/shadow-receiver.ts';
-import {
-	type BlockOverrides,
-	City,
-	CityScene,
-	Envelope,
-	EnvelopeSet,
-	Flora,
-	Grid,
-	grammars,
-	Paths,
-	Skyways,
-	Space,
-	Terrain
-} from '../src/lib/index.ts';
+import * as core from '../src/lib/index.ts';
 
+const { Buildings, City, CityScene, Envelope, EnvelopeSet, Flora, Grid } = core;
+const { grammars, Paths, Skyways, Space, Terrain } = core;
+type CityScene = core.CityScene;
 const volume = { width: 12, height: 14, depth: 12 };
+const tower = { match: { minFloors: 8 }, ...grammars.eco.resolve() };
 
 interface SceneInputs {
 	readonly relief?: number;
 	readonly height?: number;
-	readonly blocks?: BlockOverrides;
+	readonly blocks?: core.BlockOverrides;
 }
 
 function buildScene({ relief = 28, height = 30, blocks = {} }: SceneInputs = {}): CityScene {
@@ -40,6 +31,7 @@ function buildScene({ relief = 28, height = 30, blocks = {} }: SceneInputs = {})
 		new Paths(),
 		new City({ blocks, massing: { minFloors: 2, maxFloors: 12, setbacks: true } }),
 		skyways,
+		new Buildings({ ...grammars.historic.resolve(), styles: [tower] }),
 		new Envelope({ name: 'house', volume, ...grammars.historic.resolve('haussmann-boulevard') })
 	);
 	return scene;
@@ -60,6 +52,7 @@ function derivedState(scene: CityScene) {
 		units: requireNode(scene, City).snapshot.units,
 		widths: requireNode(scene, Paths).plan.widths,
 		skyways: { layers, reports, ports },
+		buildings: requireNode(scene, Buildings).envelopes.map((unit) => [unit.seed, unit.toJSON()]),
 		facade: grammars.historic.build(requireNode(scene, Envelope), { lod: 1 })
 	});
 }
@@ -198,15 +191,26 @@ test('Skyways layers keep overrides and check spans against their root', () => {
 	expect([root.setValues({ width: 4 }).width, layer.width]).toEqual([4, 2.4]);
 });
 
-test('massing without any unit draws no placeholder blocks', () => {
+test('City solids give way to Buildings and draw no placeholders without a unit', () => {
 	const scene = buildScene();
-	const city = requireNode(scene, City);
-	city.setValues({ blocks: Object.fromEntries(city.snapshot.blocks.map((b) => [b.key, 'plaza'])) });
-	const overlay = new FlowOverlay();
+	const [city, buildings] = [requireNode(scene, City), requireNode(scene, Buildings)];
+	const facades = city.snapshot.units.map(({ floors }) => (floors >= 8 ? 'eco' : 'historic'));
+	expect(buildings.envelopes.map(({ facade }) => facade)).toEqual(facades);
+	expect(() => buildings.setValues({ styles: [{ ...tower, facade: 'tube' }] })).toThrow(RangeError);
+	const houses = new EnvelopeOverlay({ shadowReceiver: new ShadowReceiver() });
+	const [overlay, stage] = [new FlowOverlay(), new Scene()];
 	const renderer = new WebGPURenderer({ canvas: {} as HTMLCanvasElement });
-	overlay.sync(Object.assign(renderer, { render() {} }), new Scene(), scene);
-	expect(city.snapshot.units).toBeEmpty();
-	expect(Reflect.get(overlay, 'blocks')).toBeUndefined();
+	const drawn = () => {
+		houses.sync(stage, scene);
+		overlay.sync(Object.assign(renderer, { render() {} }), new Scene(), scene);
+		const solids = ['units', 'ports', 'blocks'].map((key) => !!Reflect.get(overlay, key));
+		return [stage.children.length, ...solids];
+	};
+	expect(drawn()).toEqual([facades.length + 1, false, true, false]);
+	scene.remove(buildings);
+	expect(drawn()).toEqual([1, true, true, false]);
+	city.setValues({ blocks: Object.fromEntries(city.snapshot.blocks.map((b) => [b.key, 'plaza'])) });
+	expect([city.snapshot.units.length, drawn()[3]]).toEqual([0, false]);
 });
 
 test('rerolled child districts restore identical Grid meshes from JSON', () => {

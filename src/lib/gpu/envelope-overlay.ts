@@ -1,6 +1,7 @@
 /** Owns per-Envelope and per-EnvelopeSet draws and shared materials. Live controls are A8. */
 
 import * as THREE from 'three/webgpu';
+import { Buildings } from '../sim/buildings/buildings.ts';
 import type { CityNode } from '../sim/city-node.ts';
 import type { CityScene } from '../sim/city-scene.ts';
 import { Envelope } from '../sim/envelope/envelope.ts';
@@ -17,8 +18,9 @@ import { createBrutalistFinish } from './facades/brutalist-finish.ts';
 import type { FacadeShadingContext } from './facades/facade-shading.ts';
 
 /**
- * Synchronizes the Envelope subtree; nodes with a `facade` draw through their grammar and each
- * `EnvelopeSet` instances its prototype children instead of drawing them in place.
+ * Synchronizes the Envelope subtree and the derived Envelopes of `Buildings`. Nodes with a `facade`
+ * draw through their grammar. Each `EnvelopeSet` instances its prototype children instead of
+ * drawing them in place.
  */
 export class EnvelopeOverlay {
 	readonly style = new EnvelopeUniforms();
@@ -50,6 +52,7 @@ export class EnvelopeOverlay {
 		const active = new Set<CityNode>();
 		scene.traverse((node) => {
 			if (node instanceof EnvelopeSet) active.add(node);
+			else if (node instanceof Buildings) for (const unit of node.envelopes) active.add(unit);
 			else if (node instanceof Envelope && !(node.parent instanceof EnvelopeSet)) active.add(node);
 		});
 		this.envelopes = [...active].filter((node) => node instanceof Envelope);

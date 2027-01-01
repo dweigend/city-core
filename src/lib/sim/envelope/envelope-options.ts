@@ -2,49 +2,45 @@
 
 import type { CityNodeJSON, CityNodeOptions } from '../city-node.ts';
 import { isPlainRecord } from '../value-validation.ts';
-import type { EnvelopeAttributes, EnvelopeValue } from './envelope-scope.ts';
+import {
+	type EnvelopeDesignOptions,
+	validateFacade,
+	validateParams,
+	validateRoofs,
+	validateSurfaces
+} from './envelope-design.ts';
+import {
+	type EnvelopePose,
+	type EnvelopePoseOptions,
+	readPose,
+	serializePose
+} from './envelope-pose.ts';
+import type { EnvelopeAttributes } from './envelope-scope.ts';
 import {
 	cloneVolumeInput,
 	type EnvelopeVolume,
 	resolveVolume,
 	type VolumeInput
 } from './envelope-volume.ts';
-import { facadeContract } from './facade-registry.ts';
 import type { Palette, RuleMap } from './grammar-rules.ts';
 import { validateRules } from './grammar-validate.ts';
-import { assertSafeKey, validatePrimitiveValue } from './grammar-when-validate.ts';
 import { keepEqual } from './input-equality.ts';
-import { parsePalette } from './surface-finish.ts';
 
 /** Inputs accepted by `new Envelope(...)` and `envelope.setValues(...)`. */
-export interface EnvelopeOptions extends CityNodeOptions {
+export interface EnvelopeOptions
+	extends CityNodeOptions,
+		EnvelopePoseOptions,
+		EnvelopeDesignOptions {
 	/** Authored base volume (box, ring, stepped tiers, prism, cylinder, pyramid, or sphere). */
 	readonly volume?: VolumeInput;
 	/** Floor-to-floor grid step in meters (default `3.2`). */
 	readonly floorHeight?: number;
 	/** World-Y elevation of local floor 0 in meters (default `0`). */
 	readonly datum?: number;
-	/** Includes closed quad caps as Roof roots when true (default `false`). */
-	readonly roofs?: boolean;
-	/**
-	 * Parameters of the `facade` grammar, which rejects unknown keys and invalid values. Without a
-	 * facade, free primitives that rules reference via `{ param: '...' }`.
-	 */
-	readonly params?: EnvelopeAttributes;
-	/** Declarative grammar rule map. */
-	readonly rules?: RuleMap;
-	/** Registered mesh grammar (a `FacadeName`); `facade: undefined` clears it. */
-	readonly facade?: string;
-	/**
-	 * Finishes of this Envelope alone. `wall` and `roof` style bare volumes and unstyled scopes,
-	 * rules add their `material` tokens, and a `facade` accepts only its own surface roles. Wins
-	 * over the renderer palette. A patch replaces the map; `{}` clears it.
-	 */
-	readonly surfaces?: Palette;
 }
 
 /** Inputs-only JSON snapshot produced by `envelope.toJSON()` (A3). */
-export interface EnvelopeJSON extends CityNodeJSON {
+export interface EnvelopeJSON extends CityNodeJSON, EnvelopePoseOptions {
 	readonly kind: 'Envelope';
 	readonly volume?: VolumeInput;
 	readonly floorHeight?: number;
@@ -59,7 +55,7 @@ export interface EnvelopeJSON extends CityNodeJSON {
 }
 
 /** Resolved validated state stored inside `Envelope`. */
-export interface EnvelopeState {
+export interface EnvelopeState extends EnvelopePose {
 	readonly volumeInput: VolumeInput;
 	readonly volume: EnvelopeVolume;
 	readonly floorHeight: number;
@@ -91,10 +87,12 @@ const ALLOWED_KEYS = new Set([
 	'params',
 	'rules',
 	'facade',
-	'surfaces'
+	'surfaces',
+	'position',
+	'rotationY',
+	'ground'
 ]);
 const EMPTY_ATTRS: EnvelopeAttributes = Object.freeze({});
-const EMPTY_SURFACES: Palette = Object.freeze({});
 const EMPTY_RULES: RuleMap = Object.freeze({});
 
 /** Validates initial `EnvelopeOptions` with defaults, rejecting `null` and unknown keys. */
@@ -105,6 +103,7 @@ export function initEnvelopeState(options: EnvelopeOptions): EnvelopeState {
 	const volumeInput = cloneVolumeInput(rawVolume);
 	const facade = validateFacade(options.facade);
 	return {
+		...readPose(options),
 		volumeInput,
 		volume: resolveVolume(volumeInput),
 		floorHeight: validatePositive(
@@ -116,7 +115,7 @@ export function initEnvelopeState(options: EnvelopeOptions): EnvelopeState {
 		params: options.params === undefined ? EMPTY_ATTRS : validateParams(options.params, facade),
 		rules: options.rules === undefined ? EMPTY_RULES : validateRules(options.rules),
 		facade,
-		surfaces: validateSurfaces(options.surfaces, EMPTY_SURFACES, facade),
+		surfaces: validateSurfaces(options.surfaces, undefined, facade),
 		hasVolume
 	};
 }
@@ -135,6 +134,7 @@ export function patchEnvelopeState(current: EnvelopeState, patch: EnvelopeOption
 	const facade = Object.hasOwn(patch, 'facade') ? validateFacade(patch.facade) : current.facade;
 	const params = patch.params === undefined ? current.params : patch.params;
 	const next: EnvelopeState = {
+		...readPose(patch, current),
 		volumeInput,
 		volume: volumeInput === current.volumeInput ? current.volume : resolveVolume(volumeInput),
 		floorHeight:
@@ -164,6 +164,7 @@ export function serializeEnvelopeState(
 	state: EnvelopeState
 ): Omit<EnvelopeJSON, keyof CityNodeJSON | 'kind'> {
 	return {
+		...serializePose(state),
 		...(state.roofs ? { roofs: true } : {}),
 		...(state.hasVolume ? { volume: cloneVolumeInput(state.volumeInput) } : {}),
 		...(state.floorHeight !== defaults.floorHeight ? { floorHeight: state.floorHeight } : {}),
@@ -203,46 +204,4 @@ function validateFinite(field: string, value: unknown): number {
 		throw new RangeError(`Envelope ${field} must be finite, got ${String(value)}`);
 	}
 	return value;
-}
-
-function validateRoofs(value: unknown): boolean {
-	if (typeof value !== 'boolean') throw new RangeError('Envelope roofs must be a boolean');
-	return value;
-}
-
-/** `undefined` keeps `current`, which a newly set `facade` has to accept as well. */
-function validateSurfaces(value: unknown, current: Palette, facade?: string): Palette {
-	const surfaces = value === undefined ? current : parsePalette(value, 'Envelope surfaces');
-	if (facade === undefined) return surfaces;
-	const { surfaceRoles } = facadeContract(facade);
-	const unknown = Object.keys(surfaces).find((key) => !surfaceRoles.includes(key));
-	if (unknown === undefined) return surfaces;
-	throw new RangeError(
-		`Envelope surfaces '${unknown}' is no role of '${facade}'; expected: ${surfaceRoles.join(', ')}`
-	);
-}
-
-/** `undefined` leaves the facade unset. */
-function validateFacade(value: unknown): string | undefined {
-	if (value === undefined) return undefined;
-	facadeContract(value);
-	return value as string;
-}
-
-/**
- * Validates and freezes a flat primitive parameter map (`Envelope.params`, `EnvelopeSet.params`).
- *
- * @param facade - Mesh grammar that checks the map. Without one every safe key is accepted.
- */
-export function validateParams(input: EnvelopeAttributes, facade?: string): EnvelopeAttributes {
-	if (!isPlainRecord(input)) {
-		throw new RangeError('Envelope.params must be a plain object');
-	}
-	const out: Record<string, EnvelopeValue> = {};
-	for (const [key, value] of Object.entries(input)) {
-		assertSafeKey(key, `Envelope.params.${key}`);
-		out[key] = validatePrimitiveValue(value, `Envelope.params.${key}`);
-	}
-	if (facade !== undefined) facadeContract(facade).validate(out);
-	return Object.freeze(out);
 }

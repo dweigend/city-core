@@ -17,6 +17,7 @@ export type { ShadowReceiver } from './gpu/shadow-receiver.ts';
 export type { SkywaysStyle } from './gpu/skyway-style.ts';
 export type { SpaceStyle } from './gpu/space-style.ts';
 export type { TerrainStyle } from './gpu/terrain-tiles.ts';
+export * from './sim/buildings/index.ts';
 export type { CityBlock } from './sim/city/blocks.ts';
 export { City } from './sim/city/city.ts';
 export type {

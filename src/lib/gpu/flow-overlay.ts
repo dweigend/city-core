@@ -1,6 +1,7 @@
 /** Owns the pavement target and the solid draws for one scene and one structural plan. */
 
 import type { MeshStandardNodeMaterial, Scene, WebGPURenderer } from 'three/webgpu';
+import { Buildings } from '../sim/buildings/buildings.ts';
 import type { CityChanges } from '../sim/city/city-snapshot.ts';
 import type { CityScene } from '../sim/city-scene.ts';
 import { blockMaterial, blockSolid } from './block-solids.ts';
@@ -30,6 +31,8 @@ export class FlowOverlay {
 	private bridges?: SolidDraw;
 	private source?: CityScene;
 	private view?: FlowView;
+	/** True while a `Buildings` node draws the units of the current City. */
+	private dressed = false;
 
 	/** Reads the current snapshots only when the watched scene is dirty. */
 	sync(renderer: WebGPURenderer, stage: Scene, source: CityScene): PavingMaterial | undefined {
@@ -39,8 +42,12 @@ export class FlowOverlay {
 			this.dispose();
 			return;
 		}
-		if (this.view?.city === view.city && this.view?.plan === view.plan) return this.material;
-		const changes = this.view && localChanges(this.view, view);
+		const dressed = isDressed(source, view);
+		const redressed = dressed !== this.dressed;
+		if (!redressed && this.view?.city === view.city && this.view?.plan === view.plan)
+			return this.material;
+		this.dressed = dressed;
+		const changes = !redressed && this.view && localChanges(this.view, view);
 		if (changes && this.mask) {
 			this.mask.update(renderer, view, changes);
 			this.updateSolids(view, changes, this.view?.plan.ports !== view.plan.ports);
@@ -107,17 +114,21 @@ export class FlowOverlay {
 		}
 	}
 
-	/** Active CPU massing supersedes the renderer-only blockHeight placeholders (A7). */
+	/**
+	 * Active CPU massing supersedes the renderer-only blockHeight placeholders (A7). The facades of a
+	 * `Buildings` node supersede both, which leaves the ports.
+	 */
 	private addBuildings(stage: Scene, view: FlowView): void {
 		const { city, blocks, plan } = view;
-		if (city && !city.massingActive) {
+		if (city && !city.massingActive && !this.dressed) {
 			this.blockMat ??= blockMaterial(this.city);
 			this.blocks = new SolidDraw(stage, blocks.map(blockSolid), this.blockMat);
 		}
 		if (!city?.units.length && !plan.ports.length) return;
 		this.unitMat ??= unitMaterial();
 		const { units, ports } = buildingSolids(city, blocks.keys());
-		if (city?.units.length) this.units = new SolidDraw(stage, [...units.values()], this.unitMat);
+		if (city?.units.length && !this.dressed)
+			this.units = new SolidDraw(stage, [...units.values()], this.unitMat);
 		// Street ports follow under the first index after the last block.
 		const records = [...ports.values(), portsSolid(plan.ports)];
 		this.ports = new SolidDraw(stage, records, this.unitMat);
@@ -137,6 +148,15 @@ export class FlowOverlay {
 		}
 		if (this.bridges && edges.size) this.bridges.replace(changedBridges(view, edges));
 	}
+}
+
+/** Whether some `Buildings` node of the scene gives facades to the City of this view. */
+function isDressed(scene: CityScene, { city }: FlowView): boolean {
+	let found = false;
+	scene.traverse((node) => {
+		found ||= node instanceof Buildings && city !== undefined && node.city?.snapshot === city;
+	});
+	return found;
 }
 
 /** Changes are relative to the preceding city revision. A missed intermediate edit needs a rebuild. */

@@ -8,6 +8,14 @@ import type { Vec2 } from '../ports.ts';
 import { isPlainRecord } from '../value-validation.ts';
 import { isSelfIntersectingRing, ringSignedArea2 } from './ring-mitre.ts';
 import {
+	assertTier,
+	type BoxInput,
+	type EdgeRole,
+	type RingInput,
+	type TierInput,
+	type TiersInput
+} from './volume-inputs.ts';
+import {
 	assertAllowedKeys,
 	buildPrimitiveTier,
 	clonePrimitiveInput,
@@ -19,6 +27,7 @@ import {
 } from './volume-primitives.ts';
 import type { ProfileStation } from './volume-profile.ts';
 
+export type { BoxInput, EdgeRole, RingInput, TierInput, TiersInput } from './volume-inputs.ts';
 export type {
 	CylinderInput,
 	PrimitiveVolumeInput,
@@ -28,51 +37,10 @@ export type {
 } from './volume-primitives.ts';
 export type { ProfileStation } from './volume-profile.ts';
 
-/** Spatial adjacency role of a wall edge; `party` marks a blind wall shared with a neighbor. */
-export type EdgeRole = 'street' | 'court' | 'side' | 'party' | 'unknown';
-
 const MIN_AREA2 = 1e-6;
 const BOX_KEYS = new Set(['key', 'width', 'height', 'depth', 'bottomY', 'edgeRoles']);
 const RING_KEYS = new Set(['key', 'ring', 'bottomY', 'topY', 'edgeRoles']);
 const TIERS_KEYS = new Set(['key', 'tiers']);
-
-/** Axis-aligned rectangular box volume input in meters. */
-export interface BoxInput {
-	/** Stable volume key, defaulting to `unit`. */
-	readonly key?: string;
-	/** Positive X extent in meters, centered on the origin. */
-	readonly width: number;
-	/** Positive height in meters above the base. */
-	readonly height: number;
-	/** Positive Z extent in meters, centered on the origin. */
-	readonly depth: number;
-	/** Base elevation in world meters, defaulting to zero. */
-	readonly bottomY?: number;
-	/** Optional edge roles for `[south, east, north, west]`. */
-	readonly edgeRoles?: readonly EdgeRole[];
-}
-
-/** Single polygon-ring volume input in meters. */
-export interface RingInput {
-	/** Stable volume key, unique among the tiers of a stepped volume. */
-	readonly key?: string;
-	/** Simple XZ polygon in meters with at least three vertices. */
-	readonly ring: readonly Vec2[];
-	/** Base elevation in world meters. */
-	readonly bottomY: number;
-	/** Upper elevation in world meters, strictly above the base. */
-	readonly topY: number;
-	/** Optional per-edge role matching `ring[i] -> ring[(i + 1) % n]`. */
-	readonly edgeRoles?: readonly EdgeRole[];
-}
-
-/** Stepped multi-tier volume input in meters. */
-export interface TiersInput {
-	/** Base key used to derive keys for unnamed tiers. */
-	readonly key?: string;
-	/** Nonempty list of authored tiers in traversal order. */
-	readonly tiers: readonly RingInput[];
-}
 
 /** Supported authored volume inputs for `Envelope`. */
 export type VolumeInput = BoxInput | RingInput | TiersInput | PrimitiveVolumeInput;
@@ -133,7 +101,10 @@ export function cloneVolumeInput(input: VolumeInput): VolumeInput {
 	assertVolumeObject(input);
 	if ('shape' in input) return clonePrimitiveInput(input);
 	if ('tiers' in input) return cloneTiers(input);
-	if ('ring' in input) return cloneRing(input);
+	if ('ring' in input) {
+		assertAllowedKeys(input, RING_KEYS, 'ring volume');
+		return cloneRing(input);
+	}
 	assertAllowedKeys(input, BOX_KEYS, 'box volume');
 	return Object.freeze({ ...input, ...cloneOptionalRoles(input.edgeRoles) });
 }
@@ -143,7 +114,10 @@ function resolveSingleTier(
 	input: BoxInput | RingInput | PrimitiveVolumeInput
 ): TierVolume {
 	if ('shape' in input) return buildPrimitiveTier(key, input);
-	if ('ring' in input) return validateRing(key, 0, input, false);
+	if ('ring' in input) {
+		assertAllowedKeys(input, RING_KEYS, 'ring volume');
+		return validateRing(key, 0, input, false);
+	}
 	return buildBoxTier(key, input);
 }
 
@@ -159,7 +133,7 @@ function buildBoxTier(key: string, input: BoxInput): TierVolume {
 	return Object.freeze({ key, tierIndex: 0, ring, bottomY, topY, isTerrace: false, ...extra });
 }
 
-function resolveTiers(key: string, rawTiers: readonly RingInput[]): EnvelopeVolume {
+function resolveTiers(key: string, rawTiers: readonly TierInput[]): EnvelopeVolume {
 	if (!Array.isArray(rawTiers) || rawTiers.length === 0) {
 		throw new RangeError('Envelope volume tiers must be a non-empty array');
 	}
@@ -169,7 +143,7 @@ function resolveTiers(key: string, rawTiers: readonly RingInput[]): EnvelopeVolu
 	let maxY = Number.NEGATIVE_INFINITY;
 	for (let i = 0; i < rawTiers.length; i++) {
 		const raw = rawTiers[i];
-		assertVolumeObject(raw, `tiers[${i}]`);
+		assertTier(raw, `tiers[${i}]`);
 		const tierKey = raw.key ?? (rawTiers.length > 1 ? `${key}/t${i}` : key);
 		if (seenKeys.has(tierKey)) {
 			throw new RangeError(`Envelope volume tiers contain duplicate key '${tierKey}'`);
@@ -189,7 +163,6 @@ function validateRing(
 	raw: RingInput,
 	isTerrace: boolean
 ): TierVolume {
-	assertAllowedKeys(raw, RING_KEYS, 'ring volume');
 	const { ring, bottomY, topY } = raw;
 	if (!Array.isArray(ring) || ring.length < 3) {
 		throw new RangeError(`Envelope volume '${key}' ring needs at least 3 vertices`);
@@ -238,12 +211,15 @@ function cloneTiers(input: TiersInput): TiersInput {
 		throw new RangeError('Envelope volume tiers must be a non-empty array');
 	}
 	const keyPart = input.key !== undefined ? { key: input.key } : undefined;
-	return Object.freeze({ ...keyPart, tiers: Object.freeze(input.tiers.map(cloneRing)) });
+	return Object.freeze({ ...keyPart, tiers: Object.freeze(input.tiers.map(cloneTier)) });
+}
+
+function cloneTier(input: TierInput, i: number): RingInput {
+	assertTier(input, `tiers[${i}]`);
+	return cloneRing(input);
 }
 
 function cloneRing(input: RingInput): RingInput {
-	assertVolumeObject(input, 'ring volume');
-	assertAllowedKeys(input, RING_KEYS, 'ring volume');
 	if (!Array.isArray(input.ring)) throw new RangeError('Envelope volume ring must be an array');
 	const ring = Object.freeze(parseRingPoints(input.key ?? 'unit', input.ring));
 	const keyPart = input.key !== undefined ? { key: input.key } : undefined;

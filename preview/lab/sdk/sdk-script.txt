@@ -4,7 +4,7 @@
  */
 import {
 	type CityNode, CityScene, Envelope, EnvelopeSet, Flora, grammars, Grid, type Palette, steppedVolume, Terrain,
-	type Vec3, type VolumeInput
+	type Vec3
 } from 'city-core';
 import { createCityTemplate } from 'city-template';
 import { capture } from 'gpu-capture';
@@ -18,11 +18,6 @@ const slate: Palette = { wall: { color: 0x5f8fa8, roughness: 0.5 }, roof: { colo
 const limewash: Palette = { wall: { color: 0xe6d3b1 }, roof: { color: 0x7d8a6a } };
 const cube = { width: 10, height: 10, depth: 10 };
 const footprint = [[-9, 7], [9, 7], [9, -7], [-9, -7]] as const;
-
-/** The cube as a ring, because a box volume always sits on the origin. */
-function cubeAt(x: number): VolumeInput {
-	return { ring: [[x - 5, 5], [x + 5, 5], [x + 5, -5], [x - 5, -5]], bottomY: 0, topY: 10 };
-}
 
 /** A stepped house of ten stories. It needs no City, Grid or Terrain. */
 function steppedHouse(surfaces: Palette = {}): Envelope {
@@ -61,8 +56,8 @@ const cases: Record<string, Case> = {
 	'4 Cubes + surfaces': {
 		eye: [18, 13, 26], target: [0, 4, 0],
 		build: () => [
-			new Envelope({ name: 'clay', volume: cubeAt(-7.5), roofs: true, surfaces: clay }),
-			new Envelope({ name: 'slate', volume: cubeAt(7.5), roofs: true, surfaces: slate })
+			new Envelope({ name: 'clay', volume: cube, position: [-7.5, 0, 0], roofs: true, surfaces: clay }),
+			new Envelope({ name: 'slate', volume: cube, position: [7.5, 0, 0], roofs: true, surfaces: slate })
 		]
 	},
 	'5 Cube + facade + surfaces': {

@@ -6,7 +6,7 @@
 import { CityNode, type CityNodeJSON, type CityNodeOptions, defineKind } from '../city-node.ts';
 import { isPlainRecord } from '../value-validation.ts';
 import { Envelope } from './envelope.ts';
-import { validateParams } from './envelope-options.ts';
+import { validateParams } from './envelope-design.ts';
 import {
 	type EnvelopePlacement,
 	reliefBounds,

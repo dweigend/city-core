@@ -45,6 +45,7 @@ export class EnvelopeDraw {
 
 	/** Refreshes guides on root changes and geometry only on structural edits. */
 	sync(node: Envelope, style: EnvelopeUniforms): void {
+		placeEnvelope(this.group, node);
 		this.updateSurfaces(node, style);
 		const rootsChanged = node.roots !== this.roots;
 		if (rootsChanged) {
@@ -147,6 +148,18 @@ export class EnvelopeDraw {
 		this.wireLines = undefined;
 		this.massMesh = undefined;
 	}
+}
+
+/** Scene cadence (A8): writes the transform only, never geometry. Returns whether it moved. */
+export function placeEnvelope(group: THREE.Group, { worldPosition, rotationY }: Envelope): boolean {
+	const [x, y, z] = worldPosition;
+	const { position, rotation } = group;
+	const isSame =
+		position.x === x && position.y === y && position.z === z && rotation.y === rotationY;
+	if (isSame) return false;
+	position.set(x, y, z);
+	rotation.y = rotationY;
+	return true;
 }
 
 function sameDiscreteParts(scopes: readonly Scope[], last: readonly Scope[]): boolean {

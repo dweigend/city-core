@@ -55,6 +55,10 @@ export class AnalyticHero {
 				reason = 'has own surfaces, which only its mesh shows';
 				continue;
 			}
+			if (node.rotationY !== 0 || node.worldPosition.some((value) => value !== 0)) {
+				reason = 'is placed away from the origin, which only its mesh shows';
+				continue;
+			}
 			const verdict = this.verdictOf(node, style.analyticField);
 			if ('spec' in verdict) {
 				const view = this.viewFor(stage, style.analyticField, camera);

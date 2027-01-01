@@ -1,6 +1,7 @@
 /** Public barrel for the headless `Envelope` and `EnvelopeSet` nodes and their rule grammar. */
 
 export { Envelope, type EnvelopeJSON, type EnvelopeOptions } from './envelope.ts';
+export type { EnvelopeGround } from './envelope-pose.ts';
 export {
 	type EdgeRole,
 	type EnvelopeAttributes,
@@ -26,6 +27,7 @@ export type {
 	PyramidInput,
 	RingInput,
 	SphereInput,
+	TierInput,
 	TiersInput,
 	TierVolume,
 	VolumeInput

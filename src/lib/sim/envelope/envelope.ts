@@ -4,15 +4,19 @@
  */
 
 import { CityNode, defineKind } from '../city-node.ts';
+import { findSceneChild } from '../city-scene.ts';
+import type { Vec3 } from '../ports.ts';
+import { Terrain } from '../terrain/terrain.ts';
+import { validateParams } from './envelope-design.ts';
 import {
 	type EnvelopeJSON,
 	type EnvelopeOptions,
 	type EnvelopeState,
 	initEnvelopeState,
 	patchEnvelopeState,
-	serializeEnvelopeState,
-	validateParams
+	serializeEnvelopeState
 } from './envelope-options.ts';
+import type { EnvelopeGround } from './envelope-pose.ts';
 import { type EnvelopeAttributes, type Scope, volumeToScopes } from './envelope-scope.ts';
 import type { EnvelopeVolume } from './envelope-volume.ts';
 import { type DerivationResult, deriveEnvelope } from './grammar-derive.ts';
@@ -54,6 +58,35 @@ export class Envelope extends CityNode {
 
 	get datum(): number {
 		return this.state.datum;
+	}
+
+	/** Authored translation in meters. Volume, roots and scopes stay around the local origin (A9). */
+	get position(): Vec3 {
+		return this.state.position;
+	}
+
+	/** Authored rotation about +Y in radians. */
+	get rotationY(): number {
+		return this.state.rotationY;
+	}
+
+	get ground(): EnvelopeGround {
+		return this.state.ground;
+	}
+
+	/**
+	 * World translation of the local origin: `position`, raised by the Terrain next to this node or
+	 * else of its scene when `ground` is `'terrain'`. Without a Terrain the ground is at Y = 0.
+	 *
+	 * @throws RangeError when `position` lies outside of that Terrain.
+	 */
+	get worldPosition(): Vec3 {
+		const { position, ground } = this.state;
+		if (ground === 'none') return position;
+		const sibling = this.parent?.children.find((node) => node instanceof Terrain);
+		const terrain = sibling ?? findSceneChild(this, Terrain);
+		const [x, y, z] = position;
+		return [x, y + (terrain?.heightAt(x, z) ?? 0), z];
 	}
 
 	get params(): EnvelopeAttributes {

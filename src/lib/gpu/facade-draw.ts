@@ -5,6 +5,7 @@ import type { Envelope } from '../sim/envelope/envelope.ts';
 import type { EnvelopeAttributes, Scope } from '../sim/envelope/envelope-scope.ts';
 import { facadeGeometryKey } from '../sim/grammars/facade/facade-geometry-key.ts';
 import { type FacadeGrammar, type FacadeLod, grammars } from '../sim/grammars/index.ts';
+import { placeEnvelope } from './envelope-draw.ts';
 import type { EnvelopeStyle } from './envelope-style.ts';
 import { buildWireGeometry } from './envelope-view-geometry.ts';
 import { buildAxisGeometry } from './envelope-view-parts.ts';
@@ -116,12 +117,16 @@ export class FacadeDraw {
 		stage.add(this.group);
 	}
 
-	/** Scene cadence: rebuilds geometry only when roots or a geometry-dependent input changed. */
+	/**
+	 * Scene cadence: places the group and rebuilds geometry only when roots or a geometry-dependent
+	 * input changed. Returns whether the shadow casters changed.
+	 */
 	sync(node: Envelope): boolean {
 		const { roots, seed, params } = node;
+		const moved = placeEnvelope(this.group, node);
 		this.shading.setSurfaces(node.surfaces);
 		const rootsChanged = roots !== this.roots;
-		if (!rootsChanged && params === this.params && seed === this.seed) return false;
+		if (!rootsChanged && params === this.params && seed === this.seed) return moved;
 		this.shading.setValues(params, seed);
 		const geometryKey = facadeGeometryKey(this.kind.grammar, seed, params, 0);
 		const stale = rootsChanged || geometryKey !== this.geometryKey;
@@ -131,7 +136,7 @@ export class FacadeDraw {
 		this.seed = seed;
 		this.params = params;
 		this.geometryKey = geometryKey;
-		return stale;
+		return stale || moved;
 	}
 
 	/**
