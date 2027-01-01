@@ -34,6 +34,6 @@ export const INDUSTRIAL_SCHEMA = Object.freeze({
 	} satisfies Record<keyof IndustrialParams, FacadeParameterDescriptor>)
 }) satisfies schema.GrammarSchema<IndustrialParams>;
 
-/** `validate` and `extract` of the industrial coordinates. */
-export const { validate: validateIndustrial, extract: extractIndustrial } =
+/** `validate`, `extract` and `lerp` of the industrial coordinates. */
+export const industrialCoordinates =
 	schema.coordinateFunctions<IndustrialParams>(INDUSTRIAL_SCHEMA);

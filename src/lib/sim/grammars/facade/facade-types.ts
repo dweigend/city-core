@@ -132,7 +132,7 @@ export type FacadePlan = GrammarPlan & { readonly facade: string };
 export interface FacadeBuildOptions {
 	/** Level of detail (default `0`). */
 	readonly lod?: FacadeLod;
-	/** Replaces the parameter source for Historic and Industrial. Brutalist and Eco merge this patch. */
+	/** Validated patch merged over `envelope.params`; unknown keys throw `RangeError`. */
 	readonly params?: EnvelopeAttributes;
 }
 
@@ -164,6 +164,13 @@ export interface CoordinateGrammar<
 > extends GrammarDefinition<Params, PresetName, Plan> {
 	/** Reads complete coordinates from Envelope params, ignoring unrelated keys. */
 	extract(attrs: EnvelopeAttributes): Params;
+	/**
+	 * Interpolates two designs into a valid one; `t` is clamped to [0, 1]. Switches and menus change
+	 * at the midpoint.
+	 */
+	lerp(a: Readonly<Params>, b: Readonly<Params>, t: number): Params;
+	/** Rolls a complete design from an unsigned 32-bit integer; equal rolls give equal designs. */
+	sample(roll: number): Params;
 }
 
 /** Rule grammar whose cells open by parameters instead of by named opening parts. */
@@ -189,9 +196,9 @@ export interface FacadeGrammar<Params extends object = object, PresetName extend
 	readonly seedCadence?: 'geometry' | 'uniform';
 	/**
 	 * Identifies the parameters behind one LOD: equal keys build equal streams of an Envelope, so
-	 * renderers keep its buffers. Defaults to the values of every parameter that is not `uniform`.
+	 * renderers keep its buffers. Parameters with the cadence `uniform` never change it.
 	 */
-	geometryKey?(params: EnvelopeAttributes, lod: FacadeLod): string;
+	geometryKey(params: EnvelopeAttributes, lod: FacadeLod): string;
 	/** Reach in front of the walls. Readers assume a shallow relief without it. */
 	projection?(params: EnvelopeAttributes): FacadeProjection;
 	/**
@@ -199,6 +206,6 @@ export interface FacadeGrammar<Params extends object = object, PresetName extend
 	 * `phase` is `matMeta.z`. Without it every such face is an aperture.
 	 */
 	isAperture?(role: MaterialRole, phase: number): boolean;
-	/** Builds the indexed streams of one Envelope. */
+	/** Builds the indexed streams of one Envelope from its params and the patch in `options`. */
 	build(envelope: Envelope, options?: FacadeBuildOptions): FacadeMesh;
 }

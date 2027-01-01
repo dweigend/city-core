@@ -61,6 +61,7 @@ See [`docs/facade-grammars.md`](../../../../docs/facade-grammars.md#exploration-
 | every grammar | `<name>-presets.ts`                                       | Named complete parameter sets and `<Name>PresetName`                                                                 |
 | `facade/`     | `facade-types.ts`                                         | `GrammarDefinition`, `CoordinateGrammar`, `FacadeGrammar`, plans, descriptors, `MaterialRole` slots, LODs and meshes |
 | `facade/`     | `facade-schema.ts`                                        | Descriptor constructors, `coordinateFunctions`, `validateCoordinates`, `resolveFacade`, `facadeBuilder`              |
+| `facade/`     | `facade-geometry-key.ts`, `preset-sample.ts`              | Shared geometry keys (A8) and seeded blends of two presets (A6)                                                      |
 | `facade/`     | `facade-appearance.ts`                                    | Shared cladding identifiers and facade appearance contract                                                           |
 | `facade/`     | `surface-frame.ts`, `mesh-writer.ts`, `corner-profile.ts` | Metric local wall frame (A9), growable indexed writer with unit normals, corner-mitered profile sweeps               |
 | `brutalist/`  | `core/`, `systems/`, `patterns/`                          | Shared geometry and budgets, one design per system, aperture patterns of the perforated systems                      |
@@ -74,15 +75,15 @@ See [`docs/facade-grammars.md`](../../../../docs/facade-grammars.md#exploration-
 
 Every grammar satisfies `GrammarDefinition`: `name`, `defaults`, `parameters`, `presets`, `validate(patch)` and `resolve(presetOrPatch)`. `parameters` is the only source of labels, ranges, steps, `choice` options and cadence (`layout | geometry | uniform`).
 
-| Grammar      | Adds                                                                                                                         |
-| ------------ | ---------------------------------------------------------------------------------------------------------------------------- |
-| `brutalist`  | `extract`, `lerp(a, b, t)`, `sample(seed)`, `geometryKey(params, lod)`, `build(envelope, { lod, params }) -> FacadeMesh`     |
-| `eco`        | `extract`, `lerp(a, b, t)`, `sample(seed)`, `geometryKey(params, lod)`, `build(envelope, { lod, params }) -> FacadeMesh`     |
-| `tube`       | `extract`, `lerp(a, b, t)`, `sample(seed)`, `geometryKey(params, lod)`, `plan(envelope)`, `build(envelope, { lod, params })` |
-| `historic`   | `extract`, `lerp`, `build(envelope, { lod, params }) -> FacadeMesh`                                                          |
-| `industrial` | `extract`, `sample(roll)`, `geometryKey(params, lod)`, `build(envelope, { lod, params }) -> FacadeMesh`                      |
-| `spectrum`   | `extract`, `lerp`, `sphereRings(radius, bayWidth)`                                                                           |
-| `recipes`    | `library`, `parametersFor(library)`, `pick(input, options)` and `resolve` options                                            |
+| Grammar           | Adds                                                                              |
+| ----------------- | --------------------------------------------------------------------------------- |
+| all but `recipes` | `extract(attrs)`, `lerp(a, b, t)`, `sample(seed)`                                 |
+| mesh grammars     | `geometryKey(params, lod)`, `build(envelope, { lod, params }) -> FacadeMesh`      |
+| `tube`            | `plan(envelope)`                                                                  |
+| `spectrum`        | `sphereRings(radius, bayWidth)`                                                   |
+| `recipes`         | `library`, `parametersFor(library)`, `pick(input, options)` and `resolve` options |
+
+`lerp()` clamps `t` to [0, 1] and switches menus and booleans at the midpoint. `sample()` takes an unsigned 32-bit integer and always returns the same complete design for it. `recipes` has no continuous space: its slots stay on `'auto'` and follow `options.seed`. `build()` validates `params` and merges it over `envelope.params`, so unknown keys throw `RangeError`. Use `extract()` to drop the keys of other grammars first.
 
 `recipes.resolve(input, options)` and `recipes.pick(input, options)` take the same `{ seed, tags, library, overrides, rules, palette }`. A slot accepts a recipe name, a tag or `'auto'`. Its `parameters` list the recipe names of the built-in catalog. To switch the `house` from the first example, resolve the new rules and select the palette with the same seed.
 
@@ -98,7 +99,7 @@ Assign the picked palette to `renderer.envelopeStyle.palette` in a [browser view
 - **A3:** a plan holds Envelope inputs only. `Envelope.toJSON()` stores them and omits empty `rules`.
 - **A6/A8:** grammar params never carry a seed. Historic, Brutalist, Eco and Tube use the default geometry `seedCadence` and derive variation from `envelope.seed` and stable keys. Industrial declares `seedCadence: 'uniform'` and uses the derived seed for shader detail only.
 - **Renderer views:** `renderer.envelopeStyle.view = 'analytic'` marches one Brutalist box instead of drawing its mesh. The view is renderer-only and leaves plans, `build()` and scene JSON unchanged. See the [Brutalist README](brutalist/README.md#analytic-view).
-- **Mesh reuse:** renderers rebuild a LOD when its geometry key changes. The key defaults to the seed and every non-uniform parameter. `geometryKey` narrows it, so `detailLevel` steps within one tier keep the industrial meshes. A `build()` call can supply `params`. Historic and Industrial read those instead of the Envelope parameters. Brutalist, Eco and Tube merge the patch over them.
+- **Mesh reuse:** renderers rebuild a LOD when its geometry key changes. `facade-geometry-key.ts` joins the seed, the LOD and every non-uniform parameter for the renderer and `flora`. Industrial keys its detail tier instead of the LOD, so `detailLevel` steps within one tier keep the meshes.
 - **Shared overlays:** `EnvelopeSet` params reach every prototype. A `bayWidth` shared by historic and industrial prototypes has to stay within [2.2, 4.5].
 - **Party walls:** in mesh grammars, root walls with `edgeRole: 'party'` stay blank, without openings, balconies or quoins past the wall plane.
 - **Output:** `opaque` and `glass` streams of world-space positions, unit normals, UVs, `matMeta` (role and grammar-specific shading data) and `Uint32` indices. UV conventions vary by grammar. Brutalist glazing uses a metric horizontal coordinate and a vertical coordinate in stories. Industrial emits parallax panes in `opaque` and clear panes in `glass`.

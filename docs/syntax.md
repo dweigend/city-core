@@ -167,6 +167,7 @@ shell.setValues(spectrum.resolve({ ...spectrum.presets['bent-pods'], bend: 0.5 }
 shell.setValues(spectrum.resolve(
 	spectrum.lerp(spectrum.presets['bent-pods'], spectrum.presets['spike-skin'], 0.5)
 ));
+shell.setValues(spectrum.resolve(spectrum.sample(7))); // Same seed, same design.
 renderer.envelopeStyle.overrides.chroma = 0.8;
 renderer.envelopeStyle.overrides.chroma = null; // Restore each Envelope's chroma.
 // Without `floorHeight`, the recipes would keep the story height set by Spectrum.
@@ -193,6 +194,7 @@ const blend = grammars.historic.lerp(
 	0.5
 );
 house.setValues(grammars.historic.resolve({ ...blend, balconies: false }));
+house.setValues(grammars.historic.resolve(grammars.historic.sample(7))); // Same seed, same design.
 const mesh = grammars.historic.build(house, { lod: 1 }); // { opaque, glass, stats }
 
 renderer.envelopeStyle.overrides.warmth = 0.9; // Live shader uniform, no rebuild.
@@ -235,7 +237,7 @@ district.setValues({ params: { cladding: 'corrugated', palette: 'oxide' } });
 scene.setValues({ seed: 8 });
 ```
 
-`resolve()` accepts one of six presets or a partial industrial design and returns `{ facade: 'industrial', params, rules: {} }`. `sample(roll)` deterministically returns a complete design. `Envelope.floorHeight` owns the story spacing in meters. The grammar's `parameters` describe each layout, geometry and uniform control. `detailLevel` in [0, 1] thins out near ornament below 0.85, 0.6 and 0.35. Pipes and trusses keep their wall anchors, and values within one step reuse the built meshes.
+`resolve()` accepts one of six presets or a partial industrial design and returns `{ facade: 'industrial', params, rules: {} }`. `sample(roll)` deterministically returns a complete design. `lerp(a, b, t)` interpolates `bayWidth` and `detailLevel` and switches every menu at `t = 0.5`. `Envelope.floorHeight` owns the story spacing in meters. The grammar's `parameters` describe each layout, geometry and uniform control. `detailLevel` in [0, 1] thins out near ornament below 0.85, 0.6 and 0.35. Pipes and trusses keep their wall anchors, and values within one step reuse the built meshes.
 
 Change `cladding` and `palette` in the authored params or the set overlay to update shader uniforms without rebuilding facade geometry. Changing the scene's `seed` likewise updates industrial shader detail without rebuilding. Per-instance `placement.tone` in [0, 1] biases brightness and offsets the detail seed for varied weathering.
 
@@ -261,7 +263,7 @@ library.setValues({ params: { ...library.params, finish: 'board', tone: 0.65 } }
 const preview = brutalist.build(library, { lod: 1 });
 ```
 
-`resolve()` takes a preset or a partial design over the Monolith defaults and returns `{ facade: 'brutalist', params, rules: {} }`. `build()` derives indexed opaque and glass streams at LOD 0, 1 or 2. A `params` patch passed to Brutalist `build()` is merged over the Envelope coordinates. Historic and Industrial use the supplied `params` as the entire coordinate source. The seventeen systems share their names with their reference presets:
+`resolve()` takes a preset or a partial design over the Monolith defaults and returns `{ facade: 'brutalist', params, rules: {} }`. `build()` derives indexed opaque and glass streams at LOD 0, 1 or 2. A `params` patch passed to the `build()` of any mesh grammar is validated and merged over the Envelope coordinates. The seventeen systems share their names with their reference presets:
 
 - **Walls and folds:** `monolith`, `pleat`, `hypar`, `overhang`, `origami`, `fabric`, `acoustic`
 - **Screens and cells:** `continua`, `isostatic`, `cobogo`, `quasicrystal`, `foam`, `trabecular`

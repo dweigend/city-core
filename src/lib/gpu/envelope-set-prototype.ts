@@ -5,6 +5,7 @@ import type { Envelope } from '../sim/envelope/envelope.ts';
 import { reliefBounds } from '../sim/envelope/envelope-placement.ts';
 import type { EnvelopeAttributes, Scope } from '../sim/envelope/envelope-scope.ts';
 import type { Palette } from '../sim/envelope/grammar-rules.ts';
+import { facadeGeometryKey } from '../sim/grammars/facade/facade-geometry-key.ts';
 import type { FacadeLod } from '../sim/grammars/index.ts';
 import {
 	type FacadeBatch,
@@ -12,7 +13,7 @@ import {
 	grownCapacity,
 	LodShadowBatch
 } from './envelope-set-shadow.ts';
-import { type FacadeKind, facadeGeometryKey, facadeKind } from './facade-draw.ts';
+import { type FacadeKind, facadeKind } from './facade-draw.ts';
 import type { EnvelopeOverrides } from './facades/facade-overrides.ts';
 import {
 	type FacadeShading,

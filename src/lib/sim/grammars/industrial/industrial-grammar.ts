@@ -6,7 +6,7 @@ import type * as facade from '../facade/facade-types.ts';
 import { buildIndustrial, industrialGeometryKey } from './industrial-build.ts';
 import type { IndustrialParams } from './industrial-params.ts';
 import * as presets from './industrial-presets.ts';
-import { extractIndustrial, INDUSTRIAL_SCHEMA, validateIndustrial } from './industrial-schema.ts';
+import { INDUSTRIAL_SCHEMA, industrialCoordinates } from './industrial-schema.ts';
 
 type PresetName = presets.IndustrialPresetName;
 
@@ -19,11 +19,9 @@ export const industrial = Object.freeze({
 	seedCadence: 'uniform' as const,
 	/** Steps of `detailLevel` within one detail tier keep the built meshes. */
 	geometryKey: (params: EnvelopeAttributes, lod: facade.FacadeLod) =>
-		industrialGeometryKey(extractIndustrial(params), lod),
-	/** Throws `RangeError` for unknown keys or invalid values. */
-	validate: validateIndustrial,
-	/** Reads complete coordinates from Envelope params. */
-	extract: extractIndustrial,
+		industrialGeometryKey(industrialCoordinates.extract(params), lod),
+	/** `lerp` moves `bayWidth` and `detailLevel` and switches every menu at the midpoint. */
+	...industrialCoordinates,
 	/** Rolls a complete design from an unsigned 32-bit integer. */
 	sample: presets.sampleIndustrial,
 	/** Resolves a preset name, or a patch merged over `defaults`, into Envelope inputs. */
@@ -34,5 +32,5 @@ export const industrial = Object.freeze({
 			input
 		),
 	/** Builds the opaque and glass streams of an Envelope; party edges stay blank. */
-	build: facadeBuilder<IndustrialParams>(INDUSTRIAL_SCHEMA, buildIndustrial)
+	build: facadeBuilder<IndustrialParams>('industrial', industrialCoordinates, buildIndustrial)
 }) satisfies facade.FacadeGrammar<IndustrialParams, PresetName>;

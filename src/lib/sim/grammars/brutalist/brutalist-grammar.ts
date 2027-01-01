@@ -1,16 +1,7 @@
-/** Public headless grammar for seventeen cast-concrete facade systems on any Envelope volume. */
-
-import type { Envelope } from '../../envelope/envelope.ts';
-import type { EnvelopeAttributes } from '../../envelope/envelope-scope.ts';
 import { hashSeed, resolveSeed } from '../../seeded-random.ts';
-import { buildLod, resolveFacade } from '../facade/facade-schema.ts';
-import type {
-	FacadeBuildOptions,
-	FacadeGrammar,
-	FacadeLod,
-	FacadeMesh,
-	FacadePlan
-} from '../facade/facade-types.ts';
+import { schemaGeometryKey } from '../facade/facade-geometry-key.ts';
+import { facadeBuilder, resolveFacade } from '../facade/facade-schema.ts';
+import type { FacadeGrammar, FacadePlan } from '../facade/facade-types.ts';
 import { buildBrutalist } from './brutalist-build.ts';
 import { BRUTALIST_SYSTEMS, type BrutalistParams } from './brutalist-params.ts';
 import { BRUTALIST_PRESETS, type BrutalistPresetName } from './brutalist-presets.ts';
@@ -22,10 +13,6 @@ import {
 } from './brutalist-schema.ts';
 
 const BLEND_STEPS = 101;
-const { parameters } = BRUTALIST_SCHEMA;
-const structural = (Object.keys(parameters) as (keyof BrutalistParams)[]).filter(
-	(key) => parameters[key].cadence !== 'uniform'
-);
 
 /** Brutalist parameters, plans, and the headless Brutalist mesh builder. */
 export const brutalist = Object.freeze({
@@ -37,8 +24,14 @@ export const brutalist = Object.freeze({
 	lerp: lerpBrutalist,
 	sample,
 	resolve,
-	build,
-	geometryKey
+	/** Builds the opaque and glass streams of an Envelope. */
+	build: facadeBuilder<BrutalistParams>(
+		'brutalist',
+		{ validate: validateBrutalist, extract: extractBrutalist },
+		buildBrutalist
+	),
+	/** Live finishes keep the key, so they never rebuild meshes. */
+	geometryKey: schemaGeometryKey<BrutalistParams>(BRUTALIST_SCHEMA, extractBrutalist)
 }) satisfies FacadeGrammar<BrutalistParams, BrutalistPresetName>;
 
 /** Resolves a frozen preset or validated patch into authored Envelope inputs. */
@@ -74,24 +67,4 @@ function sample(roll: number): BrutalistParams {
 	const blend = rollOf('blend', BLEND_STEPS) / (BLEND_STEPS - 1);
 	const { finish, tone, glow, glass } = pick('surface', designs);
 	return { ...lerpBrutalist(first, second, blend), finish, tone, glow, glass };
-}
-
-/** Applies an override before meshing every tier of the volume. */
-function build(envelope: Envelope, options: FacadeBuildOptions = {}): FacadeMesh {
-	const lod = buildLod(BRUTALIST_SCHEMA.name, options);
-	const { params = {} } = options;
-	validateBrutalist(params);
-	const design = extractBrutalist({ ...envelope.params, ...params });
-	return buildBrutalist(envelope, design, lod);
-}
-
-/** Keys one LOD from the effective parameters, excluding live shading controls. */
-function geometryKey(attrs: EnvelopeAttributes, lod: FacadeLod): string {
-	checkLod(lod);
-	const params = extractBrutalist(attrs);
-	return [lod, ...structural.map((key) => params[key])].join('/');
-}
-
-function checkLod(lod: FacadeLod): void {
-	if (lod !== 0 && lod !== 1 && lod !== 2) throw new RangeError('Brutalist lod must be 0, 1 or 2');
 }

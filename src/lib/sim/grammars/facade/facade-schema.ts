@@ -14,6 +14,12 @@ export type GrammarSchema<Params extends object> = Pick<
 	'name' | 'defaults' | 'parameters'
 >;
 
+/** Strict check of a patch and tolerant reading of Envelope params, both throwing `RangeError`. */
+type CoordinateReader<Params extends object> = Pick<
+	contract.CoordinateGrammar<Params, string, contract.GrammarPlan>,
+	'validate' | 'extract'
+>;
+
 /** Describes a continuous parameter with inclusive bounds and a suggested slider step. */
 export function numberParam(
 	label: string,
@@ -49,25 +55,32 @@ export function freezePresets<Presets extends Readonly<Record<string, object>>>(
 
 /** Binds validation, reading and interpolation of coordinates to one grammar schema. */
 export function coordinateFunctions<Params extends object>(schema: GrammarSchema<Params>) {
+	/** Reads complete coordinates from Envelope params, ignoring unrelated keys. */
+	const extract = (attrs: EnvelopeAttributes): Params => {
+		assertPlainParams(schema.name, attrs);
+		const known = Object.entries(attrs).filter(([key]) => Object.hasOwn(schema.parameters, key));
+		return completeParams(schema, Object.fromEntries(known));
+	};
 	return {
 		/** Throws `RangeError` for unknown keys or invalid values. */
 		validate: (patch: unknown): void => validateCoordinates(schema, patch),
-		/** Reads complete coordinates from Envelope params, ignoring unrelated keys. */
-		extract(attrs: EnvelopeAttributes): Params {
-			assertPlainParams(schema.name, attrs);
-			const known = Object.entries(attrs).filter(([key]) => Object.hasOwn(schema.parameters, key));
-			return completeParams(schema, Object.fromEntries(known));
-		},
+		extract,
 		/**
 		 * Interpolates two coordinate sets; `t` is clamped to [0, 1]. Switches and menus change at
 		 * the midpoint. Keys outside the schema, such as derived plan params, are left out.
+		 *
+		 * @throws RangeError for a non-finite `t` or an invalid design.
 		 */
 		lerp(a: Readonly<Params>, b: Readonly<Params>, t: number): Params {
 			if (!Number.isFinite(t)) {
 				throw new RangeError(`${title(schema.name)} lerp t must be a finite number`);
 			}
+			const [from, to] = [a, b].map((design) => extract(design as EnvelopeAttributes));
 			const keys = Object.keys(schema.parameters) as Extract<keyof Params, string>[];
-			const mixed = keys.map((key) => [key, mixValue(a[key], b[key], t, schema.parameters[key])]);
+			const mixed = keys.map((key) => [
+				key,
+				mixValue(from[key], to[key], t, schema.parameters[key])
+			]);
 			return Object.fromEntries(mixed) as Params;
 		}
 	};
@@ -128,16 +141,17 @@ export function buildLod(name: string, options: contract.FacadeBuildOptions): co
 	return lod;
 }
 
-/** Binds the mesh builder of a grammar to the coordinates in the options or in the Envelope. */
+/** Binds a mesh builder to the Envelope params with the validated patch of the options on top. */
 export function facadeBuilder<Params extends object>(
-	schema: GrammarSchema<Params>,
+	name: string,
+	{ validate, extract }: CoordinateReader<Params>,
 	assemble: (envelope: Envelope, params: Params, lod: contract.FacadeLod) => contract.FacadeMesh
 ): contract.FacadeGrammar<Params>['build'] {
-	const { extract } = coordinateFunctions(schema);
 	return (envelope, options = {}) => {
-		const lod = buildLod(schema.name, options);
-		const { params = envelope.params } = options;
-		return assemble(envelope, extract(params), lod);
+		const lod = buildLod(name, options);
+		const { params = {} } = options;
+		validate(params);
+		return assemble(envelope, extract({ ...envelope.params, ...params }), lod);
 	};
 }
 

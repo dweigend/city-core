@@ -39,5 +39,5 @@ export const { validate: validateTube, extract: extractTube } = coordinates;
 export function lerpTube(a: Readonly<TubeParams>, b: Readonly<TubeParams>, t: number): TubeParams {
 	coordinates.validate(a);
 	coordinates.validate(b);
-	return coordinates.lerp(coordinates.extract(a), coordinates.extract(b), t);
+	return coordinates.lerp(a, b, t);
 }

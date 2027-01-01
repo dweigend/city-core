@@ -1,6 +1,7 @@
 /** Assembles the headless industrial hull, glazing, interior and baked components. */
 
 import type { Envelope } from '../../envelope/envelope.ts';
+import { structureKey } from '../facade/facade-geometry-key.ts';
 import type { FacadeLod, FacadeMesh, FacadeMeshBuffers } from '../facade/facade-types.ts';
 import { emitCatwalk, emitHortonLegs } from './industrial-appendages.ts';
 import { emitCrownCap, planCrown } from './industrial-crown.ts';
@@ -33,10 +34,7 @@ const MAX_REUSE_BYTES = 48 * 1024 * 1024;
 const MAX_VARIANTS = 128;
 /** Opaque vertices reserved per LOD. */
 const OPAQUE_VERTICES = [2048, 2048, 128] as const;
-const { parameters } = INDUSTRIAL_SCHEMA;
-const geometryKeys = (Object.keys(parameters) as (keyof IndustrialParams)[]).filter(
-	(key) => key !== 'detailLevel' && parameters[key].cadence !== 'uniform'
-);
+const structureOf = structureKey<IndustrialParams>(INDUSTRIAL_SCHEMA, ['detailLevel']);
 
 interface Eviction {
 	readonly owner: WeakRef<Variants>;
@@ -51,7 +49,7 @@ let retainedBytes = 0;
 
 /** Names an LOD by its detail tier, not `detailLevel`, so a dragged slider reuses its mesh. */
 export function industrialGeometryKey(params: IndustrialParams, lod: FacadeLod): string {
-	return [detailTier(params.detailLevel, lod), ...geometryKeys.map((key) => params[key])].join('/');
+	return `${detailTier(params.detailLevel, lod)}/${structureOf(params)}`;
 }
 
 /** Builds the Envelope facade in world meters using the supplied authored coordinates. */

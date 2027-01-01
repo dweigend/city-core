@@ -3,6 +3,7 @@
 import * as THREE from 'three/webgpu';
 import type { Envelope } from '../sim/envelope/envelope.ts';
 import type { EnvelopeAttributes, Scope } from '../sim/envelope/envelope-scope.ts';
+import { facadeGeometryKey } from '../sim/grammars/facade/facade-geometry-key.ts';
 import { type FacadeGrammar, type FacadeLod, grammars } from '../sim/grammars/index.ts';
 import type { EnvelopeStyle } from './envelope-style.ts';
 import { buildWireGeometry } from './envelope-view-geometry.ts';
@@ -22,7 +23,7 @@ type FacadeLineMaterials = Readonly<Record<'wire' | 'axis', THREE.LineBasicNodeM
 const GUIDES = { wire: buildWireGeometry, axis: buildAxisGeometry } as const;
 
 /** What a draw needs of a grammar to build and cache its streams. */
-type FacadeBuilder = Pick<FacadeGrammar, 'build' | 'geometryKey' | 'parameters' | 'seedCadence'>;
+type FacadeBuilder = Pick<FacadeGrammar, 'build' | 'geometryKey' | 'seedCadence'>;
 
 /** A facade grammar paired with the shading that reads its mesh streams. */
 export interface FacadeKind {
@@ -60,6 +61,7 @@ const FACADES: Readonly<Record<string, FacadeKind>> = Object.freeze({
 	},
 	historic: {
 		grammar: grammars.historic,
+		instancedParams: (params) => ({ ...grammars.historic.extract(params) }),
 		createShading: (instanced, context) => new HistoricShading(instanced, context)
 	},
 	industrial: {
@@ -71,7 +73,7 @@ const FACADES: Readonly<Record<string, FacadeKind>> = Object.freeze({
 
 /** Prototype without a facade: its closed volume looks the same at every distance. */
 const VOLUME: FacadeKind = {
-	grammar: { parameters: {}, seedCadence: 'uniform', build: buildVolumeMesh },
+	grammar: { geometryKey: () => '', seedCadence: 'uniform', build: buildVolumeMesh },
 	lods: [0],
 	shadowProxy: 'coarsest',
 	createShading: (_instanced, context) => new VolumeShading(context)
@@ -194,18 +196,4 @@ export function facadeKind(facade: string | undefined): FacadeKind {
 	if (Object.hasOwn(FACADES, facade)) return FACADES[facade];
 	const known = Object.keys(FACADES).join(', ');
 	throw new RangeError(`Unknown Envelope facade '${facade}'; expected one of: ${known}`);
-}
-
-/** Identifies the seed and params behind one LOD; streams with an equal key need no rebuild. */
-export function facadeGeometryKey(
-	grammar: FacadeBuilder,
-	seed: number,
-	params: EnvelopeAttributes,
-	lod: FacadeLod
-): string {
-	const { parameters, seedCadence } = grammar;
-	const structure = Object.keys(parameters).filter((key) => parameters[key].cadence !== 'uniform');
-	const values =
-		grammar.geometryKey?.(params, lod) ?? structure.map((key) => params[key]).join('/');
-	return seedCadence === 'uniform' ? values : `${seed}/${values}`;
 }

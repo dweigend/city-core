@@ -1,6 +1,6 @@
 # Industrial
 
-Factory facades with structure, glazing and baked components, exposed as `grammars.industrial`. A **mesh grammar**: it builds the whole [`Envelope`](../../envelope/README.md) from its volume tiers at LOD 0, 1 and 2. Discrete menus combine freely, and `sample(roll)` rolls a complete design. Live uniforms: `cladding`, `palette` and the Envelope seed. Interactive lab: [`/lab/industrial`](../../../../../preview/lab/industrial/).
+Factory facades with structure, glazing and baked components, exposed as `grammars.industrial`. A **mesh grammar**: it builds the whole [`Envelope`](../../envelope/README.md) from its volume tiers at LOD 0, 1 and 2. Discrete menus combine freely, `lerp()` blends two designs and `sample(roll)` rolls a complete one. Live uniforms: `cladding`, `palette` and the Envelope seed. Interactive lab: [`/lab/industrial`](../../../../../preview/lab/industrial/).
 
 ## Usage
 
@@ -56,35 +56,35 @@ const { opaque, glass, stats } = industrial.build(hall, { lod: 0 });
 
 ## Module Map
 
-| File                         | Responsibility                                                                                  |
-| ---------------------------- | ----------------------------------------------------------------------------------------------- |
-| `index.ts`                   | Entry point of the industrial facade grammar and its public input types                         |
-| `industrial-appendages.ts`   | Canopies, louvers, railed galleries, and legs under an overhanging shoulder                     |
-| `industrial-build.ts`        | Assembles hull, crown, components and interior, and reuses recent meshes                        |
-| `industrial-courses.ts`      | Wall courses: one story of one wall with its folds, panels, recesses and glass normals          |
-| `industrial-crown.ts`        | Fits a roof monitor or lantern to the highest tier, inside one wing of a concave deck           |
-| `industrial-grammar.ts`      | Public namespace: `resolve`, `build`, `sample`, `extract`, `validate`, `geometryKey`, `presets` |
-| `industrial-hull.ts`         | Dresses all walls: cut courses, blank party walls and coded LOD 2 panels                        |
-| `industrial-members.ts`      | Bakes closed beams, sweeps and tubes, and maps `detailLevel` to ornament groups                 |
-| `industrial-mesh.ts`         | Material codes shared with the shaders, and the indexed facade stream that carries them         |
-| `industrial-opening-plan.ts` | Opening families and zoning exceptions, fitted to the local bay                                 |
-| `industrial-openings.ts`     | Cuts openings into wall courses and fills them with recessed opaque or clear panes              |
-| `industrial-params.ts`       | Authored industrial facade coordinates and their defaults                                       |
-| `industrial-pipes.ts`        | Riser groups on a pier axis with flanges and clips, and manifold headers                        |
-| `industrial-presets.ts`      | Curated industrial designs and deterministic design sampling (A6)                               |
-| `industrial-riser-route.ts`  | Plans the elevation and wall distance of a riser past the reservations on its lane              |
-| `industrial-roof.ts`         | Decks and parapets of roofs and setback terraces, and floor slabs behind clear glass            |
-| `industrial-schema.ts`       | Parameter descriptors (A8 cadence) and validation of industrial coordinates                     |
-| `industrial-sections.ts`     | Horizontal wall sections, member runs along them and the clearance of party planes              |
-| `industrial-shafts.ts`       | Docks stairs, cores, silos or chimneys on a free wall lane and bridges them to doors            |
-| `industrial-structure.ts`    | Corner piers, bay mullions or a diagrid, and the floor belts                                    |
-| `industrial-tier-site.ts`    | One tier under construction: lattice, design, member writer and exterior reservations           |
-| `industrial-topology.ts`     | Envelope-derived tier profiles, story elevations and metric wall lengths                        |
-| `industrial-towers.ts`       | Open stair towers with switchback flights, and concrete service cores                           |
-| `industrial-truss-frame.ts`  | Flat steel frames: chords, posts and webs of a straight truss                                   |
-| `industrial-truss-ring.ts`   | Mitred truss rings around consecutive edges, tied back to the wall or standing on legs          |
-| `industrial-truss.ts`        | Places belts, exoskeletons, roof rings, collars and crane gantries                              |
-| `industrial-tubes.ts`        | Round sections for turned pipes, stacks and pipe runs with tangent-continuous elbows            |
+| File                         | Responsibility                                                                                          |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `index.ts`                   | Entry point of the industrial facade grammar and its public input types                                 |
+| `industrial-appendages.ts`   | Canopies, louvers, railed galleries, and legs under an overhanging shoulder                             |
+| `industrial-build.ts`        | Assembles hull, crown, components and interior, and reuses recent meshes                                |
+| `industrial-courses.ts`      | Wall courses: one story of one wall with its folds, panels, recesses and glass normals                  |
+| `industrial-crown.ts`        | Fits a roof monitor or lantern to the highest tier, inside one wing of a concave deck                   |
+| `industrial-grammar.ts`      | Public namespace: `resolve`, `build`, `lerp`, `sample`, `extract`, `validate`, `geometryKey`, `presets` |
+| `industrial-hull.ts`         | Dresses all walls: cut courses, blank party walls and coded LOD 2 panels                                |
+| `industrial-members.ts`      | Bakes closed beams, sweeps and tubes, and maps `detailLevel` to ornament groups                         |
+| `industrial-mesh.ts`         | Material codes shared with the shaders, and the indexed facade stream that carries them                 |
+| `industrial-opening-plan.ts` | Opening families and zoning exceptions, fitted to the local bay                                         |
+| `industrial-openings.ts`     | Cuts openings into wall courses and fills them with recessed opaque or clear panes                      |
+| `industrial-params.ts`       | Authored industrial facade coordinates and their defaults                                               |
+| `industrial-pipes.ts`        | Riser groups on a pier axis with flanges and clips, and manifold headers                                |
+| `industrial-presets.ts`      | Curated industrial designs and deterministic design sampling (A6)                                       |
+| `industrial-riser-route.ts`  | Plans the elevation and wall distance of a riser past the reservations on its lane                      |
+| `industrial-roof.ts`         | Decks and parapets of roofs and setback terraces, and floor slabs behind clear glass                    |
+| `industrial-schema.ts`       | Parameter descriptors (A8 cadence) and validation of industrial coordinates                             |
+| `industrial-sections.ts`     | Horizontal wall sections, member runs along them and the clearance of party planes                      |
+| `industrial-shafts.ts`       | Docks stairs, cores, silos or chimneys on a free wall lane and bridges them to doors                    |
+| `industrial-structure.ts`    | Corner piers, bay mullions or a diagrid, and the floor belts                                            |
+| `industrial-tier-site.ts`    | One tier under construction: lattice, design, member writer and exterior reservations                   |
+| `industrial-topology.ts`     | Envelope-derived tier profiles, story elevations and metric wall lengths                                |
+| `industrial-towers.ts`       | Open stair towers with switchback flights, and concrete service cores                                   |
+| `industrial-truss-frame.ts`  | Flat steel frames: chords, posts and webs of a straight truss                                           |
+| `industrial-truss-ring.ts`   | Mitred truss rings around consecutive edges, tied back to the wall or standing on legs                  |
+| `industrial-truss.ts`        | Places belts, exoskeletons, roof rings, collars and crane gantries                                      |
+| `industrial-tubes.ts`        | Round sections for turned pipes, stacks and pipe runs with tangent-continuous elbows                    |
 
 Access `grammars.industrial` through the [package entry point](../../../index.ts). Its mesh writer extends the shared `FacadeStream`; descriptors, types and the build contract also come from [`facade/`](../facade/).
 

@@ -4,6 +4,7 @@ import type { RuleMap } from '../../envelope/grammar-rules.ts';
 import { validateRules } from '../../envelope/grammar-validate.ts';
 import { resolvePresetOrPatch } from '../facade/facade-schema.ts';
 import type { ApertureGrammar, CoordinateGrammar, GrammarPlan } from '../facade/facade-types.ts';
+import { samplePresetBlend } from '../facade/preset-sample.ts';
 import { spectrumApertures } from './spectrum-apertures.ts';
 import type { SpectrumParams } from './spectrum-params.ts';
 import { SPECTRUM_PRESETS as PRESETS, type SpectrumPresetName } from './spectrum-presets.ts';
@@ -47,6 +48,7 @@ export const spectrum = Object.freeze({
 	/** Nine reference facades; any pair interpolates. */
 	presets: PRESETS,
 	...spectrumCoordinates,
+	sample,
 	resolve,
 	sphereRings,
 	apertures: spectrumApertures
@@ -62,6 +64,11 @@ function resolve(input: SpectrumPresetName | Partial<SpectrumParams> = {}): Spec
 		params: Object.freeze({ ...params, staggerShift: 0.5 * stagger * bayWidth }),
 		rules: RULES
 	});
+}
+
+/** Blends two reference facades picked by an unsigned 32-bit integer. */
+function sample(roll: number): SpectrumParams {
+	return samplePresetBlend<SpectrumParams>(spectrum, roll);
 }
 
 /** Number of sphere rings whose meridian pitch matches the bay width, both in meters. */

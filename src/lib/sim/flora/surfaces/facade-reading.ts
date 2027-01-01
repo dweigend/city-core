@@ -5,6 +5,7 @@
 
 import type { Envelope } from '../../envelope/envelope.ts';
 import type { Scope } from '../../envelope/envelope-scope.ts';
+import { facadeGeometryKey } from '../../grammars/facade/facade-geometry-key.ts';
 import { type FacadeGrammar, grammars } from '../../grammars/index.ts';
 import type { SurfaceRect, WallOpening } from '../contracts/surfaces.ts';
 import { readMeshFacade } from './mesh-facade.ts';
@@ -44,8 +45,12 @@ export function meshGrammarOf({ facade = '' }: Envelope): FacadeGrammar | undefi
 
 /** Reads an Envelope once per geometry state. */
 export function readFacade(envelope: Envelope): FacadeReading {
+	const { facade, params, seed } = envelope;
 	const grammar = meshGrammarOf(envelope);
-	const key = grammar ? geometryKey(grammar, envelope) : envelope.scopes;
+	// Live finishes stay out of the key, so recoloring a facade never replans its plants.
+	const key = grammar
+		? `${facade}/${facadeGeometryKey(grammar, seed, params, 0)}`
+		: envelope.scopes;
 	const isRule = !grammar;
 	const cached = readings.get(envelope);
 	if (cached?.roots === envelope.roots && cached.key === key) return cached.reading;
@@ -78,15 +83,4 @@ function sameOpenings(a: FacadeReading, b: FacadeReading): boolean {
 
 function sameOpening(a: WallOpening, b: WallOpening): boolean {
 	return a.u0 === b.u0 && a.u1 === b.u1 && a.v0 === b.v0 && a.v1 === b.v1 && a.kind === b.kind;
-}
-
-/** Leaves live finishes out, so recoloring a facade never replans its plants. */
-function geometryKey(grammar: FacadeGrammar, { facade, params, seed }: Envelope): string {
-	const authored =
-		grammar.geometryKey?.(params, 0) ??
-		Object.entries(grammar.parameters)
-			.filter(([, { cadence }]) => cadence !== 'uniform')
-			.map(([name]) => params[name])
-			.join('/');
-	return `${facade}/${grammar.seedCadence === 'uniform' ? '' : seed}/${authored}`;
 }

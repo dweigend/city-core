@@ -1,6 +1,6 @@
 # Spectrum
 
-Continuous field of tilted, hollow and rounded cells, exposed as `grammars.spectrum`. A **rule grammar**: it resolves to [`Envelope`](../../envelope/README.md) rules whose leaves are `spectrum` parts, and the renderer sweeps them into one indexed mesh. Eleven coordinates span the field, and `lerp()` blends any two presets. Live uniform: `chroma`. Interactive lab: [`/lab/spectrum`](../../../../../preview/lab/spectrum/).
+Continuous field of tilted, hollow and rounded cells, exposed as `grammars.spectrum`. A **rule grammar**: it resolves to [`Envelope`](../../envelope/README.md) rules whose leaves are `spectrum` parts, and the renderer sweeps them into one indexed mesh. Eleven coordinates span the field, `lerp()` blends any two presets and `sample(seed)` rolls such a blend. Live uniform: `chroma`. Interactive lab: [`/lab/spectrum`](../../../../../preview/lab/spectrum/).
 
 ## Usage
 
@@ -56,19 +56,19 @@ shell.setValues(spectrum.resolve({ ...presets['bent-pods'], bend: 0.5 }));
 
 ## Module Map
 
-| File                    | Responsibility                                                                           |
-| ----------------------- | ---------------------------------------------------------------------------------------- |
-| `index.ts`              | Entry point of the Spectrum grammar. The renderer reads the geometry modules directly    |
-| `spectrum-clearance.ts` | Seeded cell contexts (A6) and the room toward neighboring faces and the ground           |
-| `spectrum-emit.ts`      | Positions, normals and packed tone and cell attributes                                   |
-| `spectrum-geometry.ts`  | Reusable buffers and the index strips of all cells                                       |
-| `spectrum-grammar.ts`   | Public namespace: `resolve`, `lerp`, `extract`, `validate`, `sphereRings`, `presets`     |
-| `spectrum-params.ts`    | Style coordinates of the Spectrum grammar and their defaults                             |
-| `spectrum-pose.ts`      | Fits a tilted lip to the cell and chooses the number of sweep stations                   |
-| `spectrum-presets.ts`   | Nine reference facades of the Spectrum grammar as complete coordinate sets               |
-| `spectrum-schema.ts`    | Parameter descriptors (A8 cadence), validation and interpolation of Spectrum coordinates |
-| `spectrum-sweep.ts`     | Contours and stations in the local `(u, v, w)` frame of a cell without allocations (A9)  |
-| `spectrum-types.ts`     | Shared contracts and packing constants of the Spectrum geometry and its shader           |
+| File                    | Responsibility                                                                                 |
+| ----------------------- | ---------------------------------------------------------------------------------------------- |
+| `index.ts`              | Entry point of the Spectrum grammar. The renderer reads the geometry modules directly          |
+| `spectrum-clearance.ts` | Seeded cell contexts (A6) and the room toward neighboring faces and the ground                 |
+| `spectrum-emit.ts`      | Positions, normals and packed tone and cell attributes                                         |
+| `spectrum-geometry.ts`  | Reusable buffers and the index strips of all cells                                             |
+| `spectrum-grammar.ts`   | Public namespace: `resolve`, `lerp`, `sample`, `extract`, `validate`, `sphereRings`, `presets` |
+| `spectrum-params.ts`    | Style coordinates of the Spectrum grammar and their defaults                                   |
+| `spectrum-pose.ts`      | Fits a tilted lip to the cell and chooses the number of sweep stations                         |
+| `spectrum-presets.ts`   | Nine reference facades of the Spectrum grammar as complete coordinate sets                     |
+| `spectrum-schema.ts`    | Parameter descriptors (A8 cadence), validation and interpolation of Spectrum coordinates       |
+| `spectrum-sweep.ts`     | Contours and stations in the local `(u, v, w)` frame of a cell without allocations (A9)        |
+| `spectrum-types.ts`     | Shared contracts and packing constants of the Spectrum geometry and its shader                 |
 
 Access `grammars.spectrum` through the [package entry point](../../../index.ts). The renderer uses [envelope-spectrum.ts](../../../gpu/envelope-spectrum.ts) for cell geometry and [envelope-mass-geometry.ts](../../../gpu/envelope-mass-geometry.ts) for core clearance.
 
