@@ -1,12 +1,12 @@
 /** Derives free ground with its trees from an authored area, with or without Terrain and buildings. */
 
-import type { Envelope } from '../../envelope/envelope.ts';
 import { hashSeed, rng } from '../../seeded-random.ts';
 import type { TerrainSurface } from '../../terrain/terrain-surface.ts';
 import { type GroundRelief, isOpenGround, pointAbove } from '../contracts/ground-relief.ts';
 import { createSurfaceField, meanField } from '../contracts/surface-field.ts';
 import type { FloraSurfaces, GroundSurface, Occluder, TreeSlot } from '../contracts/surfaces.ts';
 import { buildingNames, buildingOccluders } from './building-occluders.ts';
+import type { PlacedBuilding } from './placed-buildings.ts';
 import { footprintOn } from './roof-decks.ts';
 import { isFree } from './tree-slots.ts';
 
@@ -55,10 +55,10 @@ export function reliefReader(): (area: GroundArea, terrain?: TerrainSurface) => 
 export function collectGround(
 	area: GroundArea,
 	relief: GroundRelief,
-	envelopes: readonly Envelope[],
+	buildings: readonly PlacedBuilding[],
 	seed: number
 ): FloraSurfaces {
-	const occluders = buildingOccluders(envelopes, buildingNames(envelopes));
+	const occluders = buildingOccluders(buildings, buildingNames(buildings));
 	const ground = groundSurface(area, relief, occluders);
 	return Object.freeze({
 		...{ walls: [], ledges: [], decks: [], links: [], dripLines: [], cisterns: [], slots: [] },

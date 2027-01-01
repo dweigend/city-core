@@ -7,6 +7,7 @@ import { uniformArray } from 'three/tsl';
 import type { MeshStandardNodeMaterial, Scene } from 'three/webgpu';
 import type { CityScene } from '../sim/city-scene.ts';
 import type { Port } from '../sim/ports.ts';
+import { findNearest } from '../sim/scene-query.ts';
 import type { SkywayLayerPlan, SkywayPlan } from '../sim/skyways/skyway-plan.ts';
 import { Skyways } from '../sim/skyways/skyways.ts';
 import { maxLoadSlots, skywayIndicatorMaterial, skywayMaterial } from './skyway-material.ts';
@@ -32,11 +33,11 @@ export class SkywayOverlay {
 	private lastLayers: readonly SkywayLayerPlan[] = [];
 	private lastPorts?: readonly Port[];
 
-	/** Reads the direct Skyways root snapshot when the scene is dirty and syncs changed slots only. */
+	/** Reads the first Skyways root snapshot when the scene is dirty and syncs changed slots only. */
 	sync(stage: Scene, scene: CityScene): void {
 		if (this.source && this.source !== scene) this.clearDraws();
 		this.source = scene;
-		const root = scene.children.find((child): child is Skyways => child instanceof Skyways);
+		const root = findNearest(scene, Skyways);
 		if (!root) {
 			this.clearDraws();
 			return;

@@ -1,6 +1,6 @@
 # Flora
 
-`Flora` greens the buildings of a scene or grows a meadow with trees on its own ground. On buildings it plans climbers, hanging strands, roof beds, street trees, wall pioneers, blossoms and eco-hardware. It solves rainwater and a 30-year succession headlessly, and the renderer draws the result. It reads sibling [`Envelope`](../envelope/README.md) and `Terrain` nodes, needs neither and never changes them (A1). Interactive lab: [`/lab/flora`](../../../../preview/lab/flora/).
+`Flora` greens the buildings of a scene or grows a meadow with trees on its own ground. On buildings it plans climbers, hanging strands, roof beds, street trees, wall pioneers, blossoms and eco-hardware. It solves rainwater and a 30-year succession headlessly, and the renderer draws the result. It reads the [`Envelope`](../envelope/README.md), `EnvelopeSet`, `Buildings` and `Terrain` nodes of its scene, needs neither and never changes them (A1). Interactive lab: [`/lab/flora`](../../../../preview/lab/flora/).
 
 ## Usage
 
@@ -33,11 +33,11 @@ const meadow = new Flora({ name: 'meadow', groundX: 30, groundWidth: 24, groundD
 scene.add(meadow); // No City, Grid, Terrain or Envelope needed.
 ```
 
-`groundWidth` and `groundDepth` above zero move a node from the buildings to its own rectangle. It then plans grasses, cushions, shrubs, trees and blossoms there, without hardware, and leaves all buildings bare. The ground is dry and lies at Y = 0. With a sibling `Terrain`, roots follow its elevation, and water and places outside the Terrain stay empty; the ground replans only when its elevation or water changes. Trees take one place per full 10 m of each side and at least one from 4 m; a side below 4 m carries none. Sibling Envelopes shade the ground and keep their footprints free. Several nodes cover larger or separate areas.
+`groundWidth` and `groundDepth` above zero move a node from the buildings to its own rectangle. It then plans grasses, cushions, shrubs, trees and blossoms there, without hardware, and leaves all buildings bare. The ground is dry and lies at Y = 0. With a `Terrain`, roots follow its elevation, and water and places outside the Terrain stay empty; the ground replans only when its elevation or water changes. Trees take one place per full 10 m of each side and at least one from 4 m; a side below 4 m carries none. Buildings shade the ground and keep their footprints free. Several nodes cover larger or separate areas.
 
 ### Scene rules
 
-Add `Flora` as a direct child of the scene. The renderer draws all of them, each with its own season and wind direction. Two nodes without ground both green the same buildings. A detached node plans only its own ground. `EnvelopeSet` instances are not greened, and trees stand at the foot of their wall without following Terrain. Planning runs synchronously for all sibling Envelopes together (~100–350 ms for 1–6 buildings, ~4 s for 40 buildings, ~0.2 s for 20 m × 20 m of ground and ~2.4 s for 64 m × 64 m).
+Add `Flora` to the scene or to a grouping `CityNode`. It greens every building of the whole scene where it stands, with its position, rotation and ground. The renderer draws all of them, each with its own season and wind direction. Two nodes without ground both green the same buildings. A detached node plans only its own ground. An `EnvelopeSet` greens its first 64 placements that have a prototype, including their scale. Trees stand at the foot of their wall without following Terrain. Planning runs synchronously for all buildings together (~100–350 ms for 1–6 buildings, ~4 s for 40 buildings, ~0.2 s for 20 m × 20 m of ground and ~2.4 s for 64 m × 64 m).
 
 ## Parameters
 

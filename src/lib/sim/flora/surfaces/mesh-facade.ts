@@ -1,14 +1,14 @@
 /** Reads openings and roof covers from the triangles that a mesh grammar builds. */
 
 import type { Envelope } from '../../envelope/envelope.ts';
-import type { Scope } from '../../envelope/envelope-scope.ts';
+import type { EnvelopeAttributes, Scope } from '../../envelope/envelope-scope.ts';
 import { type FacadeGrammar, type FacadeMeshBuffers, MaterialRole } from '../../grammars/index.ts';
 import type { Vec2, Vec3 } from '../../ports.ts';
 import type { SurfaceRect, WallOpening } from '../contracts/surfaces.ts';
 import { CoverageRaster } from './coverage-raster.ts';
 import type { FacadeReading } from './facade-reading.ts';
 
-/** Triangle corners in world meters. */
+/** Triangle corners in the local meters of the Envelope. */
 type Triangle = readonly [Vec3, Vec3, Vec3];
 type Raster = { readonly root: Scope; readonly raster: CoverageRaster };
 type Walls = readonly (Raster & { readonly doors: CoverageRaster })[];
@@ -23,8 +23,12 @@ const COVER_HEIGHT = 0.25;
 const ROOF_BORDER = 0.8;
 
 /** Builds the facade once at full detail and rasterizes glass, doors and roof bodies. */
-export function readMeshFacade(envelope: Envelope, grammar: FacadeGrammar): FacadeReading {
-	const { opaque, glass } = grammar.build(envelope, { lod: 0 });
+export function readMeshFacade(
+	envelope: Envelope,
+	grammar: FacadeGrammar,
+	params: EnvelopeAttributes
+): FacadeReading {
+	const { opaque, glass } = grammar.build(envelope, { lod: 0, params });
 	const roots = envelope.roots.filter(({ context }) => context.edgeRole !== 'party');
 	const walls = roots
 		.filter(({ context }) => !context.isTierTop)

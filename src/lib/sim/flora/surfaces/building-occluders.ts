@@ -1,24 +1,30 @@
-/** Names the Envelopes next to a Flora node and reads the prisms that shade its plants. */
+/** Names the buildings around a Flora node and reads the prisms that shade its plants. */
 
-import type { Envelope } from '../../envelope/envelope.ts';
 import type { Occluder } from '../contracts/surfaces.ts';
+import { placeHeight, placeRing } from './building-pose.ts';
+import type { PlacedBuilding } from './placed-buildings.ts';
 
-/** One prism per tier. `names` holds the building key of each Envelope. */
+/** One world prism per tier. `names` holds the key of each building. */
 export function buildingOccluders(
-	envelopes: readonly Envelope[],
+	buildings: readonly PlacedBuilding[],
 	names: readonly string[]
 ): Occluder[] {
-	return envelopes.flatMap(({ volume }, i) =>
-		volume.tiers.map(({ ring, bottomY, topY }) => ({ building: names[i], ring, bottomY, topY }))
+	return buildings.flatMap((item, i) =>
+		item.envelope.volume.tiers.map(({ ring, bottomY, topY }) => ({
+			building: names[i],
+			ring: placeRing(item, ring),
+			bottomY: placeHeight(item, bottomY),
+			topY: placeHeight(item, topY)
+		}))
 	);
 }
 
-/** Assigns collision-free building keys while preserving unique authored Envelope names (A6). */
-export function buildingNames(envelopes: readonly Envelope[]): string[] {
-	const authored = new Set(envelopes.map(({ name }) => name).filter(Boolean));
+/** Assigns collision-free building keys while preserving unique authored names (A6). */
+export function buildingNames(buildings: readonly PlacedBuilding[]): string[] {
+	const authored = new Set(buildings.map(({ name }) => name).filter(Boolean));
 	const used = new Set<string>();
 	let fallback = 0;
-	return envelopes.map(({ name }) => {
+	return buildings.map(({ name }) => {
 		if (name && !used.has(name)) {
 			used.add(name);
 			return name;

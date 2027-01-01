@@ -4,9 +4,9 @@
  */
 
 import { CityNode, defineKind } from '../city-node.ts';
-import { findSceneChild } from '../city-scene.ts';
 import type { Vec3 } from '../ports.ts';
-import { Terrain } from '../terrain/terrain.ts';
+import { findSceneTerrain } from '../terrain/terrain.ts';
+import { clampedSample } from '../terrain/waterline.ts';
 import { validateParams } from './envelope-design.ts';
 import {
 	type EnvelopeJSON,
@@ -18,6 +18,7 @@ import {
 } from './envelope-options.ts';
 import type { EnvelopeGround } from './envelope-pose.ts';
 import { type EnvelopeAttributes, type Scope, volumeToScopes } from './envelope-scope.ts';
+import type { SeamRole } from './envelope-seams.ts';
 import type { EnvelopeVolume } from './envelope-volume.ts';
 import { type DerivationResult, deriveEnvelope } from './grammar-derive.ts';
 import type { Palette, RuleMap } from './grammar-rules.ts';
@@ -75,18 +76,25 @@ export class Envelope extends CityNode {
 	}
 
 	/**
-	 * World translation of the local origin: `position`, raised by the Terrain next to this node or
-	 * else of its scene when `ground` is `'terrain'`. Without a Terrain the ground is at Y = 0.
-	 *
-	 * @throws RangeError when `position` lies outside of that Terrain.
+	 * World translation of the local origin: `position`, raised by the closest Terrain when `ground`
+	 * is `'terrain'`. Outside of it the height of its border counts, without one Y = 0.
 	 */
 	get worldPosition(): Vec3 {
 		const { position, ground } = this.state;
 		if (ground === 'none') return position;
-		const sibling = this.parent?.children.find((node) => node instanceof Terrain);
-		const terrain = sibling ?? findSceneChild(this, Terrain);
+		const surface = findSceneTerrain(this)?.currentSurface();
 		const [x, y, z] = position;
-		return [x, y + (terrain?.heightAt(x, z) ?? 0), z];
+		return [x, y + (surface ? clampedSample(surface, x, z).height : 0), z];
+	}
+
+	/** Role of the top. Facade grammars end flush at `volume.topY` below a `'joint'`. */
+	get capRole(): SeamRole {
+		return this.state.capRole;
+	}
+
+	/** Role of the foot. Facade grammars build nothing below `volume.bottomY` at a `'joint'`. */
+	get baseRole(): SeamRole {
+		return this.state.baseRole;
 	}
 
 	get params(): EnvelopeAttributes {
@@ -142,7 +150,10 @@ export class Envelope extends CityNode {
 		const nextState = patchEnvelopeState(this.state, patch);
 		const name = this.checkedName(patch.name);
 		if (nextState === this.state && name === this.name) return this;
+		// New seam roles replace the roots as well, because their identity marks stale facade meshes.
 		const rootsChanged =
+			nextState.capRole !== this.state.capRole ||
+			nextState.baseRole !== this.state.baseRole ||
 			nextState.volume !== this.state.volume ||
 			nextState.floorHeight !== this.state.floorHeight ||
 			nextState.datum !== this.state.datum ||

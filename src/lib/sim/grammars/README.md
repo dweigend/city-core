@@ -43,6 +43,7 @@ Lit Terrain with `surface-lab`, `vertical-houses` and `modular-assets` come next
 | `facade/`     | `facade-types.ts`                                         | `GrammarDefinition`, `CoordinateGrammar`, `FacadeGrammar`, plans, descriptors, `MaterialRole` slots, LODs and meshes |
 | `facade/`     | `facade-schema.ts`                                        | Descriptor constructors, `coordinateFunctions`, `validateCoordinates`, `resolveFacade`, `facadeBuilder`              |
 | `facade/`     | `facade-geometry-key.ts`, `preset-sample.ts`              | Shared geometry keys (A8) and seeded blends of two presets (A6)                                                      |
+| `facade/`     | `seam-trim.ts`, `seam-cap.ts`, `seam-stream.ts`           | Cut of every built mesh at `capRole` and `baseRole` joints, with a flush cap                                         |
 | `facade/`     | `facade-appearance.ts`                                    | Shared cladding identifiers and facade appearance contract                                                           |
 | `facade/`     | `surface-frame.ts`, `mesh-writer.ts`, `corner-profile.ts` | Metric local wall frame (A9), growable indexed writer with unit normals, corner-mitered profile sweeps               |
 | `brutalist/`  | `core/`, `systems/`, `patterns/`                          | Shared geometry and budgets, one design per system, aperture patterns of the perforated systems                      |

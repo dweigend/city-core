@@ -2,8 +2,10 @@
 
 import * as THREE from 'three/webgpu';
 import type { CityScene } from '../sim/city-scene.ts';
+import { Grid } from '../sim/grid/city-grid.ts';
+import { sceneRoots } from '../sim/scene-query.ts';
 import type { TerrainSurface } from '../sim/terrain/terrain-surface.ts';
-import { edgesFit, type GridEdges, rootMeshes, traceEdges } from './grid-edges.ts';
+import { edgesFit, type GridEdges, traceEdges } from './grid-edges.ts';
 import { gridMaterial } from './grid-material.ts';
 import { GridStyleUniforms } from './grid-style.ts';
 import type { TileWindow } from './terrain-window.ts';
@@ -24,7 +26,7 @@ export class GridOverlay {
 	/** Rebuilds only the half that changed: traced edges, or the heights binding and material. */
 	sync(scene: THREE.Scene, city: CityScene, surface?: TerrainSurface, window?: TileWindow): void {
 		if (!surface || !window) return void this.dispose();
-		const meshes = rootMeshes(city);
+		const meshes = Array.from(sceneRoots(city, Grid), ({ mesh }) => mesh);
 		if (!meshes.length) return void this.dispose();
 		const lattice = { size: surface.size, spacing: window.spacing };
 		const edges = edgesFit(this.edges, meshes, lattice) ? this.edges : traceEdges(meshes, lattice);

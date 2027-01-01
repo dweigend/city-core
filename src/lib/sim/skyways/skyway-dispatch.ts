@@ -2,8 +2,8 @@
 
 import { City } from '../city/city.ts';
 import type { CityNode } from '../city-node.ts';
-import { findSceneChild } from '../city-scene.ts';
 import { Paths, planning } from '../paths/paths.ts';
+import { findNearest } from '../scene-query.ts';
 import { Space } from '../space/space.ts';
 import { findSceneTerrain } from '../terrain/terrain.ts';
 import type { SkywayWorldIndex } from './clearance-world.ts';
@@ -17,12 +17,11 @@ import type { SkywayLayerPlan, SkywayLayerSpec, SkywayUpstream } from './skyway-
 
 /** Resolves sibling City, Paths, Terrain, and optional Space snapshots for a root Skyways node. */
 export function resolveSkywayUpstream(root: CityNode): SkywayUpstream | undefined {
-	const siblings = root.parent?.children;
-	const city = siblings?.find((n) => n instanceof City) ?? findSceneChild(root, City);
-	const paths = siblings?.find((n) => n instanceof Paths) ?? findSceneChild(root, Paths);
+	const city = findNearest(root, City);
+	const paths = findNearest(root, Paths);
 	if (!city || !paths) return undefined;
 	const terrain = findSceneTerrain(root);
-	const space = siblings?.find((n) => n instanceof Space) ?? findSceneChild(root, Space);
+	const space = findNearest(root, Space);
 	return {
 		city: city.snapshot,
 		pathPlan: paths.plan,

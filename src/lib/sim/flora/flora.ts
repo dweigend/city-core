@@ -1,10 +1,9 @@
 /**
- * Owns the plants of a scene, either on all sibling buildings or on an authored patch of ground.
+ * Owns the plants of a scene, either on all its buildings or on an authored patch of ground.
  * It reads Envelopes and Terrain, needs neither of them and never changes them (A1).
  */
 
 import { CityNode, defineKind } from '../city-node.ts';
-import { Envelope } from '../envelope/envelope.ts';
 import { findSceneTerrain } from '../terrain/terrain.ts';
 import { type ValueSchema, validatePatch } from '../value-validation.ts';
 import { type LayerGrowth, layerGrowth } from './ecology/timeline.ts';
@@ -18,10 +17,11 @@ import {
 } from './flora-options.ts';
 import { type FloraPlan, FloraPlanner } from './flora-plan.ts';
 import { hasGround } from './surfaces/ground-surface.ts';
+import { placedBuildings } from './surfaces/placed-buildings.ts';
 
 /**
- * Greening layer. Without ground it greens the Envelopes next to it in a `CityScene`. With
- * `groundWidth` and `groundDepth` it grows a meadow with trees there and leaves buildings bare.
+ * Greening layer. Without ground it greens every `Envelope`, `Buildings` and `EnvelopeSet` of its
+ * `CityScene` where they stand, up to 64 placements per set. With `groundWidth` and `groundDepth` it grows a meadow with trees there and leaves buildings bare.
  */
 export class Flora extends CityNode implements FloraInputs {
 	private inputs: FloraInputs;
@@ -95,14 +95,12 @@ export class Flora extends CityNode implements FloraInputs {
 
 	/**
 	 * Frozen plan, derived on read. It stays the same object until a structural input, the seed, the
-	 * geometry of a sibling or the Terrain below the ground changes. A detached node plans its own
+	 * geometry or pose of a building or the Terrain below the ground changes. A detached node plans its own
 	 * ground at Y = 0, or nothing.
 	 */
 	get plan(): FloraPlan {
-		const siblings = this.parent?.children ?? [];
-		const envelopes = siblings.filter((node) => node instanceof Envelope);
 		const terrain = hasGround(this.inputs) ? findSceneTerrain(this)?.currentSurface() : undefined;
-		return this.planner.read({ envelopes, terrain }, this.inputs, this.seed);
+		return this.planner.read({ buildings: placedBuildings(this), terrain }, this.inputs, this.seed);
 	}
 
 	/** Applies a validated patch and emits one change. An invalid patch changes nothing. */

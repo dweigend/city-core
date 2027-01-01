@@ -9,6 +9,7 @@ import { facadeGeometryKey } from '../../grammars/facade/facade-geometry-key.ts'
 import { type FacadeGrammar, grammars } from '../../grammars/index.ts';
 import type { SurfaceRect, WallOpening } from '../contracts/surfaces.ts';
 import { readMeshFacade } from './mesh-facade.ts';
+import type { PlacedBuilding } from './placed-buildings.ts';
 import { readRuleOpenings } from './rule-openings.ts';
 
 /** Geometry on one roof that rises above the planting deck. */
@@ -43,19 +44,22 @@ export function meshGrammarOf({ facade = '' }: Envelope): FacadeGrammar | undefi
 	return MESH_GRAMMARS.get(facade);
 }
 
-/** Reads an Envelope once per geometry state. */
-export function readFacade(envelope: Envelope): FacadeReading {
-	const { facade, params, seed } = envelope;
+/** Reads a building in the local frame of its Envelope, once per geometry state. */
+export function readFacade({
+	envelope,
+	params
+}: Pick<PlacedBuilding, 'envelope' | 'params'>): FacadeReading {
+	const { facade, seed } = envelope;
 	const grammar = meshGrammarOf(envelope);
 	// Live finishes stay out of the key, so recoloring a facade never replans its plants.
 	const key = grammar
-		? `${facade}/${facadeGeometryKey(grammar, seed, params, 0)}`
+		? `${facade}/${facadeGeometryKey(grammar, seed, params, 0, envelope)}`
 		: envelope.scopes;
 	const isRule = !grammar;
 	const cached = readings.get(envelope);
 	if (cached?.roots === envelope.roots && cached.key === key) return cached.reading;
 	const reading = grammar
-		? readMeshFacade(envelope, grammar)
+		? readMeshFacade(envelope, grammar, params)
 		: { openings: readRuleOpenings(envelope), roofs: new Map() };
 	if (
 		isRule &&

@@ -17,6 +17,12 @@ import {
 } from './envelope-pose.ts';
 import type { EnvelopeAttributes } from './envelope-scope.ts';
 import {
+	type EnvelopeSeamOptions,
+	type EnvelopeSeams,
+	readSeams,
+	serializeSeams
+} from './envelope-seams.ts';
+import {
 	cloneVolumeInput,
 	type EnvelopeVolume,
 	resolveVolume,
@@ -30,6 +36,7 @@ import { keepEqual } from './input-equality.ts';
 export interface EnvelopeOptions
 	extends CityNodeOptions,
 		EnvelopePoseOptions,
+		EnvelopeSeamOptions,
 		EnvelopeDesignOptions {
 	/** Authored base volume (box, ring, stepped tiers, prism, cylinder, pyramid, or sphere). */
 	readonly volume?: VolumeInput;
@@ -40,7 +47,7 @@ export interface EnvelopeOptions
 }
 
 /** Inputs-only JSON snapshot produced by `envelope.toJSON()` (A3). */
-export interface EnvelopeJSON extends CityNodeJSON, EnvelopePoseOptions {
+export interface EnvelopeJSON extends CityNodeJSON, EnvelopePoseOptions, EnvelopeSeamOptions {
 	readonly kind: 'Envelope';
 	readonly volume?: VolumeInput;
 	readonly floorHeight?: number;
@@ -55,7 +62,7 @@ export interface EnvelopeJSON extends CityNodeJSON, EnvelopePoseOptions {
 }
 
 /** Resolved validated state stored inside `Envelope`. */
-export interface EnvelopeState extends EnvelopePose {
+export interface EnvelopeState extends EnvelopePose, EnvelopeSeams {
 	readonly volumeInput: VolumeInput;
 	readonly volume: EnvelopeVolume;
 	readonly floorHeight: number;
@@ -90,7 +97,9 @@ const ALLOWED_KEYS = new Set([
 	'surfaces',
 	'position',
 	'rotationY',
-	'ground'
+	'ground',
+	'capRole',
+	'baseRole'
 ]);
 const EMPTY_ATTRS: EnvelopeAttributes = Object.freeze({});
 const EMPTY_RULES: RuleMap = Object.freeze({});
@@ -104,6 +113,7 @@ export function initEnvelopeState(options: EnvelopeOptions): EnvelopeState {
 	const facade = validateFacade(options.facade);
 	return {
 		...readPose(options),
+		...readSeams(options),
 		volumeInput,
 		volume: resolveVolume(volumeInput),
 		floorHeight: validatePositive(
@@ -135,6 +145,7 @@ export function patchEnvelopeState(current: EnvelopeState, patch: EnvelopeOption
 	const params = patch.params === undefined ? current.params : patch.params;
 	const next: EnvelopeState = {
 		...readPose(patch, current),
+		...readSeams(patch, current),
 		volumeInput,
 		volume: volumeInput === current.volumeInput ? current.volume : resolveVolume(volumeInput),
 		floorHeight:
@@ -165,6 +176,7 @@ export function serializeEnvelopeState(
 ): Omit<EnvelopeJSON, keyof CityNodeJSON | 'kind'> {
 	return {
 		...serializePose(state),
+		...serializeSeams(state),
 		...(state.roofs ? { roofs: true } : {}),
 		...(state.hasVolume ? { volume: cloneVolumeInput(state.volumeInput) } : {}),
 		...(state.floorHeight !== defaults.floorHeight ? { floorHeight: state.floorHeight } : {}),

@@ -6,6 +6,7 @@ import type { CityNode } from '../sim/city-node.ts';
 import type { CityScene } from '../sim/city-scene.ts';
 import { Envelope } from '../sim/envelope/envelope.ts';
 import { EnvelopeSet } from '../sim/envelope/envelope-set.ts';
+import { sceneNodes } from '../sim/scene-query.ts';
 import { EnvelopeDraw, type OverlayMaterials } from './envelope-draw.ts';
 import { MASS_COLOR } from './envelope-mass-finish.ts';
 import { EnvelopeSetDraw } from './envelope-set-draw.ts';
@@ -49,12 +50,7 @@ export class EnvelopeOverlay {
 		if (changed) this.clearDraws();
 		this.source = scene;
 		this.stage = stage;
-		const active = new Set<CityNode>();
-		scene.traverse((node) => {
-			if (node instanceof EnvelopeSet) active.add(node);
-			else if (node instanceof Buildings) for (const unit of node.envelopes) active.add(unit);
-			else if (node instanceof Envelope && !(node.parent instanceof EnvelopeSet)) active.add(node);
-		});
+		const active = new Set([...sceneNodes(scene)].flatMap(drawnNodes));
 		this.envelopes = [...active].filter((node) => node instanceof Envelope);
 		changed ||= this.draws.size + this.sets.size !== active.size;
 		prune(this.draws, active);
@@ -172,6 +168,12 @@ export class EnvelopeOverlay {
 			axis: new THREE.LineBasicNodeMaterial({ vertexColors: true })
 		};
 	}
+}
+
+/** What a node draws: itself, the houses that it derives, or nothing. */
+function drawnNodes(node: CityNode): readonly (Envelope | EnvelopeSet)[] {
+	if (node instanceof Buildings) return node.envelopes;
+	return node instanceof EnvelopeSet || node instanceof Envelope ? [node] : [];
 }
 
 /** Disposes and forgets the draws of nodes that left the scene. */

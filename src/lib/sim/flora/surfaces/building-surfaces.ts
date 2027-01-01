@@ -1,12 +1,13 @@
-/** Derives plantable walls, hanging ledges and roof decks from one Envelope. */
+/** Derives plantable walls, hanging ledges and roof decks from one building. */
 
-import type { Envelope } from '../../envelope/envelope.ts';
 import type { Scope } from '../../envelope/envelope-scope.ts';
 import type { FacadeProjection } from '../../grammars/index.ts';
 import type { Vec3 } from '../../ports.ts';
 import { ringContains } from '../contracts/ring-geometry.ts';
 import type { DeckSurface, Ledge, Occluder, WallSurface } from '../contracts/surfaces.ts';
-import { type FacadeReading, meshGrammarOf, readFacade } from './facade-reading.ts';
+import { type PlacedScope, placeHeight, placeScope, stretchRects } from './building-pose.ts';
+import { type FacadeReading, meshGrammarOf, type RoofCover, readFacade } from './facade-reading.ts';
+import type { PlacedBuilding } from './placed-buildings.ts';
 import { roofDeck } from './roof-decks.ts';
 
 /** Surfaces of one building before water and hardware are planned. */
@@ -31,36 +32,53 @@ const MIN_LEDGE = { height: 3, span: 1.8 } as const;
 /** Drop of a ledge below the wall top in meters. */
 const LEDGE_DROP = 0.08;
 
-/** Reads all surfaces of an Envelope. `occluders` holds the tiers of every building. */
+/** Reads all surfaces in world meters. `occluders` holds the tiers of every building. */
 export function buildingSurfaces(
-	envelope: Envelope,
+	placed: PlacedBuilding,
 	building: string,
 	occluders: readonly Occluder[]
 ): BuildingSurfaces {
-	const reading = readFacade(envelope);
-	const projection = meshGrammarOf(envelope)?.projection?.(envelope.params) ?? PLAIN_PROJECTION;
-	const faces = envelope.roots.filter(({ context }) => !context.isTierTop);
-	const open = faces.filter(({ context }) => context.edgeRole !== 'party');
+	const reading = readFacade(placed);
+	const projection = projectionOf(placed);
+	const baseY = placeHeight(placed, placed.envelope.volume.bottomY);
+	const scopes = placed.envelope.roots.map((root) => placeScope(placed, root));
+	const faces = scopes.filter(({ root }) => !root.context.isTierTop);
+	const open = faces.filter(({ root }) => root.context.edgeRole !== 'party');
 	return {
 		building,
-		walls: open.filter(isPlantable).map((root) => ({
-			...wallOf(root, building, projection.wall, reading),
-			footing: isOnGround(root, envelope) ? projection.footing : 0
-		})),
+		walls: open
+			.filter(({ root }) => isPlantable(root))
+			.map((face) => ({
+				...wallOf(face, building, projection.wall, reading),
+				// Steps or a bank only stand in front of ground walls.
+				footing: face.root.origin[1] - baseY < 0.5 ? projection.footing : 0
+			})),
 		ledges: open
-			.filter((root) => isLedge(root, envelope.volume.bottomY, occluders))
-			.map((root) => ledgeOf(root, building, projection.ledge)),
-		decks: envelope.roots
-			.filter(({ context }) => context.isTierTop)
-			.flatMap((root) =>
-				roofDeck(root, building, reading.roofs.get(root.context.wallKey), occluders)
-			),
+			.filter(({ root }) => isLedge(root, baseY, occluders))
+			.map(({ root }) => ledgeOf(root, building, projection.ledge)),
+		decks: scopes
+			.filter(({ root }) => root.context.isTierTop)
+			.flatMap((face) => roofDeck(face.root, building, coverOf(face, reading), occluders)),
 		skippedPartyWalls: faces.length - open.length
 	};
 }
 
+/** Scaled houses project farther. A joined foot carries no steps. */
+function projectionOf({ envelope, params, scale }: PlacedBuilding): FacadeProjection {
+	const { wall, ledge, footing } =
+		meshGrammarOf(envelope)?.projection?.(params) ?? PLAIN_PROJECTION;
+	const factor = Math.max(scale[0], scale[2]);
+	const reach = envelope.baseRole === 'joint' ? 0 : footing;
+	return { wall: wall * factor, ledge: ledge * factor, footing: reach * factor };
+}
+
+function coverOf({ root, stretch }: PlacedScope, { roofs }: FacadeReading): RoofCover | undefined {
+	const cover = roofs.get(root.context.wallKey);
+	return cover && { ...cover, rects: stretchRects(cover.rects, stretch) };
+}
+
 function wallOf(
-	root: Scope,
+	{ root, stretch }: PlacedScope,
 	building: string,
 	reliefOffset: number,
 	{ openings }: FacadeReading
@@ -74,16 +92,11 @@ function wallOf(
 		...{ u, v, w },
 		width: root.size[0],
 		height: root.size[1],
-		openings: openings.get(wallKey) ?? [],
+		openings: stretchRects(openings.get(wallKey) ?? [], stretch),
 		guides: [],
 		reliefOffset,
 		jointPitch: JOINT_PITCH
 	};
-}
-
-/** Steps or a bank only stand in front of ground walls. */
-function isOnGround(root: Scope, { volume }: Envelope): boolean {
-	return root.origin[1] - volume.bottomY < 0.5;
 }
 
 function ledgeOf(root: Scope, building: string, overhang: number): Ledge {

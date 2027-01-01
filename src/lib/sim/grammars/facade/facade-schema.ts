@@ -5,6 +5,7 @@ import type { EnvelopeAttributes } from '../../envelope/envelope-scope.ts';
 import { defineFacadeGrammar } from '../../envelope/facade-registry.ts';
 import { isPlainRecord } from '../../value-validation.ts';
 import type * as contract from './facade-types.ts';
+import { trimSeams } from './seam-trim.ts';
 
 type Descriptor = contract.FacadeParameterDescriptor;
 type Cadence = Descriptor['cadence'];
@@ -150,7 +151,7 @@ export function buildLod(name: string, options: contract.FacadeBuildOptions): co
 
 /**
  * Binds a mesh builder to the Envelope params with the validated patch of the options on top.
- * Registers the grammar as a side effect, so Envelopes accept its name and check its params.
+ * Cuts the result flush at the joints of the Envelope. Registers the grammar as a side effect, so Envelopes accept its name and check its params.
  *
  * @param ownRoles - Keys of `Envelope.surfaces` that the grammar accepts besides `SHARED_ROLES`.
  */
@@ -165,7 +166,8 @@ export function facadeBuilder<Params extends object>(
 		const lod = buildLod(name, options);
 		const { params = {} } = options;
 		validate(params);
-		return assemble(envelope, extract({ ...envelope.params, ...params }), lod);
+		const mesh = assemble(envelope, extract({ ...envelope.params, ...params }), lod);
+		return trimSeams(envelope, mesh);
 	};
 }
 

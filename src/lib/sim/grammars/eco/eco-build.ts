@@ -63,9 +63,10 @@ export function buildEco(envelope: Envelope, params: EcoParams, lod: FacadeLod):
 	const opaque = new EcoMeshWriter();
 	const glass = new EcoMeshWriter(2048);
 	const counters: BuildCounters = { walls: 0, bays: 0, floors: 0, openings: 0 };
-	const context: EcoContext = { opaque, glass, params, lod, counters };
+	const design = baseDesign(envelope, params);
+	const context: EcoContext = { opaque, glass, params: design, lod, counters };
 	const buildSystem = builders[params.system];
-	for (const tier of planEcoTiers(envelope, params)) {
+	for (const tier of planEcoTiers(envelope, design)) {
 		countTier(context, tier);
 		buildTierCaps(context, tier);
 		buildEcoBase(context, tier);
@@ -76,6 +77,12 @@ export function buildEco(envelope: Envelope, params: EcoParams, lod: FacadeLod):
 	const vertices = streams.opaque.vertexCount + streams.glass.vertexCount;
 	const triangles = streams.opaque.triangleCount + streams.glass.triangleCount;
 	return { ...streams, stats: { ...counters, vertices, triangles } };
+}
+
+/** Steps and banks need ground to stand on, so a joint below the building leaves a plain socle. */
+function baseDesign({ baseRole }: Envelope, params: EcoParams): EcoParams {
+	const isBank = params.base === 'terrace' || params.base === 'earthberm';
+	return baseRole === 'joint' && isBank ? { ...params, base: 'plinth' } : params;
 }
 
 function countTier({ counters, params }: EcoContext, { dressed, storeys }: EcoTier): void {

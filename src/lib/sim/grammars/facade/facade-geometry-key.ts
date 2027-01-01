@@ -1,6 +1,7 @@
 /** Geometry keys: name the inputs behind one LOD, so equal keys never rebuild a mesh (A8). */
 
 import type { EnvelopeAttributes } from '../../envelope/envelope-scope.ts';
+import type { EnvelopeSeamOptions } from '../../envelope/envelope-seams.ts';
 import { buildLod, type GrammarSchema } from './facade-schema.ts';
 import type { FacadeGrammar, FacadeLod } from './facade-types.ts';
 
@@ -31,13 +32,21 @@ export function schemaGeometryKey<Params extends object>(
 	return (attrs, lod) => `${buildLod(schema.name, { lod })}/${structureOf(extract(attrs))}`;
 }
 
-/** Identifies the seed and params behind one LOD; streams with an equal key need no rebuild. */
+/**
+ * Identifies the seed, params and joints behind one LOD; streams with an equal key need no rebuild.
+ *
+ * @param seams - Joints of the Envelope. Callers that compare `Envelope.roots` may omit them,
+ * because a new role replaces the roots.
+ */
 export function facadeGeometryKey(
 	grammar: KeyedGrammar,
 	seed: number,
 	params: EnvelopeAttributes,
-	lod: FacadeLod
+	lod: FacadeLod,
+	{ capRole = 'open', baseRole = 'open' }: EnvelopeSeamOptions = {}
 ): string {
-	const key = grammar.geometryKey(params, lod);
+	const isOpen = capRole === 'open' && baseRole === 'open';
+	const seams = isOpen ? '' : `/${capRole}/${baseRole}`;
+	const key = `${grammar.geometryKey(params, lod)}${seams}`;
 	return grammar.seedCadence === 'uniform' ? key : `${seed}/${key}`;
 }

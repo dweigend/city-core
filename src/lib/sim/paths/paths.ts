@@ -1,9 +1,9 @@
 /** Owns automatic pedestrian connections on the first active Grid and optional Terrain. */
 
 import { CityNode, defineKind } from '../city-node.ts';
-import { findSceneChild } from '../city-scene.ts';
 import { Grid } from '../grid/city-grid.ts';
 import { buildMesh } from '../grid/grid-mesh.ts';
+import { findNearest } from '../scene-query.ts';
 import { Terrain } from '../terrain/terrain.ts';
 import { defaults as terrainDefaults } from '../terrain/terrain-inputs.ts';
 import { surfaceCache } from '../terrain/terrain-surface.ts';
@@ -89,9 +89,9 @@ export class Paths extends CityNode implements PathsInputs {
 
 	/** @internal Original and edited reservations for City. */
 	get [planning](): Planning {
-		const mesh = findSceneChild(this, Grid)?.mesh ?? emptyMesh;
+		const mesh = findNearest(this, Grid)?.mesh ?? emptyMesh;
 		const surface =
-			mesh === emptyMesh ? flat : (findSceneChild(this, Terrain)?.currentSurface() ?? flat);
+			mesh === emptyMesh ? flat : (findNearest(this, Terrain)?.currentSurface() ?? flat);
 		return this.cache.read(mesh, surface, this.seed, this.inputs, this.local);
 	}
 

@@ -1,8 +1,9 @@
-/** Mounts one planting per direct Flora root of a scene and releases it with its root. */
+/** Mounts one planting per Flora root of a scene and releases it with its root. */
 
 import { type Camera, type Scene, WebGPUBackend, type WebGPURenderer } from 'three/webgpu';
 import type { CityScene } from '../../sim/city-scene.ts';
 import { Flora } from '../../sim/flora/flora.ts';
+import { sceneRoots } from '../../sim/scene-query.ts';
 import type { ShadowReceiver } from '../shadow-receiver.ts';
 import { FloraPlanting } from './flora-planting.ts';
 import { FloraControls } from './flora-style.ts';
@@ -29,11 +30,11 @@ export class FloraOverlay {
 	}
 
 	/**
-	 * Reads the plans of all direct Flora roots when the scene is dirty. Each layer compares its own
+	 * Reads the plans of all Flora roots when the scene is dirty. Each layer compares its own
 	 * part of the plan, so an edit uploads only what it changed, and a new season uploads nothing.
 	 */
 	sync(renderer: WebGPURenderer, stage: Scene, scene: CityScene): void {
-		const roots = new Set(scene.children.filter((child) => child instanceof Flora));
+		const roots = new Set(sceneRoots(scene, Flora));
 		for (const flora of this.plantings.keys()) {
 			if (!roots.has(flora)) this.release(flora);
 		}

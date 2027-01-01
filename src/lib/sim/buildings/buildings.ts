@@ -3,10 +3,10 @@
 import { City } from '../city/city.ts';
 import { massingDefaults } from '../city/city-options.ts';
 import { CityNode, defineKind } from '../city-node.ts';
-import { findSceneChild } from '../city-scene.ts';
 import type { Envelope } from '../envelope/envelope.ts';
 import type { EnvelopeAttributes } from '../envelope/envelope-scope.ts';
 import type { Palette, RuleMap } from '../envelope/grammar-rules.ts';
+import { findNearest } from '../scene-query.ts';
 import { Space } from '../space/space.ts';
 import {
 	type BuildingStyleRule,
@@ -65,8 +65,7 @@ export class Buildings extends CityNode {
 
 	/** City whose units this node dresses, or `undefined` without one. */
 	get city(): City | undefined {
-		const sibling = this.parent?.children.find((node) => node instanceof City);
-		return sibling ?? findSceneChild(this, City);
+		return findNearest(this, City);
 	}
 
 	/**
@@ -109,8 +108,7 @@ export class Buildings extends CityNode {
 
 /** City stacks its units on the floor planes of a Space and uses its own spacing without one. */
 function storeyHeight(city?: City): number {
-	const sibling = city?.parent?.children.find((node) => node instanceof Space);
-	const space = sibling ?? (city && findSceneChild(city, Space));
+	const space = city && findNearest(city, Space);
 	return space?.floorHeight ?? city?.massing?.floorHeight ?? massingDefaults.floorHeight;
 }
 

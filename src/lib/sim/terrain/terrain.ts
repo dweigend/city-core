@@ -1,7 +1,8 @@
 /** Owns terrain inputs and lazily derives one shared surface for queries and rendering. */
 
 import { CityNode, defineKind } from '../city-node.ts';
-import { CityScene, findSceneChild } from '../city-scene.ts';
+import { CityScene } from '../city-scene.ts';
+import { findNearest } from '../scene-query.ts';
 import {
 	defaults,
 	type RiverPattern,
@@ -135,9 +136,9 @@ export class Terrain extends CityNode implements TerrainInputs {
 	}
 }
 
-/** Resolves the nearest scene's first direct terrain. Null selects the caller's flat fallback. */
+/** Resolves the closest Terrain around `node`. Null selects the caller's flat fallback. */
 export function findSceneTerrain(node: CityNode): Terrain | null {
-	return findSceneChild(node, Terrain) ?? null;
+	return findNearest(node, Terrain) ?? null;
 }
 
 function sceneOf(node: CityNode): CityScene | null {

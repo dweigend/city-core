@@ -1,8 +1,8 @@
 /** Owns authored block uses and derives a city from sibling Paths and optional Space. */
 
 import { CityNode, defineKind } from '../city-node.ts';
-import { findSceneChild } from '../city-scene.ts';
 import { emptyPlanning, Paths, planning } from '../paths/paths.ts';
+import { findNearest } from '../scene-query.ts';
 import { Space } from '../space/space.ts';
 import {
 	type BlockOverrides,
@@ -42,9 +42,8 @@ export class City extends CityNode {
 
 	/** Returns a stable empty snapshot without Paths. Never claims or edits Space cells. */
 	get snapshot(): CitySnapshot {
-		const siblings = this.parent?.children;
-		const paths = siblings?.find((node) => node instanceof Paths) ?? findSceneChild(this, Paths);
-		const space = siblings?.find((node) => node instanceof Space) ?? findSceneChild(this, Space);
+		const paths = findNearest(this, Paths);
+		const space = findNearest(this, Space);
 		const reservations = paths?.[planning] ?? emptyPlanning();
 		return this.cache.read(reservations, this.overrides, this.massingInputs, this.seed, space);
 	}

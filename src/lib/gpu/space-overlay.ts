@@ -3,6 +3,7 @@
 import { context, highpModelViewMatrix, vertexColor } from 'three/tsl';
 import * as THREE from 'three/webgpu';
 import type { CityScene } from '../sim/city-scene.ts';
+import { sceneRoots } from '../sim/scene-query.ts';
 import type { CeilingOptions } from '../sim/space/ceiling.ts';
 import { Space } from '../sim/space/space.ts';
 import type { SpaceComplex } from '../sim/space/space-complex.ts';
@@ -49,11 +50,11 @@ export class SpaceOverlay {
 	/** Accepts an active backend uniform-byte budget, queried when a contour is mounted. */
 	constructor(private readonly uniformBytes: () => number = () => headlessUniformBytes) {}
 
-	/** Reads the snapshots of direct Space children and rebuilds buffers when any reference changed. */
+	/** Reads the snapshots of all Space roots and rebuilds buffers when any reference changed. */
 	sync(scene: THREE.Scene, city: CityScene): void {
 		if (this.city && this.city !== city) this.dispose();
 		this.city = city;
-		const spaces = city.children.filter((child): child is Space => child instanceof Space);
+		const spaces = [...sceneRoots(city, Space)];
 		if (!spaces.length) {
 			this.dispose();
 			return;

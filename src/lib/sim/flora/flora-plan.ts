@@ -3,7 +3,6 @@
  * Every stage is kept until its own inputs change, so an edit replans only what depends on it.
  */
 
-import type { Envelope } from '../envelope/envelope.ts';
 import { hashSeed } from '../seeded-random.ts';
 import type { TerrainSurface } from '../terrain/terrain-surface.ts';
 import type { FloraSurfaces } from './contracts/surfaces.ts';
@@ -32,10 +31,11 @@ import { remember } from './remember.ts';
 import { collectSurfaces } from './surfaces/collect-surfaces.ts';
 import { readFacade } from './surfaces/facade-reading.ts';
 import { collectGround, hasGround, reliefReader } from './surfaces/ground-surface.ts';
+import { type PlacedBuilding, poseKeys } from './surfaces/placed-buildings.ts';
 
 /** What surrounds a Flora node. Both parts are optional for a node with its own ground. */
 export interface FloraSite {
-	readonly envelopes: readonly Envelope[];
+	readonly buildings: readonly PlacedBuilding[];
 	/** Ground and water below an authored area; flat and dry without it. */
 	readonly terrain?: TerrainSurface;
 }
@@ -74,16 +74,16 @@ export interface FloraPlan extends FloraLayers {
 /** Plans one Flora node and keeps the latest result of every stage. */
 export class FloraPlanner {
 	private latest?: FloraPlan;
-	private readonly surfaces = remember(collectSurfaces, (envelopes, seed) => [
+	private readonly surfaces = remember(collectSurfaces, (buildings, seed) => [
 		seed,
-		...envelopes.flatMap((envelope) => [envelope.name, readFacade(envelope)])
+		...buildings.flatMap((item) => [item.name, readFacade(item), ...poseKeys(item)])
 	]);
 	private readonly relief = remember(reliefReader(), (area, terrain) => [
 		...[area.groundX, area.groundZ, area.groundWidth, area.groundDepth, terrain]
 	]);
-	private readonly ground = remember(collectGround, (area, relief, envelopes, seed) => [
+	private readonly ground = remember(collectGround, (area, relief, buildings, seed) => [
 		...[area.groundX, area.groundZ, area.groundWidth, area.groundDepth, relief, seed],
-		...envelopes.flatMap(({ name, volume }) => [name, volume])
+		...buildings.flatMap((item) => [item.name, item.envelope.volume, ...poseKeys(item)])
 	]);
 	private readonly signature = remember(surfaceSignature);
 	private readonly hydrology = remember(
@@ -164,13 +164,13 @@ export class FloraPlanner {
 	}
 
 	private planLayers(
-		{ envelopes, terrain }: FloraSite,
+		{ buildings, terrain }: FloraSite,
 		inputs: FloraStructure,
 		seed: number
 	): FloraLayers {
 		const surfaces = hasGround(inputs)
-			? this.ground(inputs, this.relief(inputs, terrain), envelopes, seed)
-			: this.surfaces(envelopes, seed);
+			? this.ground(inputs, this.relief(inputs, terrain), buildings, seed)
+			: this.surfaces(buildings, seed);
 		const { walls, ledges, treeSlots } = surfaces;
 		const { rainfall, irrigation, windDir } = inputs;
 		const hydrology = this.hydrology(surfaces, rainfall, irrigation, windDir);

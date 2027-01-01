@@ -4,6 +4,7 @@ import type { MeshStandardNodeMaterial, Scene, WebGPURenderer } from 'three/webg
 import { Buildings } from '../sim/buildings/buildings.ts';
 import type { CityChanges } from '../sim/city/city-snapshot.ts';
 import type { CityScene } from '../sim/city-scene.ts';
+import { sceneRoots } from '../sim/scene-query.ts';
 import { blockMaterial, blockSolid } from './block-solids.ts';
 import { bridgeMaterial, bridgeSolid } from './bridge-solids.ts';
 import { CityUniforms, PathsUniforms } from './flow-style.ts';
@@ -120,7 +121,7 @@ export class FlowOverlay {
 	 */
 	private addBuildings(stage: Scene, view: FlowView): void {
 		const { city, blocks, plan } = view;
-		if (city && !city.massingActive && !this.dressed) {
+		if (city && !city.massingActive) {
 			this.blockMat ??= blockMaterial(this.city);
 			this.blocks = new SolidDraw(stage, blocks.map(blockSolid), this.blockMat);
 		}
@@ -150,13 +151,10 @@ export class FlowOverlay {
 	}
 }
 
-/** Whether some `Buildings` node of the scene gives facades to the City of this view. */
+/** Whether some `Buildings` node gives facades to the units of this view. Only massing has units. */
 function isDressed(scene: CityScene, { city }: FlowView): boolean {
-	let found = false;
-	scene.traverse((node) => {
-		found ||= node instanceof Buildings && city !== undefined && node.city?.snapshot === city;
-	});
-	return found;
+	if (!city?.massingActive) return false;
+	return [...sceneRoots(scene, Buildings)].some((node) => node.city?.snapshot === city);
 }
 
 /** Changes are relative to the preceding city revision. A missed intermediate edit needs a rebuild. */

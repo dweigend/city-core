@@ -11,6 +11,7 @@ export {
 	type ScopeContext,
 	scopePoint
 } from './envelope-scope.ts';
+export type { SeamRole } from './envelope-seams.ts';
 export {
 	type EnvelopePlacement,
 	EnvelopeSet,

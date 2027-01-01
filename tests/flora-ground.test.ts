@@ -2,8 +2,10 @@
 
 import { expect, test } from 'bun:test';
 import { type InstancedBufferGeometry, type Mesh, Scene, WebGPURenderer } from 'three/webgpu';
+import * as core from '#lib';
 import { CityScene, Envelope, Flora, type FloraInputs, floraParameters, Terrain } from '#lib';
 import { FloraOverlay } from '#lib/gpu/flora/flora-overlay.ts';
+import { FlowOverlay } from '#lib/gpu/flow-overlay.ts';
 import { ShadowReceiver } from '#lib/gpu/shadow-receiver.ts';
 import { ringContains } from '#lib/sim/flora/contracts/ring-geometry.ts';
 import { tier } from './brutalist-audit.ts';
@@ -56,6 +58,49 @@ test('free ground grows without buildings and follows Terrain', () => {
 	expect([copy.plan.structuralKey, copy.plan.deck]).toEqual([flat.structuralKey, flat.deck]);
 	checkTerrainMeadow(scene, meadow);
 	expect(() => meadow.setValues({ groundWidth: 65 })).toThrow(RangeError);
+});
+
+test('Flora greens a grouped house and a placed prototype where they stand', () => {
+	const shell = { volume: { width: 12, depth: 8, height: 9 }, roofs: true, facade: 'historic' };
+	const pose = { position: [200, 1, -4], rotationY: Math.PI / 2, ground: 'terrain' } as const;
+	const house = new Envelope({ ...shell, ...pose, capRole: 'joint' });
+	const [terrain, flora] = [new Terrain({ size: 64, relief: 20 }), new Flora()];
+	const scene = new CityScene().add(terrain, new core.CityNode().add(house), flora);
+	const [x, y, z] = house.worldPosition;
+	expect(y).toBe(1 + terrain.heightAt(32, -4));
+	const placements = [{ prototype: 'a', position: [x, y, z], rotationY: Math.PI / 2 }] as const;
+	scene.add(new core.EnvelopeSet({ placements }).add(new Envelope({ name: 'a', ...shell })));
+	const { walls, decks } = flora.plan.surfaces;
+	const reach = walls.map(({ origin, w }) => (origin[0] - x) * w[0] + (origin[2] - z) * w[2]);
+	expect(reach.map(Math.round).sort()).toEqual([4, 4, 4, 4, 6, 6, 6, 6]);
+	expect(decks[0].origin[1] - y).toBeCloseTo(9.06);
+});
+
+test('a grouped City is drawn and greened, and only its massing gives way to Buildings', () => {
+	const city = new core.City({ massing: { maxFloors: 2 } });
+	const group = new core.CityNode().add(city, new core.Buildings(), new Flora());
+	const scene = new CityScene().add(new core.Grid({ cellSize: 48 }), new core.Paths(), group);
+	const [canvas, overlay] = [{} as HTMLCanvasElement, new FlowOverlay()];
+	const renderer = Object.assign(new WebGPURenderer({ canvas }), { render() {} });
+	const drawn = () => {
+		overlay.sync(renderer, new Scene(), scene);
+		return ['units', 'blocks'].map((key) => !!Reflect.get(overlay, key));
+	};
+	expect(drawn()).toEqual([false, false]);
+	expect((group.children[2] as Flora).plan.stats.walls).toBeGreaterThan(3);
+	group.remove(city).add(new core.City());
+	expect(drawn()).toEqual([false, true]);
+});
+
+test('every mesh grammar ends flush at joints', () => {
+	const meshed = Object.values(core.grammars).filter((grammar) => 'build' in grammar);
+	for (const { presets, resolve, build } of meshed as core.FacadeGrammar[]) {
+		const house = new Envelope({ ...resolve(Object.keys(presets)[0]), capRole: 'joint' });
+		const { positions } = build(house.setValues({ baseRole: 'joint' })).opaque;
+		const gaps = positions.filter((_, i) => i % 3 === 1).map((y) => Math.max(-y, y - 13.6));
+		expect(Math.max(...gaps)).toBeWithin(-1e-3, 1e-3);
+	}
+	expect(() => new Envelope({ capRole: 'flat' as never })).toThrow(RangeError);
 });
 
 test('every parameter reports the cadence that its edits really have', () => {
