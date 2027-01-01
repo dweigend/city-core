@@ -29,6 +29,7 @@ space.complex; // Frozen cell-face-twin snapshot for renderers and later content
 ```
 
 Space dimensions use meters. The root owns the shared world-Y datum (`floorHeight`, default 4) and the default extent above the highest (`height`, 40) and below the lowest ground (`depth`, 0).
+A root Space reads the closest Grid, also when a group holds it.
 Child zones bind to one Grid district by `district` (full key or unique path suffix) or by their `name`, and may override `pattern`, `height`, `depth`, `cellSize` (10), `organic` (0.5), `weightSpread` (0.25), `relaxSteps` (2) and `sliceFloors` (true).
 `pattern` is `'stack'` (default, extrudes the actual Grid cells, including concave and shore-clipped ones), `'voronoi3d'`, `'bcc'` or `'fcc'`. Active zones in one power diagram must use the same `sliceFloors` value.
 A mismatch throws a `RangeError` that identifies the districts when Space builds its snapshot. Pure stacks always use whole floors. Neighboring zones share conformal seam faces, also at unequal heights. Keys are `district:cell@floor` for stacks and `zone/i:j:k:sub@floor` for volumetric patterns.
@@ -68,6 +69,8 @@ valleyTerrain.setValues({
 });
 cityScene.tick(120);
 ```
+
+A Terrain derives its seed from the scene. `new Terrain({ seed: 7 })` pins one instead: the landscape then stays the same under every scene seed, and JSON saves it.
 
 Query world XZ with `heightAt(x, z)`, `gradeAt(x, z)`, `waterAt(x, z)` and `shoreAt(x, z)`. See the [terrain parameters](terrain-principles.md#terrain-parameters-and-methods) for units, bounds and return values.
 
@@ -123,7 +126,7 @@ const stage = {
 const renderer = new CityRenderer({ container: document.body, stage });
 await renderer.init();
 renderer.setSize(800, 600);
-renderer.setSun({ azimuth: -0.5, elevation: 0.7 });
+renderer.setSun({ azimuth: -0.5 }); // Elevation, color and intensity stay.
 const draw = () => renderer.render(scene, camera);
 scene.addEventListener('change', draw);
 draw();
@@ -138,9 +141,9 @@ async function dispose() {
 }
 ```
 
-`renderer.setSun(pose)` updates the primary sun and schedules a shadow refit on the next render. Angles are in radians. A Cartesian `position` in world meters takes precedence over polar coordinates. Both forms can use `targetY`, `color` and `intensity`. Omitted pose fields use the standard pose defaults. Omitted color and intensity keep their current values. Invalid stage or sun inputs throw `RangeError`.
+`renderer.setSun(patch)` updates the primary sun and schedules a shadow refit on the next render. Angles are in radians. A Cartesian `position` in world meters takes precedence over polar coordinates. Both forms can use `targetY`, `color` and `intensity`. Omitted fields keep their current value. A later `azimuth` or `elevation` turns a `position` back into angles, so the other angle stays. Invalid stage or sun inputs throw `RangeError` and change nothing.
 
-`renderer.setStage(patch)` changes `background`, `fog` and `exposure` from the next render on, for example `renderer.setStage({ background: 0xf2c9a0, fog: { near: 30, far: 90 } })`. Omitted keys keep their current value. A `fog` object replaces the whole fog, so its omitted fields take the defaults and its color follows the background. `fog: false` and `background: null` switch them off. Without a background color, fog and the streamed horizon fade to the default background. The patch is copied, so later edits of the passed object have no effect. Switching fog on or off recompiles lit materials, other edits only write uniforms. All other stage inputs are fixed at construction, and passing one throws `RangeError`.
+`renderer.setStage(patch)` changes `sun`, `background`, `fog` and `exposure` from the next render on, for example `renderer.setStage({ sun: { elevation: 0.2 }, background: 0xf2c9a0, fog: { near: 30, far: 90 } })`. The whole patch is checked before anything changes. Omitted keys keep their current value, and `sun` merges like `setSun()`. A `fog` object replaces the whole fog, so its omitted fields take the defaults and its color follows the background. `fog: false` and `background: null` switch them off. Without a background color, fog and the streamed horizon fade to the default background. The patch is copied, so later edits of the passed object have no effect. Switching fog on or off recompiles lit materials, other edits only write uniforms. All other stage inputs are fixed at construction, and passing one throws `RangeError`.
 
 In a custom receiving TSL material, set `material.receivedShadowPositionNode = renderer.shadowReceiver.positionNode()`. The node uses shared uniforms for the active shadow camera's depth and normal bias. Pass an optional scalar TSL node for extra lift along the world normal in meters. Use `sheetPositionNode()` for thin or double-sided sheets that cast from their own plane. Stage settings and the shadow receiver belong to the renderer and stay outside scene JSON.
 
@@ -150,18 +153,20 @@ Style edits belong to the renderer and stay out of scene JSON. In an on-demand v
 
 `renderer.pathsStyle` controls `visible` (true), `opacity` (1), `halo` (0.3) and `colorMode` (`'ribbon'` by default, also `'heat'`, `'class'` or `'profile'`). Opacity and halo range from 0 to 1. The ground pass samples the same world-XZ mask on finite terrain, streamed terrain and flat ground.
 
-`renderer.cityStyle` controls `visible` (true), `blockHeight` (9 m, nonnegative), `courtyards` (true) and `ports` (false). When `City.massing` is active, CPU unit tiers render at their exact elevations; otherwise `blockHeight` and `courtyards` drive the preview massing. Setting `ports = true` draws directional plates for derived City and Paths docking ports. Both styles use live uniforms and draw switches. Invalid values throw `RangeError`.
+`renderer.cityStyle` controls `visible` (true), `blockHeight` (9 m, nonnegative), `courtyards` (true) and `ports` (false). When `City.massing` is active, CPU unit tiers render at their exact elevations, or as the facades of a [Buildings](syntax.md#dress-a-city-with-buildings) node; otherwise `blockHeight` and `courtyards` drive the preview massing. Setting `ports = true` draws directional plates for derived City and Paths docking ports. Both styles use live uniforms and draw switches. Invalid values throw `RangeError`.
 Neither style changes scene JSON or rebuilds geometry.
 
 `renderer.skywaysStyle` controls `visible` (true), `opacity` (1, in [0, 1]), `colorMode` (`'material'` by default, also `'grade'`, `'load'` or `'layer'`), `sectionY` (world-Y cut in meters or `null`), `cores` (true) and `ports` (false). Every switch, uniform and `LinkLoad` edit updates without rebuilding skyway vertex buffers (A8). Invalid values throw `RangeError`.
 
-`renderer.envelopeStyle` controls `visible` (true), `palette` (live TSL `uniformArray` finishes and metric surface patterns), `depth` (`'leaves'` or non-negative integer depth cut), `mass` (true), `parts` (true), `wireframe` (false), `axes` (false), `overrides` and the `EnvelopeSet` camera tiers `lod`. Palette color/roughness/pattern edits and visibility switches upload zero vertex buffers (A8). Invalid values throw `RangeError`.
+`renderer.envelopeStyle` controls `visible` (true), `palette` (live TSL `uniformArray` finishes and metric surface patterns), `depth` (`'leaves'` or non-negative integer depth cut), `mass` (true), `parts` (true), `wireframe` (false), `axes` (false), `overrides` and the `EnvelopeSet` camera tiers `lod`. `Envelope.surfaces` wins over the palette. Palette color/roughness/pattern edits and visibility switches upload zero vertex buffers (A8). Invalid values throw `RangeError`.
 
-Its `view` is `'mesh'` (default) or `'analytic'`. The analytic view marches the first supported Brutalist box in the scene per pixel, with `analyticField` `'fillet'` (default), `'menger'` or `'twist'`, in a pass of at most 0.4 megapixels (`'twist'` 0.3). It needs a perspective camera and a standalone, axis-aligned box with a single tier, no party walls and [room for the relief](../src/lib/sim/grammars/brutalist/README.md#analytic-view). Otherwise the mesh is drawn and the read-only `analyticFallback` gives the reason, updated by each render. These settings belong to the renderer and never enter scene JSON.
+Its `view` is `'mesh'` (default) or `'analytic'`. The analytic view marches the first supported Brutalist box in the scene per pixel, with `analyticField` `'fillet'` (default), `'menger'` or `'twist'`, in a pass of at most 0.4 megapixels (`'twist'` 0.3). It needs a perspective camera and a standalone, axis-aligned box at the origin with a single tier, no party walls, no own `surfaces` and [room for the relief](../src/lib/sim/grammars/brutalist/README.md#analytic-view). Otherwise the mesh is drawn and the read-only `analyticFallback` gives the reason, updated by each render. These settings belong to the renderer and never enter scene JSON.
 
 `renderer.floraStyle` controls `visible` (true), `style` (`'gouache'` by default, also `'solarpunk'`, `'moebius'` or `'riso'`), `abstraction` (0.14, in [0, 1]), `wind` (0.58, in [0, 1.5]) and `showWater` (true) of the [Flora](syntax.md#green-buildings-with-flora) layer. `dayOfYear` and `years` override the season and age of the node for display, `null` (default) follows it. All fields are uniforms or draw switches and upload no plant buffers. At `wind = 0` the plants settle and their physics stops. Invalid values throw `RangeError`.
 
-`init()` and `dispose()` are asynchronous. `dispose()` can be called repeatedly. `renderer.backend` is `'webgpu'` or `'webgl2'` after initialization and `null` before initialization or once disposal begins. `renderer.stats` reports draw calls and CPU submission time in milliseconds for the latest frame. Live terrain appearance uniforms (`renderer.terrainStyle.contours`, `renderer.terrainStyle.wireframe`) update without rebuilding CPU terrain snapshots.
+`init()` and `dispose()` are asynchronous. `dispose()` can be called repeatedly. `renderer.backend` is `'webgpu'` or `'webgl2'` after initialization and `null` before initialization or once disposal begins. `renderer.stats` reports draw calls and CPU submission time in milliseconds for the latest frame.
+
+`renderer.terrainStyle` controls `visible` (true), `contours` (0.55, in [0, 1]) and `wireframe` (false). `visible = false` hides ground and water with the streets painted on them. Grid lines, queries and everything placed on the Terrain stay. No edit rebuilds a terrain snapshot. Invalid values throw `RangeError`.
 
 `renderer.gridStyle` controls the grid draw with a boolean `visible` switch, overall `opacity` and one opacity per edge class. Every opacity must be a finite number in [0, 1]. Opacity changes update uniforms. Invalid visibility or opacity throws `RangeError`.
 `borderOpacity` covers edges without a neighbor (outer border, authored gap, clipped shoreline), `seamOpacity` edges between districts, `interiorOpacity` edges inside a district and `adaptedOpacity` seam or interior edges with an endpoint moved by shore or slope adaptation.

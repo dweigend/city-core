@@ -128,7 +128,7 @@ export class FacadeDraw {
 		const rootsChanged = roots !== this.roots;
 		if (!rootsChanged && params === this.params && seed === this.seed) return moved;
 		this.shading.setValues(params, seed);
-		const geometryKey = facadeGeometryKey(this.kind.grammar, seed, params, 0);
+		const geometryKey = facadeGeometryKey(this.kind.grammar, seed, params, 0, node);
 		const stale = rootsChanged || geometryKey !== this.geometryKey;
 		if (stale) this.rebuild(node);
 		if (rootsChanged) this.clearGuides();

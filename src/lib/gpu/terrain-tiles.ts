@@ -10,11 +10,13 @@ import { type TileWindow, tileWindow } from './terrain-window.ts';
 
 type TileMesh = THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicNodeMaterial>;
 
-/** Contour opacity and triangle overlay at startup. */
-const defaults = { contours: 0.55, wireframe: false } as const;
+/** Draw switch, contour opacity and triangle overlay at startup. */
+const defaults = { visible: true, contours: 0.55, wireframe: false } as const;
 
 /** Live terrain appearance (A8). */
 export interface TerrainStyle {
+	/** Draws ground and water with the streets painted on them. Queries and grid lines stay. */
+	visible: boolean;
 	/** Contour opacity from transparent to opaque. */
 	contours: number;
 	/** Visibility of the triangulation on both layers. */
@@ -25,7 +27,16 @@ export interface TerrainStyle {
 export class TerrainOverlay implements TerrainStyle {
 	private readonly opacity = uniform(defaults.contours);
 	private readonly overlay = uniform(Number(defaults.wireframe));
+	private shown: boolean = defaults.visible;
 	private tiles?: TerrainTiles;
+
+	get visible(): boolean {
+		return this.shown;
+	}
+	set visible(visible: boolean) {
+		if (typeof visible !== 'boolean') throw new RangeError('visible must be a boolean');
+		this.shown = visible;
+	}
 
 	get contours(): number {
 		return this.opacity.value;
@@ -63,9 +74,9 @@ export class TerrainOverlay implements TerrainStyle {
 		return this.tiles.window;
 	}
 
-	/** Only horizon mode needs a camera update between scene changes. */
+	/** Frame cadence: applies the draw switch. Only horizon mode also follows the camera. */
 	track(camera: THREE.Camera, scene: THREE.Scene): void {
-		this.tiles?.track(camera, scene);
+		this.tiles?.track(camera, scene, this.shown);
 	}
 
 	/** Releases the active draws once, keeping the style reusable across scenes. */
@@ -103,13 +114,16 @@ export class TerrainOverlay implements TerrainStyle {
 		const submerged = depth.greaterThan(0);
 		water.material.maskNode = inside ? inside.and(submerged) : submerged;
 		water.visible = surface.wet;
-		scene.add(ground, water);
-		return new TerrainTiles(surface, window, ground, water, land);
+		const tiles = new TerrainTiles(surface, window, ground, water, land);
+		scene.add(tiles.layers);
+		return tiles;
 	}
 }
 
 /** Owns both draws and their shared allocations for one compatible layout. */
 class TerrainTiles {
+	/** Both draws under one visibility switch. */
+	readonly layers = new THREE.Group();
 	private disposed = false;
 	private paving?: PavingMaterial;
 
@@ -120,7 +134,9 @@ class TerrainTiles {
 		private readonly ground: TileMesh,
 		private readonly water: TileMesh,
 		private readonly land: (paving?: PavingMaterial) => THREE.Node<'vec3'>
-	) {}
+	) {
+		this.layers.add(ground, water);
+	}
 
 	/** Rebinds only the ground shader. The streamed pages and water draw remain resident. */
 	setPaving(paving?: PavingMaterial): void {
@@ -149,8 +165,9 @@ class TerrainTiles {
 	}
 
 	/** Moves both layers together without mutating the caller's camera or scene graph. */
-	track(camera: THREE.Camera, scene: THREE.Scene): void {
+	track(camera: THREE.Camera, scene: THREE.Scene, visible: boolean): void {
 		const { view } = this.window;
+		this.layers.visible = visible;
 		if (!view) return;
 		view.track(camera, this.surface, scene);
 		this.ground.position.copy(view.pool.origin);
@@ -164,8 +181,7 @@ class TerrainTiles {
 	dispose(): void {
 		if (this.disposed) return;
 		this.disposed = true;
-		this.ground.removeFromParent();
-		this.water.removeFromParent();
+		this.layers.removeFromParent();
 		this.ground.material.dispose();
 		this.water.material.dispose();
 		this.ground.geometry.dispose();

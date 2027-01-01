@@ -82,9 +82,10 @@ export class CityRenderer {
 		this.ground = buildGround(options.stage?.ground);
 		const { scene, sun, disposables } = buildScene(this.ground, options.stage);
 		this.threeScene = scene;
-		this.atmosphere = new StageAtmosphere(scene, this.renderer, options.stage);
 		sun.shadow.camera.layers.enable(SHADOW_CASTER_LAYER);
 		this.shadowWindow = new SunShadowWindow(sun, this.shadowReceiver, options.stage);
+		const { renderer, shadowWindow } = this;
+		this.atmosphere = new StageAtmosphere(scene, renderer, shadowWindow, options.stage);
 		this.ownedContainer = mountCanvas(this.renderer, options);
 		this.disposables = disposables;
 	}
@@ -100,15 +101,16 @@ export class CityRenderer {
 		this.renderedRevision = null;
 	}
 
-	/** Sets the sun pose for the next render. Omitted pose fields use the renderer's standard pose defaults. */
-	setSun(pose: SunSpec): void {
+	/** Patches the sun for the next render. Omitted fields keep their value, as in `setStage()`. */
+	setSun(patch: SunSpec): void {
 		this.requireActive();
-		this.shadowWindow.setSun(pose);
+		this.atmosphere.setSun(patch);
 	}
 
 	/**
-	 * Changes `background`, `fog` or `exposure` from the next render on. Omitted keys keep their
-	 * value. A `fog` object replaces the whole fog, and its omitted fields take the defaults.
+	 * Changes `sun`, `background`, `fog` or `exposure` from the next render on. Omitted keys keep
+	 * their value, and so do omitted `sun` fields. A `fog` object replaces the whole fog, and its
+	 * omitted fields take the defaults. An invalid patch throws `RangeError` and changes nothing.
 	 */
 	setStage(patch: LiveStageSpec): void {
 		this.requireActive();

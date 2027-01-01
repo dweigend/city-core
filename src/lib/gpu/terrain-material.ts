@@ -1,4 +1,4 @@
-/** Shades both terrain layouts as a relief map. Only contour and wire opacity change live. */
+/** Colors both terrain layouts, then shades them as a relief map. Contour and wire opacity are live. */
 
 import { color, fwidth, mix, smoothstep, vec3 } from 'three/tsl';
 import type { Node } from 'three/webgpu';
@@ -46,7 +46,7 @@ const lines = {
 	distant: [0.32, 0.8]
 } as const;
 
-/** Measure height above the local water table where present. Contours use absolute elevation. */
+/** Shades the surface color with the fixed northwest light, then draws contours and streets on it. */
 export function groundTint(
 	height: Scalar,
 	depth: Scalar,
@@ -55,17 +55,28 @@ export function groundTint(
 	normal: Tint,
 	paving?: PavingMaterial
 ): Tint {
-	const altitude = smoothstep(0, land.highland, waterEnabled ? depth.negate() : height);
-	const grass = mix(color(land.meadow), color(land.upland), altitude);
-	const slope = smoothstep(...land.outcrop, normal.y.oneMinus());
-	const stone = mix(grass, color(land.cliff), slope);
-	const shore = waterEnabled ? smoothstep(-land.bank, 0, depth) : 0;
-	const relief = mix(stone, color(land.gravel), shore).mul(illumination(normal));
+	const surface = terrainSurfaceColor(height, depth, waterEnabled, normal);
+	const relief = surface.mul(illumination(normal));
 	const major = lineCoverage(height.div(lines.major), lines.indexWidth);
 	const minor = lineCoverage(height.div(lines.minor), 1, minorFade);
 	const ink = major.max(minor.mul(lines.minorOpacity)).mul(contours);
 	const terrain = mix(relief, color(lines.ink), ink);
 	return paving ? paving.ground(terrain) : terrain;
+}
+
+/** Unlit ground color by slope, shore and the height above the local water table, where present. */
+function terrainSurfaceColor(
+	height: Scalar,
+	depth: Scalar,
+	waterEnabled: boolean,
+	normal: Tint
+): Tint {
+	const altitude = smoothstep(0, land.highland, waterEnabled ? depth.negate() : height);
+	const grass = mix(color(land.meadow), color(land.upland), altitude);
+	const slope = smoothstep(...land.outcrop, normal.y.oneMinus());
+	const stone = mix(grass, color(land.cliff), slope);
+	const shore = waterEnabled ? smoothstep(-land.bank, 0, depth) : 0;
+	return mix(stone, color(land.gravel), shore);
 }
 
 /** Blends shallow banks into the channel using interpolated water depth. */

@@ -1,10 +1,12 @@
 /** Contracts of savable Envelope `surfaces` and live stage edits: A3 inputs, A8 uniforms only. */
 
 import { expect, test } from 'bun:test';
-import { Color, Fog, Mesh, type Object3D, PerspectiveCamera, Scene } from 'three/webgpu';
+import type { Object3D } from 'three/webgpu';
+import { Color, DirectionalLight, Fog, Mesh, PerspectiveCamera, Scene } from 'three/webgpu';
 import { EnvelopeOverlay } from '#lib/gpu/envelope-overlay.ts';
 import { ShadowReceiver } from '#lib/gpu/shadow-receiver.ts';
 import { StageAtmosphere } from '#lib/gpu/stage-atmosphere.ts';
+import { SunShadowWindow } from '#lib/gpu/sun-shadow-window.ts';
 import { CityScene, Envelope, grammars, MaterialRole } from '../src/lib/index.ts';
 
 const volume = { width: 12, height: 14, depth: 12 };
@@ -98,7 +100,9 @@ test('live stage patches keep omitted inputs and reject invalid ones as a whole'
 	const stage = new Scene();
 	const output = { toneMappingExposure: 0 };
 	const haze = { near: 10, far: 20 };
-	const atmosphere = new StageAtmosphere(stage, output, { fog: haze });
+	const sun = new DirectionalLight();
+	const shadows = new SunShadowWindow(sun, new ShadowReceiver());
+	const atmosphere = new StageAtmosphere(stage, output, shadows, { fog: haze });
 	haze.near = 15; // The stage keeps its own copy.
 	const { fog } = stage;
 	const state = () => ({
@@ -110,7 +114,21 @@ test('live stage patches keep omitted inputs and reject invalid ones as a whole'
 	atmosphere.set({ background: 0x102030, exposure: 2 });
 	expect(state()).toEqual({ background: 0x102030, fog: [0x102030, 10, 20], exposure: 2 });
 	expect(stage.fog).toBe(fog); // A new fog would recompile every lit material.
-	const invalid = [{ fog: { near: 9, far: 3 } }, { background: -1 }, { exposure: 0 }, { sun: {} }];
+	atmosphere.set({ sun: { azimuth: 0, elevation: 0.5, distance: 10 } });
+	atmosphere.setSun({ azimuth: Math.PI / 2, intensity: 3 });
+	const aim = () => [...sun.position.toArray().map((value) => value.toFixed(3)), sun.intensity];
+	expect(aim()).toEqual(['8.776', '4.794', '0.000', 3]);
+	expect(() => atmosphere.set({ sun: { intensity: 9 }, exposure: 0 })).toThrow(RangeError);
+	atmosphere.setSun({ position: [0, 3, 4] });
+	expect(() => atmosphere.set({ background: 1, sun: { targetY: 1e200 } })).toThrow(RangeError);
+	atmosphere.setSun({ azimuth: Math.PI / 2 }); // The position becomes angles and keeps its height.
+	expect(aim()).toEqual(['8.000', '6.000', '0.000', 3]);
+	const invalid = [
+		{ fog: { near: 9, far: 3 } },
+		{ background: -1 },
+		{ exposure: 0 },
+		{ toneMapping: 'none' }
+	];
 	for (const patch of invalid)
 		expect(() => atmosphere.set({ background: 1, ...patch })).toThrow(RangeError);
 	expect(state()).toEqual({ background: 0x102030, fog: [0x102030, 10, 20], exposure: 2 });

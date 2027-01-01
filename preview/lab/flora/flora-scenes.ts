@@ -145,7 +145,7 @@ function courtyardBlock(seed: number): Envelope[] {
 	];
 	const wing = tier([-10, 4, -3, 11], 0, 4.2, ['side', 'street', 'court', 'party']);
 	const limestone = (offset: number) =>
-		recipes.resolve('limestone-classic', { seed: seed + offset });
+		recipes.resolve('limestone-classic', { seed: seed + offset, palette });
 	return [
 		new Envelope({
 			name: 'main',
@@ -179,8 +179,8 @@ function streetRow(seed: number): Envelope[] {
 	const west = tier([-14.5, -5, -5.5, 5], 0, 10.4, ['side', 'street', 'party', 'court']);
 	const center = tier([-5.5, -5, 5.5, 5], 0, 12.6, ['party', 'street', 'party', 'court']);
 	const east = tier([5.5, -5, 14.5, 5], 0, 9.8, ['party', 'street', 'side', 'court']);
-	const limestone = recipes.resolve('limestone-classic', { seed });
-	const timber = recipes.resolve('timber-screen', { seed: seed + 29 });
+	const limestone = recipes.resolve('limestone-classic', { seed, palette });
+	const timber = recipes.resolve('timber-screen', { seed: seed + 29, palette });
 	const gruenderzeit = historic.resolve('berliner-gruenderzeit');
 	return [
 		new Envelope({ name: 'west', floorHeight: 3.4, roofs: true, volume: west, ...limestone }),

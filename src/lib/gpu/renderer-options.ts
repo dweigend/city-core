@@ -65,7 +65,7 @@ export interface StageSpec {
 }
 
 /** Stage inputs that `CityRenderer.setStage()` changes live. */
-export type LiveStageSpec = Pick<StageSpec, 'background' | 'fog' | 'exposure'>;
+export type LiveStageSpec = Pick<StageSpec, 'sun' | 'background' | 'fog' | 'exposure'>;
 
 /** Sizing, canvas ownership and streaming settings at renderer construction. */
 export interface CityRendererOptions {
@@ -102,7 +102,7 @@ export const defaults = {
 	fogFar: 180,
 	sunOffset: [30, 45, 25]
 } as const;
-const LIVE_STAGE_KEYS = new Set(['background', 'fog', 'exposure']);
+const LIVE_STAGE_KEYS = new Set(['sun', 'background', 'fog', 'exposure']);
 const toneMappings = { aces: ACESFilmicToneMapping, agx: AgXToneMapping, none: NoToneMapping };
 
 /** Validates construction inputs before allocating a backend or mounting a canvas. */

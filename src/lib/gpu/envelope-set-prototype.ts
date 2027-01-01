@@ -80,7 +80,7 @@ export class PrototypeDraw {
 		this.shading.setSurfaces(prototype.surfaces);
 		const resized = prototype.roots !== this.roots;
 		const keys = this.lods.map((lod) =>
-			facadeGeometryKey(this.kind.grammar, prototype.seed, effective, lod)
+			facadeGeometryKey(this.kind.grammar, prototype.seed, effective, lod, prototype)
 		);
 		const structural = resized || keys.some((key, lod) => key !== this.keys[lod]);
 		this.source = prototype;

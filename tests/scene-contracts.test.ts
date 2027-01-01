@@ -70,9 +70,10 @@ test('a scene restored from JSON derives the same city', () => {
 });
 
 test('an earlier sibling of another kind leaves the city unchanged', () => {
-	const crowded = new CityScene({ seed: 42 });
-	crowded.add(new EnvelopeSet(), ...buildScene().children);
+	const crowded = new CityScene({ seed: 42 }).add(new EnvelopeSet(), ...buildScene().children);
 	expect(derivedState(crowded)).toEqual(derivedState(buildScene()));
+	const grouped = new CityScene().add(new core.CityNode().add(new Grid()), new Space());
+	expect(requireNode(grouped, Space).complex.cellKeys).not.toHaveLength(0);
 });
 
 test('an edited scene derives the same city as a fresh one', () => {
@@ -127,8 +128,7 @@ test('a lower industrial detail level thins the near view only', () => {
 test('live Envelope style edits report changed shadow casters exactly once', () => {
 	const overlay = new EnvelopeOverlay({ shadowReceiver: new ShadowReceiver() });
 	const camera = new PerspectiveCamera();
-	const scene = new CityScene();
-	scene.add(new Envelope({ volume }));
+	const scene = new CityScene().add(new Envelope({ volume }));
 	overlay.style.palette = { glass: { color: 1 } };
 	overlay.sync(new Scene(), scene);
 	overlay.track(camera);

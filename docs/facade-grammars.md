@@ -18,9 +18,9 @@ Every grammar exposes `name`, `defaults`, `presets`, `parameters`, `validate()` 
 
 ## From design to drawing
 
-1. **Resolve a design.** `resolve(presetOrPatch)` returns `facade`, `params` and `rules`. Passing the plan to `setValues()` replaces the previous grammar. To edit a preset, spread its values into the patch first. Spectrum sets `floorHeight` to `bayWidth`. Set a new height explicitly when switching away if the next grammar needs different spacing.
-2. **Derive the facade.** Recipes and Spectrum use the Envelope rule evaluator. Historic, Industrial, Brutalist, Eco and Tube implement `FacadeGrammar.build()` and return indexed opaque and glass streams. They can supply prototypes to an [EnvelopeSet](syntax.md#instanced-envelope-sets). Mesh grammars keep party walls blank. The built-in rule grammars cover all walls.
-3. **Draw and update.** [EnvelopeDraw](../src/lib/gpu/envelope-draw.ts) draws rule parts and mass. [FacadeDraw](../src/lib/gpu/facade-draw.ts) draws an individual mesh facade. [EnvelopeSetDraw](../src/lib/gpu/envelope-set-draw.ts) groups visible placements by prototype and level of detail. Layout and geometry changes can rebuild buffers. Uniform edits update shading. Only authored inputs enter scene JSON.
+1. **Resolve a design.** `resolve(presetOrPatch)` returns `facade`, `params`, `rules` and `surfaces`. Passing the plan to `setValues()` replaces the previous grammar with its finishes. To edit a preset, spread its values into the patch first, or merge single params with `envelope.setParams()`. No plan sets `floorHeight`, so the Envelope keeps its own. An Envelope checks the facade name, its params and its surface roles at once, without a renderer.
+2. **Derive the facade.** Recipes and Spectrum use the Envelope rule evaluator. Historic, Industrial, Brutalist, Eco and Tube implement `FacadeGrammar.build()` and return indexed opaque and glass streams. They can supply prototypes to an [EnvelopeSet](syntax.md#instanced-envelope-sets). Mesh grammars keep party walls blank and end flush at a [`capRole` or `baseRole`](syntax.md#place-and-stack-envelopes) of `'joint'`, so different grammars can stack. The built-in rule grammars cover all walls.
+3. **Draw and update.** [EnvelopeDraw](../src/lib/gpu/envelope-draw.ts) draws rule parts and mass. [FacadeDraw](../src/lib/gpu/facade-draw.ts) draws an individual mesh facade. A [Buildings](syntax.md#dress-a-city-with-buildings) node supplies one facade Envelope per City unit. [EnvelopeSetDraw](../src/lib/gpu/envelope-set-draw.ts) groups visible placements by prototype and level of detail. Layout and geometry changes can rebuild buffers. Uniform edits update shading. Only authored inputs enter scene JSON.
 
 ```ts
 import { CityScene, Envelope, grammars } from 'city-core';
@@ -35,15 +35,14 @@ scene.add(house);
 
 const slots = { typology: 'residential', palette: 'limestone' };
 const options = { seed: house.seed };
-house.setValues({ ...grammars.recipes.resolve(slots, options), floorHeight: 3.2 });
-const { palette } = grammars.recipes.pick(slots, options);
+house.setValues(grammars.recipes.resolve(slots, options)); // Carries its palette as `surfaces`.
 ```
 
-In a [browser view](syntax-world.md#render-and-save), assign `renderer.envelopeStyle.palette = palette`. One renderer shares this palette across discrete parts, and [`Envelope.surfaces`](syntax.md#surfaces-per-envelope) overrides it for one building and is saved with it. Rule grammars, `historic` and bare volumes read `surfaces`; the other mesh grammars ignore it for now. Spectrum cells keep their own colors. `renderer.envelopeStyle.overrides` supports `warmth` and `chroma`. Assign `null` to restore the authored value.
+[`Envelope.surfaces`](syntax.md#surfaces-per-envelope) styles one building and is saved with it. Bare volumes, rule parts and all five mesh grammars read it with lowercase keys such as `wall` and `roof`. In a [browser view](syntax-world.md#render-and-save), `renderer.envelopeStyle.palette` supplies the tokens of volumes and rule parts that `surfaces` leaves open. Spectrum cells keep their own colors. `renderer.envelopeStyle.overrides` supports `warmth` and `chroma`. Assign `null` to restore the authored value.
 
 ### Brutalist, Eco and Tube rendering
 
-The [analytic view](../src/lib/sim/grammars/brutalist/README.md#analytic-view) draws the first supported standalone Brutalist box with a `fillet`, `menger` or `twist` relief. The [headless specification](../src/lib/sim/grammars/brutalist/core/analytic-spec.ts) checks the volume and floor grid. The [GPU view](../src/lib/gpu/facades/analytic/) owns the rendering pass and its shadow proxy. Unsupported buildings keep their meshes.
+The [analytic view](../src/lib/sim/grammars/brutalist/README.md#analytic-view) draws the first supported standalone Brutalist box at the origin with a `fillet`, `menger` or `twist` relief. The [headless specification](../src/lib/sim/grammars/brutalist/core/analytic-spec.ts) checks the volume and floor grid. The [GPU view](../src/lib/gpu/facades/analytic/) owns the rendering pass and its shadow proxy. Unsupported buildings keep their meshes.
 
 Instanced Brutalist, Eco and Tube buildings cast detailed shadows at LOD 0. Other placements use the prototype's LOD 2 geometry for shadows. Historic and Industrial use box proxies. Bare volumes have a single level of detail, so one batch casts for all their placements. Standalone Eco buildings draw the `glass` stream in a separate pass, where only the geodesic bio-bubbles are translucent, except in the `clay` finish. Architectural panes, membranes and algae reactors render opaque. Instances shade both streams, including bio-bubbles, in one opaque pass. These are renderer policies, independent of the scene inputs and `StageSpec`.
 
@@ -58,7 +57,7 @@ Milestone M0 unified the contracts around the seven grammars and left their look
 - **One grammar contract.** Validation, `extract()`, `lerp()`, `sample()`, `geometryKey()` and the `params` merge of `build()` come from the shared kit in `facade/`.
 - **Savable surfaces.** `Envelope.surfaces` stores finishes per building, and edits of their values only write uniforms.
 - **Independent layers.** `steppedVolume()` builds a house without a City, an `EnvelopeSet` accepts bare volumes, and `Flora` grows on its own ground. The [SDK lab](../preview/lab/sdk/) shows each combination.
-- **Live stage.** `renderer.setStage()` edits background, fog and exposure, and `renderer.shadowReceiver` serves custom materials.
+- **Live stage.** `renderer.setStage()` edits sun, background, fog and exposure, and `renderer.shadowReceiver` serves custom materials.
 
 Mesh writers, wall frames and materials still differ between the grammars. This is deliberate while styles are explored. New grammars must satisfy `GrammarDefinition` or `FacadeGrammar` and add no cross-grammar dependencies. Known interim couplings such as `part: 'spectrum'` stay until the work below replaces them.
 

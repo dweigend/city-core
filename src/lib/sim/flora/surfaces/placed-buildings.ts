@@ -22,15 +22,16 @@ export interface PlacedBuilding {
 	readonly scale: Vec3;
 }
 
-/** Most placements per EnvelopeSet that get plants, so a set of 1,000 houses stays fast. */
-const MAX_SET_BUILDINGS = 64;
+/** Most houses per EnvelopeSet or Buildings node that get plants, so large cities stay fast. */
+const MAX_NODE_BUILDINGS = 64;
 const UNSCALED: Vec3 = Object.freeze([1, 1, 1] as const);
 
 /** Houses of the whole scene around `node` in scene order; of its topmost parent without a scene. */
 export function placedBuildings(node: CityNode): PlacedBuilding[] {
 	return [...sceneNodes(sceneOf(node))].flatMap((owner) => {
 		if (owner instanceof EnvelopeSet) return setBuildings(owner);
-		if (owner instanceof Buildings) return owner.envelopes.map(standaloneBuilding);
+		if (owner instanceof Buildings)
+			return owner.envelopes.slice(0, MAX_NODE_BUILDINGS).map(standaloneBuilding);
 		return owner instanceof Envelope ? [standaloneBuilding(owner)] : [];
 	});
 }
@@ -59,5 +60,5 @@ function setBuildings(set: EnvelopeSet): PlacedBuilding[] {
 		const name = `${set.name || 'set'}/${i}/${prototype}`;
 		return source ? [{ name, ...source, position, rotationY, scale }] : [];
 	});
-	return buildings.slice(0, MAX_SET_BUILDINGS);
+	return buildings.slice(0, MAX_NODE_BUILDINGS);
 }

@@ -1,8 +1,6 @@
 /** Traces the edges of all root grids across the terrain lattice into one static line geometry. */
 
 import * as THREE from 'three/webgpu';
-import type { CityScene } from '../sim/city-scene.ts';
-import { Grid } from '../sim/grid/city-grid.ts';
 import { classifyEdges, EDGE_CLASS_INTERIOR } from '../sim/grid/edge-classes.ts';
 import { type GridMesh, POSITION_STRIDE } from '../sim/grid/grid-mesh.ts';
 import { meshPoints, meshSides } from '../sim/grid/mesh-boundary.ts';
@@ -33,15 +31,6 @@ interface Vertices {
 	readonly parcel: number[];
 	/** Undirected world keys of drawn edges, present only when roots can coincide. */
 	readonly drawn?: Set<string>;
-}
-
-/** Collects the current snapshot of every root grid in scene order. */
-export function rootMeshes(city: CityScene): GridMesh[] {
-	const meshes: GridMesh[] = [];
-	for (const child of city.children) {
-		if (child instanceof Grid) meshes.push(child.mesh);
-	}
-	return meshes;
 }
 
 /** True while a batch still matches the root snapshots and the lattice breaks (A8 structure). */
