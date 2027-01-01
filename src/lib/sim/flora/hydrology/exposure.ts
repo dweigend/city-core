@@ -58,7 +58,8 @@ export function computeExposure(
 		const lit = sunSampler(wall, boundsOf(wall, wall.width, wall.height), sun, occluders);
 		return [wall.key, wallExposure(wall, lit, overhangs.get(wall.key) ?? [], climate)] as const;
 	});
-	const deckEntries = [...decks, ...grounds].map((deck) => {
+	// Callers outside the type check may still omit `grounds`.
+	const deckEntries = [...decks, ...(grounds ?? [])].map((deck) => {
 		const bounds = boundsOf(deck, deck.width, deck.depth, reliefReach(deck));
 		const lit = sunSampler(deck, bounds, sun, occluders);
 		const sky = new RayBundle(UP, bounds, occluders);

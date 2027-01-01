@@ -65,8 +65,8 @@ export function clamp(value: number, min: number, max: number): number {
  * Cuts a tier at `datum + k * floorHeight`. The bands cover its full height without gaps; partial
  * storeys at either end are too low for windows.
  *
- * @throws RangeError when `floorHeight` yields more than 2,000 storeys or `datum` lies so far away
- * that storey numbers lose integer precision.
+ * @throws RangeError when the tier yields more than 2,000 bands, partial ones included, or `datum`
+ * lies so far away that storey numbers lose integer precision.
  */
 export function divideStoreys({ bottomY, topY, datum, floorHeight }: StoreyGrid): StoreyBand[] {
 	const height = topY - bottomY;
@@ -82,6 +82,10 @@ export function divideStoreys({ bottomY, topY, datum, floorHeight }: StoreyGrid)
 		const y = datum + k * floorHeight - bottomY;
 		if (y > height - MIN_BAND) break;
 		if (y > MIN_BAND) levels.push(y);
+	}
+	// A datum between two storeys adds a partial band at each end.
+	if (levels.length > MAX_STOREYS) {
+		throw new RangeError(`floorHeight and datum must yield at most ${MAX_STOREYS} storeys`);
 	}
 	const last = Math.max(1, levels.length - 1);
 	return levels.map((y0, index) => bandOf(index, y0, levels[index + 1] ?? height, index / last));

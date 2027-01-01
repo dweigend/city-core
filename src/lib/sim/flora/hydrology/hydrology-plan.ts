@@ -35,7 +35,8 @@ export function planHydrology(surfaces: FloraSurfaces, inputs: HydrologyInputs):
 	const decks = surfaces.decks.map((deck) =>
 		solveDeck(deck, exposureOf(exposure, deck.key), climate, RETENTION)
 	);
-	const grounds = surfaces.grounds.map((ground) =>
+	// Callers outside the type check may still omit `grounds`.
+	const grounds = (surfaces.grounds ?? []).map((ground) =>
 		solveGround(ground, exposureOf(exposure, ground.key), climate, RETENTION)
 	);
 	const { cisterns, dripLines } = surfaces;

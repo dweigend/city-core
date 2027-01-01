@@ -66,7 +66,11 @@ export const minArea = 28;
  */
 export function steppedVolume(options: SteppedVolumeOptions): TiersInput {
 	assertOptions(options);
-	const { bottomY = defaults.bottomY, setbacks = defaults.setbacks } = options;
+	const {
+		floorHeight: storeyHeight = defaults.floorHeight,
+		bottomY = defaults.bottomY,
+		setbacks = defaults.setbacks
+	} = options;
 	if (typeof setbacks !== 'boolean') throw new RangeError('setbacks must be a boolean');
 	const floors = validateNumber('floors', options.floors, {
 		type: 'number',
@@ -74,7 +78,7 @@ export function steppedVolume(options: SteppedVolumeOptions): TiersInput {
 		max: 40,
 		integer: true
 	});
-	const floorHeight = validateNumber('floorHeight', options.floorHeight ?? defaults.floorHeight, {
+	const floorHeight = validateNumber('floorHeight', storeyHeight, {
 		type: 'number',
 		min: 2.5,
 		max: 8
