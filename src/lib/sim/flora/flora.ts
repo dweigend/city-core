@@ -3,7 +3,7 @@
  * It reads Envelopes and Terrain, needs neither of them and never changes them (A1).
  */
 
-import { CityNode, defineKind } from '../city-node.ts';
+import { CityNode, type CityNodeJSON, defineKind } from '../city-node.ts';
 import { Envelope } from '../envelope/envelope.ts';
 import { findSceneTerrain } from '../terrain/terrain.ts';
 import { type ValueSchema, validatePatch } from '../value-validation.ts';
@@ -35,7 +35,7 @@ export class Flora extends CityNode implements FloraInputs {
 	 */
 	constructor(options: FloraOptions = {}) {
 		const { name: _name, ...authored } = validatePatch(options, floraSchema, KIND);
-		super({ name: options.name }, KIND);
+		super({ name: options.name }, SEED_KIND);
 		this.inputs = Object.freeze({ ...defaults, ...authored });
 	}
 
@@ -110,14 +110,16 @@ export class Flora extends CityNode implements FloraInputs {
 		return super.setValues(validatePatch(patch, floraSchema, KIND));
 	}
 
-	/** Serializes the name and all non-default inputs. */
-	override toJSON(): FloraJSON {
+	/** Serializes the name and all non-default inputs under the kind 'Flora'. */
+	override toJSON(): Omit<FloraJSON, 'kind'> & CityNodeJSON & { readonly kind: 'Flora' } {
 		return { ...super.toJSON(), kind: KIND, ...authoredInputs(this.inputs) };
 	}
 
-	/** Restores a validated Flora node. */
+	/** Restores a validated Flora node. Also accepts the former kind 'flora'. */
 	static override fromJSON(json: unknown): Flora {
-		return CityNode.restore(json, KIND) as Flora;
+		const node = CityNode.restore(json);
+		if (node instanceof Flora) return node;
+		throw new RangeError('kind must resolve to Flora');
 	}
 
 	protected override valueSchema(): ValueSchema {
@@ -130,10 +132,14 @@ export class Flora extends CityNode implements FloraInputs {
 	}
 }
 
-const KIND = 'flora';
+const KIND = 'Flora';
+/** Former JSON kind. It stays the runtime kind, because seeds hash it and saved plants must not change. */
+const SEED_KIND = 'flora';
 
-defineKind(
-	KIND,
-	(name, { kind: _kind, variation: _variation, children: _children, ...fields }) =>
-		new Flora({ ...fields, name })
-);
+for (const kind of [KIND, SEED_KIND]) {
+	defineKind(
+		kind,
+		(name, { kind: _kind, variation: _variation, children: _children, ...fields }) =>
+			new Flora({ ...fields, name })
+	);
+}

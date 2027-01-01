@@ -32,6 +32,7 @@ export const defaults = {
 export class CityScene extends CityNode {
 	private tickInterval: number;
 	private stepCount = 0;
+	private revisionCount = 0;
 	private timer: ReturnType<typeof setInterval> | null = null;
 
 	/** Creates a paused scene at step zero. Invalid inputs throw RangeError. */
@@ -56,6 +57,11 @@ export class CityScene extends CityNode {
 	/** Whole ticks elapsed since construction or reset. */
 	get step(): number {
 		return this.stepCount;
+	}
+
+	/** Grows with every change in the scene, before its listeners run. Never serialized. */
+	get revision(): number {
+		return this.revisionCount;
 	}
 
 	get playing(): boolean {
@@ -137,6 +143,11 @@ export class CityScene extends CityNode {
 			return;
 		}
 		super.applyValue(key, value);
+	}
+
+	protected override emitChange(source: CityNode = this): void {
+		this.revisionCount += 1;
+		super.emitChange(source);
 	}
 
 	private startTimer(): void {

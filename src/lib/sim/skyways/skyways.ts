@@ -20,8 +20,7 @@ import {
 	type SkywaysJSON,
 	type SkywaysOptions,
 	type SkywayTagRule,
-	sameGeometryInputs,
-	sameLoads,
+	sameAuthoredInputs,
 	serializeSkywaysInputs
 } from './skyway-options.ts';
 import {
@@ -32,6 +31,7 @@ import {
 	type SkywayUpstream
 } from './skyway-plan.ts';
 import { buildSkywayTopology, emptyTopology, type SkywayTopology } from './skyway-topology.ts';
+import { checkSpanBounds } from './skyway-validate.ts';
 
 /** Composable elevated skyway root or child layer consuming City, Paths, Terrain, and optional Space. */
 export class Skyways extends CityNode implements SkywaysInputs {
@@ -43,10 +43,10 @@ export class Skyways extends CityNode implements SkywaysInputs {
 		readonly value: SkywayTopology;
 	};
 
-	/** Creates a detached Skyways root or child layer with validated metric inputs. */
+	/** Creates a detached layer. Span bounds that depend on a parent are checked once it is attached. */
 	constructor(options: SkywaysOptions = {}) {
 		const { name, ...authored } = readSkywaysOptions(options);
-		resolveSkywaysInputs(authored);
+		checkSpanBounds(authored);
 		super({ name }, kind);
 		this.authored = authored;
 	}
@@ -143,15 +143,12 @@ export class Skyways extends CityNode implements SkywaysInputs {
 		return super.add(...nodes);
 	}
 
-	/** Applies validated edits atomically; loads-only edits keep the planned geometry (A8). */
+	/** Applies edits valid for all child layers atomically; loads-only edits keep the geometry (A8). */
 	override setValues(patch: SkywaysOptions): this {
 		const { name: patchedName, ...authored } = readSkywaysOptions(patch, this.authored);
 		const name = this.checkedName(patchedName);
-		const { values } = this;
-		const next = resolveSkywaysInputs(authored, this.inheritedMetrics());
-		const unchanged =
-			name === this.name && sameGeometryInputs(values, next) && sameLoads(values.loads, next.loads);
-		if (unchanged) return this;
+		this.checkSpans(authored, this.parent);
+		if (name === this.name && sameAuthoredInputs(this.authored, authored)) return this;
 		this.authored = authored;
 		if (name !== this.name) super.applyValue('name', name);
 		this.emitChange();
@@ -170,6 +167,21 @@ export class Skyways extends CityNode implements SkywaysInputs {
 	/** Restores a validated Skyways subtree recursively. */
 	static override fromJSON(json: unknown): Skyways {
 		return CityNode.restore(json, kind) as Skyways;
+	}
+
+	protected override validateParent(parent: CityNode): void {
+		this.checkSpans(this.authored, parent);
+	}
+
+	/** Checks this subtree as it would resolve with these inputs under this parent. */
+	private checkSpans(authored: AuthoredSkywaysOptions, parent: CityNode | null): void {
+		const inherited = parent instanceof Skyways ? parent.root.values : defaults;
+		checkSpanBounds(parent ? { ...inherited, ...authored } : authored);
+		const metrics = parent instanceof Skyways ? inherited : { ...inherited, ...authored };
+		this.traverse((node) => {
+			if (node !== this && node instanceof Skyways)
+				checkSpanBounds({ ...metrics, ...node.authored });
+		});
 	}
 
 	private get root(): Skyways {

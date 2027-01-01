@@ -5,6 +5,7 @@ import { isPlainRecord, validateNumber, validateString } from './value-validatio
 
 type NodeFactory = (name: string | undefined, json: Readonly<Record<string, unknown>>) => CityNode;
 
+/** Serialized inputs shared by every node kind. */
 export interface CityNodeJSON {
 	/** Registered constructor key. */
 	readonly kind: string;
@@ -16,7 +17,8 @@ export interface CityNodeJSON {
 	readonly children?: readonly CityNodeJSON[];
 }
 
-interface ParsedNode {
+/** One constructed node whose children are still raw JSON. */
+export interface ParsedNode {
 	/** Constructed node before restoring its subtree. */
 	readonly node: CityNode;
 	/** Validated reroll counter. */

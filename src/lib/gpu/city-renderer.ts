@@ -1,4 +1,4 @@
-/** Owns the three.js scene and updates its instance buffers from CityScene changes. */
+/** Owns the three.js scene and updates its instance buffers when the CityScene revision changes. */
 
 import * as THREE from 'three/webgpu';
 import type { CityScene } from '../sim/city-scene.ts';
@@ -31,7 +31,7 @@ import { SunShadowWindow } from './sun-shadow-window.ts';
 import { checkedHorizon } from './terrain-horizon.ts';
 import { TerrainOverlay, type TerrainStyle } from './terrain-tiles.ts';
 
-/** Owns the three.js backend, stage resources and one scene subscription. */
+/** Owns the three.js backend and stage resources. Draws one scene at a time without subscribing. */
 export class CityRenderer {
 	readonly renderer: THREE.WebGPURenderer;
 	readonly threeScene: THREE.Scene;
@@ -70,11 +70,9 @@ export class CityRenderer {
 	private readonly disposables: readonly Disposable[];
 	private readonly ownedContainer?: HTMLElement;
 	private disposal?: Promise<void>;
-	private watched: CityScene | null = null;
-	private dirty = true;
-	private readonly markDirty = () => {
-		this.dirty = true;
-	};
+	private renderedScene: CityScene | null = null;
+	/** Null forces a sync on the next render. */
+	private renderedRevision: number | null = null;
 
 	/** Allocates the stage and mounts a generated canvas when given a container. */
 	constructor(options: CityRendererOptions = {}) {
@@ -99,7 +97,7 @@ export class CityRenderer {
 		const radius = checkedHorizon(value);
 		if (radius === this.radius) return;
 		this.radius = radius;
-		this.dirty = true;
+		this.renderedRevision = null;
 	}
 
 	/** Sets the sun pose for the next render. Omitted pose fields use the renderer's standard pose defaults. */
@@ -153,7 +151,7 @@ export class CityRenderer {
 		this.renderer.setSize(Math.max(1, Math.floor(width)), Math.max(1, Math.floor(height)));
 	}
 
-	/** Syncs dirty scene data, then updates streaming, culling and instance LODs for the camera. */
+	/** Syncs scene data after a new revision, then updates streaming, culling and instance LODs for the camera. */
 	render(scene: CityScene, camera: THREE.Camera): void {
 		this.requireActive();
 		const start = performance.now();
@@ -175,11 +173,10 @@ export class CityRenderer {
 		});
 	}
 
-	/** Idempotently releases listeners, shadows, buffers, backend and the mounted canvas. */
+	/** Idempotently releases shadows, buffers, backend and the mounted canvas. */
 	dispose(): Promise<void> {
 		if (this.disposal) return this.disposal;
-		this.watched?.removeEventListener('change', this.markDirty);
-		this.watched = null;
+		this.renderedScene = null;
 		this.grid.dispose();
 		this.space.dispose();
 		this.terrain.dispose();
@@ -202,14 +199,11 @@ export class CityRenderer {
 	}
 
 	private syncScene(scene: CityScene): void {
-		if (scene !== this.watched) {
-			this.watched?.removeEventListener('change', this.markDirty);
-			scene.addEventListener('change', this.markDirty);
-			this.watched = scene;
-			this.dirty = true;
-		}
-		// Change events keep static instance buffers off the per-frame path.
-		if (!this.dirty) return;
+		const { revision } = scene;
+		// Revisions keep static instance buffers off the per-frame path.
+		if (scene === this.renderedScene && revision === this.renderedRevision) return;
+		// Recorded only after success, so a failed sync retries on the next render.
+		this.renderedRevision = null;
 		const surface = findSceneTerrain(scene)?.currentSurface();
 		const paving = this.flow.sync(this.renderer, this.threeScene, scene);
 		this.ground.sync(!surface, paving);
@@ -220,7 +214,7 @@ export class CityRenderer {
 		this.flora.sync(this.renderer, this.threeScene, scene);
 		const castersChanged = this.envelope.sync(this.threeScene, scene);
 		if (castersChanged || this.autoUpdateShadows) this.shadowWindow.sun.shadow.needsUpdate = true;
-		// Cleared only after success, so a failed sync retries on the next render.
-		this.dirty = false;
+		this.renderedScene = scene;
+		this.renderedRevision = revision;
 	}
 }

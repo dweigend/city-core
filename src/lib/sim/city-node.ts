@@ -1,6 +1,6 @@
 /** Owns scene graph links, stable child seeds, and change propagation. */
 
-import { type CityNodeJSON, defineKind, readNode } from './node-json.ts';
+import { type CityNodeJSON, defineKind, type ParsedNode, readNode } from './node-json.ts';
 import { hashSeed, defaults as rngDefaults } from './seeded-random.ts';
 import { type ValueSchema, validatePatch, validateString } from './value-validation.ts';
 
@@ -29,6 +29,8 @@ export class CityNode {
 	readonly id: number;
 	readonly kind: string;
 	protected ownSeed: number = rngDefaults.seed;
+	/** Explicit seed that replaces the one derived from the parent. */
+	protected pinnedSeed?: number;
 	private nodeName: string = defaults.name;
 	private parentNode: CityNode | null = null;
 	private childNodes: readonly CityNode[] = Object.freeze([]);
@@ -58,7 +60,7 @@ export class CityNode {
 		return this.childNodes;
 	}
 
-	/** Derived from the parent, stable key and local reroll count. */
+	/** Explicit seed, or one derived from the parent and stable key, plus the local reroll count. */
 	get seed(): number {
 		return this.plannedSeed();
 	}
@@ -152,9 +154,17 @@ export class CityNode {
 	}
 
 	protected static restore(json: unknown, expectedKind?: string): CityNode {
-		const { node, variation, children } = readNode(json, expectedKind);
+		const parsed = readNode(json, expectedKind);
+		CityNode.restoreSubtree(parsed);
+		return parsed.node;
+	}
+
+	/** Links parents before their descendants, so attachment checks see the final ancestors. */
+	private static restoreSubtree({ node, variation, children }: ParsedNode): void {
 		node.variation = variation;
-		return node.add(...Array.from(children, CityNode.fromJSON));
+		const parsed = Array.from(children, (child) => readNode(child));
+		node.add(...parsed.map((child) => child.node));
+		for (const child of parsed) CityNode.restoreSubtree(child);
 	}
 
 	protected get rerollCount(): number {
@@ -164,9 +174,9 @@ export class CityNode {
 	/** Seed this node has, or would have after a pending rename or reroll (A6). */
 	protected plannedSeed(name = this.name, variation = this.variation): number {
 		const { parent, kind } = this;
-		const seed = parent
-			? hashSeed(parent.seed, kind, name || parent.kindIndex(this))
-			: this.ownSeed;
+		const derived = () =>
+			parent ? hashSeed(parent.seed, kind, name || parent.kindIndex(this)) : this.ownSeed;
+		const seed = this.pinnedSeed ?? derived();
 		return variation === 0 ? seed : hashSeed(seed, 'reroll', variation);
 	}
 
@@ -189,10 +199,17 @@ export class CityNode {
 		if (key === 'name' && typeof value === 'string') this.nodeName = value;
 	}
 
+	/** Rejects an incompatible parent before any links change. The base class accepts every parent. */
+	protected validateParent(_parent: CityNode): void {}
+
+	/**
+	 * Notifies ancestors first. Overrides invalidate their state before calling super, so every cache
+	 * and the scene revision are current before the first listener runs.
+	 */
 	protected emitChange(source: CityNode = this): void {
+		this.parent?.emitChange(source);
 		const event: ChangeEvent = { type: 'change', target: source };
 		for (const listener of this.listeners) listener(event);
-		this.parent?.emitChange(source);
 	}
 
 	private link(children: CityNode[]): void {
@@ -214,6 +231,7 @@ export class CityNode {
 		if (node.name && names.has(node.name))
 			throw new RangeError('name must be unique among siblings');
 		names.add(node.name);
+		node.validateParent(this);
 	}
 }
 

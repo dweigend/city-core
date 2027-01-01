@@ -145,12 +145,12 @@ export function readSkywaysOptions(
 	return Object.freeze(next) as AuthoredSkywaysOptions & { readonly name?: string };
 }
 
-/** Resolves effective metric and pattern inputs by inheriting unset defaults from the root. */
+/** Resolves effective inputs by inheriting unset metrics from the root. Span bounds stay unchecked. */
 export function resolveSkywaysInputs(
 	authored: AuthoredSkywaysOptions,
 	root: SkywayMetrics = defaults
 ): SkywaysInputs {
-	const resolved: SkywaysInputs = {
+	return Object.freeze({
 		...root,
 		...defaultInts,
 		...definedEntries(authored, metricKeys),
@@ -165,10 +165,7 @@ export function resolveSkywaysInputs(
 					skyDeck: authored.tagRule.skyDeck ?? true
 				})
 			: defaultTagRule
-	};
-	if (resolved.minSpan > resolved.maxSpan)
-		throw new RangeError('minSpan must be less than or equal to maxSpan');
-	return Object.freeze(resolved);
+	});
 }
 
 /**
@@ -193,6 +190,13 @@ export function serializeSkywaysInputs(
 	if (authored.requests?.length) out.requests = authored.requests;
 	if (authored.loads?.length) out.loads = authored.loads;
 	return out as AuthoredSkywaysOptions;
+}
+
+/** True when a merged patch changes nothing. A new key is an override, even at the inherited value. */
+export function sameAuthoredInputs(a: AuthoredSkywaysOptions, b: AuthoredSkywaysOptions): boolean {
+	if (Object.keys(a).length !== Object.keys(b).length) return false;
+	if (!sameLoads(a.loads ?? emptyLoads, b.loads ?? emptyLoads)) return false;
+	return sameGeometryInputs(resolveSkywaysInputs(a), resolveSkywaysInputs(b));
 }
 
 /** True when all geometric inputs (everything except loads) are equal. */

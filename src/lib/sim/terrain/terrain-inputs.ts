@@ -33,21 +33,24 @@ export interface TerrainInputs {
 
 export type TerrainOptions = CityNodeOptions &
 	Partial<TerrainInputs> & {
-		/** Unsigned 32-bit seed for detached terrain. 'random' resolves once. */
+		/**
+		 * Unsigned 32-bit seed, kept when a scene adopts the terrain. 'random' resolves once. Omitted,
+		 * the seed derives from the parent.
+		 */
 		readonly seed?: number | 'random';
 	};
 
 export interface TerrainJSON extends CityNodeJSON, Partial<TerrainInputs> {
 	/** Registered scene graph kind. */
 	readonly kind: 'Terrain';
-	/** Resolved detached seed before the serialized variation is applied. */
+	/** Resolved explicit seed before the variation is applied. Omitted when derived. */
 	readonly seed?: number;
 }
 
 interface TerrainEdit extends CityNodeOptions {
 	/** Validated parameters including unchanged values. */
 	readonly inputs: TerrainInputs;
-	/** New detached seed when supplied. */
+	/** New explicit seed when supplied. */
 	readonly seed?: number;
 }
 

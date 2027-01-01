@@ -110,7 +110,7 @@ export class FlowOverlay {
 	/** Active CPU massing supersedes the renderer-only blockHeight placeholders (A7). */
 	private addBuildings(stage: Scene, view: FlowView): void {
 		const { city, blocks, plan } = view;
-		if (city && !city.units.length) {
+		if (city && !city.massingActive) {
 			this.blockMat ??= blockMaterial(this.city);
 			this.blocks = new SolidDraw(stage, blocks.map(blockSolid), this.blockMat);
 		}

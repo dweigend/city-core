@@ -2,7 +2,6 @@
 
 import { CityNode, defineKind } from '../city-node.ts';
 import { CityScene, findSceneChild } from '../city-scene.ts';
-import { defaults as seedDefaults } from '../seeded-random.ts';
 import {
 	defaults,
 	type RiverPattern,
@@ -25,7 +24,7 @@ export class Terrain extends CityNode implements TerrainInputs {
 		const edit = terrainEdit(options);
 		super({ name: edit.name }, terrainKind);
 		this.inputs = edit.inputs;
-		this.ownSeed = edit.seed ?? this.ownSeed;
+		this.pinnedSeed = edit.seed;
 	}
 
 	get size(): number {
@@ -61,15 +60,15 @@ export class Terrain extends CityNode implements TerrainInputs {
 
 	/** Applies a whole patch atomically. Equivalent edits preserve the surface identity. */
 	override setValues(patch: TerrainOptions): this {
-		const { inputs, name: patchedName, seed = this.ownSeed } = terrainEdit(patch, this.inputs);
+		const { inputs, name: patchedName, seed = this.pinnedSeed } = terrainEdit(patch, this.inputs);
 		const name = this.checkedName(patchedName);
 		const renamed = name !== this.name;
 		const keys = Object.keys(inputs) as (keyof TerrainInputs)[];
 		const changed = keys.some((key) => inputs[key] !== this.inputs[key]);
-		if (!changed && !renamed && seed === this.ownSeed) return this;
+		if (!changed && !renamed && seed === this.pinnedSeed) return this;
 		if (changed) this.cache = undefined;
 		this.inputs = inputs;
-		this.ownSeed = seed;
+		this.pinnedSeed = seed;
 		super.applyValue('name', name);
 		this.emitChange();
 		return this;
@@ -77,7 +76,8 @@ export class Terrain extends CityNode implements TerrainInputs {
 
 	/**
 	 * Returns detached alternatives, one per following reroll, without changing the source. Replace
-	 * the source with one to see it: a detached Terrain does not know the scene seed yet.
+	 * the source with one to see it: without an explicit seed, a detached Terrain does not know the
+	 * scene seed yet.
 	 */
 	variants(count: number): readonly Terrain[] {
 		const { children: _, ...source } = this.toJSON();
@@ -115,14 +115,14 @@ export class Terrain extends CityNode implements TerrainInputs {
 		return this.cache.atStep(sceneOf(this)?.step ?? 0);
 	}
 
-	/** Saves the detached seed and local variation independently of the current parent. */
+	/** Saves non-default inputs, the local variation and an explicit seed, never a derived one. */
 	override toJSON(): TerrainJSON {
 		const keys = Object.keys(this.inputs) as (keyof TerrainInputs)[];
 		const saved = keys.filter((key) => this.inputs[key] !== defaults[key]);
 		return {
 			...super.toJSON(),
 			kind: terrainKind,
-			...(this.ownSeed !== seedDefaults.seed && { seed: this.ownSeed }),
+			...(this.pinnedSeed !== undefined && { seed: this.pinnedSeed }),
 			...Object.fromEntries(saved.map((key) => [key, this.inputs[key]]))
 		};
 	}

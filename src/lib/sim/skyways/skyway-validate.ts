@@ -1,10 +1,10 @@
 /**
- * Boundary validation helpers for Skyways LinkRequest[], LinkLoad[], and SkywayTagRule inputs.
+ * Boundary validation helpers for Skyways span bounds, LinkRequest[], LinkLoad[], and SkywayTagRule.
  */
 
 import type { LinkLoad, LinkRequest, LinkStrategy } from '../ports.ts';
 import { isPlainRecord, validateNumber, validateString } from '../value-validation.ts';
-import type { SkywayTagRule } from './skyway-options.ts';
+import type { SkywayMetrics, SkywayTagRule } from './skyway-options.ts';
 
 const widthRule = { type: 'number', min: 1.5, max: 8 } as const;
 const nonNeg = { type: 'number', min: 0 } as const;
@@ -25,6 +25,14 @@ export function checkRecord(
 		if (!fields.has(field)) throw new RangeError(`Unknown property "${label}.${field}"`);
 	}
 	return raw;
+}
+
+/** Rejects crossed span bounds. An omitted bound is still unknown and passes. */
+export function checkSpanBounds({
+	minSpan = 0,
+	maxSpan = Number.POSITIVE_INFINITY
+}: Partial<SkywayMetrics>): void {
+	if (minSpan > maxSpan) throw new RangeError('minSpan must be less than or equal to maxSpan');
 }
 
 /** Validates a SkywayTagRule object and fills its default skyDeck flag. */

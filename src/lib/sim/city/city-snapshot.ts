@@ -33,6 +33,8 @@ export interface CitySnapshot extends PathTraffic {
 	readonly widths: readonly StreetWidth[];
 	/** Per-cell uses, in Grid order. */
 	readonly blocks: readonly CityBlock[];
+	/** True when City.massing is set, even if no block fits a building. */
+	readonly massingActive: boolean;
 	/** Derived CPU building units when City.massing is active; empty otherwise. */
 	readonly units: readonly CityUnit[];
 	/** Derived dry docking ports for all CPU building units; empty when massing is off. */
@@ -100,6 +102,7 @@ export class CityCache {
 			changes,
 			revision: (this.last?.revision ?? 0) + 1,
 			blocks,
+			massingActive: massing !== undefined,
 			units: this.buildings.units,
 			ports: this.buildings.ports,
 			squares: original.squares,

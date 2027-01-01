@@ -1,9 +1,10 @@
 /** Scene contracts that every cache and local update must keep: A3 inputs, A4 edits, A6 seeds. */
 
 import { expect, test } from 'bun:test';
-import { PerspectiveCamera, Scene } from 'three/webgpu';
+import { PerspectiveCamera, Scene, WebGPURenderer } from 'three/webgpu';
 import { EnvelopeOverlay } from '#lib/gpu/envelope-overlay.ts';
 import type { EnvelopeStyle } from '#lib/gpu/envelope-style.ts';
+import { FlowOverlay } from '#lib/gpu/flow-overlay.ts';
 import { ShadowReceiver } from '#lib/gpu/shadow-receiver.ts';
 import {
 	type BlockOverrides,
@@ -11,6 +12,7 @@ import {
 	CityScene,
 	Envelope,
 	EnvelopeSet,
+	Flora,
 	Grid,
 	grammars,
 	Paths,
@@ -67,6 +69,11 @@ test('a scene restored from JSON derives the same city', () => {
 	const restored = CityScene.fromJSON(JSON.parse(JSON.stringify(scene)));
 	expect(restored.toJSON()).toEqual(scene.toJSON());
 	expect(derivedState(restored)).toEqual(derivedState(scene));
+	const terrain = new Terrain({ seed: 1 });
+	new CityScene({ seed: 42 }).add(terrain);
+	expect([terrain.seed, terrain.toJSON().seed]).toEqual([1, 1]);
+	expect(new Flora().toJSON().kind).toBe('Flora');
+	expect(Flora.fromJSON({ kind: 'flora', years: 3 }).years).toBe(3);
 });
 
 test('an earlier sibling of another kind leaves the city unchanged', () => {
@@ -162,4 +169,41 @@ test('mesh grammars reject storey grids without a bounded, advancing step', () =
 		const house = new Envelope({ volume, ...grammars.tube.resolve(), ...grid });
 		expect(() => grammars.tube.build(house, { lod: 2 })).toThrow(RangeError);
 	}
+});
+
+test('listeners at every level see a new scene revision and fresh ancestors', () => {
+	expect.assertions(4);
+	const scene = buildScene();
+	const zone = new Space({ name: 'zone', height: 9 });
+	const space = requireNode(scene, Space).add(zone);
+	let seen = { revision: scene.revision, complex: space.complex };
+	zone.addEventListener('change', () => {
+		expect(scene.revision).toBeGreaterThan(seen.revision);
+		expect(space.complex).not.toBe(seen.complex);
+		seen = { revision: scene.revision, complex: space.complex };
+	});
+	zone.setValues({ height: 12 }).reroll();
+});
+
+test('Skyways layers keep overrides and check spans against their root', () => {
+	const layer = new Skyways({ name: 'low', maxSpan: 5 });
+	expect(() => new Skyways().add(layer)).toThrow(RangeError);
+	const root = new Skyways({ minSpan: 2 }).add(layer);
+	layer.add(new Skyways({ maxSpan: 4 }));
+	layer.setValues({ width: root.width });
+	expect(Skyways.fromJSON(root.toJSON()).toJSON()).toEqual(root.toJSON());
+	expect(() => root.setValues({ minSpan: 6, width: 3 })).toThrow(RangeError);
+	expect([root.minSpan, root.width]).toEqual([2, 2.4]);
+	expect([root.setValues({ width: 4 }).width, layer.width]).toEqual([4, 2.4]);
+});
+
+test('massing without any unit draws no placeholder blocks', () => {
+	const scene = buildScene();
+	const city = requireNode(scene, City);
+	city.setValues({ blocks: Object.fromEntries(city.snapshot.blocks.map((b) => [b.key, 'plaza'])) });
+	const overlay = new FlowOverlay();
+	const renderer = new WebGPURenderer({ canvas: {} as HTMLCanvasElement });
+	overlay.sync(Object.assign(renderer, { render() {} }), new Scene(), scene);
+	expect(city.snapshot.units).toBeEmpty();
+	expect(Reflect.get(overlay, 'blocks')).toBeUndefined();
 });
