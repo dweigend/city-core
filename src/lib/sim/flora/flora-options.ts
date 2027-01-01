@@ -1,10 +1,16 @@
-/** Inputs of the Flora node with their defaults, ranges and update cadence (A3, A8). */
+/** Inputs of the Flora node with their defaults and validation (A3). */
 
 import type { CityNodeJSON, CityNodeOptions } from '../city-node.ts';
-import type { ValueSchema } from '../value-validation.ts';
+import type { FacadeParameterDescriptor } from '../grammars/index.ts';
+import type { ValueRule, ValueSchema } from '../value-validation.ts';
+import { floraParameters } from './flora-parameters.ts';
+import type { GroundArea } from './surfaces/ground-surface.ts';
 
-/** Inputs that shape the plan. A change replans the affected layers. */
-export interface FloraStructure {
+/**
+ * Inputs that shape the plan. A change replans the affected layers. A `groundWidth` and
+ * `groundDepth` above zero move the node from the sibling buildings to its own ground.
+ */
+export interface FloraStructure extends GroundArea {
 	/** Rainfall in [0, 1]; 1 is a wet Central European year. */
 	readonly rainfall: number;
 	/** Drip irrigation from the cisterns in [0, 1]. */
@@ -19,9 +25,9 @@ export interface FloraStructure {
 	readonly hanging: number;
 	/** Amount of climbers in [0, 1]. */
 	readonly climbing: number;
-	/** Amount of roof planting in [0, 1]. */
+	/** Amount of roof or ground planting in [0, 1]. */
 	readonly decks: number;
-	/** Size of the street trees in [0, 1]; 0 plants none. */
+	/** Size of the trees in [0, 1]; 0 plants none. */
 	readonly trees: number;
 	/** Shows trellises, cisterns, panels, pergolas and street furniture. */
 	readonly ecoHardware: boolean;
@@ -54,27 +60,18 @@ export const defaults: FloraInputs = Object.freeze({
 	decks: 0.62,
 	trees: 0.75,
 	ecoHardware: true,
+	groundX: 0,
+	groundZ: 0,
+	groundWidth: 0,
+	groundDepth: 0,
 	dayOfYear: 142,
 	years: 22
 });
 
-const UNIT = { type: 'number', min: 0, max: 1 } as const;
-
-/** Accepted options and their ranges. */
+/** Accepted options and their ranges, taken from the parameter descriptors. */
 export const floraSchema: ValueSchema = {
 	name: { type: 'string' },
-	rainfall: UNIT,
-	irrigation: UNIT,
-	windDir: { type: 'number', min: 0, max: 360 },
-	pioneers: UNIT,
-	blossoms: UNIT,
-	hanging: UNIT,
-	climbing: UNIT,
-	decks: UNIT,
-	trees: UNIT,
-	ecoHardware: { type: 'boolean' },
-	dayOfYear: { type: 'number', min: 0, max: 365 },
-	years: { type: 'number', min: 0, max: 30 }
+	...Object.fromEntries(Object.entries(floraParameters).map(([key, item]) => [key, ruleOf(item)]))
 };
 
 /** Inputs that differ from `defaults`. */
@@ -83,4 +80,12 @@ export function authoredInputs(inputs: FloraInputs): Partial<FloraInputs> {
 	return Object.fromEntries(
 		keys.filter((key) => inputs[key] !== defaults[key]).map((key) => [key, inputs[key]])
 	);
+}
+
+function ruleOf(descriptor: FacadeParameterDescriptor): ValueRule {
+	if (descriptor.type === 'number') {
+		const [min, max] = descriptor.range;
+		return { type: 'number', min, max };
+	}
+	return { type: descriptor.type === 'boolean' ? 'boolean' : 'string' };
 }

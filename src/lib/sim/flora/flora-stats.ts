@@ -4,11 +4,14 @@ import type { FloraLayers } from './flora-plan.ts';
 
 /** Element counts of one plan. */
 export interface FloraStats {
+	/** Buildings that carry plants or shade the ground. */
 	readonly buildings: number;
 	readonly walls: number;
 	readonly skippedPartyWalls: number;
 	readonly openings: number;
 	readonly decks: number;
+	/** Authored ground areas. */
+	readonly grounds: number;
 	readonly cohorts: number;
 	readonly climbers: number;
 	readonly hangingStrands: number;
@@ -32,6 +35,7 @@ export function floraStats(layers: FloraLayers): FloraStats {
 		skippedPartyWalls: surfaces.skippedPartyWalls,
 		openings: surfaces.walls.reduce((sum, { openings }) => sum + openings.length, 0),
 		decks: surfaces.decks.length,
+		grounds: surfaces.grounds.length,
 		cohorts: succession.cohorts.length,
 		climbers: climbing.strandCount,
 		hangingStrands: hanging.strandCount,

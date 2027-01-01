@@ -25,7 +25,8 @@ export function planHardware(
 ): HardwarePlan {
 	const beds = hasDecks ? surfaces.decks.map(plantingBed) : [];
 	if (!isEquipped) return Object.freeze({ beds, items: [], cisterns: [], dripLines: [] });
-	const furnished = hasTrees ? surfaces.treeSlots : [];
+	// Pits and benches belong to streets, not to trees on free ground.
+	const furnished = hasTrees && surfaces.grounds.length === 0 ? surfaces.treeSlots : [];
 	return Object.freeze({
 		beds,
 		items: [

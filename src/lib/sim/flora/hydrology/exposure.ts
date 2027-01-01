@@ -1,14 +1,15 @@
-/** Annual sunlight and wind-driven rain on walls and decks. */
+/** Annual sunlight and wind-driven rain on walls, decks and free ground. */
 
 import type { Vec3 } from '../../ports.ts';
 import type { SiteClimate } from '../contracts/cohort.ts';
+import { pointAbove, reliefReach } from '../contracts/ground-relief.ts';
 import { ringDistance } from '../contracts/ring-geometry.ts';
 import { createSurfaceField, type SurfaceField } from '../contracts/surface-field.ts';
 import {
-	type DeckSurface,
 	type FloraSurfaces,
 	masonryToWorld,
 	type Occluder,
+	type PlantingSurface,
 	type SurfaceFrame,
 	type SurfaceLink,
 	surfaceToWorld,
@@ -52,13 +53,13 @@ export function computeExposure(
 		surfaces.links.filter(({ kind }) => kind === 'overhang'),
 		({ toKey }) => toKey
 	);
-	const { walls, decks, occluders } = surfaces;
+	const { walls, decks, grounds, occluders } = surfaces;
 	const wallEntries = walls.map((wall) => {
 		const lit = sunSampler(wall, boundsOf(wall, wall.width, wall.height), sun, occluders);
 		return [wall.key, wallExposure(wall, lit, overhangs.get(wall.key) ?? [], climate)] as const;
 	});
-	const deckEntries = decks.map((deck) => {
-		const bounds = boundsOf(deck, deck.width, deck.depth);
+	const deckEntries = [...decks, ...grounds].map((deck) => {
+		const bounds = boundsOf(deck, deck.width, deck.depth, reliefReach(deck));
 		const lit = sunSampler(deck, bounds, sun, occluders);
 		const sky = new RayBundle(UP, bounds, occluders);
 		const isCovered = (at: Vec3) => isEnclosed(at, occluders) || sky.isBlocked(at[0], at[1], at[2]);
@@ -101,12 +102,12 @@ function wallExposure(
 }
 
 function deckExposure(
-	deck: DeckSurface,
+	deck: PlantingSurface,
 	sunAt: (at: Vec3) => number,
 	isCovered: (at: Vec3) => boolean
 ): SurfaceExposure {
 	const field = () => createSurfaceField(deck.key, deck.width, deck.depth, HYDROLOGY_CELL);
-	const at = (u: number, v: number) => surfaceToWorld(deck, u, v, RAY_LIFT);
+	const at = (u: number, v: number) => pointAbove(deck, u, v, RAY_LIFT);
 	return {
 		sunlight: fillCells(field(), (u, v) => sunAt(at(u, v))),
 		rain: fillCells(field(), (u, v) => (isCovered(at(u, v)) ? COVERED_RAIN : 1))
@@ -134,9 +135,10 @@ function shelterAt(u: number, belowTop: number, overhangs: readonly Overhang[]):
 	return share;
 }
 
-function boundsOf(frame: SurfaceFrame, width: number, height: number): SurfaceBounds {
+/** `reach` is the largest distance of the surface from its plane in meters. */
+function boundsOf(frame: SurfaceFrame, width: number, height: number, reach = 0): SurfaceBounds {
 	return {
 		center: surfaceToWorld(frame, width / 2, height / 2, 0),
-		radius: Math.hypot(width, height) / 2 + 0.5
+		radius: Math.hypot(width, height) / 2 + 0.5 + reach
 	};
 }

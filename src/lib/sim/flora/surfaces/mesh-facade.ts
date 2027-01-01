@@ -35,7 +35,8 @@ export function readMeshFacade(envelope: Envelope, grammar: FacadeGrammar): Faca
 	const roofs = roots
 		.filter(({ context }) => context.isTierTop)
 		.map((root) => rasterOf(root, ROOF_CELL));
-	for (const buffers of [opaque, glass]) readTriangles(buffers, walls, roofs);
+	const isAperture = grammar.isAperture ?? (() => true);
+	for (const buffers of [opaque, glass]) readTriangles(buffers, walls, roofs, isAperture);
 	return {
 		openings: new Map(walls.map((wall) => [wall.root.context.wallKey, openingsOf(wall)])),
 		roofs: new Map(
@@ -51,12 +52,19 @@ function rasterOf(root: Scope, cellSize: number): Raster {
 	return { root, raster: new CoverageRaster(root.size[0], root.size[1], cellSize) };
 }
 
-function readTriangles(buffers: FacadeMeshBuffers, walls: Walls, roofs: readonly Raster[]): void {
+function readTriangles(
+	buffers: FacadeMeshBuffers,
+	walls: Walls,
+	roofs: readonly Raster[],
+	isAperture: NonNullable<FacadeGrammar['isAperture']>
+): void {
 	const { indices, matMeta, triangleCount } = buffers;
 	for (let i = 0; i < triangleCount * 3; i += 3) {
-		const role = matMeta[indices[i] * 4];
+		const meta = indices[i] * 4;
+		const role = matMeta[meta] as MaterialRole;
 		const triangle = triangleAt(buffers, i);
-		if (role === MaterialRole.glass || role === MaterialRole.door) {
+		const isPane = role === MaterialRole.glass || role === MaterialRole.door;
+		if (isPane && isAperture(role, matMeta[meta + 2])) {
 			addPane(triangle, walls, role === MaterialRole.door);
 		}
 		for (const roof of roofs) addCover(triangle, roof);

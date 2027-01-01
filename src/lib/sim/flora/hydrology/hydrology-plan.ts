@@ -1,11 +1,11 @@
-/** Solves the water of all buildings: roofs, cisterns, irrigation and walls (A3, A7). */
+/** Solves the water of one Flora node: roofs, free ground, cisterns, irrigation and walls (A3, A7). */
 
 import type { SiteClimate } from '../contracts/cohort.ts';
-import type { FloraSurfaces } from '../contracts/surfaces.ts';
+import type { FloraSurfaces, PlantingSurface } from '../contracts/surfaces.ts';
 import { balanceIrrigation, type IrrigationBalance } from './cistern-balance.ts';
 import { computeExposure } from './exposure.ts';
 import type { HydrologyPlan, MassBalance, SurfaceExposure } from './hydrology-types.ts';
-import { type DeckWater, solveDeck, spillOntoWalls } from './roof-runoff.ts';
+import { type DeckWater, solveDeck, solveGround, spillOntoWalls } from './roof-runoff.ts';
 import { solveWall, type WallWater } from './wall-runoff.ts';
 
 /** Structural weather and watering inputs. */
@@ -35,14 +35,17 @@ export function planHydrology(surfaces: FloraSurfaces, inputs: HydrologyInputs):
 	const decks = surfaces.decks.map((deck) =>
 		solveDeck(deck, exposureOf(exposure, deck.key), climate, RETENTION)
 	);
+	const grounds = surfaces.grounds.map((ground) =>
+		solveGround(ground, exposureOf(exposure, ground.key), climate, RETENTION)
+	);
 	const { cisterns, dripLines } = surfaces;
 	const irrigation = balanceIrrigation(cisterns, dripLines, decks, inputs.irrigation);
 	const walls = solveWalls(surfaces, exposure, climate, decks, irrigation);
-	const solved = [...decks, ...walls].map(({ hydrology }) => hydrology);
+	const solved = [...decks, ...grounds, ...walls].map(({ hydrology }) => hydrology);
 	return Object.freeze({
 		surfaces: new Map(solved.map((hydrology) => [hydrology.surfaceKey, hydrology])),
 		cisterns: irrigation.cisterns,
-		massBalance: balanceOf(surfaces, decks, irrigation, walls)
+		massBalance: balanceOf(surfaces, [...decks, ...grounds], irrigation, walls)
 	});
 }
 
@@ -70,7 +73,7 @@ function solveWalls(
 /** Water drawn from a cistern was counted as rain before, so only mains water is new input. */
 function balanceOf(
 	{ links }: FloraSurfaces,
-	decks: readonly DeckWater[],
+	decks: readonly DeckWater<PlantingSurface>[],
 	{ cisterns, overflowLiters, mainsLiters }: IrrigationBalance,
 	walls: readonly WallWater[]
 ): MassBalance {

@@ -37,9 +37,14 @@ const MESH_GRAMMARS: ReadonlyMap<string, FacadeGrammar> = new Map(
 );
 const readings = new WeakMap<Envelope, CachedReading>();
 
+/** Grammar that meshes this Envelope, or nothing when rules derive its parts. */
+export function meshGrammarOf({ facade = '' }: Envelope): FacadeGrammar | undefined {
+	return MESH_GRAMMARS.get(facade);
+}
+
 /** Reads an Envelope once per geometry state. */
 export function readFacade(envelope: Envelope): FacadeReading {
-	const grammar = MESH_GRAMMARS.get(envelope.facade ?? '');
+	const grammar = meshGrammarOf(envelope);
 	const key = grammar ? geometryKey(grammar, envelope) : envelope.scopes;
 	const isRule = !grammar;
 	const cached = readings.get(envelope);

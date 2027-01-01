@@ -131,3 +131,22 @@ export function checkWideHallAtlas(): void {
 		);
 	}
 }
+
+/** World roots of all grasses on decks and free ground. */
+export function tussockRoots({ deck }: FloraPlan): [number, number, number][] {
+	return Array.from({ length: deck.tussockCount }, (_, i) => {
+		const [x, y, z] = deck.tussocks.subarray(i * 8, i * 8 + 3);
+		return [x, y, z];
+	});
+}
+
+/** Share of the walls of an algae facade that plants treat as windows or doors. */
+export function algaeOpeningShare(): number {
+	const volume = { width: 12, depth: 9, height: 10.8 };
+	const flora = new Flora();
+	new CityScene({ seed: 7 }).add(new Envelope({ volume, ...eco.resolve('algae-lens') }), flora);
+	const { walls } = flora.plan.surfaces;
+	const open = walls.flatMap(({ openings }) => openings);
+	const area = open.reduce((sum, { u0, u1, v0, v1 }) => sum + (u1 - u0) * (v1 - v0), 0);
+	return area / walls.reduce((sum, { width, height }) => sum + width * height, 0);
+}

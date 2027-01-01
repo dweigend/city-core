@@ -354,7 +354,7 @@ flora.setValues({ pioneers: 0.2 }); // Plans only lichens, mosses and joint tuft
 const { stats, hydrology, succession } = flora.plan; // Derived, never serialized.
 ```
 
-One `Flora` next to the Envelopes plans climbers, hanging strands, roof beds, street trees, pioneers, blossoms and eco-hardware. `roofs: true` on an Envelope opens its roofs for planting. Party walls stay bare. `dayOfYear` in [0, 365] and `years` in [0, 30] are live inputs, all others are structural. `toJSON()` holds the inputs that differ from the defaults. The [Flora README](../src/lib/sim/flora/README.md) lists every input, layer and invariant, and [`renderer.floraStyle`](syntax-world.md#live-styles-and-structural-settings) controls the look. The [Flora lab](../preview/lab/flora/flora-script.txt) shows three scenes.
+One `Flora` next to the Envelopes plans climbers, hanging strands, roof beds, street trees, pioneers, blossoms and eco-hardware. `roofs: true` on an Envelope opens its roofs for planting. Party walls stay bare. `groundWidth` and `groundDepth` (up to 64 m, centered at `groundX`, `groundZ`) let a node grow a meadow with trees on its own ground instead, at Y = 0 or on the sibling Terrain. A scene can hold several nodes. `dayOfYear` in [0, 365] and `years` in [0, 30] are live inputs, all others are structural; `floraParameters` lists the cadence of each. `toJSON()` holds the inputs that differ from the defaults. The [Flora README](../src/lib/sim/flora/README.md) lists every input, layer and invariant, and [`renderer.floraStyle`](syntax-world.md#live-styles-and-structural-settings) controls the look. The [Flora lab](../preview/lab/flora/flora-script.txt) shows three scenes.
 
 ## Open
 

@@ -1,8 +1,9 @@
-/** Free planting ground of one deck: borders, obstacles and the footprints already taken (A2). */
+/** Free planting ground of one deck or meadow: borders, obstacles and the footprints already taken (A2). */
 
 import type { Vec2, Vec3 } from '../../../ports.ts';
+import { isDry, pointAbove } from '../../contracts/ground-relief.ts';
 import { nearestOpening } from '../../contracts/opening-distance.ts';
-import { type DeckSurface, SOIL_DEPTH, surfaceToWorld } from '../../contracts/surfaces.ts';
+import { type PlantingSurface, SOIL_DEPTH } from '../../contracts/surfaces.ts';
 
 /** Plants of one layer keep apart, while different layers nestle into each other. */
 export type DeckLayer = 'shrub' | 'grass' | 'cushion';
@@ -26,7 +27,7 @@ export class DeckBed {
 	private readonly footprints: Footprint[] = [];
 
 	/** Creates an empty bed on a deck. */
-	constructor(private readonly deck: DeckSurface) {
+	constructor(private readonly deck: PlantingSurface) {
 		this.area = Math.max(1, deck.width * deck.depth);
 	}
 
@@ -46,7 +47,7 @@ export class DeckBed {
 
 	/** Reserves a round footprint and returns whether the ground was free. */
 	claim([u, v]: Vec2, radius: number, clearance: number, layer: DeckLayer): boolean {
-		if (this.borderDistance(u, v) < 0) return false;
+		if (this.borderDistance(u, v) < 0 || !isDry(this.deck, u, v)) return false;
 		if (nearestOpening(this.deck.obstacles, u, v).distance < clearance) return false;
 		const collides = this.footprints.some((other) => {
 			const gap = (other.radius + radius) * (other.layer === layer ? 1 : NESTLING);
@@ -62,9 +63,9 @@ export class DeckBed {
 		return Math.min(this.borderDistance(u, v), nearestOpening(this.deck.obstacles, u, v).distance);
 	}
 
-	/** World position of a plant root in the soil. */
+	/** World position of a plant root, in the soil bed of a deck or directly in the ground. */
 	rootAt([u, v]: Vec2): Vec3 {
-		return surfaceToWorld(this.deck, u, v, SOIL_DEPTH - ROOT_DEPTH);
+		return pointAbove(this.deck, u, v, (this.deck.relief ? 0 : SOIL_DEPTH) - ROOT_DEPTH);
 	}
 
 	private borderDistance(u: number, v: number): number {

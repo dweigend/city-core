@@ -1,7 +1,7 @@
 /** Shared contracts for facade grammars: material roles, LODs, plans, parameters and mesh output. */
 
 import type { Envelope } from '../../envelope/envelope.ts';
-import type { EnvelopeAttributes } from '../../envelope/envelope-scope.ts';
+import type { EnvelopeAttributes, Scope } from '../../envelope/envelope-scope.ts';
 import type { RuleMap } from '../../envelope/grammar-rules.ts';
 
 /** Neutral material slots written to `matMeta.x`; renderers map each slot to a shader branch. */
@@ -166,6 +166,22 @@ export interface CoordinateGrammar<
 	extract(attrs: EnvelopeAttributes): Params;
 }
 
+/** Rule grammar whose cells open by parameters instead of by named opening parts. */
+export interface ApertureGrammar {
+	/** Open share in [0, 1] of each leaf that this grammar owns, zero when closed. */
+	apertures(envelope: Envelope): ReadonlyMap<Scope, number>;
+}
+
+/** Reach of a facade in front of its wall planes in meters. Neighboring layers keep clear of it. */
+export interface FacadeProjection {
+	/** Relief of the plain wall. */
+	readonly wall: number;
+	/** Lip at the wall top. */
+	readonly ledge: number;
+	/** Steps or planted bank at the foot of ground walls. */
+	readonly footing: number;
+}
+
 /** Contract of a grammar that meshes a whole Envelope. The renderer depends on nothing else. */
 export interface FacadeGrammar<Params extends object = object, PresetName extends string = string>
 	extends CoordinateGrammar<Params, PresetName, FacadePlan> {
@@ -176,6 +192,13 @@ export interface FacadeGrammar<Params extends object = object, PresetName extend
 	 * renderers keep its buffers. Defaults to the values of every parameter that is not `uniform`.
 	 */
 	geometryKey?(params: EnvelopeAttributes, lod: FacadeLod): string;
+	/** Reach in front of the walls. Readers assume a shallow relief without it. */
+	projection?(params: EnvelopeAttributes): FacadeProjection;
+	/**
+	 * Tells real apertures from other faces with the role `glass` or `door`, such as algae tubes.
+	 * `phase` is `matMeta.z`. Without it every such face is an aperture.
+	 */
+	isAperture?(role: MaterialRole, phase: number): boolean;
 	/** Builds the indexed streams of one Envelope. */
 	build(envelope: Envelope, options?: FacadeBuildOptions): FacadeMesh;
 }

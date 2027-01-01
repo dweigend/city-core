@@ -1,20 +1,26 @@
-/** Splits the rain on a deck into absorbed, captured and spilled water. */
+/** Splits the rain on decks and free ground into absorbed, captured and spilled water. */
 
 import type { SiteClimate } from '../contracts/cohort.ts';
 import { createSurfaceField, meanField } from '../contracts/surface-field.ts';
-import type { DeckSurface, SurfaceLink, WallSurface } from '../contracts/surfaces.ts';
+import type {
+	DeckSurface,
+	GroundSurface,
+	PlantingSurface,
+	SurfaceLink,
+	WallSurface
+} from '../contracts/surfaces.ts';
 import { HYDROLOGY_CELL } from './exposure.ts';
 import type { SurfaceExposure, SurfaceHydrology } from './hydrology-types.ts';
 
-/** Water state and budget of one deck in liters. */
-export interface DeckWater {
-	readonly deck: DeckSurface;
+/** Water state and budget of one deck or ground in liters. */
+export interface DeckWater<Surface extends PlantingSurface = DeckSurface> {
+	readonly deck: Surface;
 	readonly hydrology: SurfaceHydrology;
 	readonly rainLiters: number;
 	readonly absorbedLiters: number;
 	/** Runoff that gutters lead into a cistern. */
 	readonly capturedLiters: number;
-	/** Runoff that leaves over the roof edge. */
+	/** Runoff that leaves over the edge. */
 	readonly spilledLiters: number;
 }
 
@@ -26,12 +32,12 @@ const GUTTER_CAPTURE = 0.5;
 const FULL_FILM = 12;
 
 /** Solves the balance of one deck. `retention` is the base substrate score in [0, 1]. */
-export function solveDeck(
-	deck: DeckSurface,
+export function solveDeck<Surface extends PlantingSurface>(
+	deck: Surface,
 	{ sunlight, rain }: SurfaceExposure,
 	climate: SiteClimate,
 	retention: number
-): DeckWater {
+): DeckWater<Surface> {
 	const field = () => createSurfaceField(deck.key, deck.width, deck.depth, HYDROLOGY_CELL);
 	const fields = { moisture: field(), runoff: field(), retention: field() };
 	const { moisture, runoff } = fields;
@@ -60,6 +66,17 @@ export function solveDeck(
 		capturedLiters: excess * GUTTER_CAPTURE,
 		spilledLiters: excess * (1 - GUTTER_CAPTURE)
 	};
+}
+
+/** Solves natural ground like a deck. It has no gutters, so all its runoff drains away. */
+export function solveGround(
+	ground: GroundSurface,
+	exposure: SurfaceExposure,
+	climate: SiteClimate,
+	retention: number
+): DeckWater<GroundSurface> {
+	const water = solveDeck(ground, exposure, climate, retention);
+	return { ...water, capturedLiters: 0, spilledLiters: water.capturedLiters + water.spilledLiters };
 }
 
 /** Spilled roof water per wall column in liters, by wall key. */

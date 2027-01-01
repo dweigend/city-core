@@ -2,12 +2,11 @@
 
 import type { Envelope } from '../../envelope/envelope.ts';
 import type { Scope } from '../../envelope/envelope-scope.ts';
-import { podiumReach } from '../../grammars/eco/core/eco-base.ts';
-import { grammars } from '../../grammars/index.ts';
+import type { FacadeProjection } from '../../grammars/index.ts';
 import type { Vec3 } from '../../ports.ts';
 import { ringContains } from '../contracts/ring-geometry.ts';
 import type { DeckSurface, Ledge, Occluder, WallSurface } from '../contracts/surfaces.ts';
-import { type FacadeReading, readFacade } from './facade-reading.ts';
+import { type FacadeReading, meshGrammarOf, readFacade } from './facade-reading.ts';
 import { roofDeck } from './roof-decks.ts';
 
 /** Surfaces of one building before water and hardware are planned. */
@@ -19,12 +18,8 @@ export interface BuildingSurfaces {
 	readonly skippedPartyWalls: number;
 }
 
-/** Projection of facade relief in meters: vines clear `wall`, strands clear `ledge`. */
-const RELIEF: Readonly<Record<string, { readonly wall: number; readonly ledge: number }>> = {
-	eco: { wall: 0.12, ledge: 0.55 },
-	historic: { wall: 0.1, ledge: 0.24 }
-};
-const PLAIN_RELIEF = { wall: 0.06, ledge: 0.18 } as const;
+/** Reach of facades that declare none: vines clear `wall`, strands clear `ledge`. */
+const PLAIN_PROJECTION: FacadeProjection = { wall: 0.06, ledge: 0.18, footing: 0 };
 /** Mortar joints in meters along and up the wall. */
 const JOINT_PITCH: readonly [number, number] = Object.freeze([1.35, 0.65] as const);
 /** Largest vertical part of a wall normal; steeper faces are roofs. */
@@ -43,18 +38,18 @@ export function buildingSurfaces(
 	occluders: readonly Occluder[]
 ): BuildingSurfaces {
 	const reading = readFacade(envelope);
-	const relief = RELIEF[envelope.facade ?? ''] ?? PLAIN_RELIEF;
+	const projection = meshGrammarOf(envelope)?.projection?.(envelope.params) ?? PLAIN_PROJECTION;
 	const faces = envelope.roots.filter(({ context }) => !context.isTierTop);
 	const open = faces.filter(({ context }) => context.edgeRole !== 'party');
 	return {
 		building,
 		walls: open.filter(isPlantable).map((root) => ({
-			...wallOf(root, building, relief.wall, reading),
-			footing: footingOf(envelope, root)
+			...wallOf(root, building, projection.wall, reading),
+			footing: isOnGround(root, envelope) ? projection.footing : 0
 		})),
 		ledges: open
 			.filter((root) => isLedge(root, envelope.volume.bottomY, occluders))
-			.map((root) => ledgeOf(root, building, relief.ledge)),
+			.map((root) => ledgeOf(root, building, projection.ledge)),
 		decks: envelope.roots
 			.filter(({ context }) => context.isTierTop)
 			.flatMap((root) =>
@@ -86,10 +81,9 @@ function wallOf(
 	};
 }
 
-/** Only Eco buildings put steps or a bank in front of their ground walls. */
-function footingOf({ facade, params, volume }: Envelope, root: Scope): number {
-	const isGround = root.origin[1] - volume.bottomY < 0.5;
-	return facade === 'eco' && isGround ? podiumReach(grammars.eco.extract(params)) : 0;
+/** Steps or a bank only stand in front of ground walls. */
+function isOnGround(root: Scope, { volume }: Envelope): boolean {
+	return root.origin[1] - volume.bottomY < 0.5;
 }
 
 function ledgeOf(root: Scope, building: string, overhang: number): Ledge {

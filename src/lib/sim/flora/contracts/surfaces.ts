@@ -4,6 +4,7 @@
  */
 
 import type { Vec2, Vec3 } from '../../ports.ts';
+import type { GroundRelief } from './ground-relief.ts';
 
 /** Local `(u, v, w)` frame in meters. The axes are unit vectors and `w` points off the surface. */
 export interface SurfaceFrame {
@@ -61,10 +62,9 @@ export interface Ledge {
 /** Soil height above the slab of a planting deck in meters. */
 export const SOIL_DEPTH = 0.18;
 
-/** Level roof or terrace planting patch. */
-export interface DeckSurface extends SurfaceFrame {
+/** Patch that carries grasses, cushions and shrubs. */
+export interface PlantingSurface extends SurfaceFrame {
 	readonly key: string;
-	readonly building: string;
 	readonly width: number;
 	readonly depth: number;
 	/** Unplanted border in meters. */
@@ -73,9 +73,21 @@ export interface DeckSurface extends SurfaceFrame {
 	readonly obstacles: readonly SurfaceRect[];
 	/** Share of rain in (0, 1] that leaves the deck as runoff. */
 	readonly runoffCoeff: number;
+	/** Shape of natural ground. Roof decks are level and have none. */
+	readonly relief?: GroundRelief;
 }
 
-/** Tree pit at ground level with a lean away from the nearest facades. */
+/** Level roof or terrace planting patch. */
+export interface DeckSurface extends PlantingSurface {
+	readonly building: string;
+}
+
+/** Natural ground that needs no building. */
+export interface GroundSurface extends PlantingSurface {
+	readonly relief: GroundRelief;
+}
+
+/** Tree at ground level with a lean away from the nearest facades. */
 export interface TreeSlot {
 	readonly key: string;
 	readonly position: Vec3;
@@ -142,11 +154,13 @@ export interface SlotAllocation {
 	readonly rest: readonly FacadeSlot[];
 }
 
-/** Complete surface inventory of all buildings next to one Flora node. */
+/** Complete surface inventory of one Flora node: its buildings or its own ground. */
 export interface FloraSurfaces {
 	readonly walls: readonly WallSurface[];
 	readonly ledges: readonly Ledge[];
 	readonly decks: readonly DeckSurface[];
+	/** Authored ground. It is empty while the node greens buildings. */
+	readonly grounds: readonly GroundSurface[];
 	readonly treeSlots: readonly TreeSlot[];
 	readonly links: readonly SurfaceLink[];
 	readonly occluders: readonly Occluder[];

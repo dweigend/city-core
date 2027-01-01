@@ -2,24 +2,23 @@
 
 import type { Envelope } from '../../envelope/envelope.ts';
 import type { Scope } from '../../envelope/envelope-scope.ts';
-import { prepareCellContexts } from '../../grammars/spectrum/spectrum-clearance.ts';
-import { createCellPose, solveCellPose } from '../../grammars/spectrum/spectrum-pose.ts';
-import { extractSpectrum } from '../../grammars/spectrum/spectrum-schema.ts';
+import { type ApertureGrammar, grammars } from '../../grammars/index.ts';
 import type { Vec2 } from '../../ports.ts';
 import type { SurfaceRect, WallOpening } from '../contracts/surfaces.ts';
 
 /** Leaf names that mark a way into the building. */
 const DOOR_LABEL = /door|portal|entry/i;
-/** Openness of a Spectrum cell from which it counts as an opening. */
-const MIN_HOLLOW = 0.1;
 /** Narrower openings in meters count as solid wall. */
 const MIN_WIDTH = 0.15;
+const APERTURE_GRAMMARS: readonly ApertureGrammar[] = Object.values(grammars).flatMap((grammar) =>
+	'apertures' in grammar ? [grammar] : []
+);
 
 /** Openings of every wall by wall key, in the frame of its root scope. */
 export function readRuleOpenings(envelope: Envelope): ReadonlyMap<string, readonly WallOpening[]> {
 	const roots = new Map(envelope.roots.map((root) => [root.context.wallKey, root]));
 	const openings = new Map<string, WallOpening[]>();
-	const cells = spectrumApertures(envelope);
+	const cells = parametricApertures(envelope);
 	for (const scope of envelope.scopes) {
 		const { wallKey } = scope.context;
 		const root = roots.get(wallKey);
@@ -40,18 +39,9 @@ function isGlazed({ part }: Scope): boolean {
 	return part?.part === 'opening' || Boolean(part?.material?.startsWith('glass'));
 }
 
-/** Open share of each Spectrum cell along both axes; closed cells are left out. */
-function spectrumApertures({ scopes, params, seed }: Envelope): ReadonlyMap<Scope, number> {
-	const cells = scopes.filter(({ part }) => part?.part === 'spectrum');
-	if (cells.length === 0) return new Map();
-	const coordinates = extractSpectrum(params);
-	const pose = createCellPose();
-	return new Map(
-		prepareCellContexts(cells, seed).map((context) => {
-			const { hollow, tip } = solveCellPose(context, coordinates, pose);
-			return [context.scope, hollow > MIN_HOLLOW ? tip * hollow ** 0.88 : 0];
-		})
-	);
+/** Merges the cells of all grammars that open their leaves by parameters. */
+function parametricApertures(envelope: Envelope): ReadonlyMap<Scope, number> {
+	return new Map(APERTURE_GRAMMARS.flatMap((grammar) => [...grammar.apertures(envelope)]));
 }
 
 function projectScope(scope: Scope, root: Scope): SurfaceRect {

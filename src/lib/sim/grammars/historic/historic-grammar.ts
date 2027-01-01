@@ -17,5 +17,7 @@ export const historic = Object.freeze({
 	resolve: (input: HistoricPresetName | Partial<HistoricParams> = {}): FacadePlan =>
 		resolveFacade<HistoricParams, HistoricPresetName>(HISTORIC_SCHEMA, HISTORIC_PRESETS, input),
 	/** Builds the opaque and glass streams of an Envelope; party edges stay blank. */
-	build: facadeBuilder<HistoricParams>(HISTORIC_SCHEMA, buildHistoric)
+	build: facadeBuilder<HistoricParams>(HISTORIC_SCHEMA, buildHistoric),
+	/** Surrounds stand out from the wall and the cornice from its top. */
+	projection: () => ({ wall: 0.1, ledge: 0.24, footing: 0 })
 }) satisfies FacadeGrammar<HistoricParams, HistoricPresetName>;

@@ -1,10 +1,11 @@
 /**
- * Owns the greening of all buildings in a scene: climbers, hanging strands, roofs, street trees,
- * pioneers and eco-hardware. It reads its sibling Envelopes and never changes them (A1).
+ * Owns the plants of a scene, either on all sibling buildings or on an authored patch of ground.
+ * It reads Envelopes and Terrain, needs neither of them and never changes them (A1).
  */
 
 import { CityNode, defineKind } from '../city-node.ts';
 import { Envelope } from '../envelope/envelope.ts';
+import { findSceneTerrain } from '../terrain/terrain.ts';
 import { type ValueSchema, validatePatch } from '../value-validation.ts';
 import { type LayerGrowth, layerGrowth } from './ecology/timeline.ts';
 import {
@@ -16,8 +17,12 @@ import {
 	floraSchema
 } from './flora-options.ts';
 import { type FloraPlan, FloraPlanner } from './flora-plan.ts';
+import { hasGround } from './surfaces/ground-surface.ts';
 
-/** Urban greening layer. Add it to a `CityScene` next to the Envelopes that it should green. */
+/**
+ * Greening layer. Without ground it greens the Envelopes next to it in a `CityScene`. With
+ * `groundWidth` and `groundDepth` it grows a meadow with trees there and leaves buildings bare.
+ */
 export class Flora extends CityNode implements FloraInputs {
 	private inputs: FloraInputs;
 	private readonly planner = new FloraPlanner();
@@ -64,6 +69,18 @@ export class Flora extends CityNode implements FloraInputs {
 	get ecoHardware(): boolean {
 		return this.inputs.ecoHardware;
 	}
+	get groundX(): number {
+		return this.inputs.groundX;
+	}
+	get groundZ(): number {
+		return this.inputs.groundZ;
+	}
+	get groundWidth(): number {
+		return this.inputs.groundWidth;
+	}
+	get groundDepth(): number {
+		return this.inputs.groundDepth;
+	}
 	get dayOfYear(): number {
 		return this.inputs.dayOfYear;
 	}
@@ -77,13 +94,15 @@ export class Flora extends CityNode implements FloraInputs {
 	}
 
 	/**
-	 * Frozen plan for all sibling Envelopes, derived on read. It stays the same object until a
-	 * structural input, the seed or the geometry of a sibling changes. Detached nodes plan nothing.
+	 * Frozen plan, derived on read. It stays the same object until a structural input, the seed, the
+	 * geometry of a sibling or the Terrain below the ground changes. A detached node plans its own
+	 * ground at Y = 0, or nothing.
 	 */
 	get plan(): FloraPlan {
 		const siblings = this.parent?.children ?? [];
 		const envelopes = siblings.filter((node) => node instanceof Envelope);
-		return this.planner.read(envelopes, this.inputs, this.seed);
+		const terrain = hasGround(this.inputs) ? findSceneTerrain(this)?.currentSurface() : undefined;
+		return this.planner.read({ envelopes, terrain }, this.inputs, this.seed);
 	}
 
 	/** Applies a validated patch and emits one change. An invalid patch changes nothing. */

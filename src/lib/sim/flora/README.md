@@ -1,6 +1,6 @@
 # Flora
 
-`Flora` greens the buildings of a scene: climbers, hanging strands, roof beds, street trees, wall pioneers, blossoms and eco-hardware. It plans rainwater and a 30-year succession headlessly, and the renderer draws the result. It reads its sibling [`Envelope`](../envelope/README.md) nodes and never changes them (A1). Interactive lab: [`/lab/flora`](../../../../preview/lab/flora/).
+`Flora` greens the buildings of a scene or grows a meadow with trees on its own ground. On buildings it plans climbers, hanging strands, roof beds, street trees, wall pioneers, blossoms and eco-hardware. It solves rainwater and a 30-year succession headlessly, and the renderer draws the result. It reads sibling [`Envelope`](../envelope/README.md) and `Terrain` nodes, needs neither and never changes them (A1). Interactive lab: [`/lab/flora`](../../../../preview/lab/flora/).
 
 ## Usage
 
@@ -26,39 +26,52 @@ flora.setValues({ dayOfYear: 285, years: 8 }); // Live: `flora.plan` stays the s
 flora.setValues({ blossoms: 0.3 }); // Plans only the blossoms again.
 ```
 
-Add `Flora` as a direct child of the scene. The renderer draws the first one. A detached node has an empty plan. `EnvelopeSet` instances are not greened, and trees stand at the foot of their wall without following Terrain. Planning runs synchronously for all sibling Envelopes together (~100–350 ms for 1–6 buildings, ~4 s for 40 buildings).
+### Free ground
+
+```ts
+const meadow = new Flora({ name: 'meadow', groundX: 30, groundWidth: 24, groundDepth: 16 });
+scene.add(meadow); // No City, Grid, Terrain or Envelope needed.
+```
+
+`groundWidth` and `groundDepth` above zero move a node from the buildings to its own rectangle. It then plans grasses, cushions, shrubs, trees and blossoms there, without hardware, and leaves all buildings bare. The ground is dry and lies at Y = 0. With a sibling `Terrain`, roots follow its elevation, and water and places outside the Terrain stay empty; the ground replans only when its elevation or water changes. Trees take one place per full 10 m of each side and at least one from 4 m; a side below 4 m carries none. Sibling Envelopes shade the ground and keep their footprints free. Several nodes cover larger or separate areas.
+
+### Scene rules
+
+Add `Flora` as a direct child of the scene. The renderer draws all of them, each with its own season and wind direction. Two nodes without ground both green the same buildings. A detached node plans only its own ground. `EnvelopeSet` instances are not greened, and trees stand at the foot of their wall without following Terrain. Planning runs synchronously for all sibling Envelopes together (~100–350 ms for 1–6 buildings, ~4 s for 40 buildings, ~0.2 s for 20 m × 20 m of ground and ~2.4 s for 64 m × 64 m).
 
 ## Parameters
 
-Every input is optional and `toJSON()` stores only values that differ from the defaults. Unknown keys and values out of range throw `RangeError` and change nothing.
+Every input is optional and `toJSON()` stores only values that differ from the defaults. Unknown keys and values out of range throw `RangeError` and change nothing. `floraParameters` exports the label, range and cadence of each input: `layout` derives surfaces, water or succession again, `geometry` regrows plant or hardware layers on the same surfaces, and `uniform` keeps the plan.
 
-| Input         | Range    | Default | Cadence   | Replans                                                   |
-| ------------- | -------- | ------- | --------- | --------------------------------------------------------- |
-| `rainfall`    | [0, 1]   | `0.72`  | structure | water, succession, climbers, pioneers, blossoms, hardware |
-| `irrigation`  | [0, 1]   | `0.78`  | structure | as `rainfall`                                             |
-| `windDir`     | [0, 360] | `35`    | structure | as `rainfall`; degrees from +X toward +Z                  |
-| `pioneers`    | [0, 1]   | `0.72`  | structure | lichens, mosses and joint tufts only                      |
-| `blossoms`    | [0, 1]   | `0.85`  | structure | blossom and fruit clusters only                           |
-| `hanging`     | [0, 1]   | `0.48`  | structure | hanging strands and blossoms                              |
-| `climbing`    | [0, 1]   | `0.48`  | structure | climbers, blossoms and trellises                          |
-| `decks`       | [0, 1]   | `0.62`  | structure | roof planting, blossoms and beds                          |
-| `trees`       | [0, 1]   | `0.75`  | structure | street trees, blossoms and tree pits                      |
-| `ecoHardware` | boolean  | `true`  | structure | trellises, cisterns, panels, pergolas, tree furniture     |
-| `dayOfYear`   | [0, 365] | `142`   | live      | nothing                                                   |
-| `years`       | [0, 30]  | `22`    | live      | nothing; `flora.growth` maps the year to every layer      |
+| Input                        | Range     | Default | Cadence  | Replans                                                   |
+| ---------------------------- | --------- | ------- | -------- | --------------------------------------------------------- |
+| `rainfall`                   | [0, 1]    | `0.72`  | layout   | water, succession, climbers, pioneers, blossoms, hardware |
+| `irrigation`                 | [0, 1]    | `0.78`  | layout   | as `rainfall`                                             |
+| `windDir`                    | [0, 360]  | `35`    | layout   | as `rainfall`; degrees from +X toward +Z                  |
+| `pioneers`                   | [0, 1]    | `0.72`  | geometry | lichens, mosses and joint tufts only                      |
+| `blossoms`                   | [0, 1]    | `0.85`  | geometry | blossom and fruit clusters only                           |
+| `hanging`                    | [0, 1]    | `0.48`  | geometry | hanging strands and blossoms                              |
+| `climbing`                   | [0, 1]    | `0.48`  | geometry | climbers, blossoms and trellises                          |
+| `decks`                      | [0, 1]    | `0.62`  | geometry | roof or ground planting, blossoms and beds                |
+| `trees`                      | [0, 1]    | `0.75`  | geometry | trees, blossoms and tree pits                             |
+| `ecoHardware`                | boolean   | `true`  | geometry | trellises, cisterns, panels, pergolas, tree furniture     |
+| `groundX`, `groundZ`         | ±50000 m  | `0`     | layout   | everything on the ground; its center                      |
+| `groundWidth`, `groundDepth` | [0, 64] m | `0`     | layout   | everything; `0` greens the buildings                      |
+| `dayOfYear`                  | [0, 365]  | `142`   | uniform  | nothing                                                   |
+| `years`                      | [0, 30]   | `22`    | uniform  | nothing; `flora.growth` maps the year to every layer      |
 
 ## Layers
 
 `flora.plan` derives in this order. Each stage keeps its result until its own inputs change.
 
-| Folder       | Owns                                                                                                        |
-| ------------ | ----------------------------------------------------------------------------------------------------------- |
-| `surfaces/`  | Walls with openings, ledges, decks, tree slots, water links and free masonry strips read from the Envelopes |
-| `hydrology/` | Sun and rain exposure, roof and wall runoff, cisterns and the mass balance                                  |
-| `ecology/`   | Habitat, niches, 30-year cohorts with their Shannon index, and the growth clocks                            |
-| `growers/`   | Packed plans of climbers, hanging strands, decks, trees, pioneers, blossoms and hardware                    |
-| `physics/`   | `XpbdCpuSolver`, `ElasticWindSim`, `TreeMotionSim` and `PioneerWindSim` in fixed time steps                 |
-| `contracts/` | Neutral surface, species and phenology records that all stages share                                        |
+| Folder       | Owns                                                                                                                         |
+| ------------ | ---------------------------------------------------------------------------------------------------------------------------- |
+| `surfaces/`  | Walls with openings, ledges, decks, tree slots, water links and free masonry strips of the Envelopes, or the authored ground |
+| `hydrology/` | Sun and rain exposure, roof and wall runoff, cisterns and the mass balance                                                   |
+| `ecology/`   | Habitat, niches, 30-year cohorts with their Shannon index, and the growth clocks                                             |
+| `growers/`   | Packed plans of climbers, hanging strands, decks, trees, pioneers, blossoms and hardware                                     |
+| `physics/`   | `XpbdCpuSolver`, `ElasticWindSim`, `TreeMotionSim` and `PioneerWindSim` in fixed time steps                                  |
+| `contracts/` | Neutral surface, species and phenology records that all stages share                                                         |
 
 Each simulation takes its part of the plan, and `step(seconds, windField({ strength }))` returns whether its buffer needs an upload. Without wind the plants settle and `step` returns `false`.
 
@@ -78,6 +91,7 @@ Each simulation takes its part of the plan, and `step(seconds, windField({ stren
 ## Invariants
 
 - Party walls stay bare. Pioneers root on masonry only, never on windows or doors.
+- Flora never names a facade style. Grammars declare `projection`, `isAperture` or `apertures` in `grammars/facade/facade-types.ts`, so Eco nest holes and algae tubes do not count as windows.
 - Water is conserved: `plan.hydrology.massBalance.relativeError` stays at rounding error.
 - Blossoms carry the species of their host, and those of climbers face away from the wall.
 - Cisterns, algae columns and tree pits stand in front of the steps or the bank of an Eco base.

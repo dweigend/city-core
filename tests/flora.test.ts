@@ -18,6 +18,7 @@ import { ShadowReceiver } from '#lib/gpu/shadow-receiver.ts';
 import { ringContains } from '#lib/sim/flora/contracts/ring-geometry.ts';
 import { tier } from './brutalist-audit.ts';
 import {
+	algaeOpeningShare,
 	buildStreet,
 	changedLayers,
 	checkClimberBlossoms,
@@ -131,6 +132,7 @@ test('plants grow on open lit surfaces, water is conserved and hardware stands c
 	for (const form of ['puff', 'dome'] as const)
 		expect(inwardTriangles(createCrownGeometry(form))).toBe(0);
 	checkWideHallAtlas();
+	expect(algaeOpeningShare()).toBeLessThan(0.5);
 });
 
 test('plants sway within bounds and settle, and the overlay reuses and releases its buffers', () => {

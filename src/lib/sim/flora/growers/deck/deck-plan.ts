@@ -1,9 +1,9 @@
-/** Plans the planting of all decks and packs it with the springs that move it. */
+/** Plans the planting of all decks and free ground and packs it with the springs that move it. */
 
 import { hashSeed, rng } from '../../../seeded-random.ts';
 import { type ElasticBody, packElasticBodies } from '../../contracts/elastic-bodies.ts';
 import { packRows } from '../../contracts/pack-rows.ts';
-import type { DeckSurface } from '../../contracts/surfaces.ts';
+import type { PlantingSurface } from '../../contracts/surfaces.ts';
 import { MIN_AMOUNT } from '../planting-density.ts';
 import { DeckBed } from './deck-bed.ts';
 import {
@@ -27,7 +27,11 @@ interface PlacedStem {
 }
 
 /** Plants all decks. `amount` in [0, 1] sets the number of plants per square meter. */
-export function planDeck(decks: readonly DeckSurface[], amount: number, seed: number): DeckPlan {
+export function planDeck(
+	decks: readonly PlantingSurface[],
+	amount: number,
+	seed: number
+): DeckPlan {
 	const density = 0.2 + amount * 0.72;
 	const plantings = (amount > MIN_AMOUNT ? decks : []).map((deck) =>
 		plantDeck(deck, density, seed)
@@ -57,7 +61,7 @@ export function planDeck(decks: readonly DeckSurface[], amount: number, seed: nu
 }
 
 /** Large plants claim their ground first and smaller ones fill the gaps. */
-function plantDeck(deck: DeckSurface, density: number, seed: number) {
+function plantDeck(deck: PlantingSurface, density: number, seed: number) {
 	const random = rng(hashSeed(seed, 'deck-grow', deck.key));
 	const bed = new DeckBed(deck);
 	const shrubs = growShrubs(bed, density, random);

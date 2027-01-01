@@ -1,10 +1,11 @@
 /** Rasterizes where each species may settle on a wall or deck, and how well it would grow. */
 
+import { isOpenGround } from '../contracts/ground-relief.ts';
 import { nearestOpening } from '../contracts/opening-distance.ts';
 import { SPECIES_CATALOG } from '../contracts/species-catalog.ts';
 import type { SpeciesId } from '../contracts/species-types.ts';
 import { sampleField } from '../contracts/surface-field.ts';
-import type { DeckSurface, WallSurface } from '../contracts/surfaces.ts';
+import type { PlantingSurface, WallSurface } from '../contracts/surfaces.ts';
 import type { SurfaceHydrology } from '../hydrology/hydrology-types.ts';
 import { suitability } from './niche.ts';
 
@@ -61,14 +62,15 @@ export function wallHabitat(
 	});
 }
 
-/** Habitat of a deck inside its planting margin. */
+/** Habitat of a deck or of open ground inside its planting margin. */
 export function deckHabitat(
-	{ key, width, depth, margin }: DeckSurface,
+	surface: PlantingSurface,
 	hydrology: SurfaceHydrology,
 	species: readonly SpeciesId[]
 ): Habitat {
+	const { key, width, depth, margin } = surface;
 	return rasterize(key, width, depth, hydrology, species, (u, v) => ({
-		isOpen: Math.min(u, width - u, v, depth - v) >= margin,
+		isOpen: Math.min(u, width - u, v, depth - v) >= margin && isOpenGround(surface, u, v),
 		isJoint: true,
 		isRootable: true,
 		substrate: DECK_SUBSTRATE

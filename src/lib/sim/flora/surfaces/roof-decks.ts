@@ -1,7 +1,7 @@
 /** Turns roof scopes into planting decks and leaves out everything that stands on them. */
 
 import type { Scope } from '../../envelope/envelope-scope.ts';
-import type { DeckSurface, Occluder, SurfaceRect } from '../contracts/surfaces.ts';
+import type { DeckSurface, Occluder, SurfaceFrame, SurfaceRect } from '../contracts/surfaces.ts';
 import type { RoofCover } from './facade-reading.ts';
 
 /** Height of the deck above the roof surface in meters. */
@@ -49,9 +49,18 @@ export function roofDeck(
 }
 
 /** Footprint of a tier that rises from this roof, in deck meters. */
-function tierFootprint({ origin, u, v, size }: Scope, tier: Occluder): SurfaceRect[] {
-	const roofY = origin[1];
+function tierFootprint(root: Scope, tier: Occluder): SurfaceRect[] {
+	const roofY = root.origin[1];
 	if (tier.topY <= roofY + 0.2 || tier.bottomY > roofY + 0.35) return [];
+	return footprintOn(root, [root.size[0], root.size[1]], tier);
+}
+
+/** Bounds of a tier in the frame of a level surface, or nothing when it stands beside it. */
+export function footprintOn(
+	{ origin, u, v }: SurfaceFrame,
+	size: readonly [width: number, depth: number],
+	tier: Occluder
+): SurfaceRect[] {
 	const along = (axis: readonly number[]) =>
 		tier.ring.map(([x, z]) => (x - origin[0]) * axis[0] + (z - origin[2]) * axis[2]);
 	const [us, vs] = [along(u), along(v)];

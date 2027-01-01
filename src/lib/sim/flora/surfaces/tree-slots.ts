@@ -61,7 +61,8 @@ function isOnGround({ building, origin }: WallSurface, occluders: readonly Occlu
 	return !occluders.some((tier) => tier.building === building && tier.bottomY < origin[1] - 0.5);
 }
 
-function isFree(
+/** True at a distance from all buildings and all trees that are already placed. */
+export function isFree(
 	{ position: [x, , z] }: TreeSlot,
 	occluders: readonly Occluder[],
 	trees: readonly TreeSlot[]

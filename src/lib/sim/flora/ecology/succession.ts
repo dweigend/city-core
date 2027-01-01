@@ -1,4 +1,4 @@
-/** Runs the ecological succession on all walls and decks. */
+/** Runs the ecological succession on all walls, decks and free ground. */
 
 import type { Cohort } from '../contracts/cohort.ts';
 import type { SpeciesId } from '../contracts/species-types.ts';
@@ -30,7 +30,7 @@ const DECK_SPECIES: readonly SpeciesId[] = ['sedum', 'dachgras', 'dachstrauch'];
 
 /** Simulates every surface that has a water state. */
 export function planSuccession(
-	{ walls, decks }: FloraSurfaces,
+	{ walls, decks, grounds }: FloraSurfaces,
 	{ surfaces }: HydrologyPlan,
 	seed: number
 ): SuccessionPlan {
@@ -39,7 +39,7 @@ export function planSuccession(
 			const water = surfaces.get(wall.key);
 			return water ? [wallHabitat(wall, water, WALL_SPECIES)] : [];
 		}),
-		...decks.flatMap((deck) => {
+		...[...decks, ...grounds].flatMap((deck) => {
 			const water = surfaces.get(deck.key);
 			return water ? [deckHabitat(deck, water, DECK_SPECIES)] : [];
 		})

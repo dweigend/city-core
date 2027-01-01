@@ -3,6 +3,7 @@
 export type { LayerGrowth } from './ecology/timeline.ts';
 export { Flora } from './flora.ts';
 export type { FloraInputs, FloraJSON, FloraOptions } from './flora-options.ts';
+export { floraParameters } from './flora-parameters.ts';
 export type { FloraPlan, FloraRevisions } from './flora-plan.ts';
 export type { FloraStats } from './flora-stats.ts';
 export { ElasticWindSim } from './physics/elastic-wind.ts';

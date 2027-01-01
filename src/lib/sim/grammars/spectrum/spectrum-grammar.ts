@@ -3,7 +3,8 @@
 import type { RuleMap } from '../../envelope/grammar-rules.ts';
 import { validateRules } from '../../envelope/grammar-validate.ts';
 import { resolvePresetOrPatch } from '../facade/facade-schema.ts';
-import type { CoordinateGrammar, GrammarPlan } from '../facade/facade-types.ts';
+import type { ApertureGrammar, CoordinateGrammar, GrammarPlan } from '../facade/facade-types.ts';
+import { spectrumApertures } from './spectrum-apertures.ts';
 import type { SpectrumParams } from './spectrum-params.ts';
 import { SPECTRUM_PRESETS as PRESETS, type SpectrumPresetName } from './spectrum-presets.ts';
 import { SPECTRUM_SCHEMA as SCHEMA, spectrumCoordinates } from './spectrum-schema.ts';
@@ -47,8 +48,9 @@ export const spectrum = Object.freeze({
 	presets: PRESETS,
 	...spectrumCoordinates,
 	resolve,
-	sphereRings
-}) satisfies CoordinateGrammar<SpectrumParams, SpectrumPresetName, SpectrumPlan>;
+	sphereRings,
+	apertures: spectrumApertures
+}) satisfies CoordinateGrammar<SpectrumParams, SpectrumPresetName, SpectrumPlan> & ApertureGrammar;
 
 /** Resolves a preset name, or a patch merged over `defaults`, into Envelope inputs. */
 function resolve(input: SpectrumPresetName | Partial<SpectrumParams> = {}): SpectrumPlan {

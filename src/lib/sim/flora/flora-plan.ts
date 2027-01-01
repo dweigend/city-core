@@ -1,10 +1,11 @@
 /**
- * Plans the greening of all buildings in stages: surfaces, water, succession, plants, hardware.
+ * Plans the plants of buildings or free ground in stages: surfaces, water, succession, plants, hardware.
  * Every stage is kept until its own inputs change, so an edit replans only what depends on it.
  */
 
 import type { Envelope } from '../envelope/envelope.ts';
 import { hashSeed } from '../seeded-random.ts';
+import type { TerrainSurface } from '../terrain/terrain-surface.ts';
 import type { FloraSurfaces } from './contracts/surfaces.ts';
 import { planSuccession, type SuccessionPlan } from './ecology/succession.ts';
 import type { FloraStructure } from './flora-options.ts';
@@ -30,10 +31,18 @@ import { isolateLayer } from './isolate-layer.ts';
 import { remember } from './remember.ts';
 import { collectSurfaces } from './surfaces/collect-surfaces.ts';
 import { readFacade } from './surfaces/facade-reading.ts';
+import { collectGround, hasGround, reliefReader } from './surfaces/ground-surface.ts';
+
+/** What surrounds a Flora node. Both parts are optional for a node with its own ground. */
+export interface FloraSite {
+	readonly envelopes: readonly Envelope[];
+	/** Ground and water below an authored area; flat and dry without it. */
+	readonly terrain?: TerrainSurface;
+}
 
 /** Independent layers of a plan. Unchanged layers keep their identity across edits. */
 export interface FloraLayers {
-	/** Walls, ledges, decks, tree slots and water paths of all buildings. */
+	/** Walls, ledges, decks, ground, tree slots and water paths. */
 	readonly surfaces: FloraSurfaces;
 	readonly hydrology: HydrologyPlan;
 	readonly succession: SuccessionPlan;
@@ -54,7 +63,7 @@ export interface FloraRevisions {
 	readonly blossoms: number;
 }
 
-/** Complete greening of the buildings next to one Flora node. */
+/** Complete greening of one Flora node. */
 export interface FloraPlan extends FloraLayers {
 	readonly stats: FloraStats;
 	/** Equal keys mean equal plans, also after saving and loading. */
@@ -69,6 +78,13 @@ export class FloraPlanner {
 		seed,
 		...envelopes.flatMap((envelope) => [envelope.name, readFacade(envelope)])
 	]);
+	private readonly relief = remember(reliefReader(), (area, terrain) => [
+		...[area.groundX, area.groundZ, area.groundWidth, area.groundDepth, terrain]
+	]);
+	private readonly ground = remember(collectGround, (area, relief, envelopes, seed) => [
+		...[area.groundX, area.groundZ, area.groundWidth, area.groundDepth, relief, seed],
+		...envelopes.flatMap(({ name, volume }) => [name, volume])
+	]);
 	private readonly signature = remember(surfaceSignature);
 	private readonly hydrology = remember(
 		(surfaces: FloraSurfaces, rainfall: number, irrigation: number, windDir: number) =>
@@ -77,7 +93,10 @@ export class FloraPlanner {
 	private readonly succession = remember(planSuccession);
 	private readonly hanging = remember(planHanging);
 	private readonly climbing = remember(planClimbing);
-	private readonly deck = remember(planDeck);
+	private readonly deck = remember(
+		({ decks, grounds }: FloraSurfaces, amount: number, seed: number) =>
+			planDeck([...decks, ...grounds], amount, seed)
+	);
 	private readonly tree = remember(planTrees);
 	private readonly pioneers = remember(planPioneers);
 	private readonly blossoms = remember(
@@ -108,8 +127,8 @@ export class FloraPlanner {
 	};
 
 	/** Returns the plan for the current inputs. The same inputs return the same object. */
-	read(envelopes: readonly Envelope[], inputs: FloraStructure, seed: number): FloraPlan {
-		const internal = this.planLayers(envelopes, inputs, seed);
+	read(site: FloraSite, inputs: FloraStructure, seed: number): FloraPlan {
+		const internal = this.planLayers(site, inputs, seed);
 		const layers = this.publishLayers(internal);
 		const { latest } = this;
 		const changed = changedLayers(layers, latest);
@@ -145,18 +164,20 @@ export class FloraPlanner {
 	}
 
 	private planLayers(
-		envelopes: readonly Envelope[],
+		{ envelopes, terrain }: FloraSite,
 		inputs: FloraStructure,
 		seed: number
 	): FloraLayers {
-		const surfaces = this.surfaces(envelopes, seed);
-		const { walls, ledges, decks, treeSlots } = surfaces;
+		const surfaces = hasGround(inputs)
+			? this.ground(inputs, this.relief(inputs, terrain), envelopes, seed)
+			: this.surfaces(envelopes, seed);
+		const { walls, ledges, treeSlots } = surfaces;
 		const { rainfall, irrigation, windDir } = inputs;
 		const hydrology = this.hydrology(surfaces, rainfall, irrigation, windDir);
 		const succession = this.succession(surfaces, hydrology, seed);
 		const hanging = this.hanging(ledges, inputs.hanging, seed);
 		const climbing = this.climbing(walls, succession.cohorts, inputs.climbing, seed);
-		const deck = this.deck(decks, inputs.decks, seed);
+		const deck = this.deck(surfaces, inputs.decks, seed);
 		const tree = this.tree(treeSlots, inputs.trees, seed);
 		const needs = {
 			isEquipped: inputs.ecoHardware,
@@ -187,7 +208,9 @@ function structuralKey(surfaces: string, inputs: FloraStructure, seed: number): 
 	return hashSeed(seed, 'flora-plan', key).toString(16).padStart(8, '0');
 }
 
-function surfaceSignature({ walls, ledges, decks, treeSlots, occluders }: FloraSurfaces): string {
-	const content = JSON.stringify([walls, ledges, decks, treeSlots, occluders]);
+function surfaceSignature(surfaces: FloraSurfaces): string {
+	const { walls, ledges, decks, grounds, treeSlots, occluders } = surfaces;
+	// Ground joins only where it exists, so the keys of greened buildings stay the same.
+	const content = JSON.stringify([walls, ledges, decks, treeSlots, occluders, ...grounds]);
 	return hashSeed(0, 'flora-surfaces', content).toString(16);
 }
