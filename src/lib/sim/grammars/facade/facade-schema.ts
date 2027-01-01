@@ -2,6 +2,7 @@
 
 import type { Envelope } from '../../envelope/envelope.ts';
 import type { EnvelopeAttributes } from '../../envelope/envelope-scope.ts';
+import { defineFacadeGrammar } from '../../envelope/facade-registry.ts';
 import { isPlainRecord } from '../../value-validation.ts';
 import type * as contract from './facade-types.ts';
 
@@ -141,12 +142,19 @@ export function buildLod(name: string, options: contract.FacadeBuildOptions): co
 	return lod;
 }
 
-/** Binds a mesh builder to the Envelope params with the validated patch of the options on top. */
+/**
+ * Binds a mesh builder to the Envelope params with the validated patch of the options on top.
+ * Registers the grammar as a side effect, so Envelopes accept its name and check its params.
+ *
+ * @param surfaceRoles - Keys of `Envelope.surfaces` that the grammar reads.
+ */
 export function facadeBuilder<Params extends object>(
-	name: string,
+	name: contract.FacadeName,
 	{ validate, extract }: CoordinateReader<Params>,
-	assemble: (envelope: Envelope, params: Params, lod: contract.FacadeLod) => contract.FacadeMesh
+	assemble: (envelope: Envelope, params: Params, lod: contract.FacadeLod) => contract.FacadeMesh,
+	surfaceRoles: readonly string[] = []
 ): contract.FacadeGrammar<Params>['build'] {
+	defineFacadeGrammar(name, { validate, surfaceRoles });
 	return (envelope, options = {}) => {
 		const lod = buildLod(name, options);
 		const { params = {} } = options;

@@ -74,5 +74,5 @@ Access `grammars.recipes` through the [package entry point](../../../index.ts).
 - **A8:** the first four slots derive new scopes. A palette change only needs `pick()` and writes uniforms while `parametersFor(library).palette.cadence` is `'uniform'`, as in the built-in catalog. Palettes of an extended catalog may carry `params` or `rules`; the slot then has cadence `layout` and needs `resolve()` too. Spectrum cells have their own shader and ignore the recipe palette.
 - **One palette per renderer:** `renderer.envelopeStyle.palette` styles discrete parts across all Envelopes in the scene.
 - **Party walls:** the rules cover every wall, party edges included.
-- **Switching:** a plan clears the mesh grammar of the Envelope but carries no `floorHeight`. A value set by `spectrum` stays until you set another.
+- **Switching:** a plan clears the mesh grammar of the Envelope but carries no `floorHeight`, so the Envelope keeps its own.
 - **Sets:** an `EnvelopeSet` instances mesh grammars and bare volumes, not rules, so recipe facades need their own Envelope.

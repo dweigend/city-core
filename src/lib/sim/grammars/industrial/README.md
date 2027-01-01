@@ -97,5 +97,5 @@ Access `grammars.industrial` through the [package entry point](../../../index.ts
 - **Detail steps:** below 0.85 flanges, middle pipe clips, tie-rods and foot rings drop out, below 0.6 railings and louvers, below 0.35 mullions, inner truss posts and webs. Pipes and trusses keep their wall anchors at every step.
 - **LOD:** `0` full relief, `1` primary components, `2` flat procedural panels. An `EnvelopeSet` picks tiers from `renderer.envelopeStyle.lod`.
 - **Party walls:** edges with `edgeRole: 'party'` stay blank, and no component crosses their plane.
-- **Switching:** a plan replaces the previous grammar but carries no `floorHeight`. A value set by `spectrum` stays until you set another.
+- **Switching:** a plan replaces the previous grammar but carries no `floorHeight`, so the Envelope keeps its own.
 - **Sets:** the params overlay of an `EnvelopeSet` reaches every prototype. If it also holds historic prototypes, keep a shared `bayWidth` within [2.2, 4.5], the range both grammars accept.

@@ -176,6 +176,30 @@ test('mesh grammars build and key a patch merged over the Envelope params', () =
 	}
 });
 
+test('an Envelope rejects facades and params that no grammar accepts, and ignores equal edits', () => {
+	const house = new Envelope({ volume, ...grammars.historic.resolve() });
+	const saved = house.toJSON();
+	let changes = 0;
+	house.addEventListener('change', () => changes++);
+	const { bayWidth, ...rest } = house.params;
+	house.setValues({}).setValues({ volume: { ...volume }, params: { ...rest, bayWidth } });
+	house.setParams({ bayWidth });
+	for (const params of [{ bay: 4 }, { arch: 2 }, { arch: 'round' }, null as never]) {
+		expect(() => new Envelope({ facade: 'historic', params })).toThrow(RangeError);
+		expect(() => Envelope.fromJSON({ ...saved, params })).toThrow(RangeError);
+		expect(() => house.setValues({ params })).toThrow(RangeError);
+		expect(() => house.setParams(params)).toThrow(RangeError);
+	}
+	for (const facade of ['gothic', 'spectrum', 'eco'])
+		expect(() => house.setValues({ facade })).toThrow(RangeError);
+	expect([changes, house.toJSON()]).toEqual([0, saved]);
+	house.setParams({ arch: 0.9 });
+	expect([changes, house.params]).toEqual([1, { ...rest, bayWidth, arch: 0.9 }]);
+	const free = new Envelope({ params: { anything: 1 } });
+	free.setParams({ more: true });
+	expect(free.params).toEqual({ anything: 1, more: true });
+});
+
 /** Twelve cells of the Grid, alternating between the two bare prototypes. */
 function alternatingPlacements(grid: core.Grid): core.EnvelopePlacement[] {
 	return grid.mesh.cellKeys.slice(0, 12).map((key, i) => {

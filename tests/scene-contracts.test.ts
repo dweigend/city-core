@@ -104,7 +104,7 @@ test('an Envelope that switches grammars equals a fresh one', () => {
 		const inputs = { floorHeight: 3, ...plan };
 		const fresh = new Envelope({ volume, ...inputs });
 		house.setValues(inputs);
-		expect(house.toJSON()).toEqual(fresh.toJSON());
+		expect([house.floorHeight, house.toJSON()]).toEqual([3, fresh.toJSON()]);
 		expect(house.scopes).toEqual(fresh.scopes);
 	}
 });

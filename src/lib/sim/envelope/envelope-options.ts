@@ -9,9 +9,11 @@ import {
 	resolveVolume,
 	type VolumeInput
 } from './envelope-volume.ts';
+import { facadeContract } from './facade-registry.ts';
 import type { Palette, RuleMap } from './grammar-rules.ts';
 import { validateRules } from './grammar-validate.ts';
 import { assertSafeKey, validatePrimitiveValue } from './grammar-when-validate.ts';
+import { keepEqual } from './input-equality.ts';
 import { parsePalette } from './surface-finish.ts';
 
 /** Inputs accepted by `new Envelope(...)` and `envelope.setValues(...)`. */
@@ -24,11 +26,14 @@ export interface EnvelopeOptions extends CityNodeOptions {
 	readonly datum?: number;
 	/** Includes closed quad caps as Roof roots when true (default `false`). */
 	readonly roofs?: boolean;
-	/** Authored grammar parameters referenced via `{ param: '...' }`. */
+	/**
+	 * Parameters of the `facade` grammar, which rejects unknown keys and invalid values. Without a
+	 * facade, free primitives that rules reference via `{ param: '...' }`.
+	 */
 	readonly params?: EnvelopeAttributes;
 	/** Declarative grammar rule map. */
 	readonly rules?: RuleMap;
-	/** Optional facade grammar name (a key of `grammars`); `facade: undefined` clears it. */
+	/** Registered mesh grammar (a `FacadeName`); `facade: undefined` clears it. */
 	readonly facade?: string;
 	/**
 	 * Finishes of this Envelope alone, keyed by a rule's `material` token or by the label of an
@@ -88,7 +93,6 @@ const ALLOWED_KEYS = new Set([
 	'facade',
 	'surfaces'
 ]);
-const FACADE_NAME = /^[a-z][a-z0-9-]*$/;
 const EMPTY_ATTRS: EnvelopeAttributes = Object.freeze({});
 const EMPTY_SURFACES: Palette = Object.freeze({});
 const EMPTY_RULES: RuleMap = Object.freeze({});
@@ -99,6 +103,7 @@ export function initEnvelopeState(options: EnvelopeOptions): EnvelopeState {
 	const hasVolume = options.volume !== undefined;
 	const rawVolume = hasVolume ? assertVolumeObject(options.volume) : defaults.volume;
 	const volumeInput = cloneVolumeInput(rawVolume);
+	const facade = validateFacade(options.facade);
 	return {
 		volumeInput,
 		volume: resolveVolume(volumeInput),
@@ -108,37 +113,47 @@ export function initEnvelopeState(options: EnvelopeOptions): EnvelopeState {
 		),
 		roofs: options.roofs === undefined ? defaults.roofs : validateRoofs(options.roofs),
 		datum: validateFinite('datum', options.datum === undefined ? defaults.datum : options.datum),
-		params: options.params === undefined ? EMPTY_ATTRS : validateParams(options.params),
+		params: options.params === undefined ? EMPTY_ATTRS : validateParams(options.params, facade),
 		rules: options.rules === undefined ? EMPTY_RULES : validateRules(options.rules),
-		facade: validateFacade(options.facade),
+		facade,
 		surfaces: validateSurfaces(options.surfaces, EMPTY_SURFACES),
 		hasVolume
 	};
 }
 
-/** Validates and applies a partial `setValues()` patch atomically onto `current`. */
+/**
+ * Validates and applies a partial `setValues()` patch atomically onto `current`. Inputs with equal
+ * values keep their identity, and a patch without any change returns `current` itself.
+ */
 export function patchEnvelopeState(current: EnvelopeState, patch: EnvelopeOptions): EnvelopeState {
 	assertPlainOptions(patch, 'Envelope patch');
-	const volumeChanged = patch.volume !== undefined;
-	const volumeInput = volumeChanged
-		? cloneVolumeInput(assertVolumeObject(patch.volume))
-		: current.volumeInput;
-	return {
+	const volumeInput =
+		patch.volume === undefined
+			? current.volumeInput
+			: keepEqual(current.volumeInput, cloneVolumeInput(assertVolumeObject(patch.volume)));
+	// An own `facade: undefined` clears the grammar; an absent key keeps it.
+	const facade = Object.hasOwn(patch, 'facade') ? validateFacade(patch.facade) : current.facade;
+	const params = patch.params === undefined ? current.params : patch.params;
+	const next: EnvelopeState = {
 		volumeInput,
-		volume: volumeChanged ? resolveVolume(volumeInput) : current.volume,
+		volume: volumeInput === current.volumeInput ? current.volume : resolveVolume(volumeInput),
 		floorHeight:
 			patch.floorHeight !== undefined
 				? validatePositive('floorHeight', patch.floorHeight)
 				: current.floorHeight,
 		roofs: patch.roofs === undefined ? current.roofs : validateRoofs(patch.roofs),
 		datum: patch.datum !== undefined ? validateFinite('datum', patch.datum) : current.datum,
-		params: patch.params !== undefined ? validateParams(patch.params) : current.params,
-		rules: patch.rules !== undefined ? validateRules(patch.rules) : current.rules,
-		// An own `facade: undefined` clears the grammar; an absent key keeps it.
-		facade: Object.hasOwn(patch, 'facade') ? validateFacade(patch.facade) : current.facade,
-		surfaces: validateSurfaces(patch.surfaces, current.surfaces),
-		hasVolume: current.hasVolume || volumeChanged
+		params: keepEqual(current.params, validateParams(params, facade)),
+		rules:
+			patch.rules === undefined
+				? current.rules
+				: keepEqual(current.rules, validateRules(patch.rules)),
+		facade,
+		surfaces: keepEqual(current.surfaces, validateSurfaces(patch.surfaces, current.surfaces)),
+		hasVolume: current.hasVolume || patch.volume !== undefined
 	};
+	const keys = Object.keys(next) as (keyof EnvelopeState)[];
+	return keys.every((key) => next[key] === current[key]) ? current : next;
 }
 
 /** Serializes authored non-default `Envelope` inputs only (A3). */
@@ -200,14 +215,16 @@ function validateSurfaces(value: unknown, current: Palette): Palette {
 /** `undefined` leaves the facade unset. */
 function validateFacade(value: unknown): string | undefined {
 	if (value === undefined) return undefined;
-	if (typeof value !== 'string' || !FACADE_NAME.test(value)) {
-		throw new RangeError(`Envelope facade must match ${FACADE_NAME}, got ${String(value)}`);
-	}
-	return value;
+	facadeContract(value);
+	return value as string;
 }
 
-/** Validates and freezes a flat primitive parameter map (`Envelope.params`, `EnvelopeSet.params`). */
-export function validateParams(input: EnvelopeAttributes): EnvelopeAttributes {
+/**
+ * Validates and freezes a flat primitive parameter map (`Envelope.params`, `EnvelopeSet.params`).
+ *
+ * @param facade - Mesh grammar that checks the map. Without one every safe key is accepted.
+ */
+export function validateParams(input: EnvelopeAttributes, facade?: string): EnvelopeAttributes {
 	if (!isPlainRecord(input)) {
 		throw new RangeError('Envelope.params must be a plain object');
 	}
@@ -216,5 +233,6 @@ export function validateParams(input: EnvelopeAttributes): EnvelopeAttributes {
 		assertSafeKey(key, `Envelope.params.${key}`);
 		out[key] = validatePrimitiveValue(value, `Envelope.params.${key}`);
 	}
+	if (facade !== undefined) facadeContract(facade).validate(out);
 	return Object.freeze(out);
 }

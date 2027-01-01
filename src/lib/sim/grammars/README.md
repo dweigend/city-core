@@ -76,7 +76,7 @@ const { palette } = grammars.recipes.pick('timber-screen', options);
 
 Assign the picked palette to `renderer.envelopeStyle.palette` in a [browser view](../../../../docs/syntax-world.md#render-and-save).
 
-- **Switching:** every plan carries `facade`, `params` and `rules`, so `setValues(plan)` replaces the previous grammar of the same Envelope. Mesh grammars return empty `rules`. Only `spectrum` prescribes a `floorHeight`; it stays set after a switch. Edit Spectrum through `resolve()`, because `floorHeight` and the row offset follow its parameters.
+- **Switching:** every plan carries `facade`, `params` and `rules`, so `setValues(plan)` replaces the previous grammar of the same Envelope. Mesh grammars return empty `rules`. No plan sets `floorHeight`, so the Envelope keeps its own. Edit Spectrum through `resolve()`, because its row offset follows the parameters.
 - **A3:** a plan holds Envelope inputs only. `Envelope.toJSON()` stores them and omits empty `rules`.
 - **Surfaces:** `Envelope.surfaces` is not a grammar parameter and survives a grammar switch. Rule grammars read it by `material` token, `historic` by `MaterialRole` name. Spectrum cells and the other mesh grammars ignore it. See [Surfaces per Envelope](../../../../docs/syntax.md#surfaces-per-envelope).
 - **A6/A8:** grammar params never carry a seed. Historic, Brutalist, Eco and Tube use the default geometry `seedCadence` and derive variation from `envelope.seed` and stable keys. Industrial declares `seedCadence: 'uniform'` and uses the derived seed for shader detail only.

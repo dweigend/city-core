@@ -10,7 +10,8 @@ import {
 	type EnvelopeState,
 	initEnvelopeState,
 	patchEnvelopeState,
-	serializeEnvelopeState
+	serializeEnvelopeState,
+	validateParams
 } from './envelope-options.ts';
 import { type EnvelopeAttributes, type Scope, volumeToScopes } from './envelope-scope.ts';
 import type { EnvelopeVolume } from './envelope-volume.ts';
@@ -98,10 +99,16 @@ export class Envelope extends CityNode {
 		return Math.max(0, this.levels.length - 1);
 	}
 
-	/** Validates and derives candidate state atomically before committing or emitting `'change'`. */
+	/**
+	 * Validates and derives candidate state atomically before committing it. Emits one `'change'`,
+	 * or none when every value equals the current one.
+	 *
+	 * @throws RangeError for invalid inputs, such as params that the facade grammar rejects.
+	 */
 	override setValues(patch: EnvelopeOptions): this {
 		const nextState = patchEnvelopeState(this.state, patch);
 		const name = this.checkedName(patch.name);
+		if (nextState === this.state && name === this.name) return this;
 		const rootsChanged =
 			nextState.volume !== this.state.volume ||
 			nextState.floorHeight !== this.state.floorHeight ||
@@ -132,6 +139,16 @@ export class Envelope extends CityNode {
 		this.cachedDerivation = { seed: nextSeed, result: nextResult };
 		this.emitChange();
 		return this;
+	}
+
+	/**
+	 * Merges `patch` over the current `params`, with the checks and events of `setValues()`. Edit
+	 * Spectrum through its `resolve()` instead, which also derives the row offset.
+	 *
+	 * @throws RangeError for an invalid patch, which changes nothing.
+	 */
+	setParams(patch: EnvelopeAttributes): void {
+		this.setValues({ params: { ...this.params, ...validateParams(patch) } });
 	}
 
 	/** Serializes authored non-default inputs and subtree metadata only (A3). */

@@ -100,4 +100,4 @@ Use `grammars.eco` through the [package entry point](../../../index.ts). The fil
 - **LOD:** `0` full relief, `1` reduced relief, `2` coarse shell with procedural cells. The [tests](../../../../../tests/eco.test.ts) hold all presets on a 24 × 24 × 18 m box below 40,000, 12,000 and 2,000 triangles. `build()` itself enforces no budget, so larger volumes cost more.
 - **Volumes:** boxes, rings, `tiers`, prisms and regular drums. Walls are always vertical: a pyramid or sphere is built as an upright body on its ring footprint.
 - **Party walls:** edges with `edgeRole: 'party'` stay blank, and no relief crosses their plane.
-- **Switching:** a plan replaces the previous grammar but carries no `floorHeight`. A value set by `spectrum` stays until you set another.
+- **Switching:** a plan replaces the previous grammar but carries no `floorHeight`, so the Envelope keeps its own.

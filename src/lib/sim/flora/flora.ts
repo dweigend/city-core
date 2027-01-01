@@ -3,7 +3,7 @@
  * It reads Envelopes and Terrain, needs neither of them and never changes them (A1).
  */
 
-import { CityNode, type CityNodeJSON, defineKind } from '../city-node.ts';
+import { CityNode, defineKind } from '../city-node.ts';
 import { Envelope } from '../envelope/envelope.ts';
 import { findSceneTerrain } from '../terrain/terrain.ts';
 import { type ValueSchema, validatePatch } from '../value-validation.ts';
@@ -111,7 +111,7 @@ export class Flora extends CityNode implements FloraInputs {
 	}
 
 	/** Serializes the name and all non-default inputs under the kind 'Flora'. */
-	override toJSON(): Omit<FloraJSON, 'kind'> & CityNodeJSON & { readonly kind: 'Flora' } {
+	override toJSON(): FloraJSON {
 		return { ...super.toJSON(), kind: KIND, ...authoredInputs(this.inputs) };
 	}
 

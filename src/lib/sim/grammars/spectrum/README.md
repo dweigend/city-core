@@ -30,7 +30,7 @@ shell.setValues(spectrum.resolve({ ...presets['bent-pods'], bend: 0.5 }));
 
 | Parameter   | Type / Range         | Default | Cadence (A8) | Meaning                                                                  |
 | ----------- | -------------------- | ------- | ------------ | ------------------------------------------------------------------------ |
-| `bayWidth`  | number in [1.2, 4.5] | `3.2`   | `layout`     | Bay width and floor height in meters                                     |
+| `bayWidth`  | number in [1.2, 4.5] | `3.2`   | `layout`     | Bay width and row height in meters                                       |
 | `stagger`   | number in [0, 1]     | `0.82`  | `layout`     | Offset of odd rows as a share of half a bay                              |
 | `relief`    | number in [-1, 1]    | `0.86`  | `geometry`   | Signed cell relief: negative recesses, positive projects                 |
 | `taper`     | number in [0, 1]     | `0.48`  | `geometry`   | Lip contraction or cove curvature                                        |
@@ -75,11 +75,11 @@ Access `grammars.spectrum` through the [package entry point](../../../index.ts).
 ## Rendering & Invariants
 
 - **GPU:** `envelope-spectrum.ts` keeps one reusable indexed mesh per Envelope. `envelopeStyle.mass` and `depth` apply, LOD tiers do not.
-- **A3:** the Envelope stores `params`, `rules` and `floorHeight`. Cells are derived.
+- **A3:** the Envelope stores `params` and `rules`. Cells are derived.
 - **A6:** cell drift hashes `envelope.seed` with stable scope keys. Parameters never carry a seed.
 - **A8:** `layout` parameters derive new scopes, `geometry` parameters rewrite the active buffers, `chroma` and `renderer.envelopeStyle.overrides.chroma` only write a uniform.
-- **Edit via `resolve()`:** `floorHeight` follows `bayWidth`, and the rules read a row offset derived from `stagger`. Patching `params` directly leaves both stale.
+- **Edit via `resolve()`:** the rules read a row offset derived from `stagger` and `bayWidth`. Patching `params` directly leaves it stale.
 - **Volumes:** `roofs: true` also covers closed quadrilateral caps. `sphereRings(radius, bayWidth)` matches the rings of a sphere to the cells.
 - **Party walls:** the rules cover every wall, party edges included.
-- **Switching:** a plan clears the mesh grammar of the Envelope. Its `floorHeight` stays set after a switch to another grammar.
+- **Switching:** a plan clears the mesh grammar of the Envelope. Rows are one `bayWidth` high, and the Envelope keeps its own `floorHeight`.
 - **Sets:** an `EnvelopeSet` instances mesh grammars and bare volumes, not rules, so Spectrum facades need their own Envelope.

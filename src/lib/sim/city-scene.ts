@@ -68,6 +68,11 @@ export class CityScene extends CityNode {
 		return this.timer !== null;
 	}
 
+	/** Applies a validated patch and emits one change. An invalid patch changes nothing. */
+	override setValues(patch: CitySceneOptions): this {
+		return super.setValues(validatePatch(patch, SCENE_SCHEMA, KIND));
+	}
+
 	/** Advances by a positive integer number of steps, even while paused. */
 	tick(count: number = 1): this {
 		if (!Number.isInteger(count) || count < 1) {

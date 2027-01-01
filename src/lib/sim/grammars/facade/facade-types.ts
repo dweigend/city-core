@@ -108,8 +108,8 @@ export type ParameterMap<Params extends object> = Readonly<
 
 /**
  * Envelope inputs of `resolve()` for `new Envelope({...})` or `setValues()`. `facade` and `rules`
- * are always present, so a plan replaces whichever grammar the Envelope used before. An Envelope
- * keeps its previous `floorHeight` across the switch unless the new plan sets one.
+ * are always present, so a plan replaces whichever grammar the Envelope used before. Plans never
+ * set `floorHeight`, so an Envelope keeps its own across the switch.
  */
 export interface GrammarPlan {
 	/** Mesh grammar stored as `Envelope.facade`; `undefined` lets `rules` derive the parts. */
@@ -118,12 +118,10 @@ export interface GrammarPlan {
 	readonly params: EnvelopeAttributes;
 	/** Rules stored as `Envelope.rules`; empty for mesh grammars. */
 	readonly rules: RuleMap;
-	/**
-	 * Spectrum sets the story height in meters to `bayWidth`. Other grammars preserve the
-	 * Envelope's current height unless the caller overrides it.
-	 */
-	readonly floorHeight?: number;
 }
+
+/** Names of the grammars that mesh an Envelope, as stored in `Envelope.facade`. */
+export type FacadeName = 'historic' | 'industrial' | 'brutalist' | 'eco' | 'tube';
 
 /** Plan of a grammar that meshes the Envelope itself; `facade` is the grammar name. */
 export type FacadePlan = GrammarPlan & { readonly facade: string };

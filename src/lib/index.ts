@@ -66,6 +66,7 @@ export {
 	type FacadeLod,
 	type FacadeMesh,
 	type FacadeMeshBuffers,
+	type FacadeName,
 	type FacadeNumberParameter,
 	type FacadeParameterDescriptor,
 	type FacadePlan,

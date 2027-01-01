@@ -97,5 +97,5 @@ Access `grammars.historic` through the [package entry point](../../../index.ts).
 - **A8:** `layout` and `geometry` parameters rebuild the streams. `warmth` and `renderer.envelopeStyle.overrides.warmth` only write uniforms.
 - **LOD:** `0` full relief, `1` reduced relief, `2` flat procedural cells. An `EnvelopeSet` picks tiers from `renderer.envelopeStyle.lod`.
 - **Party walls:** edges with `edgeRole: 'party'` stay blank, and no neighboring relief crosses their plane.
-- **Switching:** a plan replaces the previous grammar but carries no `floorHeight`. A value set by `spectrum` stays until you set another.
+- **Switching:** a plan replaces the previous grammar but carries no `floorHeight`, so the Envelope keeps its own.
 - **Sets:** the params overlay of an `EnvelopeSet` reaches every prototype. If it also holds industrial prototypes, keep a shared `bayWidth` within [2.2, 4.5], the range both grammars accept.

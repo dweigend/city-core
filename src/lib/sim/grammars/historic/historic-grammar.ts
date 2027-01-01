@@ -2,12 +2,15 @@
 
 import { schemaGeometryKey } from '../facade/facade-geometry-key.ts';
 import { facadeBuilder, resolveFacade } from '../facade/facade-schema.ts';
-import type { FacadeGrammar, FacadePlan } from '../facade/facade-types.ts';
+import { type FacadeGrammar, type FacadePlan, MaterialRole } from '../facade/facade-types.ts';
 import { samplePresetBlend } from '../facade/preset-sample.ts';
 import { buildHistoric } from './historic-build.ts';
 import type { HistoricParams } from './historic-params.ts';
 import { HISTORIC_PRESETS, type HistoricPresetName } from './historic-presets.ts';
 import { HISTORIC_SCHEMA, historicCoordinates } from './historic-schema.ts';
+
+/** Distant cells take the finishes of the near roles, so `distant` is no surface of its own. */
+const SURFACE_ROLES = Object.keys(MaterialRole).filter((role) => role !== 'distant');
 
 /** Continuous historicist facade grammar (Gründerzeit, Beaux-Arts, revival styles). */
 export const historic = Object.freeze({
@@ -21,7 +24,12 @@ export const historic = Object.freeze({
 	resolve: (input: HistoricPresetName | Partial<HistoricParams> = {}): FacadePlan =>
 		resolveFacade<HistoricParams, HistoricPresetName>(HISTORIC_SCHEMA, HISTORIC_PRESETS, input),
 	/** Builds the opaque and glass streams of an Envelope; party edges stay blank. */
-	build: facadeBuilder<HistoricParams>('historic', historicCoordinates, buildHistoric),
+	build: facadeBuilder<HistoricParams>(
+		'historic',
+		historicCoordinates,
+		buildHistoric,
+		SURFACE_ROLES
+	),
 	/** Every parameter except `warmth` shapes the streams. */
 	geometryKey: schemaGeometryKey<HistoricParams>(HISTORIC_SCHEMA, historicCoordinates.extract),
 	/** Surrounds stand out from the wall and the cornice from its top. */

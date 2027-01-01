@@ -14,21 +14,19 @@ import { SPECTRUM_SCHEMA as SCHEMA, spectrumCoordinates } from './spectrum-schem
 export interface SpectrumPlan extends GrammarPlan {
 	/** Clears the mesh grammar of an Envelope that switches to these rules. */
 	readonly facade: undefined;
-	/** Equals `params.bayWidth`, so cells stay square. */
-	readonly floorHeight: number;
 	/** Coordinates plus the odd-row offset in meters that the rules read. */
 	readonly params: Readonly<SpectrumParams & { staggerShift: number }>;
 }
 
-/** Tiles walls and roofs of any volume with `spectrum` parts. */
+/** Tiles walls and roofs with `spectrum` parts. Rows are one `bayWidth` high, so cells stay square. */
 const RULES: RuleMap = validateRules({
 	Wall: {
 		repeat: 'y',
 		stations: true,
 		index: 'floor',
-		parts: [['Floor', { attr: 'floorHeight' }]]
+		parts: [['Floor', { param: 'bayWidth' }]]
 	},
-	Roof: { repeat: 'y', index: 'floor', parts: [['Floor', { attr: 'floorHeight' }]] },
+	Roof: { repeat: 'y', index: 'floor', parts: [['Floor', { param: 'bayWidth' }]] },
 	Floor: {
 		repeat: 'x',
 		index: 'bay',
@@ -60,7 +58,6 @@ function resolve(input: SpectrumPresetName | Partial<SpectrumParams> = {}): Spec
 	const { bayWidth, stagger } = params;
 	return Object.freeze({
 		facade: undefined,
-		floorHeight: bayWidth,
 		params: Object.freeze({ ...params, staggerShift: 0.5 * stagger * bayWidth }),
 		rules: RULES
 	});

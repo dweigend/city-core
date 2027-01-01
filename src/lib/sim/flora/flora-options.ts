@@ -46,7 +46,7 @@ export interface FloraOptions extends CityNodeOptions, Partial<FloraInputs> {}
 
 /** Serialized Flora node with its non-default inputs. */
 export interface FloraJSON extends CityNodeJSON, Partial<FloraInputs> {
-	readonly kind: 'flora';
+	readonly kind: 'Flora';
 }
 
 export const defaults: FloraInputs = Object.freeze({
