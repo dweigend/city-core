@@ -32,11 +32,16 @@ export class IndustrialShading implements shading.FacadeShading {
 	private disposed = false;
 
 	/** Creates the material pair; instanced draws use the opaque material for every pane. */
-	constructor(instanced: boolean) {
+	constructor(instanced: boolean, context?: shading.FacadeShadingContext) {
 		this.tone = instanced ? attribute<'float'>(shading.INSTANCE_TONE, 'float') : float(-1);
 		this.opaque = this.opaqueMaterial();
 		if (instanced) this.distant = this.distantMaterial();
 		this.glass = instanced ? this.opaque : glazing.clearGlass(this.palette.lookup);
+		for (const material of [this.opaque, this.distant, this.glass]) {
+			if (!material) continue;
+			// The inner hull sheet casts almost in the plane of the outer one.
+			material.receivedShadowPositionNode = context?.shadowReceiver.sheetPositionNode() ?? null;
+		}
 	}
 
 	/** Validates the authored appearance and writes uniforms without touching geometry. */

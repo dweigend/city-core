@@ -121,7 +121,7 @@ function build(): void {
 	scene.add(...houses.map((house) => house.envelope));
 	// Fog and far plane in meters: the district needs a deeper view than one house.
 	const [near, far, clip] = district ? [220, 820, 1400] : [70, 180, 400];
-	Object.assign(renderer.threeScene.fog ?? {}, { near, far });
+	renderer.setStage({ fog: { near, far } });
 	camera.far = clip;
 	camera.updateProjectionMatrix();
 	camera.position.set(...view);

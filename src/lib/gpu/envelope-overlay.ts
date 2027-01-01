@@ -135,7 +135,7 @@ export class EnvelopeOverlay {
 		this.materials ??= this.createMaterials();
 		const next = node.facade
 			? new FacadeDraw(stage, node.facade, this.materials, this.context)
-			: new EnvelopeDraw(stage, this.materials);
+			: new EnvelopeDraw(stage, this.materials, this.context.shadowReceiver);
 		draw?.dispose();
 		this.draws.set(node, next);
 		return next;
@@ -149,13 +149,16 @@ export class EnvelopeOverlay {
 	}
 
 	private createMaterials(): OverlayMaterials {
+		const { shadowReceiver } = this.context;
+		const mass = new THREE.MeshStandardNodeMaterial({
+			color: MASS_COLOR,
+			roughness: 0.9,
+			flatShading: true
+		});
+		mass.receivedShadowPositionNode = shadowReceiver.sheetPositionNode();
 		return {
-			mass: new THREE.MeshStandardNodeMaterial({
-				color: MASS_COLOR,
-				roughness: 0.9,
-				flatShading: true
-			}),
-			...createPaletteMaterials(this.style.paletteSlots),
+			mass,
+			...createPaletteMaterials(this.style.paletteSlots, shadowReceiver),
 			glassEdge: new THREE.LineBasicNodeMaterial({
 				color: 0xffffff,
 				transparent: true,

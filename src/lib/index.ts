@@ -8,6 +8,7 @@ export type { CityStyle, PathsStyle } from './gpu/flow-style.ts';
 export type { GridStyle } from './gpu/grid-style.ts';
 export type {
 	CityRendererOptions,
+	LiveStageSpec,
 	RenderStats,
 	StageSpec,
 	SunSpec

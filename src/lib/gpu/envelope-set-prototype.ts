@@ -69,6 +69,7 @@ export class PrototypeDraw {
 	sync(prototype: Envelope, params: EnvelopeAttributes, capacity: number): boolean {
 		const effective = this.kind.instancedParams?.(params) ?? params;
 		this.shading.setValues(effective, prototype.seed);
+		this.shading.setSurfaces?.(prototype.surfaces);
 		const resized = prototype.roots !== this.roots;
 		const keys = LODS.map((lod) =>
 			facadeGeometryKey(this.kind.grammar, prototype.seed, effective, lod)

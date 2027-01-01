@@ -64,6 +64,9 @@ export interface StageSpec {
 	readonly ground?: boolean;
 }
 
+/** Stage inputs that `CityRenderer.setStage()` changes live. */
+export type LiveStageSpec = Pick<StageSpec, 'background' | 'fog' | 'exposure'>;
+
 /** Sizing, canvas ownership and streaming settings at renderer construction. */
 export interface CityRendererOptions {
 	/** Streaming radius in meters. Zero or null (default) selects the finite terrain crop. */
@@ -76,7 +79,7 @@ export interface CityRendererOptions {
 	readonly antialias?: boolean;
 	/** Device pixels per CSS pixel. Automatic selection is capped at two. */
 	readonly pixelRatio?: number;
-	/** Stage overrides, applied once at construction. */
+	/** Stage overrides applied at construction; see `setSun()` and `setStage()` for live edits. */
 	readonly stage?: StageSpec;
 }
 
@@ -88,16 +91,18 @@ export interface RenderStats {
 	readonly frameMs: number;
 }
 
-/** Pixel ratio cap, fallback CSS pixels, exposure multiplier and fog distances in meters. */
+/** Pixel ratio cap, fallback CSS pixels, clear color, exposure multiplier and fog distances in meters. */
 export const defaults = {
 	maxPixelRatio: 2,
 	canvasWidth: 800,
 	canvasHeight: 600,
+	background: 0xc9d3dc,
 	exposure: 1.05,
 	fogNear: 70,
 	fogFar: 180,
 	sunOffset: [30, 45, 25]
 } as const;
+const LIVE_STAGE_KEYS = new Set(['background', 'fog', 'exposure']);
 const toneMappings = { aces: ACESFilmicToneMapping, agx: AgXToneMapping, none: NoToneMapping };
 
 /** Validates construction inputs before allocating a backend or mounting a canvas. */
@@ -116,7 +121,6 @@ export function configureRenderer(options: CityRendererOptions): WebGPURenderer 
 	renderer.shadowMap.enabled = true;
 	renderer.shadowMap.type = PCFShadowMap;
 	renderer.toneMapping = toneMappings[stage?.toneMapping ?? 'aces'];
-	renderer.toneMappingExposure = stage?.exposure ?? defaults.exposure;
 	return renderer;
 }
 
@@ -132,6 +136,15 @@ export function validateSun(sun: SunSpec): void {
 	const [x, y, z] = sun.position;
 	const squareDistance = x ** 2 + (y - (sun.targetY ?? 0)) ** 2 + z ** 2;
 	checkPositive('sun.position distance from target', squareDistance);
+}
+
+/** Checks a live stage patch and rejects inputs that are fixed at construction. */
+export function validateLiveStage(patch: LiveStageSpec): void {
+	checkObject('stage', patch);
+	for (const key of Object.keys(patch)) {
+		if (!LIVE_STAGE_KEYS.has(key)) throw new RangeError(`stage.${key} cannot change live`);
+	}
+	validateStage(patch);
 }
 
 function validateStage(stage: StageSpec): void {

@@ -16,7 +16,7 @@ import {
 } from 'three/tsl';
 import * as THREE from 'three/webgpu';
 import type { TerrainSurface } from '../sim/terrain/terrain-surface.ts';
-import { defaults } from './renderer-stage.ts';
+import { defaults } from './renderer-options.ts';
 import { halo, horizonSpacing, TerrainHorizon, tileCells } from './terrain-horizon.ts';
 
 /** Fraction of the visible radius at which ground, water and grid begin to blend into the sky. */

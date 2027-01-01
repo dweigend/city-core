@@ -23,9 +23,8 @@ interface StageGroup {
 	readonly disposables: readonly Disposable[];
 }
 
-/** Static stage colors, lighting, shadow map dimensions and guide measurements in meters. */
+/** Static lighting, shadow map dimensions and guide measurements in meters. */
 export const defaults = {
-	background: 0xc9d3dc,
 	light: {
 		sky: 0xdce6f5,
 		ambientGround: 0x2a2f3a,
@@ -71,19 +70,9 @@ export function mountCanvas(
 	return container;
 }
 
-/** Assembles the static stage (A8) and lists what the caller must dispose with it. */
+/** Assembles lights and ground (A8 structure) and lists what the caller must dispose with it. */
 export function buildScene(ground: StageGroup, stage: StageSpec = {}) {
 	const scene = new THREE.Scene();
-	const background = stage.background === undefined ? defaults.background : stage.background;
-	if (background !== null) scene.background = new THREE.Color(background);
-	const fog = stage.fog;
-	if (fog !== false) {
-		scene.fog = new THREE.Fog(
-			fog?.color ?? background ?? defaults.background,
-			fog?.near ?? rendererDefaults.fogNear,
-			fog?.far ?? rendererDefaults.fogFar
-		);
-	}
 	const lights = buildLights(stage);
 	scene.add(lights.group, lights.sun.target, ground.group);
 	return { scene, sun: lights.sun, disposables: [...lights.disposables, ...ground.disposables] };

@@ -138,7 +138,9 @@ async function dispose() {
 
 `renderer.setSun(pose)` updates the primary sun and schedules a shadow refit on the next render. Angles are in radians. A Cartesian `position` in world meters takes precedence over polar coordinates. Both forms can use `targetY`, `color` and `intensity`. Omitted pose fields use the standard pose defaults. Omitted color and intensity keep their current values. Invalid stage or sun inputs throw `RangeError`.
 
-In a custom receiving TSL material, set `material.receivedShadowPositionNode = renderer.shadowReceiver.positionNode()`. The node uses shared uniforms for the active shadow camera's depth and normal bias. Pass an optional scalar TSL node for extra lift along the world normal in meters. Stage settings and the shadow receiver belong to the renderer and stay outside scene JSON.
+`renderer.setStage(patch)` changes `background`, `fog` and `exposure` from the next render on, for example `renderer.setStage({ background: 0xf2c9a0, fog: { near: 30, far: 90 } })`. Omitted keys keep their current value. A `fog` object replaces the whole fog, so its omitted fields take the defaults and its color follows the background. `fog: false` and `background: null` switch them off. Switching fog on or off recompiles lit materials, other edits only write uniforms. All other stage inputs are fixed at construction, and passing one throws `RangeError`.
+
+In a custom receiving TSL material, set `material.receivedShadowPositionNode = renderer.shadowReceiver.positionNode()`. The node uses shared uniforms for the active shadow camera's depth and normal bias. Pass an optional scalar TSL node for extra lift along the world normal in meters. Use `sheetPositionNode()` for thin or double-sided sheets that cast from their own plane. Stage settings and the shadow receiver belong to the renderer and stay outside scene JSON.
 
 ### Live styles and structural settings
 

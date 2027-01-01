@@ -98,7 +98,7 @@ function frame(): void {
 	const { position, target } = poses[state.shape] ?? { position: [20, 15, 26], target: [0, middle, 0] };
 	const [near, far, clip] = campus ? [260, 1450, 2000] : [120, 260, 500];
 	campusGround.visible = campus;
-	Object.assign(renderer.threeScene.fog ?? {}, { near, far });
+	renderer.setStage({ fog: { near, far } });
 	camera.far = clip;
 	camera.updateProjectionMatrix();
 	setNear(campus ? initialNear : 120);

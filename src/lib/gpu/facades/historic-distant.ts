@@ -2,8 +2,10 @@
 
 import { float, floor, fract, mix, select, smoothstep, uv, vec3 } from 'three/tsl';
 import type { Node } from 'three/webgpu';
+import { MaterialRole as Role } from '../../sim/grammars/index.ts';
 import { meta } from './facade-shading.ts';
 import type { MasonryTones } from './historic-masonry.ts';
+import type { RoleFinishes } from './role-finishes.ts';
 
 type Scalar = Node<'float'>;
 
@@ -19,11 +21,24 @@ const LIGHT_HALF_WIDTH = 0.28;
  * balcony spread)` as written by the historic LOD 2 builder.
  *
  * @param tones - Masonry tone behind the openings and trim of frames and belt courses.
+ * @param finishes - Authored finishes that replace those tones, the panes, mullions and rails.
  * @param detail - Live ornament density in [0, 1].
  * @param width - Cell pixel width computed before role branching.
  * @returns Linear albedo.
  */
-export function distantCell(tones: MasonryTones, detail: Scalar, width: Scalar): Node<'vec3'> {
+export function distantCell(
+	tones: MasonryTones,
+	finishes: RoleFinishes,
+	detail: Scalar,
+	width: Scalar
+): Node<'vec3'> {
+	const paint = {
+		wall: finishes.tint(Role.wall, tones.tone),
+		trim: finishes.tint(Role.trim, tones.trim),
+		pane: finishes.tint(Role.glass, PANE),
+		mullion: finishes.tint(Role.timber, MULLION),
+		iron: finishes.tint(Role.metal, IRON)
+	};
 	const x = fract(uv().x).sub(0.5).abs();
 	const y = fract(uv().y);
 	const radius = x.div(LIGHT_HALF_WIDTH).min(1);
@@ -35,9 +50,9 @@ export function distantCell(tones: MasonryTones, detail: Scalar, width: Scalar):
 	const frame = smoothstep(width.negate(), width, edge.sub(detail.mul(0.055))).oneMinus();
 	const mullion = smoothstep(0, width.add(0.018), x).oneMinus().mul(detail);
 	const belt = smoothstep(0, 0.085, y).oneMinus();
-	const wall = mix(tones.tone, tones.trim, frame.max(belt.mul(0.64)));
-	const facade = mix(wall, mix(PANE, MULLION, mullion), light);
-	const railed = mix(facade, IRON, railing(x, y, width));
+	const wall = mix(paint.wall, paint.trim, frame.max(belt.mul(0.64)));
+	const facade = mix(wall, mix(paint.pane, paint.mullion, mullion), light);
+	const railed = mix(facade, paint.iron, railing(x, y, width));
 	return railed.mul(smoothstep(0.93, 1, y).mul(-0.2).add(1));
 }
 

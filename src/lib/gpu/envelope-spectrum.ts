@@ -14,6 +14,7 @@ import { extractSpectrum, SPECTRUM_SCHEMA } from '../sim/grammars/spectrum/spect
 import * as types from '../sim/grammars/spectrum/spectrum-types.ts';
 import { volumeBounds } from './envelope-mass-geometry.ts';
 import { upload } from './facades/facade-stream.ts';
+import type { ShadowReceiver } from './shadow-receiver.ts';
 
 const { attribute, mix, smoothstep, uniform } = tsl;
 type Scalar = THREE.Node<'float'>;
@@ -56,9 +57,10 @@ export class EnvelopeSpectrumDraw {
 	private params?: Readonly<SpectrumParams>;
 	private disposed = false;
 
-	/** Binds the material once for the lifetime of the mesh. */
-	constructor() {
+	/** Binds the material and its live shadow lookup once for the lifetime of the mesh. */
+	constructor(receiver: ShadowReceiver) {
 		this.mesh.castShadow = this.mesh.receiveShadow = true;
+		this.material.receivedShadowPositionNode = receiver.positionNode();
 		this.material.colorNode = spectrumColor(this.uChroma, this.uFlags, this.uGap);
 	}
 

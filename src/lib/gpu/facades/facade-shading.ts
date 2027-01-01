@@ -9,6 +9,7 @@ import {
 	type Node
 } from 'three/webgpu';
 import type { EnvelopeAttributes } from '../../sim/envelope/envelope-scope.ts';
+import type { Palette } from '../../sim/envelope/grammar-rules.ts';
 import type { MaterialRole } from '../../sim/grammars/index.ts';
 import type { ShadowReceiver } from '../shadow-receiver.ts';
 import type { EnvelopeOverrides } from './facade-overrides.ts';
@@ -41,6 +42,11 @@ export interface FacadeShading {
 	 * @throws RangeError when a present param violates the grammar contract.
 	 */
 	setValues(params: EnvelopeAttributes, seed?: number): void;
+	/**
+	 * Scene cadence: writes the authored finishes keyed by `MaterialRole` names as uniforms. A
+	 * grammar without this method keeps its own colors.
+	 */
+	setSurfaces?(surfaces: Palette): void;
 	/** Frame cadence: writes uniforms from authored params and renderer overrides only. */
 	track(overrides: Readonly<EnvelopeOverrides>): void;
 	/** Idempotently releases every material. */

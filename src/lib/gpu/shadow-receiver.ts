@@ -23,6 +23,14 @@ export class ShadowReceiver {
 		this.offset.value = depth * (shadow.bias + (clearanceTexels * texel) / depth);
 	}
 
+	/**
+	 * Lookup for thin sheets whose caster lies in their own plane, such as double-sided panels. It
+	 * keeps the normal bias, which `positionNode()` cancels for closed solids.
+	 */
+	sheetPositionNode(): Node<'vec3'> {
+		return this.positionNode(this.normalBias);
+	}
+
 	/** World-space shadow lookup with optional shader-driven normal lift in meters. */
 	positionNode(liftNode: Node<'float'> = float(0)): Node<'vec3'> {
 		return positionWorld

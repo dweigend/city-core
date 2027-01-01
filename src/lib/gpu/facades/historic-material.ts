@@ -3,12 +3,14 @@
 import * as tsl from 'three/tsl';
 import { FrontSide, MeshStandardNodeMaterial, type Node } from 'three/webgpu';
 import type { EnvelopeAttributes } from '../../sim/envelope/envelope-scope.ts';
+import type { Palette } from '../../sim/envelope/grammar-rules.ts';
 import { grammars, type HistoricParams, MaterialRole as Role } from '../../sim/grammars/index.ts';
 import type { EnvelopeOverrides } from './facade-overrides.ts';
 import * as shading from './facade-shading.ts';
 import { distantCell } from './historic-distant.ts';
 import { glazing } from './historic-glass.ts';
-import { masonry, pixelWidths, rgb, roofing } from './historic-masonry.ts';
+import { masonry, pixelWidths, plane, rgb, roofing } from './historic-masonry.ts';
+import { RoleFinishes } from './role-finishes.ts';
 
 type Scalar = Node<'float'>;
 
@@ -32,6 +34,7 @@ export class HistoricShading implements shading.FacadeShading {
 	readonly opaque: MeshStandardNodeMaterial;
 	/** Instanced glazing shares the relief material and its role branch. */
 	readonly glass: MeshStandardNodeMaterial;
+	private readonly finishes = new RoleFinishes();
 	private authored: Readonly<HistoricParams> = defaults;
 	private disposed = false;
 
@@ -40,19 +43,28 @@ export class HistoricShading implements shading.FacadeShading {
 	 *
 	 * @param instanced - Read `instanceTone` per instance and shade `Role.glass` in `opaque`,
 	 * so one instanced draw covers relief and glazing.
+	 * @param context - Supplies the live shadow lookup of the renderer.
 	 */
-	constructor(instanced = false) {
+	constructor(instanced = false, context?: shading.FacadeShadingContext) {
 		const placed = attribute<'float'>(shading.INSTANCE_TONE, 'float');
 		const warmth = instanced
 			? select(placed.lessThan(0), this.warmth, placed.add(this.warmthShift).clamp())
 			: this.warmth;
-		this.opaque = createOpaque(this, warmth);
-		this.glass = instanced ? this.opaque : createGlass();
+		this.opaque = createOpaque(this, this.finishes, warmth);
+		this.glass = instanced ? this.opaque : createGlass(this.finishes);
+		for (const material of [this.opaque, this.glass]) {
+			material.receivedShadowPositionNode = context?.shadowReceiver.positionNode() ?? null;
+		}
 	}
 
 	/** Validates and keeps the authored coordinates; uniforms follow on the next `track()`. */
 	setValues(params: EnvelopeAttributes): void {
 		this.authored = extract(params);
+	}
+
+	/** Writes finishes keyed by `MaterialRole` names over the grammar's own look. */
+	setSurfaces(surfaces: Palette): void {
+		this.finishes.set(surfaces);
 	}
 
 	/** Writes the uniforms; a non-null override replaces the authored value. */
@@ -76,21 +88,29 @@ export class HistoricShading implements shading.FacadeShading {
 }
 
 /** One branch writes all standard material channels, including opaque instanced glass. */
-function createOpaque(look: HistoricShading, warmth: Scalar): MeshStandardNodeMaterial {
+function createOpaque(
+	look: HistoricShading,
+	finishes: RoleFinishes,
+	warmth: Scalar
+): MeshStandardNodeMaterial {
 	const { material, channels } = shading.createChannelMaterial();
 	material.colorNode = Fn(() => {
 		const pixels = pixelWidths();
 		const tint = warmth.toVar();
 		const tones = masonry(tint, look.banding, pixels.wall);
 		write(channels, { emission: vec3(0), roughness: 0.9, metalness: 0 });
-		If(isRole(Role.glass), () => write(channels, glazing()))
+		If(isRole(Role.glass), () => write(channels, finishes.over(Role.glass, glazing())))
 			.ElseIf(isRole(Role.distant), () => {
-				write(channels, { color: distantCell(tones, look.detail, pixels.cell) });
+				write(channels, { color: distantCell(tones, finishes, look.detail, pixels.cell) });
 			})
 			.Else(() => {
 				const roof = roofing(tint, look.banding, look.gable, pixels);
-				const albedo = relief(look.craft, tones, roof, channels);
-				write(channels, { color: albedo.mul(meta.y.add(1)).mul(mix(0.62, 1, meta.w)) });
+				const color = property('vec3');
+				const surface = { ...channels, color };
+				If(finishes.isStyled(), () => write(surface, { ...finishes.surface(plane) })).Else(() =>
+					relief(look.craft, tones, roof, surface)
+				);
+				write(channels, { color: color.mul(meta.y.add(1)).mul(mix(0.62, 1, meta.w)) });
 			});
 		return channels.color;
 	})();
@@ -102,9 +122,8 @@ function relief(
 	craft: Scalar,
 	tones: ReturnType<typeof masonry>,
 	roof: ReturnType<typeof roofing>,
-	surface: ReturnType<typeof shading.createChannelMaterial>['channels']
-): Node<'vec3'> {
-	const channels = { ...surface, color: property('vec3') };
+	channels: ReturnType<typeof shading.createChannelMaterial>['channels']
+): void {
 	const paint =
 		(color: Node<'vec3'>, roughness: Scalar | number = 0.9, metalness = 0) =>
 		() =>
@@ -123,13 +142,12 @@ function relief(
 			const roughness = select(isRole(Role.door), 0.56, 0.68);
 			write(channels, { color: wood.mul(grain.mul(0.12).add(0.94)), roughness });
 		});
-	return channels.color;
 }
 
 /** Opaque panes of the separate glass stream of a single facade draw. */
-function createGlass(): MeshStandardNodeMaterial {
+function createGlass(finishes: RoleFinishes): MeshStandardNodeMaterial {
 	const material = new MeshStandardNodeMaterial({ side: FrontSide });
-	const glass = glazing();
+	const glass = finishes.over(Role.glass, glazing());
 	material.colorNode = glass.color;
 	material.emissiveNode = glass.emission;
 	material.roughnessNode = glass.roughness;

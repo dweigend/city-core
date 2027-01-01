@@ -8,6 +8,7 @@ import { createOpeningMaterial } from './envelope-opening.ts';
 import { EnvelopePalette } from './envelope-palette.ts';
 import { createPanelMaterial } from './envelope-view-geometry.ts';
 import type { PartMaterials } from './envelope-view-parts.ts';
+import type { ShadowReceiver } from './shadow-receiver.ts';
 
 const { attribute, float, normalGeometry, positionGeometry, select, uniform, vec2, vec3 } = tsl;
 
@@ -17,16 +18,23 @@ export const MASS_COLOR = 0xd8cfc4;
 /** Lit materials of the discrete parts, without the shared line materials. */
 export type PaletteMaterials = Omit<PartMaterials, 'glassEdge'>;
 
-/** Builds the part materials that read `palette`. The caller disposes them. */
-export function createPaletteMaterials(palette: EnvelopePalette): PaletteMaterials {
+/** Builds the shadow-receiving part materials that read `palette`. The caller disposes them. */
+export function createPaletteMaterials(
+	palette: EnvelopePalette,
+	receiver: ShadowReceiver
+): PaletteMaterials {
 	const uv = attribute('surfaceUV', 'vec2');
-	return {
+	const materials = {
 		panel: createPanelMaterial(palette),
 		glassPanel: createPanelMaterial(palette, true),
 		relief: palette.createMaterial({ uv }),
 		opening: createOpeningMaterial(palette),
 		glassRelief: palette.createMaterial({ uv, translucent: true })
 	};
+	for (const material of Object.values(materials)) {
+		material.receivedShadowPositionNode = receiver.sheetPositionNode();
+	}
+	return materials;
 }
 
 /** Lays one Envelope's `surfaces` over the renderer palette without touching other Envelopes. */
@@ -35,12 +43,16 @@ export class EnvelopeSurfaces {
 	readonly palette = new EnvelopePalette(MAX_FINISHES * 2);
 	private readonly uWallSlot = uniform(0);
 	private readonly uRoofSlot = uniform(0);
-	readonly materials: PaletteMaterials & { readonly mass: MeshStandardNodeMaterial } = {
-		...createPaletteMaterials(this.palette),
-		mass: createMassMaterial(this.palette, this.uWallSlot, this.uRoofSlot)
-	};
+	readonly materials: PaletteMaterials & { readonly mass: MeshStandardNodeMaterial };
 	private base?: Palette;
 	private surfaces?: Palette;
+
+	/** Builds the materials once; `receiver` supplies their live shadow lookup. */
+	constructor(receiver: ShadowReceiver) {
+		const mass = createMassMaterial(this.palette, this.uWallSlot, this.uRoofSlot);
+		mass.receivedShadowPositionNode = receiver.sheetPositionNode();
+		this.materials = { ...createPaletteMaterials(this.palette, receiver), mass };
+	}
 
 	/** Writes changed finishes; compares identities, so it may run every frame. */
 	update(base: Palette, surfaces: Palette): void {

@@ -3,9 +3,10 @@
  * Binds live `uniformArray` color, roughness/metalness, opacity, and metric surface patterns.
  */
 
-import { attribute, clamp, float, int, round, select, type uniformArray } from 'three/tsl';
+import { attribute, clamp, float, int, round, select } from 'three/tsl';
 import { DoubleSide, MeshStandardNodeMaterial, type Node } from 'three/webgpu';
 import { evaluateSurfacePattern } from './envelope-pattern.ts';
+import { DEFAULT_METALNESS, DEFAULT_ROUGHNESS, type FinishTable } from './finish-table.ts';
 
 /** Optional TSL node overrides for `createEnvelopeMaterial`. */
 export interface MaterialInputs {
@@ -23,21 +24,9 @@ export interface MaterialInputs {
 	readonly translucent?: boolean;
 }
 
-/** Live GPU `uniformArray` tables owned by `EnvelopePalette`. */
-export interface PaletteTables {
-	readonly colors: ReturnType<typeof uniformArray<'color'>>;
-	readonly surfaces: ReturnType<typeof uniformArray<'vec2'>>;
-	readonly patterns: ReturnType<typeof uniformArray<'vec4'>>;
-}
-
-/** Default color, roughness, and metalness for unstyled or reset palette slots. */
-export const DEFAULT_COLOR = 0xc7c2b8;
-export const DEFAULT_ROUGHNESS = 0.86;
-export const DEFAULT_METALNESS = 0;
-
 /** Builds a material with live palette uniforms. The caller disposes it when the draw retires. */
 export function createEnvelopeMaterial(
-	tables: PaletteTables,
+	tables: FinishTable,
 	inputs: MaterialInputs = {}
 ): MeshStandardNodeMaterial {
 	const material = new MeshStandardNodeMaterial({

@@ -133,7 +133,15 @@ const annex = new Envelope({ name: 'annex', volume, surfaces: clay });
 annex.setValues({ surfaces: { ...clay, Wall: { color: 0x88aa44 } } }); // Live A8 update.
 ```
 
-`surfaces` is a flat map of finishes that belongs to one Envelope and is saved with it. A key is a rule's `material` token, or the label of a scope without a material: a bare volume has `Wall`, plus `Roof` with `roofs: true`. The closed top of a volume without roof scopes uses `Roof`, or `Wall` when `Roof` is missing. An entry wins over the same token in `renderer.envelopeStyle.palette`; other tokens still come from that palette. A finish takes the same fields as a palette entry, with at most 31 entries per map. A patch replaces the whole map and `{}` clears it. Changed finish values only write uniforms. Adding or removing keys, or switching a finish between opaque and translucent, rebuilds that Envelope's draw. Envelopes with a `facade` and Spectrum cells keep their own colors and ignore `surfaces` for now.
+`surfaces` is a flat map of finishes that belongs to one Envelope and is saved with it. A key is a rule's `material` token, or the label of a scope without a material: a bare volume has `Wall`, plus `Roof` with `roofs: true`. The closed top of a volume without roof scopes uses `Roof`, or `Wall` when `Roof` is missing. An entry wins over the same token in `renderer.envelopeStyle.palette`; other tokens still come from that palette. A finish takes the same fields as a palette entry, with at most 31 entries per map. A patch replaces the whole map and `{}` clears it. Changed finish values only write uniforms. Adding or removing keys, or switching a finish between opaque and translucent, rebuilds that Envelope's draw. Spectrum cells keep their own colors.
+
+With `facade: 'historic'`, the keys are the `MaterialRole` names:
+
+```ts
+house.setValues({ surfaces: { wall: { color: 0x5f8fa8 }, door: { color: 0x1f4a3a } } });
+```
+
+A finish replaces the color, bond and optics of its role, and every other role keeps the grammar's look. All edits, including added and removed keys, only write uniforms. Historic ignores keys that name no role, as well as `opacity` and perforation holes, because its draws are opaque. `glass` keeps its sky sheen and lamp light. `distant` is not a surface of its own: distant facades take `wall`, `trim`, `glass`, `timber` and `metal`. Prototypes of an `EnvelopeSet` use their own `surfaces` too. The other facade grammars ignore `surfaces` for now.
 
 The [grammar overview](../src/lib/sim/grammars/README.md) compares rule and mesh output. All seven grammars share `name`, `defaults`, `parameters`, `presets`, `validate()` and `resolve()`. Their READMEs list every parameter and preset: [historic](../src/lib/sim/grammars/historic/README.md), [industrial](../src/lib/sim/grammars/industrial/README.md), [spectrum](../src/lib/sim/grammars/spectrum/README.md), [recipes](../src/lib/sim/grammars/recipes/README.md), [brutalist](../src/lib/sim/grammars/brutalist/README.md), [eco](../src/lib/sim/grammars/eco/README.md) and [tube](../src/lib/sim/grammars/tube/README.md).
 

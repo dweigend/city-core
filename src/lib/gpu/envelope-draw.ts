@@ -9,6 +9,7 @@ import type { EnvelopeUniforms } from './envelope-style.ts';
 import { EnvelopeSurfaces } from './envelope-surfaces.ts';
 import { buildWireGeometry } from './envelope-view-geometry.ts';
 import * as view from './envelope-view-parts.ts';
+import type { ShadowReceiver } from './shadow-receiver.ts';
 
 /** Materials shared by every discrete draw of one overlay. */
 export interface OverlayMaterials extends view.PartMaterials {
@@ -35,7 +36,8 @@ export class EnvelopeDraw {
 	/** Attaches the node's persistent groups to the stage. */
 	constructor(
 		stage: THREE.Scene,
-		private readonly mats: OverlayMaterials
+		private readonly mats: OverlayMaterials,
+		private readonly receiver: ShadowReceiver
 	) {
 		this.group.add(this.parts);
 		stage.add(this.group);
@@ -114,7 +116,7 @@ export class EnvelopeDraw {
 		const authored = Object.keys(node.surfaces).length > 0;
 		if (authored !== !!this.surfaces) {
 			this.surfaces?.dispose();
-			this.surfaces = authored ? new EnvelopeSurfaces() : undefined;
+			this.surfaces = authored ? new EnvelopeSurfaces(this.receiver) : undefined;
 			this.version = -1;
 		}
 		this.surfaces?.update(style.palette, node.surfaces);
@@ -132,7 +134,7 @@ export class EnvelopeDraw {
 			return true;
 		}
 		if (!this.spectrum) {
-			this.spectrum = new EnvelopeSpectrumDraw();
+			this.spectrum = new EnvelopeSpectrumDraw(this.receiver);
 			this.group.add(this.spectrum.mesh);
 		}
 		return this.spectrum.update(node, cells);

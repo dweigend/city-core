@@ -54,12 +54,12 @@ const FACADES: Readonly<Record<string, FacadeKind>> = Object.freeze({
 	},
 	historic: {
 		grammar: grammars.historic,
-		createShading: (instanced) => new HistoricShading(instanced)
+		createShading: (instanced, context) => new HistoricShading(instanced, context)
 	},
 	industrial: {
 		grammar: grammars.industrial,
 		instancedParams: (params) => ({ ...grammars.industrial.extract(params), glass: 'parallax' }),
-		createShading: (instanced) => new IndustrialShading(instanced)
+		createShading: (instanced, context) => new IndustrialShading(instanced, context)
 	}
 });
 
@@ -103,6 +103,7 @@ export class FacadeDraw {
 	/** Scene cadence: rebuilds geometry only when roots or a geometry-dependent input changed. */
 	sync(node: Envelope): boolean {
 		const { roots, seed, params } = node;
+		this.shading.setSurfaces?.(node.surfaces);
 		const rootsChanged = roots !== this.roots;
 		if (!rootsChanged && params === this.params && seed === this.seed) return false;
 		this.shading.setValues(params, seed);

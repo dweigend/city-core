@@ -138,7 +138,7 @@ function frame(): void {
 	camera.setViewOffset(width, width / camera.aspect, panelWidth / 2, 0, width, width / camera.aspect);
 	camera.position.setFromSphericalCoords(distance, Math.PI / 2 - pitch, azimuth).add(controls.target);
 	camera.far = distance * 4;
-	Object.assign(renderer.threeScene.fog ?? {}, { near: distance * 1.6, far: distance * 3.2 });
+	renderer.setStage({ fog: { near: distance * 1.6, far: distance * 3.2 } });
 	camera.updateProjectionMatrix();
 	controls.update();
 }

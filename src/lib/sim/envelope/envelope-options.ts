@@ -32,8 +32,8 @@ export interface EnvelopeOptions extends CityNodeOptions {
 	readonly facade?: string;
 	/**
 	 * Finishes of this Envelope alone, keyed by a rule's `material` token or by the label of an
-	 * unstyled scope (`Wall`, `Roof`). Wins over the renderer palette. A patch replaces the map;
-	 * `{}` clears it.
+	 * unstyled scope (`Wall`, `Roof`). The `historic` facade takes `MaterialRole` names instead.
+	 * Wins over the renderer palette. A patch replaces the map; `{}` clears it.
 	 */
 	readonly surfaces?: Palette;
 }

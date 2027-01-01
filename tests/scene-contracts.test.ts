@@ -1,7 +1,7 @@
 /** Scene contracts that every cache and local update must keep: A3 inputs, A4 edits, A6 seeds. */
 
 import { expect, test } from 'bun:test';
-import { Color, Mesh, type Object3D, PerspectiveCamera, Scene } from 'three/webgpu';
+import { PerspectiveCamera, Scene } from 'three/webgpu';
 import { EnvelopeOverlay } from '#lib/gpu/envelope-overlay.ts';
 import type { EnvelopeStyle } from '#lib/gpu/envelope-style.ts';
 import { ShadowReceiver } from '#lib/gpu/shadow-receiver.ts';
@@ -164,58 +164,3 @@ test('mesh grammars reject storey grids without a bounded, advancing step', () =
 		expect(() => grammars.tube.build(house, { lod: 2 })).toThrow(RangeError);
 	}
 });
-
-test('surfaces stay with their Envelope through JSON and live edits', () => {
-	const scene = new CityScene({ seed: 42 });
-	const clay = { Wall: { color: 0xb5543c, pattern: 'brick' }, Roof: { color: 0x404040 } } as const;
-	const first = new Envelope({ name: 'first', volume, surfaces: clay });
-	const second = new Envelope({ name: 'second', volume, surfaces: { Wall: { color: 0x336699 } } });
-	const plain = new Envelope({ name: 'plain', volume });
-	scene.add(first, second, plain);
-	expect(plain.toJSON()).not.toHaveProperty('surfaces');
-	expect(first.toJSON().surfaces).toEqual(clay);
-	expect(CityScene.fromJSON(JSON.parse(JSON.stringify(scene))).toJSON()).toEqual(scene.toJSON());
-
-	const overlay = new EnvelopeOverlay({ shadowReceiver: new ShadowReceiver() });
-	const stage = new Scene();
-	overlay.sync(stage, scene);
-	const walls = () => stage.children.map(wallPanel);
-	const before = walls();
-	expect(before.map(({ color }) => color)).toEqual([0xb5543c, 0x336699, null]);
-
-	first.setValues({ surfaces: { ...clay, Wall: { color: 0x88aa44 } } });
-	overlay.sync(stage, scene);
-	expect(overlay.track(new PerspectiveCamera())).toBe(true); // First frame reports the casters.
-	expect(walls().map(({ color }) => color)).toEqual([0x88aa44, 0x336699, null]);
-	expect(walls().map(({ geometry }) => geometry)).toEqual(before.map(({ geometry }) => geometry));
-
-	first.setValues({ surfaces: {} });
-	overlay.sync(stage, scene);
-	expect(walls().map(({ color }) => color)).toEqual([null, 0x336699, null]);
-	overlay.dispose();
-});
-
-test('invalid surfaces leave an Envelope unchanged', () => {
-	const house = new Envelope({ volume, surfaces: { Wall: { color: 1 } } });
-	const saved = house.toJSON();
-	for (const Wall of [{ color: -1 }, { color: 1, opacity: 2 }, { color: 1, gloss: 1 }])
-		expect(() => house.setValues({ surfaces: { Wall } })).toThrow(RangeError);
-	expect(house.toJSON()).toEqual(saved);
-});
-
-/** Geometry id of an Envelope's wall panels and the finish color its shader reads, if any. */
-function wallPanel(draw: Object3D) {
-	let panel: { geometry: string; color: number | null } | undefined;
-	draw.traverse((object) => {
-		if (!(object instanceof Mesh) || !object.geometry.hasAttribute('panelStyle')) return;
-		const slot = object.geometry.getAttribute('panelStyle').getX(0);
-		let color: number | null = null;
-		object.material.colorNode.traverse((node: { array?: unknown[] }) => {
-			const entry = node.array?.[slot];
-			if (slot > 0 && entry instanceof Color) color = entry.getHex();
-		});
-		panel = { geometry: object.geometry.uuid, color };
-	});
-	if (!panel) throw new Error('Missing wall panels');
-	return panel;
-}

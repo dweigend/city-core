@@ -1,12 +1,11 @@
 /** Live slot table that maps material tokens to shader uniforms (A8). */
 
-import { uniformArray } from 'three/tsl';
-import { Color, type MeshStandardNodeMaterial, Vector2, Vector4 } from 'three/webgpu';
+import type { MeshStandardNodeMaterial } from 'three/webgpu';
 import type { Scope } from '../sim/envelope/envelope-scope.ts';
 import type { Finish, Palette } from '../sim/envelope/grammar-rules.ts';
 import { MAX_FINISHES } from '../sim/envelope/surface-finish.ts';
 import * as material from './envelope-material.ts';
-import * as pattern from './envelope-pattern.ts';
+import { DEFAULT_COLOR, FinishTable } from './finish-table.ts';
 
 const NO_FINISHES: Palette = Object.freeze({});
 
@@ -20,25 +19,12 @@ export class EnvelopePalette {
 	private version = 0;
 	private readonly tokenToSlot = new Map<string, number>();
 	private readonly freeSlots: number[];
-	private readonly colors: Color[];
-	private readonly optics: Vector2[];
-	private readonly patterns: Vector4[];
-	private readonly tables: material.PaletteTables;
+	private readonly table: FinishTable;
 
 	/** Reserves `capacity` tokens plus slot 0, the label-hash color of unstyled parts. */
 	constructor(capacity = MAX_FINISHES) {
-		const slots = Array.from({ length: capacity + 1 }, (_, slot) => slot);
-		this.freeSlots = slots.slice(1).reverse();
-		this.colors = slots.map(() => new Color(material.DEFAULT_COLOR));
-		this.optics = slots.map(
-			() => new Vector2(material.DEFAULT_ROUGHNESS, material.DEFAULT_METALNESS)
-		);
-		this.patterns = slots.map(() => new Vector4(0, 1, 0, 1));
-		this.tables = {
-			colors: uniformArray(this.colors, 'color'),
-			surfaces: uniformArray(this.optics, 'vec2'),
-			patterns: uniformArray(this.patterns, 'vec4')
-		};
+		this.freeSlots = Array.from({ length: capacity }, (_, i) => capacity - i);
+		this.table = new FinishTable(capacity + 1);
 	}
 
 	/** Advances when geometry that stores slots or separates glass must be rebuilt. */
@@ -63,7 +49,7 @@ export class EnvelopePalette {
 
 	/** Builds a material that reads this table. The caller disposes it. */
 	createMaterial(inputs: material.MaterialInputs = {}): MeshStandardNodeMaterial {
-		return material.createEnvelopeMaterial(this.tables, inputs);
+		return material.createEnvelopeMaterial(this.table, inputs);
 	}
 
 	/** Replaces all finishes with validated maps; `surfaces` wins over `base`. */
@@ -77,7 +63,7 @@ export class EnvelopePalette {
 			changed ||= !existing || this.isTranslucent(token) !== isTranslucentFinish(finish);
 			changed ||= Object.hasOwn(this.surfaces, token) !== Object.hasOwn(surfaces, token);
 			this.tokenToSlot.set(token, slot);
-			this.write(slot, finish);
+			this.table.write(slot, finish);
 		}
 		this.finishes = next;
 		this.surfaces = surfaces;
@@ -89,27 +75,12 @@ export class EnvelopePalette {
 		let released = false;
 		for (const [token, slot] of this.tokenToSlot) {
 			if (Object.hasOwn(next, token)) continue;
-			this.write(slot, { color: material.DEFAULT_COLOR });
+			this.table.write(slot, { color: DEFAULT_COLOR });
 			this.tokenToSlot.delete(token);
 			this.freeSlots.push(slot);
 			released = true;
 		}
 		return released;
-	}
-
-	private write(slot: number, finish: Finish): void {
-		this.colors[slot].setHex(finish.color);
-		this.optics[slot].set(
-			finish.roughness ?? material.DEFAULT_ROUGHNESS,
-			finish.metalness ?? material.DEFAULT_METALNESS
-		);
-		const kind = finish.pattern ?? 'none';
-		this.patterns[slot].set(
-			pattern.PATTERN_IDS[kind],
-			finish.patternScale ?? pattern.DEFAULT_PATTERN_SCALE[kind],
-			finish.patternStrength ?? pattern.DEFAULT_PATTERN_STRENGTH,
-			finish.opacity ?? 1
-		);
 	}
 }
 

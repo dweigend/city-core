@@ -7,8 +7,9 @@ const { float, floor, fract, fwidth, max, min, mix, positionWorld, smoothstep, u
 type Scalar = Node<'float'>;
 type Tone = Node<'vec3'>;
 
-/** Metric wall and rotated slate coordinates shared by the roof and masonry. */
-const plane = vec2(uv().x, positionWorld.y);
+/** Metric wall coordinates shared by masonry, tiles and authored finishes. */
+export const plane = vec2(uv().x, positionWorld.y);
+/** Wall coordinates turned by 45 degrees for slate diamonds. */
 const diagonal = vec2(plane.x.add(plane.y), plane.x.sub(plane.y)).mul(Math.SQRT1_2);
 
 /** Force derivatives into uniform control flow before the fragment branches by role. */

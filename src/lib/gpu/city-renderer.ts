@@ -13,7 +13,12 @@ import { FlowOverlay } from './flow-overlay.ts';
 import type { CityStyle, PathsStyle } from './flow-style.ts';
 import { GridOverlay } from './grid-overlay.ts';
 import type { GridStyle } from './grid-style.ts';
-import type { CityRendererOptions, RenderStats, SunSpec } from './renderer-options.ts';
+import type {
+	CityRendererOptions,
+	LiveStageSpec,
+	RenderStats,
+	SunSpec
+} from './renderer-options.ts';
 import { configureRenderer } from './renderer-options.ts';
 import { buildGround, buildScene, type Disposable, mountCanvas } from './renderer-stage.ts';
 import { ShadowReceiver } from './shadow-receiver.ts';
@@ -21,6 +26,7 @@ import { SkywayOverlay } from './skyway-overlay.ts';
 import type { SkywaysStyle } from './skyway-style.ts';
 import { SpaceOverlay } from './space-overlay.ts';
 import type { SpaceStyle } from './space-style.ts';
+import { StageAtmosphere } from './stage-atmosphere.ts';
 import { SunShadowWindow } from './sun-shadow-window.ts';
 import { checkedHorizon } from './terrain-horizon.ts';
 import { TerrainOverlay, type TerrainStyle } from './terrain-tiles.ts';
@@ -57,6 +63,7 @@ export class CityRenderer {
 	/** Live A8 season, look, wind and water controls of the greening. */
 	readonly floraStyle: FloraStyle = this.flora.style;
 	private readonly ground: ReturnType<typeof buildGround>;
+	private readonly atmosphere: StageAtmosphere;
 	private readonly shadowWindow: SunShadowWindow;
 	private radius: number | null;
 	private lastFrame: RenderStats = Object.freeze({ drawCalls: 0, frameMs: 0 });
@@ -77,6 +84,7 @@ export class CityRenderer {
 		this.ground = buildGround(options.stage?.ground);
 		const { scene, sun, disposables } = buildScene(this.ground, options.stage);
 		this.threeScene = scene;
+		this.atmosphere = new StageAtmosphere(scene, this.renderer, options.stage);
 		sun.shadow.camera.layers.enable(SHADOW_CASTER_LAYER);
 		this.shadowWindow = new SunShadowWindow(sun, this.shadowReceiver, options.stage);
 		this.ownedContainer = mountCanvas(this.renderer, options);
@@ -98,6 +106,15 @@ export class CityRenderer {
 	setSun(pose: SunSpec): void {
 		this.requireActive();
 		this.shadowWindow.setSun(pose);
+	}
+
+	/**
+	 * Changes `background`, `fog` or `exposure` from the next render on. Omitted keys keep their
+	 * value. A `fog` object replaces the whole fog, and its omitted fields take the defaults.
+	 */
+	setStage(patch: LiveStageSpec): void {
+		this.requireActive();
+		this.atmosphere.set(patch);
 	}
 
 	/** Defaults to true. Disable for static facade studies (tracks envelope/facade casters only). */
