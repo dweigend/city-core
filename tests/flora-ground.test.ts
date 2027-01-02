@@ -175,4 +175,17 @@ test('houses past the 64-building planting cap still occlude meadows and keep fo
 		({ position: [x, , z] }) => Math.abs(x) < 6 && Math.abs(z) < 6
 	);
 	expect(inside).toHaveLength(0);
+	const mixed = new core.EnvelopeSet({
+		params: { warmth: 0.6 },
+		placements: [
+			{ prototype: 'h', position: [0, 0, 0] },
+			{ prototype: 'i', position: [20, 0, 0] }
+		]
+	}).add(
+		new Envelope({ name: 'h', ...core.grammars.historic.resolve('berliner-gruenderzeit') }),
+		new Envelope({ name: 'i', ...core.grammars.industrial.resolve('ruhr-foundry') })
+	);
+	const green = new Flora();
+	new CityScene({ seed: 7 }).add(mixed, green);
+	expect(green.plan.stats.buildings).toBe(2);
 });

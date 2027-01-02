@@ -1,6 +1,7 @@
 /** Option contracts and validation of `Buildings`: one default design and styles for chosen units. */
 
 import type { CityNodeJSON, CityNodeOptions } from '../city-node.ts';
+import { Envelope } from '../envelope/envelope.ts';
 import {
 	type EnvelopeDesignOptions,
 	validateFacade,
@@ -106,13 +107,16 @@ function readDesign(input: EnvelopeDesignOptions, current: BuildingDesign): Buil
 	// An own `facade: undefined` clears the grammar; an absent key keeps it.
 	const facade = Object.hasOwn(input, 'facade') ? validateFacade(input.facade) : current.facade;
 	const { params = current.params, rules, surfaces, roofs } = input;
-	return Object.freeze({
+	const design: BuildingDesign = Object.freeze({
 		facade,
 		params: validateParams(params, facade),
 		rules: rules === undefined ? current.rules : validateRules(rules),
 		surfaces: validateSurfaces(surfaces, current.surfaces, facade),
 		roofs: roofs === undefined ? current.roofs : validateRoofs(roofs)
 	});
+	// Derive rule designs eagerly so missing param references fail before committing inputs.
+	if (!facade && Object.keys(design.rules).length > 0) new Envelope(design);
+	return design;
 }
 
 function readStyles(input: unknown): readonly BuildingStyle[] {

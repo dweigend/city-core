@@ -7,7 +7,7 @@ import { EnvelopeOverlay } from '#lib/gpu/envelope-overlay.ts';
 import { ShadowReceiver } from '#lib/gpu/shadow-receiver.ts';
 import { StageAtmosphere } from '#lib/gpu/stage-atmosphere.ts';
 import { SunShadowWindow } from '#lib/gpu/sun-shadow-window.ts';
-import { CityScene, Envelope, grammars, MaterialRole } from '../src/lib/index.ts';
+import { Buildings, CityScene, Envelope, grammars, MaterialRole } from '../src/lib/index.ts';
 
 const volume = { width: 12, height: 14, depth: 12 };
 
@@ -121,15 +121,14 @@ test('live stage patches keep omitted inputs and reject invalid ones as a whole'
 	expect(() => atmosphere.set({ sun: { intensity: 9 }, exposure: 0 })).toThrow(RangeError);
 	atmosphere.setSun({ position: [0, 3, 4] });
 	expect(() => atmosphere.set({ background: 1, sun: { targetY: 1e200 } })).toThrow(RangeError);
+	atmosphere.setSun({ targetY: -5 });
+	atmosphere.setSun({ position: [0, 0, 0] }); // Valid against merged targetY = -5.
+	expect(() => atmosphere.setSun({ position: [0, -5, 0] })).toThrow(RangeError);
+	atmosphere.setSun({ position: [0, 3, 4], targetY: 0 });
 	atmosphere.setSun({ azimuth: Math.PI / 2 }); // The position becomes angles and keeps its height.
 	expect(aim()).toEqual(['8.000', '6.000', '0.000', 3]);
-	const invalid = [
-		{ fog: { near: 9, far: 3 } },
-		{ background: -1 },
-		{ exposure: 0 },
-		{ toneMapping: 'none' }
-	];
-	for (const patch of invalid)
+	const invalid = [{ fog: { near: 9, far: 3 } }, { background: -1 }, { exposure: 0 }];
+	for (const patch of [...invalid, { toneMapping: 'none' }])
 		expect(() => atmosphere.set({ background: 1, ...patch })).toThrow(RangeError);
 	expect(state()).toEqual({ background: 0x102030, fog: [0x102030, 10, 20], exposure: 2 });
 	atmosphere.set({ fog: false, background: null });
@@ -142,6 +141,10 @@ test('invalid surfaces leave an Envelope unchanged', () => {
 	for (const Wall of [{ color: -1 }, { color: 1, opacity: 2 }, { color: 1, gloss: 1 }])
 		expect(() => house.setValues({ surfaces: { Wall } })).toThrow(RangeError);
 	expect(house.toJSON()).toEqual(saved);
+	const badRule = { Wall: { split: 'y', parts: [['A', { param: 'nope' }]] } } as const;
+	const buildings = new Buildings();
+	expect(() => buildings.setValues({ rules: badRule })).toThrow(RangeError);
+	expect(buildings.toJSON()).toEqual({ kind: 'Buildings' });
 });
 
 /** Geometry id of an Envelope's wall panels and the finish color its shader reads, if any. */

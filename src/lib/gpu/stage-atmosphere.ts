@@ -8,7 +8,8 @@ import {
 	type StageSpec,
 	type SunSpec,
 	validateLiveStage,
-	validateSun
+	validateSun,
+	validateSunFields
 } from './renderer-options.ts';
 import type { SunShadowWindow } from './sun-shadow-window.ts';
 
@@ -51,8 +52,9 @@ export class StageAtmosphere {
 	 * @throws RangeError for an invalid value or merged pose, before anything changes.
 	 */
 	setSun(patch: SunSpec): void {
-		validateSun(patch);
+		validateSunFields(patch);
 		const next = mergeSun(this.sun, patch);
+		validateSun(next);
 		this.shadowWindow.setSun(next);
 		this.sun = next;
 	}

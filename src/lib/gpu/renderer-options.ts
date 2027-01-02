@@ -124,14 +124,19 @@ export function configureRenderer(options: CityRendererOptions): WebGPURenderer 
 	return renderer;
 }
 
-/** Checks a complete sun input before applying its pose or intensity. */
-export function validateSun(sun: SunSpec): void {
+/** Checks individual sun fields without checking `position` against a default target. */
+export function validateSunFields(sun: SunSpec): void {
 	if (sun === undefined) throw new RangeError('stage.sun must be an object');
 	checkLight('sun', sun);
 	checkNumber('sun.azimuth', sun.azimuth);
 	checkNumber('sun.elevation', sun.elevation, -Math.PI / 2, Math.PI / 2);
 	checkPositive('sun.distance', sun.distance);
 	checkNumber('sun.targetY', sun.targetY);
+}
+
+/** Checks a complete sun input before applying its pose or intensity. */
+export function validateSun(sun: SunSpec): void {
+	validateSunFields(sun);
 	if (!sun.position) return;
 	const [x, y, z] = sun.position;
 	const squareDistance = x ** 2 + (y - (sun.targetY ?? 0)) ** 2 + z ** 2;
@@ -144,7 +149,9 @@ export function validateLiveStage(patch: LiveStageSpec): void {
 	for (const key of Object.keys(patch)) {
 		if (!LIVE_STAGE_KEYS.has(key)) throw new RangeError(`stage.${key} cannot change live`);
 	}
-	validateStage(patch);
+	const { sun, ...look } = patch;
+	validateStage(look);
+	if (sun !== undefined) validateSunFields(sun);
 }
 
 function validateStage(stage: StageSpec): void {

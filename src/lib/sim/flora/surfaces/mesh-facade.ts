@@ -29,7 +29,8 @@ export function readMeshFacade(
 	grammar: FacadeGrammar,
 	params: EnvelopeAttributes
 ): FacadeReading {
-	const { opaque, glass } = grammar.build(envelope, { lod: 0, params });
+	const resolved = grammar.extract(params) as EnvelopeAttributes;
+	const { opaque, glass } = grammar.build(envelope, { lod: 0, params: resolved });
 	const roots = envelope.roots.filter(({ context }) => context.edgeRole !== 'party');
 	const walls = roots
 		.filter(({ context }) => !context.isTierTop)
