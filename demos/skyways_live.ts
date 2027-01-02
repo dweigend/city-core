@@ -56,12 +56,12 @@ function advance(): SkywayHostTick {
 	const result = host.step(live.reports);
 	const { requests, loads, requestsChanged } = result;
 	live.setValues(requestsChanged ? { requests, loads } : { loads });
+	state.links = live.reports.filter((report) => report.feasible).length;
 	return result;
 }
 
-function show({ tick, loads, trips, skywayTrips, meanDistance }: SkywayHostTick): void {
+function show({ tick, trips, skywayTrips, meanDistance }: SkywayHostTick): void {
 	state.tick = tick;
-	state.links = loads.length;
 	state.onSkyways = `${skywayTrips} of ${trips}`;
 	state.walk = Math.round(meanDistance);
 }

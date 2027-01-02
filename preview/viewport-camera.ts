@@ -49,9 +49,11 @@ export function buildCamera(renderer: CityRenderer, options: CameraOptions = {})
 	const { near = defaults.near, far = defaults.far, fov = defaults.fieldOfView } = options;
 	const camera = new THREE.PerspectiveCamera(fov, 1, near, far);
 	camera.position.set(...(options.position ?? defaults.cameraPosition));
+	const target = new THREE.Vector3(...(options.target ?? defaults.target));
+	// The controls attach listeners, so invalid options must throw before this line.
 	const controls = new OrbitControls(camera, renderer.domElement);
 	controls.enableDamping = true;
-	controls.target.set(...(options.target ?? defaults.target));
+	controls.target.copy(target);
 	return { camera, controls };
 }
 

@@ -1,34 +1,35 @@
 /** Headless contracts for volumes, Envelopes, surfaces, and all facade grammars. */
 
 import { expect, test } from 'bun:test';
+import * as THREE from 'three/webgpu';
 import * as core from '#lib';
+import { EnvelopeOverlay } from '#lib/gpu/envelope-overlay.ts';
+import { ShadowReceiver } from '#lib/gpu/shadow-receiver.ts';
 import { analyticBox } from '#lib/sim/grammars/brutalist/core/analytic-spec.ts';
 import { divideStoreys } from '#lib/sim/grammars/facade/storey-bays.ts';
-import type { CoordinateGrammar, FacadeGrammar, GrammarPlan } from '#lib/sim/grammars/index.ts';
 
 const { CityScene, Envelope, Flora, grammars, MaterialRole, steppedVolume } = core;
 type Design = Record<string, string | number | boolean>;
-type Continuous = CoordinateGrammar<Design, string, GrammarPlan>;
+type DrawnMesh = THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardNodeMaterial>;
+type Continuous = core.CoordinateGrammar<Design, string, core.GrammarPlan>;
 
 const footprint = [-9, 9].flatMap((x) => [-7, 7].map((z) => [x, x < 0 ? z : -z] as const));
-const pose = { position: [8, 1, -4], rotationY: 0.5, ground: 'terrain' } as const;
 const surfaces = { wall: { color: 0xb5543c }, roof: { color: 0x404040 } } as const;
 const volume = { width: 16, depth: 12, height: 12 };
-const partyRing: readonly core.Vec2[] = [
-	[-5, 5],
-	[5, 5],
-	[5, -5],
-	[-5, -5]
-];
-const partyVolume = {
-	ring: partyRing,
-	bottomY: 0,
-	topY: 13.6,
-	edgeRoles: ['street', 'party', 'side', 'party'] as const
-};
+const partyRing = [-5, 5].flatMap((x) => [-5, 5].map((z) => [x, x < 0 ? z : -z] as const));
+const edgeRoles = ['party', 'street', 'party', 'side'] as const;
+const partyVolume = { ring: partyRing, bottomY: 0, topY: 13.6, edgeRoles };
 const { recipes, spectrum, ...meshed } = grammars;
-const meshGrammars = Object.values(meshed) as unknown as FacadeGrammar<Design>[];
+const meshGrammars = Object.values(meshed) as unknown as core.FacadeGrammar<Design>[];
 const continuous = [spectrum, ...meshGrammars] as unknown as Continuous[];
+
+/** Restores a scene through its JSON text. */
+const restore = (scene: core.CityScene) => CityScene.fromJSON(JSON.parse(JSON.stringify(scene)));
+
+/** Expects a RangeError for every listed input. */
+function rejects<Input>(inputs: readonly Input[], edit: (input: Input) => unknown): void {
+	for (const input of inputs) expect(() => edit(input)).toThrow(RangeError);
+}
 
 function badVertices({ positions, normals, uvs, matMeta, vertexCount }: core.FacadeMeshBuffers) {
 	let bad = [positions, uvs, matMeta].filter((buf) => !buf.every(Number.isFinite)).length;
@@ -41,76 +42,59 @@ function badVertices({ positions, normals, uvs, matMeta, vertexCount }: core.Fac
 	return bad;
 }
 
-function edgeOverhang(positions: Float32Array, [x, z]: core.Vec2, [ex, ez]: core.Vec2): number {
-	const [dx, dz] = [ex - x, ez - z];
-	let area = Number.NEGATIVE_INFINITY;
-	for (let i = 0; i < positions.length; i += 3)
-		area = Math.max(area, (positions[i + 2] - z) * dx - (positions[i] - x) * dz);
-	return area / Math.hypot(dx, dz);
-}
-
-function partyOverhang({ opaque, glass }: core.FacadeMesh): number {
-	const edges: readonly [core.Vec2, core.Vec2][] = [
-		[partyRing[1], partyRing[2]],
-		[partyRing[3], partyRing[0]]
-	];
-	return Math.max(
-		...edges.flatMap(([a, b]) => [opaque, glass].map((s) => edgeOverhang(s.positions, a, b)))
-	);
+/** Expects sound buffers that stay between party walls at x = ±5 and joints at y = 0 and 13.6. */
+function checkMesh({ opaque, glass, stats }: core.FacadeMesh, joint: core.FacadeMesh): void {
+	expect([badVertices(opaque), badVertices(glass)]).toEqual([0, 0]);
+	expect(opaque.triangleCount + glass.triangleCount).toBe(stats.triangles);
+	const reach = [...opaque.positions, ...glass.positions].filter((_, i) => i % 3 === 0);
+	expect(reach.every((x) => Math.abs(x) <= 5.0001)).toBe(true);
+	const heights = joint.opaque.positions.filter((_, i) => i % 3 === 1);
+	expect(heights.every((y) => y >= -1e-3 && y <= 13.601)).toBe(true);
 }
 
 test('steppedVolume, standalone Envelope with Flora, and storey grid bounds hold', () => {
 	const stepped = steppedVolume({ footprint, floors: 10, floorHeight: 3, bottomY: 2 });
-	expect(stepped.tiers.map(({ bottomY, topY }) => [bottomY, topY])).toEqual([
-		[2, 11],
-		[11, 20],
-		[20, 32]
-	]);
+	const levels = stepped.tiers.flatMap(({ bottomY, topY }) => [bottomY, topY]);
+	expect(levels).toEqual([2, 11, 11, 20, 20, 32]);
 	const reach = stepped.tiers.map(({ ring }) => Math.max(...ring.map(([x]) => x)));
 	expect(reach[0] > reach[1] && reach[1] > reach[2]).toBe(true);
-	const options = { volume: stepped, floorHeight: 3, datum: 2, roofs: true, ...pose };
-	const scene = new CityScene({ seed: 7 }).add(
-		new Envelope({ name: 'house', ...options, surfaces }),
-		new Flora({ name: 'green' })
-	);
-	const restored = CityScene.fromJSON(JSON.parse(JSON.stringify(scene)));
-	expect(restored.toJSON()).toEqual(scene.toJSON());
-	expect((restored.children[1] as core.Flora).plan.stats).toEqual(
-		(scene.children[1] as core.Flora).plan.stats
-	);
-	for (const patch of [{ floors: 0 }, { storeys: 3 }, { floorHeight: Number.NaN }])
-		expect(() => steppedVolume({ footprint, floors: 6, ...patch })).toThrow(RangeError);
-	expect(divideStoreys({ bottomY: 0, topY: 2000, floorHeight: 1, datum: 0 })).toHaveLength(2000);
-	expect(() => divideStoreys({ bottomY: 0, topY: 2000, floorHeight: 1, datum: 0.5 })).toThrow(
-		RangeError
-	);
-	for (const grid of [{ floorHeight: 1e-7 }, { datum: 1e20 }, { datum: -1e20 }])
-		expect(() =>
-			grammars.tube.build(new Envelope({ volume, ...grammars.tube.resolve(), ...grid }), { lod: 2 })
-		).toThrow(RangeError);
+	const pose = { position: [8, 1, -4], rotationY: 0.5, ground: 'terrain' } as const;
+	const options = { volume: stepped, floorHeight: 3, datum: 2, roofs: true, surfaces, ...pose };
+	const house = new Envelope({ name: 'house', ...options });
+	const scene = new CityScene({ seed: 7 }).add(house, new Flora({ name: 'green' }));
+	const copy = restore(scene);
+	const [green, regrown] = [scene, copy].map(({ children }) => children[1] as core.Flora);
+	expect([copy.toJSON(), regrown.plan.stats]).toEqual([scene.toJSON(), green.plan.stats]);
+	const steps = [{ floors: 0 }, { storeys: 3 }, { floorHeight: Number.NaN }];
+	rejects(steps, (patch) => steppedVolume({ footprint, floors: 6, ...patch }));
+	const storeys = { bottomY: 0, topY: 2000, floorHeight: 1, datum: 0 };
+	expect(divideStoreys(storeys)).toHaveLength(2000);
+	rejects([0.5], (datum) => divideStoreys({ ...storeys, datum }));
+	const { build, resolve } = grammars.tube;
+	const grids = [{ floorHeight: 1e-7 }, { datum: 1e20 }, { datum: -1e20 }];
+	rejects(grids, (grid) => build(new Envelope({ volume, ...resolve(), ...grid }), { lod: 2 }));
 });
 
 test('all grammars validate, roundtrip, sample, and blend deterministically', () => {
 	for (const grammar of Object.values(grammars)) {
 		const [name] = Object.keys(grammar.presets);
-		const scene = new CityScene({ seed: 7 }).add(
-			new Envelope({ name: 'house', volume, ...grammar.resolve(name as never) })
-		);
-		expect(CityScene.fromJSON(JSON.parse(JSON.stringify(scene))).toJSON()).toEqual(scene.toJSON());
-		expect(() => grammar.validate({ unknown: 1 })).toThrow(RangeError);
+		const house = new Envelope({ name: 'house', volume, ...grammar.resolve(name as never) });
+		const scene = new CityScene({ seed: 7 }).add(house);
+		expect(restore(scene).toJSON()).toEqual(scene.toJSON());
+		rejects([{ unknown: 1 }], grammar.validate);
 	}
 	for (const { parameters, presets, validate, sample, lerp } of continuous) {
 		const designs = Array.from({ length: 8 }, (_, seed) => sample(seed));
 		expect(designs.map((_, seed) => sample(seed))).toEqual(designs);
 		expect(new Set(designs.map((d) => JSON.stringify(d))).size).toBeGreaterThan(5);
-		for (const seed of [-1, 0.5, 'random' as never]) expect(() => sample(seed)).toThrow(RangeError);
+		rejects([-1, 0.5, 'random' as never], sample);
 		const [a, b] = Object.values(presets);
 		expect([-1, 0, 1, 2].map((t) => lerp(a, b, t))).toEqual([a, a, b, b]);
 		const [before, after] = [0.49, 0.51].map((t) => lerp(a, b, t));
 		const menus = Object.keys(parameters).filter((key) => parameters[key].type !== 'number');
 		expect(menus.every((k) => before[k] === a[k] && after[k] === b[k])).toBe(true);
 		for (const design of [...designs, before, after]) validate(design);
-		expect(() => lerp(a, b, Number.NaN)).toThrow(RangeError);
+		rejects([Number.NaN], (t) => lerp(a, b, t));
 	}
 });
 
@@ -119,11 +103,9 @@ test('recipes pick deterministically and support extended libraries', () => {
 	const own = { name: 'own-brick', slot: 'construction', tags: ['own'], rules } as const;
 	const options = { seed: 7, library: recipes.library.extend([own]), tags: ['timber'] };
 	const { picked, palette } = recipes.pick({ construction: 'own' }, options);
-	expect(picked.construction).toBe('own-brick');
-	expect(recipes.resolve(picked, options)).toEqual(
-		recipes.resolve({ construction: 'own' }, options)
-	);
-	expect(recipes.resolve(picked, options).surfaces).toEqual(palette);
+	const plan = recipes.resolve(picked, options);
+	expect(plan).toEqual(recipes.resolve({ construction: 'own' }, options));
+	expect([picked.construction, plan.surfaces]).toEqual(['own-brick', palette]);
 });
 
 test('mesh grammars merge patches, honor geometryKey, stay behind party walls, and flush joints', () => {
@@ -132,28 +114,18 @@ test('mesh grammars merge patches, honor geometryKey, stay behind party walls, a
 		const patch = { ['bayWidth' in preset ? 'bayWidth' : 'bay']: 4.4 };
 		const make = (vol: core.VolumeInput, design: Design) =>
 			new Envelope({ name, volume: vol, ...resolve(design) });
-		expect(build(make(volume, preset), { lod: 1, params: patch })).toEqual(
-			build(make(volume, { ...preset, ...patch }), { lod: 1 })
-		);
-		expect(() => build(make(volume, preset), { params: { unknown: 1 } })).toThrow(RangeError);
+		const patched = build(make(volume, { ...preset, ...patch }), { lod: 1 });
+		expect(build(make(volume, preset), { lod: 1, params: patch })).toEqual(patched);
+		rejects([{ unknown: 1 }], (params) => build(make(volume, preset), { params }));
 		const live = Object.keys(parameters).filter((key) => parameters[key].cadence === 'uniform');
 		const repainted = Object.fromEntries(live.map((key) => [key, other[key]]));
 		expect(geometryKey({ ...preset, ...repainted }, 0)).toBe(geometryKey(preset, 0));
 		expect(geometryKey({ ...preset, ...patch }, 0)).not.toBe(geometryKey(preset, 0));
-		const attached = build(make(partyVolume, preset), { lod: 1 });
-		expect([badVertices(attached.opaque), badVertices(attached.glass)]).toEqual([0, 0]);
-		expect(attached.opaque.triangleCount + attached.glass.triangleCount).toBe(
-			attached.stats.triangles
-		);
-		expect(partyOverhang(attached)).toBeLessThanOrEqual(1e-4);
 		const joint = new Envelope({ ...resolve(preset), capRole: 'joint', baseRole: 'joint' });
-		const { positions } = build(joint, { lod: 1 }).opaque;
-		let gap = Number.NEGATIVE_INFINITY;
-		for (let i = 1; i < positions.length; i += 3)
-			gap = Math.max(gap, -positions[i], positions[i] - 13.6);
-		expect(gap).toBeLessThanOrEqual(1e-3);
+		for (const lod of [0, 1, 2] as const)
+			checkMesh(build(make(partyVolume, preset), { lod }), build(joint, { lod }));
 	}
-	expect(() => new Envelope({ capRole: 'flat' as never })).toThrow(RangeError);
+	rejects(['flat' as never], (capRole) => new Envelope({ capRole }));
 });
 
 test('Envelope rejects invalid facades, params, and surfaces atomically and ignores equal edits', () => {
@@ -162,31 +134,64 @@ test('Envelope rejects invalid facades, params, and surfaces atomically and igno
 	let changes = 0;
 	house.addEventListener('change', () => changes++);
 	const { bayWidth, ...rest } = house.params;
-	house.setValues({}).setValues({ volume: { ...volume }, params: { ...rest, bayWidth } });
+	house.setValues({ volume: { ...volume }, params: { ...rest, bayWidth } }).setValues({});
 	house.setParams({ bayWidth });
-	for (const params of [{ bay: 4 }, { arch: 2 }, { arch: 'round' }, null as never]) {
-		expect(() => new Envelope({ facade: 'historic', params })).toThrow(RangeError);
-		expect(() => Envelope.fromJSON({ ...saved, params })).toThrow(RangeError);
-		expect(() => house.setValues({ params })).toThrow(RangeError);
-		expect(() => house.setParams(params)).toThrow(RangeError);
-	}
-	for (const facade of ['gothic', 'spectrum', 'eco'])
-		expect(() => house.setValues({ facade })).toThrow(RangeError);
-	for (const wall of [{ color: -1 }, { color: 1, opacity: 2 }, { color: 1, gloss: 1 }])
-		expect(() => house.setValues({ surfaces: { wall } })).toThrow(RangeError);
-	expect(() => house.setValues({ position: [0, Number.NaN, 0] })).toThrow(RangeError);
+	const designs = [{ bay: 4 }, { arch: 2 }, { arch: 'round' }, null as never];
+	rejects(designs, (params) => new Envelope({ facade: 'historic', params }));
+	rejects(designs, (params) => Envelope.fromJSON({ ...saved, params }));
+	rejects(designs, (params) => house.setValues({ params }));
+	rejects(designs, (params) => house.setParams(params));
+	rejects(['gothic', 'spectrum', 'eco'], (facade) => house.setValues({ facade }));
+	const walls = [{ color: -1 }, { color: 1, opacity: 2 }, { color: 1, gloss: 1 }];
+	rejects(walls, (wall) => house.setValues({ surfaces: { wall } }));
+	rejects([Number.NaN], (y) => house.setValues({ position: [0, y, 0] }));
 	expect([changes, house.toJSON()]).toEqual([0, saved]);
 	house.setParams({ arch: 0.9 });
 	expect([changes, house.params]).toEqual([1, { ...rest, bayWidth, arch: 0.9 }]);
 });
 
+test('live surfaces and styles keep GPU resources, report casters once, and release cleanly', () => {
+	const designs = [{}, ...meshGrammars.map(({ resolve }) => resolve())];
+	const houses = designs.map((design) => new Envelope({ volume, ...design, surfaces }));
+	const scene = new CityScene({ seed: 7 }).add(...houses);
+	const overlay = new EnvelopeOverlay({ shadowReceiver: new ShadowReceiver() });
+	const [stage, camera] = [new THREE.Scene(), new THREE.PerspectiveCamera()];
+	const meshes = () => stage.getObjectsByProperty('isMesh', true) as DrawnMesh[];
+	const track = () => [overlay.track(camera), overlay.track(camera)];
+	const paint = (color: number) => {
+		for (const house of houses) house.setValues({ surfaces: { ...surfaces, wall: { color } } });
+		overlay.sync(stage, scene);
+		return meshes().map(({ geometry: { uuid, attributes }, material }) => {
+			return [uuid, attributes.position.version, material.uuid];
+		});
+	};
+	const ids = paint(0x88aa44);
+	expect(track()).toEqual([true, false]);
+	expect([paint(0x336699), track()]).toEqual([ids, [false, false]]);
+	const entries: unknown[] = [];
+	for (const { material } of meshes())
+		material.colorNode?.traverse((node) => entries.push(...(Reflect.get(node, 'array') ?? [])));
+	expect(entries).toContainEqual(new THREE.Color(0x336699));
+	expect(entries).not.toContainEqual(new THREE.Color(0x88aa44));
+	const palette = { glass: { color: 1, opacity: 0.5 } };
+	for (const edit of [{ palette }, { mass: !overlay.style.mass }, { depth: 0 }])
+		expect([Object.assign(overlay.style, edit) && track()]).toEqual([[true, false]]);
+	const live = new Set(meshes().flatMap(({ geometry, material }) => [geometry, material]));
+	const released = new Set<unknown>();
+	for (const item of live as Set<THREE.Material>)
+		item.addEventListener('dispose', () => released.add(item));
+	overlay.dispose();
+	overlay.dispose();
+	expect([stage.children.length, released]).toEqual([0, live]);
+});
+
 test('targeted grammar invariants: Brutalist analytic/controls, Industrial LOD, and Tube budgets', () => {
-	for (const patch of [{ order: 1.5 }, { cores: 1.5 }, { cut: 0.5 }, { view: 'analytic' }])
-		expect(() => grammars.brutalist.resolve(patch as object)).toThrow(RangeError);
-	const box = analyticBox(new Envelope({ volume, ...grammars.brutalist.resolve() }));
-	expect(box).toHaveProperty('size');
-	const party = analyticBox(new Envelope({ volume: partyVolume, ...grammars.brutalist.resolve() }));
-	expect(party).toEqual({ reason: 'has a party wall' });
+	const designs = [{ order: 1.5 }, { cores: 1.5 }, { cut: 0.5 }, { view: 'analytic' }];
+	rejects(designs, (patch) => grammars.brutalist.resolve(patch as object));
+	const box = (vol: core.VolumeInput) =>
+		analyticBox(new Envelope({ volume: vol, ...grammars.brutalist.resolve() }));
+	expect(box(volume)).toHaveProperty('size');
+	expect(box(partyVolume)).toEqual({ reason: 'has a party wall' });
 	const foundry = new Envelope({ volume, ...grammars.industrial.resolve('ruhr-foundry') });
 	const tris = (detailLevel: number, lod: 0 | 2) =>
 		grammars.industrial.build(foundry, { lod, params: { detailLevel } }).stats.triangles;
@@ -206,5 +211,5 @@ test('targeted grammar invariants: Brutalist analytic/controls, Industrial LOD, 
 		return grammars.tube.build(house, { lod: 2 }).stats.triangles;
 	};
 	expect(stacked(7)).toBeLessThanOrEqual(2_000);
-	expect(() => stacked(8)).toThrow(RangeError);
+	rejects([8], stacked);
 });

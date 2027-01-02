@@ -1,6 +1,10 @@
 /** Headless scene contracts: A3 inputs, A4 reactive edits, A6 seeds, and A7 roundtrips. */
 
 import { expect, test } from 'bun:test';
+import * as THREE from 'three/webgpu';
+import { ShadowReceiver } from '#lib/gpu/shadow-receiver.ts';
+import { StageAtmosphere } from '#lib/gpu/stage-atmosphere.ts';
+import { SunShadowWindow } from '#lib/gpu/sun-shadow-window.ts';
 import * as core from '../src/lib/index.ts';
 
 const { Buildings, City, CityNode, CityScene, Envelope, EnvelopeSet, Grid } = core;
@@ -144,4 +148,28 @@ test('Buildings match City units by style and reject invalid rules atomically', 
 		RangeError
 	);
 	expect(fresh.toJSON()).toEqual({ kind: 'Buildings' });
+});
+
+test('StageAtmosphere merges live patches and rejects invalid ones atomically', () => {
+	const [stage, sun] = [new THREE.Scene(), new THREE.DirectionalLight()];
+	const output = { toneMappingExposure: 0 };
+	const shadows = new SunShadowWindow(sun, new ShadowReceiver());
+	const live = new StageAtmosphere(stage, output, shadows, { fog: { near: 10, far: 20 } });
+	const { fog } = stage;
+	const state = () => {
+		const aim = sun.position.toArray().map((value) => Number(value.toFixed(3)));
+		return JSON.parse(JSON.stringify([stage.background, stage.fog, output, sun.intensity, aim]));
+	};
+	live.set({ background: 0x102030, exposure: 2, sun: { position: [0, 3, 4], intensity: 3 } });
+	live.setSun({ azimuth: Math.PI / 2, distance: 10 }); // Turns the position into angles.
+	const [merged, haze] = [state(), { color: 0x102030, near: 10, far: 20 }];
+	expect(merged).toMatchObject([0x102030, haze, { toneMappingExposure: 2 }, 3, [8, 6, 0]]);
+	const suns = [{ position: [0, 0, 0] }, { distance: 0 }, { intensity: -1 }] as const;
+	const looks = [{ fog: { near: 9, far: 3 } }, { background: -1 }, { toneMapping: 'none' }];
+	const patches = [...looks, { exposure: 0 }, ...suns.map((patch) => ({ sun: patch }))];
+	for (const patch of patches)
+		expect(() => live.set({ exposure: 1, sun: { intensity: 9 }, ...patch })).toThrow(RangeError);
+	for (const patch of suns) expect(() => live.setSun({ targetY: 0, ...patch })).toThrow(RangeError);
+	live.set({ sun: {} }); // Applies every stored input again.
+	expect([state(), stage.fog === fog]).toEqual([merged, true]);
 });

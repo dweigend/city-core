@@ -1,4 +1,4 @@
-/** Sets up a CityScene viewport and shares renderer start, panels and teardown with lab viewers. */
+/** Sets up a CityScene viewport and shares renderer start, panels and teardown with demo viewers. */
 
 import type { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GUI } from 'three/addons/libs/lil-gui.module.min.js';
@@ -57,7 +57,10 @@ export const defaults = {
 	...cameraDefaults
 } as const;
 
-/** Mounts a live scene in the viewport. Export its dispose function for script teardown. */
+/**
+ * Mounts a live scene in the viewport. Export its dispose function for script teardown. A failed
+ * mount releases everything it created and rethrows.
+ */
 export async function createCityTemplate({
 	container: target,
 	title = defaults.title,
@@ -74,24 +77,26 @@ export async function createCityTemplate({
 	const scene = new CityScene(sceneOptions);
 	const rendererStage = ground ? { ...stage, ground: false } : stage;
 	const renderer = new CityRenderer({ container, antialias, horizon, stage: rendererStage });
-	await startRenderer(renderer, () => renderer.dispose());
-	const removeGround = ground ? buildGround(renderer, ground) : undefined;
-	const removeCapture = publishGpuCapture(renderer);
-	const { dispose: removePanels, ...panels } = mountViewportPanels(container, title);
-	const viewport = { scene, renderer, ...buildCamera(renderer, cameraOptions), ...panels };
-	const frames = startFrameLoop(viewport, () => void dispose(), renderOnDemand);
-	const stopResize = watchViewportSize(container, viewport, frames.request);
+	const cleanups: (() => unknown)[] = [() => renderer.dispose(), () => scene.pause()];
 	const dispose = releaseOnce(async () => {
-		frames.stop();
-		stopResize();
-		scene.pause();
-		viewport.controls.dispose();
-		removePanels();
-		removeCapture();
-		removeGround?.();
-		await renderer.dispose();
+		for (const cleanup of cleanups.reverse()) await cleanup();
 	});
-	return { ...viewport, dispose };
+	await startRenderer(renderer, dispose);
+	try {
+		if (ground) cleanups.push(buildGround(renderer, ground));
+		cleanups.push(publishGpuCapture(renderer));
+		const { dispose: removePanels, ...panels } = mountViewportPanels(container, title);
+		cleanups.push(removePanels);
+		const viewport = { scene, renderer, ...buildCamera(renderer, cameraOptions), ...panels };
+		cleanups.push(() => viewport.controls.dispose());
+		const frames = startFrameLoop(viewport, () => void dispose(), renderOnDemand);
+		cleanups.push(frames.stop);
+		cleanups.push(watchViewportSize(container, viewport, frames.request));
+		return { ...viewport, dispose };
+	} catch (error) {
+		await dispose();
+		throw error;
+	}
 }
 
 /**

@@ -26,10 +26,8 @@ function buildStreet(options: core.FloraOptions = {}) {
 	};
 	const center = tier('-10,-5 -10,5 0,5 0,-5', 0, 14.4, ['party', 'street', 'side', 'court']);
 	const east = tier('10,-6 10,6 26,6 26,-6', 0, 10.2);
-	const terrace = new Envelope({
-		...{ name: 'east', volume: east, roofs: true, floorHeight: 3.4 },
-		...eco.resolve('wave-terrace')
-	});
+	const wave = { roofs: true, floorHeight: 3.4, ...eco.resolve('wave-terrace') };
+	const terrace = new Envelope({ name: 'east', volume: east, ...wave });
 	const flora = new Flora({ name: 'greening', ...options });
 	const roofs = { roofs: true, floorHeight: 3.6 };
 	const scene = new CityScene({ seed: 42 }).add(
@@ -148,14 +146,8 @@ test('free ground follows Terrain around water and buildings', () => {
 		meadow.plan.structuralKey,
 		meadow.plan.deck
 	]);
-	const terrain = new Terrain({
-		size: 64,
-		relief: 0.6,
-		runoff: 0.6,
-		sea: 0,
-		sinuosity: 1,
-		mobility: 1
-	});
+	const river = { relief: 0.6, runoff: 0.6, sea: 0, sinuosity: 1, mobility: 1 };
+	const terrain = new Terrain({ size: 64, ...river });
 	const block = tier('16,-12 16,-4 24,-4 24,-12', -50, 60);
 	scene.add(terrain, new Envelope({ name: 'block', volume: block }));
 	const { tussocks, tussockCount } = meadow.plan.deck;
@@ -171,7 +163,7 @@ test('free ground follows Terrain around water and buildings', () => {
 	expect(meadow.plan).toBe(settled);
 });
 
-test('grouped Envelopes and EnvelopeSet prototypes green at their world poses', () => {
+test('grouped Envelopes and EnvelopeSet prototypes green at world poses, and capped ones still block', () => {
 	const shell = { volume: { width: 12, depth: 8, height: 9 }, roofs: true, facade: 'historic' };
 	const pose = { position: [200, 1, -4], rotationY: Math.PI / 2, ground: 'terrain' } as const;
 	const house = new Envelope({ ...shell, ...pose, capRole: 'joint' });
@@ -187,6 +179,19 @@ test('grouped Envelopes and EnvelopeSet prototypes green at their world poses', 
 		Math.round((origin[0] - x) * w[0] + (origin[2] - z) * w[2])
 	);
 	expect(reach.sort()).toEqual([4, 4, 4, 4, 6, 6, 6, 6]);
+	const placements = Array.from({ length: 70 }, (_, i) => {
+		return { prototype: 'box', position: [i === 69 ? 0 : (i + 2) * 30, 0, 0] as const };
+	});
+	const box = new Envelope({ name: 'box', volume: { width: 12, depth: 12, height: 8 } });
+	const meadow = new Flora({ groundWidth: 24, groundDepth: 24, trees: 1 });
+	const capped = new Flora();
+	new CityScene({ seed: 7 }).add(new EnvelopeSet({ placements }).add(box), meadow, capped);
+	const { grounds, treeSlots, occluders } = meadow.plan.surfaces;
+	const inside = treeSlots.filter(({ position: [x, , z] }) => Math.abs(x) < 6 && Math.abs(z) < 6);
+	const { stats, surfaces } = capped.plan;
+	const counts = [stats.buildings, surfaces.occluders.length, occluders.length];
+	expect([...counts, grounds[0].obstacles.length]).toEqual([64, 70, 70, 1]);
+	expect([treeSlots.length > 0, inside]).toEqual([true, []]);
 });
 
 test('headless wind solvers sway within bounds in storm and settle in calm', () => {

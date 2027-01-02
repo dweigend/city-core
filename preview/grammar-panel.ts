@@ -32,7 +32,7 @@ const presetMenus = new WeakMap<GUI, GrammarControl>();
  *
  * @param folder - Panel folder that receives the controls.
  * @param parameters - `grammar.parameters`; ranges, steps, menus and labels come from here only.
- * @param values - Mutable object that the controls edit, usually the lab's grammar params.
+ * @param values - Mutable object that the controls edit, usually the demo's grammar params.
  * @param onChange - Runs with the changed key after every edit, or on release for `finishKeys`.
  * @returns Controllers by parameter key, for conditional visibility.
  */

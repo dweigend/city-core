@@ -153,7 +153,7 @@ Install [Bun](https://bun.sh). Use a WebGPU browser for the full preview. `CityR
 bun install
 bun run dev                     # start the preview playground
 bun run lint && bun run check   # Biome + svelte-check
-bun run test                    # scene, Brutalist, Eco, Tube and Flora contracts
+bun run test                    # scene, house/grammar and Flora contracts
 bun run build                   # production build of the preview app
 ```
 
