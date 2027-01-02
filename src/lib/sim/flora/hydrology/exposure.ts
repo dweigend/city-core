@@ -20,7 +20,9 @@ import {
 	annualSunDirections,
 	isEnclosed,
 	RayBundle,
+	type ShadeCaster,
 	type SurfaceBounds,
+	shadeCasters,
 	sunlightAt
 } from './sunlight.ts';
 
@@ -54,16 +56,18 @@ export function computeExposure(
 		({ toKey }) => toKey
 	);
 	const { walls, decks, grounds, occluders } = surfaces;
+	const casters = shadeCasters(occluders);
 	const wallEntries = walls.map((wall) => {
-		const lit = sunSampler(wall, boundsOf(wall, wall.width, wall.height), sun, occluders);
+		const lit = sunSampler(wall, boundsOf(wall, wall.width, wall.height), sun, casters);
 		return [wall.key, wallExposure(wall, lit, overhangs.get(wall.key) ?? [], climate)] as const;
 	});
 	// Callers outside the type check may still omit `grounds`.
 	const deckEntries = [...decks, ...(grounds ?? [])].map((deck) => {
 		const bounds = boundsOf(deck, deck.width, deck.depth, reliefReach(deck));
-		const lit = sunSampler(deck, bounds, sun, occluders);
-		const sky = new RayBundle(UP, bounds, occluders);
-		const isCovered = (at: Vec3) => isEnclosed(at, occluders) || sky.isBlocked(at[0], at[1], at[2]);
+		const lit = sunSampler(deck, bounds, sun, casters);
+		const sky = new RayBundle(UP, bounds, casters);
+		const near = occludersNear(bounds, casters);
+		const isCovered = (at: Vec3) => isEnclosed(at, near) || sky.isBlocked(at[0], at[1], at[2]);
 		return [deck.key, deckExposure(deck, lit, isCovered)] as const;
 	});
 	return new Map([...wallEntries, ...deckEntries]);
@@ -74,13 +78,23 @@ function sunSampler(
 	{ w }: SurfaceFrame,
 	bounds: SurfaceBounds,
 	sun: readonly Vec3[],
-	occluders: readonly Occluder[]
+	casters: readonly ShadeCaster[]
 ): (at: Vec3) => number {
-	const rays = sun.map((toSun) => new RayBundle(toSun, bounds, occluders));
-	const [x, , z] = bounds.center;
-	const near = occluders.filter(({ ring }) => ringDistance(ring, x, z) < bounds.radius);
+	const rays = sun.map((toSun) => new RayBundle(toSun, bounds, casters));
+	const near = occludersNear(bounds, casters);
 	const facings = sun.map((toSun) => w[0] * toSun[0] + w[1] * toSun[1] + w[2] * toSun[2]);
 	return (at) => (isEnclosed(at, near) ? 0 : sunlightAt(at, facings, rays));
+}
+
+/** Prisms whose footprint reaches the bounds. Only these can enclose a point of the surface. */
+function occludersNear(
+	{ center: [x, , z], radius }: SurfaceBounds,
+	casters: readonly ShadeCaster[]
+): Occluder[] {
+	return casters.flatMap(({ occluder, center, radius: size }) => {
+		const isFar = Math.max(Math.abs(center[0] - x), Math.abs(center[2] - z)) > radius + size;
+		return !isFar && ringDistance(occluder.ring, x, z) < radius ? [occluder] : [];
+	});
 }
 
 function wallExposure(

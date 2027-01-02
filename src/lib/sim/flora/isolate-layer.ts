@@ -12,10 +12,10 @@ type TypedView =
 
 /** Returns a deep-frozen copy of `value` whose typed-array buffers are independent of the cache. */
 export function isolateLayer<T>(value: T): T {
-	return isolateValue(value, new WeakMap()) as T;
+	return isolateValue(value, new Map()) as T;
 }
 
-function isolateValue(value: unknown, seen: WeakMap<object, unknown>): unknown {
+function isolateValue(value: unknown, seen: Map<object, unknown>): unknown {
 	if (typeof value !== 'object' || value === null) return value;
 	if (ArrayBuffer.isView(value)) return (value as TypedView).slice();
 	const prior = seen.get(value);
@@ -25,10 +25,7 @@ function isolateValue(value: unknown, seen: WeakMap<object, unknown>): unknown {
 	return isolateRecord(value as Record<string, unknown>, seen);
 }
 
-function isolateArray(
-	source: readonly unknown[],
-	seen: WeakMap<object, unknown>
-): readonly unknown[] {
+function isolateArray(source: readonly unknown[], seen: Map<object, unknown>): readonly unknown[] {
 	const copy: unknown[] = [];
 	seen.set(source, copy);
 	for (const entry of source) copy.push(isolateValue(entry, seen));
@@ -37,17 +34,17 @@ function isolateArray(
 
 function isolateRecord(
 	source: Record<string, unknown>,
-	seen: WeakMap<object, unknown>
+	seen: Map<object, unknown>
 ): Record<string, unknown> {
 	const copy: Record<string, unknown> = {};
 	seen.set(source, copy);
-	for (const [key, entry] of Object.entries(source)) copy[key] = isolateValue(entry, seen);
+	for (const key of Object.keys(source)) copy[key] = isolateValue(source[key], seen);
 	return Object.freeze(copy);
 }
 
 function isolateMap(
 	source: ReadonlyMap<unknown, unknown>,
-	seen: WeakMap<object, unknown>
+	seen: Map<object, unknown>
 ): Map<unknown, unknown> {
 	const copy = new Map<unknown, unknown>();
 	seen.set(source, copy);

@@ -65,7 +65,9 @@ export class WallMicrosites {
 		const { width, height, openings } = this.wall;
 		const edge = Math.min(u - halfU, width - u - halfU, v - halfV, height - v - halfV);
 		if (edge < EDGE_GAP) return false;
-		return openings.every((opening) => rectDistance(opening, u, v, halfU, halfV) >= OPENING_GAP);
+		return openings.every(
+			(opening) => rectDistance(opening, u, v, halfU, halfV, OPENING_GAP) >= OPENING_GAP
+		);
 	}
 
 	/** Closest horizontal or vertical mortar joint. */

@@ -37,7 +37,7 @@ function rootStarts(
 	const count = Math.max(4, Math.round(wall.width * (0.85 + density * 2.2)));
 	return Array.from({ length: Math.min(MAX_VINES, count) }, (_, i): VineStart[] => {
 		const [u, v] = tracer.toMasonry(rootPosition(wall, i, count, spread, random), ROOT_HEIGHT);
-		if (nearestOpening(wall.openings, u, v).distance < ROOT_GAP) return [];
+		if (nearestOpening(wall.openings, u, v, ROOT_GAP).distance < ROOT_GAP) return [];
 		const tilt = (random() * 2 - 1) * (0.2 + spread * 0.55);
 		const reach = wall.height * (0.58 + random() * 0.58);
 		const steps = Math.max(10, Math.round((reach / STEP_LENGTH) * (1 + spread * 0.35)));

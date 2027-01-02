@@ -23,25 +23,52 @@ export interface SurfaceBounds {
 	readonly radius: number;
 }
 
+/** Building prism with the sphere around it, measured once and tested against every ray bundle. */
+export interface ShadeCaster {
+	readonly occluder: Occluder;
+	readonly center: Vec3;
+	readonly radius: number;
+}
+
+/** Measures the bounding spheres of all prisms. */
+export function shadeCasters(occluders: readonly Occluder[]): readonly ShadeCaster[] {
+	return occluders.map((occluder) => {
+		const { ring, bottomY, topY } = occluder;
+		const xs = ring.map(([x]) => x);
+		const zs = ring.map(([, z]) => z);
+		const low = [Math.min(...xs), bottomY, Math.min(...zs)] as const;
+		const high = [Math.max(...xs), topY, Math.max(...zs)] as const;
+		return {
+			occluder,
+			center: [(low[0] + high[0]) / 2, (low[1] + high[1]) / 2, (low[2] + high[2]) / 2],
+			radius: Math.hypot(high[0] - low[0], high[1] - low[1], high[2] - low[2]) / 2
+		};
+	});
+}
+
 /** Parallel rays toward one sky direction, with only the prisms that can block them. */
 export class RayBundle {
 	private readonly sides: Float64Array;
 	private readonly bases: readonly Occluder[];
 
-	/** Packs all occluders between the bounds and the sky. `toward` is a unit vector that points up. */
+	/** Packs all prisms between the bounds and the sky. `toward` is a unit vector that points up. */
 	constructor(
 		readonly toward: Vec3,
 		bounds: SurfaceBounds,
-		occluders: readonly Occluder[]
+		casters: readonly ShadeCaster[]
 	) {
-		const between = occluders.filter((occluder) => isBetween(bounds, toward, occluder));
+		const between = casters
+			.filter((caster) => isBetween(bounds, toward, caster))
+			.map(({ occluder }) => occluder);
 		this.sides = Float64Array.from(between.flatMap(packSides));
 		this.bases = between.filter(({ bottomY }) => bottomY > bounds.center[1] - bounds.radius);
 	}
 
 	/** True when a prism lies between a point outside of it and the sky. */
 	isBlocked(x: number, y: number, z: number): boolean {
-		return this.hitsSide(x, y, z) || this.bases.some((base) => this.hitsBase(base, x, y, z));
+		if (this.hitsSide(x, y, z)) return true;
+		for (const base of this.bases) if (this.hitsBase(base, x, y, z)) return true;
+		return false;
 	}
 
 	private hitsSide(x: number, y: number, z: number): boolean {
@@ -101,17 +128,13 @@ export function isEnclosed([x, y, z]: Vec3, occluders: readonly Occluder[]): boo
 }
 
 /** Drops prisms whose shadow cannot reach the bounds, so large cities stay cheap. */
-function isBetween({ center, radius }: SurfaceBounds, toward: Vec3, occluder: Occluder): boolean {
-	const { ring, bottomY, topY } = occluder;
-	const xs = ring.map(([x]) => x);
-	const zs = ring.map(([, z]) => z);
-	const low = [Math.min(...xs), bottomY, Math.min(...zs)];
-	const high = [Math.max(...xs), topY, Math.max(...zs)];
-	const offset = low.map((value, axis) => (value + high[axis]) / 2 - center[axis]);
-	const reach = radius + Math.hypot(...low.map((value, axis) => high[axis] - value)) / 2;
-	const along = offset[0] * toward[0] + offset[1] * toward[1] + offset[2] * toward[2];
-	const across = Math.hypot(...offset.map((value, axis) => value - along * toward[axis]));
-	return along > -reach && across < reach;
+function isBetween(bounds: SurfaceBounds, toward: Vec3, { center, radius }: ShadeCaster): boolean {
+	const x = center[0] - bounds.center[0];
+	const y = center[1] - bounds.center[1];
+	const z = center[2] - bounds.center[2];
+	const reach = bounds.radius + radius;
+	const along = x * toward[0] + y * toward[1] + z * toward[2];
+	return along > -reach && x * x + y * y + z * z - along * along < reach * reach;
 }
 
 function packSides({ ring, bottomY, topY }: Occluder): number[] {

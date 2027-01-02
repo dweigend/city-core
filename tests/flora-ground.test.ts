@@ -167,7 +167,9 @@ test('houses past the 64-building planting cap still occlude meadows and keep fo
 		new Envelope({ name: 'box', volume: { width: 12, depth: 12, height: 8 } })
 	);
 	const meadow = new Flora({ groundWidth: 24, groundDepth: 24, trees: 1 });
-	new CityScene({ seed: 7 }).add(set, meadow);
+	const greening = new Flora();
+	new CityScene({ seed: 7 }).add(set, meadow, greening);
+	expect([greening.plan.stats.buildings, meadow.plan.stats.buildings]).toEqual([64, 0]);
 	expect(meadow.plan.surfaces.grounds[0].obstacles).toHaveLength(1);
 	const inside = meadow.plan.surfaces.treeSlots.filter(
 		({ position: [x, , z] }) => Math.abs(x) < 6 && Math.abs(z) < 6

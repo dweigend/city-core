@@ -68,7 +68,8 @@ function rosette(
 	let gap = wantedRadius;
 	for (const site of neighbors) {
 		const reach = gap + site.radius;
-		const [du, dv] = [site.u - u, site.v - v];
+		const du = site.u - u;
+		const dv = site.v - v;
 		if (du * du + dv * dv < reach * reach) gap = Math.hypot(du, dv) - site.radius;
 	}
 	if (gap < MIN_RADIUS) return [];

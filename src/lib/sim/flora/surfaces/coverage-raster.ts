@@ -105,12 +105,16 @@ export class CoverageRaster {
 	private takeArea(open: Uint8Array, start: number): number[] {
 		const area = [start];
 		open[start] = 0;
-		for (let i = 0; i < area.length; i++) {
-			const found = this.neighbors(area[i]).filter((next) => open[next]);
-			for (const next of found) open[next] = 0;
-			area.push(...found);
-		}
+		for (let i = 0; i < area.length; i++) this.takeNeighbors(open, area, area[i]);
 		return area;
+	}
+
+	private takeNeighbors(open: Uint8Array, area: number[], cell: number): void {
+		for (const next of this.neighbors(cell)) {
+			if (!open[next]) continue;
+			open[next] = 0;
+			area.push(next);
+		}
 	}
 
 	private neighbors(cell: number): number[] {
@@ -125,10 +129,10 @@ export class CoverageRaster {
 
 	private dilated(): Uint8Array {
 		const wide = Uint8Array.from(this.cells);
-		this.cells.forEach((isCovered, cell) => {
-			if (!isCovered) return;
+		for (let cell = 0; cell < this.cells.length; cell++) {
+			if (!this.cells[cell]) continue;
 			for (const next of this.neighbors(cell)) wide[next] = 1;
-		});
+		}
 		return wide;
 	}
 

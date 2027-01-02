@@ -9,7 +9,7 @@ import type { DripLine, WallOpening, WallSurface } from '../contracts/surfaces.t
 import { nominalLiters } from './cistern-balance.ts';
 import { HYDROLOGY_CELL } from './exposure.ts';
 import type { SurfaceExposure, SurfaceHydrology } from './hydrology-types.ts';
-import { jointRetention, openingAt, sillAbove } from './masonry.ts';
+import { jointRetention, openingAt, openingsAtRow, sillAbove } from './masonry.ts';
 
 /** Water inputs of one wall. */
 export interface WallWaterInput {
@@ -62,6 +62,8 @@ class WallMarch {
 	private readonly absorption: number;
 	private flux: Float64Array;
 	private next: Float64Array;
+	/** Openings that the current row crosses or runs right below. */
+	private rowOpenings: readonly WallOpening[] = [];
 	private rainLiters = 0;
 	private absorbedLiters = 0;
 	private dischargedLiters = 0;
@@ -84,6 +86,11 @@ class WallMarch {
 		const { cols, rows } = this.moisture;
 		for (let row = rows - 1; row >= 0; row--) {
 			this.next.fill(0);
+			this.rowOpenings = openingsAtRow(
+				this.input.wall,
+				(row + 0.5) * this.cellHeight,
+				this.cellHeight
+			);
 			for (let col = 0; col < cols; col++) this.stepCell(col, row);
 			this.spreadLaterally();
 		}
@@ -109,12 +116,12 @@ class WallMarch {
 		const rain = depth * this.cellWidth * this.cellHeight;
 		const incoming = this.flux[col] + rain + this.irrigation[cell];
 		this.rainLiters += rain;
-		if (openingAt(wall.openings, u, v)) {
+		if (openingAt(this.rowOpenings, u, v)) {
 			this.next[col] += incoming;
 			this.runoff.data[cell] = this.filmOf(incoming);
 			return;
 		}
-		const sill = sillAbove(wall.openings, u, v, this.cellHeight);
+		const sill = sillAbove(this.rowOpenings, u, v, this.cellHeight);
 		if (sill) this.passSill(sill, cell, incoming);
 		else this.absorb(cell, col, incoming, jointRetention(wall, u, v, this.input.retention));
 	}

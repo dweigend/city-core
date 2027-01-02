@@ -134,7 +134,7 @@ if (from && to) {
 }
 ```
 
-One root `Skyways` holds shared defaults (lengths in meters, grade as rise over run) (`maxGrade: 0.06`, `headroom: 2.6`, `maxOutdoorRise: 1.5`, `width: 2.4`, `thickness: 0.34`, `minSpan: 6`, `maxSpan: 60`, `clashGap: 3.5`). Named child `Skyways` layers inherit those defaults and execute in sibling order with shared port and 3D envelope reservations. Editing child `n` preserves earlier siblings. A later layer is replanned if its inputs or the reservations it receives change. The renderer updates the affected layer ranges. `skyways.audit()` counts violations of the clearance rules in the built plan; all counts of a sound plan are zero.
+One root `Skyways` holds shared defaults (lengths in meters, grade as rise over run) (`maxGrade: 0.06`, `headroom: 2.6`, `maxOutdoorRise: 1.5`, `width: 2.4`, `thickness: 0.34`, `minSpan: 6`, `maxSpan: 60`, `clashGap: 3.5`). `maxGrade` accepts 0.02 to 0.12 and `maxOutdoorRise` 0.2 to 4 m; values outside throw `RangeError`. Named child `Skyways` layers inherit those defaults and execute in sibling order with shared port and 3D envelope reservations. Editing child `n` preserves earlier siblings. A later layer is replanned if its inputs or the reservations it receives change. The renderer updates the affected layer ranges. `skyways.audit()` counts violations of the clearance rules in the built plan; all counts of a sound plan are zero.
 
 `pattern` is `'requests'` (default), `'tags'`, `'gallery'`, `'spine'`, or `'spiral'`:
 - `'requests'` routes host-authored `LinkRequest[]` (`strategy: 'probe'` checks feasibility without emitting geometry; `strategy: 'adapter'` fits a local-frame transition adapter).
@@ -166,6 +166,15 @@ const options = { seed: envelope.seed };
 envelope.setValues(grammars.recipes.resolve(slots, options)); // Carries its palette as `surfaces`.
 const { palette } = grammars.recipes.pick({ ...slots, palette: 'red-brick' }, options);
 envelope.setValues({ surfaces: palette }); // Another palette, the rules stay.
+```
+
+`volume` also takes a primitive, a tier or stacked `tiers`. All lengths are meters:
+
+```ts
+envelope.setValues({ volume: { shape: 'cylinder', radius: 8, height: 15 } }); // Optional `segments`, 6 to 64.
+envelope.setValues({ volume: { shape: 'prism', sides: 5, radius: 9, height: 12 } });
+envelope.setValues({ volume: { shape: 'pyramid', width: 16, depth: 12, height: 10 } });
+envelope.setValues({ volume: { shape: 'sphere', radius: 7 } });
 ```
 
 `Envelope` is a headless `CityNode` storing only authored inputs (`volume`, `floorHeight`, `datum`, `roofs`, `params`, `rules`, `surfaces`, placement, seam roles, optional `facade` grammar name; A3) and validating/deriving scopes eagerly on construction and `setValues()`. Its `roots`, `scopes`, `levels`, and `maxDepth` getters expose frozen local `(u, v, w)` trapezoid scopes keyed by the node's deterministic `seed` (A6, A9). `grammars.recipes.library` is an immutable 5-slot catalog (`typology × construction × detail × layer × palette`) with zero forbidden combinations. `resolve()` and `pick()` accept a preset name such as `'limestone-classic'` or a patch of slots. A slot takes a recipe name, a tag or `'auto'`, which follows `options.seed`. `pick()` reports the picked names, tags and the merged palette, which the plan of `resolve()` carries as `surfaces`. Lay own finishes over it with `options.palette`. `library.extend([...])` returns a new catalog for `options.library`. The [Recipes lab](../preview/lab/recipes/recipes-script.txt) combines all slots on five volumes.
@@ -452,7 +461,7 @@ flora.setValues({ pioneers: 0.2 }); // Plans only lichens, mosses and joint tuft
 const { stats, hydrology, succession } = flora.plan; // Derived, never serialized.
 ```
 
-One `Flora` greens every building of its scene where it stands: Envelopes, the houses of `Buildings` and the placements of an `EnvelopeSet`, also inside groups. Of each `Buildings` and each `EnvelopeSet` it greens the first 64 houses, so large cities stay fast. It plans climbers, hanging strands, roof beds, street trees, pioneers, blossoms and eco-hardware. `roofs: true` on an Envelope opens its roofs for planting. Party walls stay bare. `groundWidth` and `groundDepth` (up to 64 m, centered at `groundX`, `groundZ`) let a node grow a meadow with trees on its own ground instead, at Y = 0 or on the closest Terrain. A scene can hold several nodes. `dayOfYear` in [0, 365] and `years` in [0, 30] are live inputs, all others are structural; `floraParameters` lists the cadence of each. `toJSON()` holds the inputs that differ from the defaults. The [Flora README](../src/lib/sim/flora/README.md) lists every input, layer and invariant, and [`renderer.floraStyle`](syntax-world.md#live-styles-and-structural-settings) controls the look. The [Flora lab](../preview/lab/flora/flora-script.txt) shows three scenes.
+One `Flora` greens every building of its scene where it stands: Envelopes, the houses of `Buildings` and the placements of an `EnvelopeSet`, also inside groups. Of each `Buildings` and each `EnvelopeSet` it greens the first 64 houses, so large cities stay fast. Later houses stay bare but still cast shade and block plants. `plan.stats.buildings` counts only houses with a planted wall, ledge or deck, so it is at most 64 per set and 0 for a meadow; `plan.surfaces.occluders` lists the tiers of all houses. It plans climbers, hanging strands, roof beds, street trees, pioneers, blossoms and eco-hardware. `roofs: true` on an Envelope opens its roofs for planting. Party walls stay bare. `groundWidth` and `groundDepth` (up to 64 m, centered at `groundX`, `groundZ`) let a node grow a meadow with trees on its own ground instead, at Y = 0 or on the closest Terrain. A scene can hold several nodes. `dayOfYear` in [0, 365] and `years` in [0, 30] are live inputs, all others are structural; `floraParameters` lists the cadence of each. `toJSON()` holds the inputs that differ from the defaults. The [Flora README](../src/lib/sim/flora/README.md) lists every input, layer and invariant, and [`renderer.floraStyle`](syntax-world.md#live-styles-and-structural-settings) controls the look. The [Flora lab](../preview/lab/flora/flora-script.txt) shows three scenes.
 
 ## Open
 

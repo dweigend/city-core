@@ -11,16 +11,17 @@ export interface OpeningDistance {
 
 const NO_OPENING: OpeningDistance = { distance: Infinity, awayU: 0, awayV: 1 };
 
-/** Finds the nearest opening of a wall. Without openings the distance is infinite. */
+/** Finds the nearest opening closer than `reach` meters. Without one the distance is infinite. */
 export function nearestOpening(
 	openings: readonly SurfaceRect[],
 	u: number,
-	v: number
+	v: number,
+	reach = Infinity
 ): OpeningDistance {
 	let nearest: SurfaceRect | undefined;
-	let distance = Infinity;
+	let distance = reach;
 	for (const opening of openings) {
-		const candidate = rectDistance(opening, u, v);
+		const candidate = rectDistance(opening, u, v, 0, 0, distance);
 		if (candidate >= distance) continue;
 		distance = candidate;
 		nearest = opening;
@@ -28,18 +29,23 @@ export function nearestOpening(
 	return nearest ? { distance, ...directionFrom(nearest, u, v) } : NO_OPENING;
 }
 
-/** Distance in meters from an outline with the given half extents to a rectangle. */
+/**
+ * Distance in meters from an outline with the given half extents to a rectangle. A result of `limit`
+ * or more may be a lower bound, which saves the square root for rectangles that are too far to matter.
+ */
 export function rectDistance(
 	{ u0, v0, u1, v1 }: SurfaceRect,
 	u: number,
 	v: number,
 	halfU = 0,
-	halfV = 0
+	halfV = 0,
+	limit = Infinity
 ): number {
 	const du = Math.abs(u - (u0 + u1) / 2) - (u1 - u0) / 2 - halfU;
 	const dv = Math.abs(v - (v0 + v1) / 2) - (v1 - v0) / 2 - halfV;
-	if (du <= 0 && dv <= 0) return Math.max(du, dv);
-	return Math.hypot(Math.max(du, 0), Math.max(dv, 0));
+	const longest = Math.max(du, dv);
+	if (du <= 0 || dv <= 0 || longest >= limit) return longest;
+	return Math.hypot(du, dv);
 }
 
 /** Points inside an opening leave it over the closest edge. */

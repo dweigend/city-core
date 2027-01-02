@@ -41,6 +41,8 @@ class SurfaceSuccession {
 	private readonly relations: SpeciesRelations;
 	private readonly soilGain: readonly number[];
 	private readonly cells: number;
+	/** Patches where at least one species can settle. All others stay bare forever. */
+	private readonly openCells: readonly number[];
 	private readonly substrate: Float32Array;
 	private readonly birth: Float32Array;
 	private readonly death: Float32Array;
@@ -58,6 +60,7 @@ class SurfaceSuccession {
 		this.relations = relateSpecies(habitat.species);
 		this.soilGain = this.species.map(soilBuilding);
 		this.cells = habitat.cols * habitat.rows;
+		this.openCells = openCellsOf(habitat);
 		this.substrate = habitat.substrate.slice();
 		this.birth = new Float32Array(size);
 		this.death = new Float32Array(size);
@@ -73,7 +76,7 @@ class SurfaceSuccession {
 	/** Advances all patches by one year. */
 	step(year: number): void {
 		const { cells, species, here, cover, substrate } = this;
-		for (let cell = 0; cell < cells; cell++) {
+		for (const cell of this.openCells) {
 			let builders = 0;
 			for (let i = 0; i < species.length; i++) {
 				here[i] = cover[i * cells + cell];
@@ -87,13 +90,15 @@ class SurfaceSuccession {
 
 	/** One record per established species and patch. */
 	cohorts(): Cohort[] {
-		const { cells, species } = this;
-		return Array.from({ length: cells }, (_, cell) =>
-			species.flatMap(({ id }, i) => {
-				const at = i * cells + cell;
-				return this.birth[at] > 0 ? [this.cohortAt(at, cell, id)] : [];
-			})
-		).flat();
+		const { cells, species, birth } = this;
+		const cohorts: Cohort[] = [];
+		for (let i = 0; i < cells * species.length; i++) {
+			const cell = Math.floor(i / species.length);
+			const index = i % species.length;
+			const at = index * cells + cell;
+			if (birth[at] > 0) cohorts.push(this.cohortAt(at, cell, species[index].id));
+		}
+		return cohorts;
 	}
 
 	private settleFounders(index: number, seed: number): void {
@@ -118,14 +123,17 @@ class SurfaceSuccession {
 			this.next[at] = this.cover[at];
 			return;
 		}
+		const source = here[index] + SPREAD * this.neighborCover(index, cell);
+		if (source === 0) {
+			// Nothing grows here or next door, so the niche math below would also give zero.
+			this.next[at] = 0;
+			this.recordLife(at, 0, year);
+			return;
+		}
 		const { crowding, shade } = this.pressureOn(index);
 		const light = habitat.sunlight[cell] * Math.exp(-EXTINCTION * shade);
 		const fit = suitability(species, habitat.moisture[cell], light);
-		const growth =
-			species.growthRate *
-			fit *
-			(here[index] + SPREAD * this.neighborCover(index, cell)) *
-			Math.max(-0.2, 1 - COMPETITION * crowding);
+		const growth = species.growthRate * fit * source * Math.max(-0.2, 1 - COMPETITION * crowding);
 		const cover = clamp(here[index] + growth - DIEBACK * (1 - fit) * here[index], 0, 1);
 		this.next[at] = cover;
 		this.recordLife(at, cover, year);
@@ -198,6 +206,17 @@ class SurfaceSuccession {
 			moisture: moisture[cell]
 		};
 	}
+}
+
+function openCellsOf({ cols, rows, suitability: scores }: Habitat): number[] {
+	const cells = cols * rows;
+	const open: number[] = [];
+	for (let cell = 0; cell < cells; cell++) {
+		let at = cell;
+		while (at < scores.length && scores[at] < 0) at += cells;
+		if (at < scores.length) open.push(cell);
+	}
+	return open;
 }
 
 /** Only the ground layer traps dust and litter, and species of damp sites hold more of it. */

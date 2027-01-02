@@ -37,7 +37,7 @@ scene.add(meadow); // No City, Grid, Terrain or Envelope needed.
 
 ### Scene rules
 
-Add `Flora` to the scene or to a grouping `CityNode`. It greens every standalone building of the whole scene where it stands, with its position, rotation and ground. The renderer draws all of them, each with its own season and wind direction. Two nodes without ground both green the same buildings. A detached node plans only its own ground. Each `EnvelopeSet` and `Buildings` node greens its first 64 houses (including placement scale), while later houses still act as obstacles and shade casters. Trees stand at the foot of their wall without following Terrain. Planning runs synchronously for all buildings together (~100–350 ms for 1–6 buildings, ~4 s for 40 buildings, ~0.2 s for 20 m × 20 m of ground and ~2.4 s for 64 m × 64 m).
+Add `Flora` to the scene or to a grouping `CityNode`. It greens every standalone building of the whole scene where it stands, with its position, rotation and ground. The renderer draws all of them, each with its own season and wind direction. Two nodes without ground both green the same buildings. A detached node plans only its own ground. Each `EnvelopeSet` and `Buildings` node greens its first 64 houses (including placement scale), while later houses still act as obstacles and shade casters. Trees stand at the foot of their wall without following Terrain. Planning runs synchronously for all buildings together (~90–330 ms for 1–6 buildings, ~2 s for 40 buildings, ~0.05 s for 20 m × 20 m of ground and ~1.6 s for 64 m × 64 m).
 
 ## Parameters
 

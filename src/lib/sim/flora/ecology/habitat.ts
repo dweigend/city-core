@@ -38,6 +38,8 @@ const CELL_SIZE = 0.45;
 /** Clear distance in meters to openings and wall edges. */
 const OPENING_GAP = 0.22;
 const EDGE_GAP = 0.16;
+/** Distance in meters to an opening within which climbers root above the wall foot. */
+const ROOT_REACH = 0.55;
 /** Half width in meters of the habitat along bed and head joints. */
 const JOINT_ZONE = { bed: 0.14, head: 0.11 } as const;
 /** Moisture from which joint species also grow on plain stone. */
@@ -51,12 +53,12 @@ export function wallHabitat(
 	species: readonly SpeciesId[]
 ): Habitat {
 	return rasterize(wall.key, wall.width, wall.height, hydrology, species, (u, v) => {
-		const { distance } = nearestOpening(wall.openings, u, v);
+		const { distance } = nearestOpening(wall.openings, u, v, ROOT_REACH);
 		const edge = Math.min(u, wall.width - u, wall.height - v);
 		return {
 			isOpen: distance >= OPENING_GAP && edge >= EDGE_GAP,
 			isJoint: isAtJoint(wall, u, v),
-			isRootable: v <= 1.25 || distance < 0.55,
+			isRootable: v <= 1.25 || distance < ROOT_REACH,
 			substrate: sampleField(hydrology.retention, u, v) * 0.28 + (v < 0.9 ? 0.25 : 0)
 		};
 	});

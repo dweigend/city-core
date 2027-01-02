@@ -6,8 +6,11 @@ import type { Vec2 } from '../../ports.ts';
 export function ringContains(ring: readonly Vec2[], x: number, z: number): boolean {
 	let isInside = false;
 	for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-		const [ax, az] = ring[i];
-		const [bx, bz] = ring[j];
+		// Indexed reads: array patterns run the iterator protocol, which dominates this hot loop.
+		const ax = ring[i][0];
+		const az = ring[i][1];
+		const bx = ring[j][0];
+		const bz = ring[j][1];
 		if (az > z !== bz > z && x < ((bx - ax) * (z - az)) / (bz - az) + ax) isInside = !isInside;
 	}
 	return isInside;

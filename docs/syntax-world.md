@@ -94,6 +94,16 @@ cityGrid.setValues({ adapt: {} }); // Restore the planar mesh.
 Only the root Grid accepts active `adapt` settings. A supplied object replaces the previous settings. `adapt.terrain` is `'none' | 'height'` and `adapt.shore` is `'none' | 'morph' | 'clip'`. Both default to `'none'`. Omit `maxGrade` to disable slope snapping.
 Its unit is rise per horizontal meter, with a finite minimum of zero. JSON omits inactive settings.
 
+`cityGrid.cellAt(x, z)` returns a cell key, or `undefined` outside. `locateCell(mesh, x, z)` returns the numeric index of the same cell in `mesh.cellKeys`, or `-1` outside:
+
+```ts
+import { locateCell } from 'city-core';
+
+const { mesh } = cityGrid;
+const index = locateCell(mesh, -20, 10);
+const key = index < 0 ? undefined : mesh.cellKeys[index]; // Equals cityGrid.cellAt(-20, 10).
+```
+
 `height` samples the ground at each ring vertex, frame corner and `point(key, u, v)` location. Outside the window, height queries clamp to the nearest terrain boundary. `shore: 'morph'` and grade snapping move shared XZ vertices within their incident cells.
 `shore: 'clip'` drops every cell that is underwater at its ring center or at half or more of its ring vertices. An edge facing a dropped cell becomes an open border, `cellAt` returns `undefined` in removed cells and `cell(key)` throws `RangeError` for a dropped address.
 Every new terrain surface adapts the stitched planar mesh again, so a migrating river never accumulates drift. A detached tree or a scene without Terrain uses the original planar mesh.

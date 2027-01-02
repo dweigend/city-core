@@ -1,4 +1,7 @@
-/** Moves the local faces of a building to its place in the world. Houses at the origin stay as is. */
+/**
+ * Moves the local faces of a building to its place in the world. All results hold plain arrays:
+ * engines read frozen ones many times slower, and planning reads these vectors per raster cell.
+ */
 
 import type { Scope } from '../../envelope/envelope-scope.ts';
 import type { Vec2, Vec3 } from '../../ports.ts';
@@ -15,7 +18,7 @@ export interface PlacedScope {
 
 /** World XZ footprint of a local ring. */
 export function placeRing(pose: Pose, ring: readonly Vec2[]): readonly Vec2[] {
-	if (isAtOrigin(pose)) return ring;
+	if (isAtOrigin(pose)) return ring.map(([x, z]) => [x, z]);
 	return ring.map(([x, z]) => {
 		const [worldX, , worldZ] = placePoint(pose, [x, 0, z]);
 		return [worldX, worldZ];
@@ -27,9 +30,18 @@ export function placeHeight({ position, scale }: Pose, y: number): number {
 	return position[1] + scale[1] * y;
 }
 
+/** Copy of a scope whose frame vectors are plain arrays. */
+export function unfrozenScope(root: Scope): Scope {
+	const copy = ([x, y, z]: Vec3): Vec3 => [x, y, z];
+	return {
+		...root,
+		...{ origin: copy(root.origin), u: copy(root.u), v: copy(root.v), w: copy(root.w) }
+	};
+}
+
 /** Root scope in the world. Its axes stay unit vectors, and its size takes the scale. */
 export function placeScope(pose: Pose, root: Scope): PlacedScope {
-	if (isAtOrigin(pose)) return { root, stretch: [1, 1] };
+	if (isAtOrigin(pose)) return { root: unfrozenScope(root), stretch: [1, 1] };
 	const { rotationY, scale } = pose;
 	const along = (axis: Vec3): Vec3 => rotate(rotationY, multiply(axis, scale));
 	const [u, v] = [along(root.u), along(root.v)];

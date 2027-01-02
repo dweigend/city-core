@@ -4,7 +4,7 @@ import type { FloraLayers } from './flora-plan.ts';
 
 /** Element counts of one plan. */
 export interface FloraStats {
-	/** Buildings that carry plants or shade the ground. */
+	/** Buildings with at least one planted wall, ledge or deck. Houses that only cast shade do not count. */
 	readonly buildings: number;
 	readonly walls: number;
 	readonly skippedPartyWalls: number;
@@ -29,8 +29,9 @@ export interface FloraStats {
 export function floraStats(layers: FloraLayers): FloraStats {
 	const { surfaces, succession, climbing, hanging, deck, tree, pioneers, blossoms } = layers;
 	const { beds, items, cisterns } = layers.hardware;
+	const planted = [...surfaces.walls, ...surfaces.ledges, ...surfaces.decks];
 	return Object.freeze({
-		buildings: new Set(surfaces.occluders.map(({ building }) => building)).size,
+		buildings: new Set(planted.map(({ building }) => building)).size,
 		walls: surfaces.walls.length,
 		skippedPartyWalls: surfaces.skippedPartyWalls,
 		openings: surfaces.walls.reduce((sum, { openings }) => sum + openings.length, 0),

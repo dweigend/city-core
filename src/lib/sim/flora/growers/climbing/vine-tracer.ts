@@ -69,7 +69,9 @@ export class VineTracer {
 	toMasonry(u: number, v: number): Vec2 {
 		let point = this.insideEdges(u, v);
 		for (let pass = 0; pass < 2; pass++) {
-			const { distance, awayU, awayV } = nearestOpening(this.wall.openings, point[0], point[1]);
+			const { openings } = this.wall;
+			const near = nearestOpening(openings, point[0], point[1], OPENING_GAP);
+			const { distance, awayU, awayV } = near;
 			if (distance >= OPENING_GAP) break;
 			const push = OPENING_GAP - distance;
 			point = this.insideEdges(point[0] + awayU * push, point[1] + awayV * push);
@@ -99,7 +101,7 @@ export class VineTracer {
 
 	/** Pushes a vine away from an opening and along its frame. */
 	private openingPush(u: number, v: number, heading: Vec2): Vec2 {
-		const { distance, awayU, awayV } = nearestOpening(this.wall.openings, u, v);
+		const { distance, awayU, awayV } = nearestOpening(this.wall.openings, u, v, OPENING_REACH);
 		if (distance >= OPENING_REACH) return [0, 0];
 		const weight = (OPENING_REACH - distance) / OPENING_REACH;
 		const slide = heading[1] * awayU - heading[0] * awayV >= 0 ? 0.9 : -0.9;

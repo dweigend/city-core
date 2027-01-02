@@ -5,6 +5,7 @@ import type { EnvelopeAttributes, Scope } from '../../envelope/envelope-scope.ts
 import { type FacadeGrammar, type FacadeMeshBuffers, MaterialRole } from '../../grammars/index.ts';
 import type { Vec2, Vec3 } from '../../ports.ts';
 import type { SurfaceRect, WallOpening } from '../contracts/surfaces.ts';
+import { unfrozenScope } from './building-pose.ts';
 import { CoverageRaster } from './coverage-raster.ts';
 import type { FacadeReading } from './facade-reading.ts';
 
@@ -53,7 +54,10 @@ export function readMeshFacade(
 }
 
 function rasterOf(root: Scope, cellSize: number): Raster {
-	return { root, raster: new CoverageRaster(root.size[0], root.size[1], cellSize) };
+	return {
+		root: unfrozenScope(root),
+		raster: new CoverageRaster(root.size[0], root.size[1], cellSize)
+	};
 }
 
 function readTriangles(
@@ -66,9 +70,11 @@ function readTriangles(
 	for (let i = 0; i < triangleCount * 3; i += 3) {
 		const meta = indices[i] * 4;
 		const role = matMeta[meta] as MaterialRole;
+		const isGlazed = role === MaterialRole.glass || role === MaterialRole.door;
+		const isPane = isGlazed && isAperture(role, matMeta[meta + 2]);
+		if (!isPane && roofs.length === 0) continue;
 		const triangle = triangleAt(buffers, i);
-		const isPane = role === MaterialRole.glass || role === MaterialRole.door;
-		if (isPane && isAperture(role, matMeta[meta + 2])) {
+		if (isPane) {
 			addPane(triangle, walls, role === MaterialRole.door);
 		}
 		for (const roof of roofs) addCover(triangle, roof);
