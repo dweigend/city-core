@@ -1,6 +1,6 @@
 # Multi-Level Skyways Architecture and Transfer History
 
-The transfer is complete. See [Composable skyways](syntax.md#composable-skyways) for the public API, [Skyways Core](../preview/lab/skyways/) for the five patterns and [Skyways Live](../preview/lab/skyways-live/) for a host that routes trips. The table below records the checks at each transfer stage.
+The transfer is complete. See [Composable skyways](syntax.md#composable-skyways) for the public API, [`/demos/skyways_patterns`](../demos/skyways_patterns.ts) for the five patterns and [`/demos/skyways_live`](../demos/skyways_live.ts) for a host that routes trips. The table below records the checks at each transfer stage.
 
 ## Core Architectural Decisions
 
@@ -43,10 +43,10 @@ The transfer is complete. See [Composable skyways](syntax.md#composable-skyways)
 
 | PR | Status | Scope | Verification |
 |---|---|---|---|
-| **PR 0** | **Done** (`feat/city-massing-ports`) | `sim/ports.ts`, `City` opt-in CPU `massing` + `unit-ports.ts`, `Paths` `street-ports.ts`, `gpu/unit-solids.ts` + `cityStyle.ports`, `/lab/city-ports`, `docs/syntax.md` | `bun run lint && bun run check`, headless B7 + port invariants, `/lab/city-ports` & `/lab/city-flow` WebGPU |
-| **PR 1** | **Done** (`feat/skyways-core`) | `Skyways` root/child node, shared SAT `clearance.ts`, `reservations.ts`, `adapter.ts`, `chord.ts` (T1), `patch.ts`, `'requests'` pattern, `gpu/skyway-{overlay,solids,material,style}.ts`, `/lab/skyways` | Zero water/building/clash hits, A8 cadence checks (0 vertex buffer uploads on uniform/load edits), JSON roundtrip, AMD Vulkan WebGPU |
+| **PR 0** | **Done** (`feat/city-massing-ports`) | `sim/ports.ts`, `City` opt-in CPU `massing` + `unit-ports.ts`, `Paths` `street-ports.ts`, `gpu/unit-solids.ts` + `cityStyle.ports`, `/demos/city_ports`, `docs/syntax.md` | `bun run lint && bun run check`, headless B7 + port invariants, `/demos/city_ports` & `/demos/city_streets` WebGPU |
+| **PR 1** | **Done** (`feat/skyways-core`) | `Skyways` root/child node, shared SAT `clearance.ts`, `reservations.ts`, `adapter.ts`, `chord.ts` (T1), `patch.ts`, `'requests'` pattern, `gpu/skyway-{overlay,solids,material,style}.ts`, `/demos/skyways_patterns` | Zero water/building/clash hits, A8 cadence checks (0 vertex buffer uploads on uniform/load edits), JSON roundtrip, AMD Vulkan WebGPU |
 | **PR 2** | **Done** (`feat/skyways-tags`) | `'tags'` pattern (`pattern-tags.ts`, `sky-deck.ts`, generic `tagRule`, internal cores, rounded sky-deck `Pad`s) | Stacked vertical gap `>= 3` floors, 0 SAT hits, JSON roundtrip |
 | **PR 3** | **Done** (`feat/skyways-gallery`) | `'gallery'` pattern (`pattern-gallery.ts`, facade-hugging perimeter ribbons + curved cross-street bridges) | 0 gallery overlaps, 0 SAT hits, composed cleanly with `'tags'` |
 | **PR 4** | **Done** (`feat/skyways-spine`) | `'spine'` pattern (`pattern-spine.ts`, `spine-corridor.ts`, `spine-profile.ts`, `spine-shortcuts.ts`) — elevated street-corridor spine with grounded ramps (`<= maxGrade`) and flared building shortcuts | Grounded ramp ends `<= 6 %`, 0 SAT/street/clash hits, JSON roundtrip |
 | **PR 5** | **Done** (`feat/skyways-spiral`) | `'spiral'` pattern (`pattern-spiral.ts`, `spiral-route.ts`, `spiral-loop.ts`, `spiral-offramps.ts`) — facade-hugging 3D spiral with `>= 1.5 m` width, `reachableSummitY` + internal core, spline smoothing, tangential off-ramps | 19/19 edge-case matrix (`31` spirals, `< 1.0 s`, `0` SAT/street/clash hits), composed 4-layer audit `0/0/0/0/0`, JSON roundtrip |
-| **PR 6** | **Done** (`feat/skyways-live`) | Coordinate-free live closed-loop host demo strictly under `preview/lab/skyways-live/` (zero `city-library` imports in `src/lib/`), multi-pattern `/lab/skyways` showcase, updated `docs/syntax.md` & `docs/structure.md` | Deterministic replay, bit-identical `LinkReport[]`, A8 0 vertex uploads on load ticks, AMD Vulkan WebGPU |
+| **PR 6** | **Done** (`feat/skyways-live`) | Coordinate-free live closed-loop host demo in `preview/skyways-host.ts` and `demos/skyways_live.ts` (zero `city-library` imports in `src/lib/`), multi-pattern `/demos/skyways_patterns` showcase, updated `docs/syntax.md` & `docs/structure.md` | Deterministic replay, bit-identical `LinkReport[]`, A8 0 vertex uploads on load ticks, AMD Vulkan WebGPU |

@@ -1,6 +1,6 @@
 # Historic
 
-Continuous historicist facades from Gründerzeit to neo-Baroque, exposed as `grammars.historic`. A **mesh grammar**: it builds the whole [`Envelope`](../../envelope/README.md) as indexed streams at LOD 0, 1 and 2. Seventeen coordinates span the style space, `lerp()` blends any two presets and `sample(seed)` rolls such a blend. Live uniforms: `warmth` and the finishes in [`surfaces`](../../../../../docs/syntax.md#surfaces-per-envelope). Interactive lab: [`/lab/historic`](../../../../../preview/lab/historic/).
+Continuous historicist facades from Gründerzeit to neo-Baroque, exposed as `grammars.historic`. A **mesh grammar**: it builds the whole [`Envelope`](../../envelope/README.md) as indexed streams at LOD 0, 1 and 2. Seventeen coordinates span the style space, `lerp()` blends any two presets and `sample(seed)` rolls such a blend. Live uniforms: `warmth` and the finishes in [`surfaces`](../../../../../docs/syntax.md#surfaces-per-envelope). Try [`/demos/facade_historic`](../../../../../demos/facade_historic.ts).
 
 ## Usage
 

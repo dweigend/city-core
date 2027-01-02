@@ -52,7 +52,7 @@ Pointwise noise fields provide organic relief everywhere and scale effortlessly 
 
 `terrain-material.ts` lights smooth terrain normals from the northwest at 45°. Warm sun and cool ambient light (0.48) reveal the valley walls. Meadow green gives way to warm sage with increasing clearance above the water table, or absolute elevation when water is disabled. Steep slopes expose neutral warm-grey rock. A narrow gravel band marks the shore. Interpolated depth alone shades water from turquoise to deep blue.
 
-Index contours mark every 25 m of absolute elevation. Finer 5 m contours fade first as `fwidth` grows. The two masks combine by maximum so index lines keep the same weight where both intervals coincide. The lab inherits `cityRenderer.terrainStyle.contours = 0.55`. Contours and wireframe both update through uniforms without rebuilding the terrain.
+Index contours mark every 25 m of absolute elevation. Finer 5 m contours fade first as `fwidth` grows. The two masks combine by maximum so index lines keep the same weight where both intervals coincide. River Landscape sets `renderer.terrainStyle.contours = 0.45`. Contours and wireframe both update through uniforms without rebuilding the terrain.
 
 ---
 
@@ -177,7 +177,7 @@ full, half, quarter and eighth steps against all incident faces. Exposed edges a
 stay fixed. Shared seam stops can slide only along their seam.
 
 Each update starts from the planar mesh. Draping and morphing retain cell addresses, twins and indices. Shore clipping can remove cells and change their neighbors. Height sampling follows the resulting XZ coordinates. In
-`/lab/terrain`, **Show grid** enables the square and quad districts. Their overlay adds one draw
+[`/demos/terrain_river`](../demos/terrain_river.ts), **Grid → visible** toggles the two districts. Their overlay adds one draw
 and follows the same triangle boundaries as the CPU probes.
 
 ### Camera-driven horizon

@@ -6,7 +6,9 @@ Design notes, public syntax and engineering standards for `city-core`. Start wit
 
 | Document | What it covers |
 | --- | --- |
-| [structure.md](structure.md) | Repository layout and folder boundaries: core library (`src/lib/sim`, `src/lib/gpu`, `index.ts`), preview app, static assets, experiments, dependencies and automated enforcement. |
+| [Demos](../demos/README.md) | Source files and routes for all 38 scenes, allowed imports and authoring checklist. |
+| [Preview](../preview/README.md) | Gallery, shared playground, redirects and script lifecycle. |
+| [structure.md](structure.md) | Repository layout and folder boundaries: core library (`src/lib/sim`, `src/lib/gpu`, `index.ts`), demo scripts, preview app, static assets, experiments, dependencies and automated enforcement. |
 | [syntax.md](syntax.md) | Core public library syntax: options objects, scene graph, `setValues`, seeds, clock, `toJSON`, events, `Envelope`, `EnvelopeSet`, `grammars`, `Paths`, `City` and `Skyways`. |
 | [syntax-world.md](syntax-world.md) | World layers and rendering syntax: `Grid`, `Space`, `Terrain` and `CityRenderer` styles, overrides and LOD settings. |
 

@@ -1,6 +1,6 @@
 # Eco
 
-Ecological facades in timber, earth, planting, solar technology and open frames, exposed as `grammars.eco`. A **mesh grammar**: it builds the whole [`Envelope`](../../envelope/README.md) from its volume tiers at LOD 0, 1 and 2. Twenty systems in six families share sixteen coordinates and come with 60 presets. `lerp()` blends two designs and `sample(seed)` rolls a complete one. Live uniforms: `finish`, `tone` and `glow`. Interactive lab: [`/lab/eco`](../../../../../preview/lab/eco/).
+Ecological facades in timber, earth, planting, solar technology and open frames, exposed as `grammars.eco`. A **mesh grammar**: it builds the whole [`Envelope`](../../envelope/README.md) from its volume tiers at LOD 0, 1 and 2. Twenty systems in six families share sixteen coordinates and come with 60 presets. `lerp()` blends two designs and `sample(seed)` rolls a complete one. Live uniforms: `finish`, `tone` and `glow`. Try [`/demos/facade_eco`](../../../../../demos/facade_eco.ts).
 
 ## Usage
 

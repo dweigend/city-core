@@ -1,6 +1,6 @@
 # Recipes
 
-Discrete facades composed from five orthogonal slots, exposed as `grammars.recipes`. A **rule grammar**: it resolves to [`Envelope`](../../envelope/README.md) rules built from `panel`, `box`, `opening` and `band` parts. Every combination is valid, and `library.extend([...])` creates a new catalog with your additions. Live uniform: `palette`. Interactive lab: [`/lab/recipes`](../../../../../preview/lab/recipes/).
+Discrete facades composed from five orthogonal slots, exposed as `grammars.recipes`. A **rule grammar**: it resolves to [`Envelope`](../../envelope/README.md) rules built from `panel`, `box`, `opening` and `band` parts. Every combination is valid, and `library.extend([...])` creates a new catalog with your additions. Live uniform: `palette`. Try [`/demos/facade_recipes`](../../../../../demos/facade_recipes.ts).
 
 ## Usage
 

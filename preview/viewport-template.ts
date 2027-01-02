@@ -1,19 +1,35 @@
 /** Sets up a CityScene viewport and shares renderer start, panels and teardown with lab viewers. */
 
-import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import type { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GUI } from 'three/addons/libs/lil-gui.module.min.js';
 import Stats from 'three/addons/libs/stats.module.js';
-import * as THREE from 'three/webgpu';
+import type * as THREE from 'three/webgpu';
 import { CityRenderer, type CityRendererOptions, CityScene, type CitySceneOptions } from '#lib';
+import { publishGpuCapture } from './gpu-capture.ts';
+import {
+	buildCamera,
+	buildGround,
+	type CameraOptions,
+	defaults as cameraDefaults,
+	type GroundOptions,
+	watchMobileLayout,
+	watchViewportSize
+} from './viewport-camera.ts';
+
+export { mobileWidth, watchMobileLayout } from './viewport-camera.ts';
 
 export type CityTemplateOptions = CitySceneOptions &
-	Pick<CityRendererOptions, 'antialias' | 'stage'> & {
+	Pick<CityRendererOptions, 'antialias' | 'stage' | 'horizon'> & {
 		/** Mount target for the canvas and panels. Defaults to #viewport. */
 		readonly container?: HTMLElement;
 		/** Heading of the scene control panel. */
 		readonly title?: string;
 		/** Render a static study on scene, GUI, orbit and layout changes only. */
 		readonly renderOnDemand?: boolean;
+		/** Initial pose and lens. Omitted fields use the camera defaults. */
+		readonly camera?: CameraOptions;
+		/** Matte shadow-receiving floor that replaces the renderer's fallback ground. */
+		readonly ground?: boolean | GroundOptions;
 	};
 
 export interface CityTemplate {
@@ -31,21 +47,14 @@ export interface CityTemplate {
 	dispose(): Promise<void>;
 }
 
-/** Maximum mobile viewport width in CSS pixels, shared with the grid camera. */
-export const mobileWidth = 820;
-
 /** Decimal places for frame durations displayed in milliseconds. */
 export const frameTimeDecimals = 2;
 
-/** Viewport mount, initial pose in meters and vertical field of view in degrees. */
+/** Viewport mount and panel heading, plus the camera defaults. */
 export const defaults = {
 	containerId: 'viewport',
 	title: 'city-core',
-	cameraPosition: [58, 48, 58],
-	target: [0, 0, 0],
-	fieldOfView: 45,
-	near: 0.1,
-	far: 400
+	...cameraDefaults
 } as const;
 
 /** Mounts a live scene in the viewport. Export its dispose function for script teardown. */
@@ -55,23 +64,31 @@ export async function createCityTemplate({
 	renderOnDemand,
 	antialias,
 	stage,
+	horizon,
+	camera: cameraOptions,
+	ground,
 	...sceneOptions
 }: CityTemplateOptions = {}): Promise<CityTemplate> {
 	const container = target ?? document.getElementById(defaults.containerId);
 	if (!container) throw new Error(`Missing #${defaults.containerId}`);
 	const scene = new CityScene(sceneOptions);
-	const renderer = new CityRenderer({ container, antialias, stage });
+	const rendererStage = ground ? { ...stage, ground: false } : stage;
+	const renderer = new CityRenderer({ container, antialias, horizon, stage: rendererStage });
 	await startRenderer(renderer, () => renderer.dispose());
+	const removeGround = ground ? buildGround(renderer, ground) : undefined;
+	const removeCapture = publishGpuCapture(renderer);
 	const { dispose: removePanels, ...panels } = mountViewportPanels(container, title);
-	const viewport = { scene, renderer, ...buildCamera(renderer), ...panels };
+	const viewport = { scene, renderer, ...buildCamera(renderer, cameraOptions), ...panels };
 	const frames = startFrameLoop(viewport, () => void dispose(), renderOnDemand);
-	const stopResize = watchResize(container, viewport, frames.request);
+	const stopResize = watchViewportSize(container, viewport, frames.request);
 	const dispose = releaseOnce(async () => {
 		frames.stop();
 		stopResize();
 		scene.pause();
 		viewport.controls.dispose();
 		removePanels();
+		removeCapture();
+		removeGround?.();
 		await renderer.dispose();
 	});
 	return { ...viewport, dispose };
@@ -129,15 +146,6 @@ export function guardFrame(draw: (now: number) => void): (now: number) => void {
 	};
 }
 
-/** Applies the current layout and subsequent breakpoint changes until the caller unsubscribes. */
-export function watchMobileLayout(apply: (mobile: boolean) => void): () => void {
-	const query = window.matchMedia(`(max-width: ${mobileWidth}px)`);
-	const update = () => apply(query.matches);
-	update();
-	query.addEventListener('change', update);
-	return () => query.removeEventListener('change', update);
-}
-
 /** Mounts Stats and responsive controls in the viewport. Dispose both before replacing the run. */
 export function mountViewportPanels(
 	container: HTMLElement,
@@ -159,15 +167,6 @@ export function mountViewportPanels(
 }
 
 type Viewport = Omit<CityTemplate, 'dispose'>;
-
-function buildCamera(renderer: CityRenderer) {
-	const camera = new THREE.PerspectiveCamera(defaults.fieldOfView, 1, defaults.near, defaults.far);
-	camera.position.set(...defaults.cameraPosition);
-	const controls = new OrbitControls(camera, renderer.domElement);
-	controls.enableDamping = true;
-	controls.target.set(...defaults.target);
-	return { camera, controls };
-}
 
 function addRendererStats(gui: GUI, renderer: CityRenderer) {
 	const info = gui.addFolder('renderer.stats');
@@ -192,22 +191,6 @@ function frameMeter(stats: Stats) {
 		fps.update((1000 * count) / sum, 100);
 		sum = count = 0;
 	};
-}
-
-function watchResize(container: HTMLElement, viewport: Viewport, request: () => void): () => void {
-	const { renderer, camera } = viewport;
-	function resize(): void {
-		const { clientWidth: width, clientHeight: height } = container;
-		camera.aspect = Math.max(1, width) / Math.max(1, height);
-		camera.updateProjectionMatrix();
-		renderer.setSize(width, height);
-		request();
-	}
-	// The editor splitter can resize the viewport without resizing the window.
-	const observer = new ResizeObserver(resize);
-	observer.observe(container);
-	resize();
-	return () => observer.disconnect();
 }
 
 function startFrameLoop(viewport: Viewport, onDetach: () => void, onDemand = false) {

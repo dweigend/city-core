@@ -2,7 +2,7 @@
 
 Canonical design lock for the adaptive `Grid` layer in `city-core`. Follows `AGENTS.md` (A1–A9, B1–B7) and `docs/syntax.md` (Y-up, meters, radians, inputs-only `toJSON`, no `load*`).
 
-All ten planar patterns are implemented. In [`/lab/grid`](../preview/lab/grid/), choose `square`, `quad`, `triangle`, `hex`, `voronoi`, `polygons`, `cartesian`, `bands`, `contour` or `polar` independently for Old Town and Harbor, with context-sensitive `lil-gui` controls (`cellSize`, `cellDepth`, `rotation`, `sectors`, `origin`, `organic`, `relaxSteps`). The **Reroll** button calls `grid.reroll()` for seeded layouts. It is separate from `GridOptions`. Move the shared border to inspect seam stops, reciprocal twins and cell convexity live.
+In [`/demos/grid_patterns`](../demos/grid_patterns.ts), choose any of the ten planar patterns independently for the west and east districts. Reroll a seeded layout with `grid.reroll()` or move the shared border and watch the welded edge count. Inspect individual addresses in [`/demos/grid_picking`](../demos/grid_picking.ts).
 
 ## 1. Core Data Model (Planar Cell Complex)
 
@@ -85,7 +85,7 @@ The first direct Grid supplies addresses to Paths and Space. Without Terrain the
 
 ### Edge classes
 
-`meshEdgeClasses(mesh)` in `sim/grid/edge-classes.ts` owns the topological role of every half-edge (A2). Both halves of a twin pair share one class. `CityRenderer` and `/lab/grid` read the same table, so neither classifies edges on its own.
+`meshEdgeClasses(mesh)` in `sim/grid/edge-classes.ts` owns the topological role of every half-edge (A2). Both halves of a twin pair share one class. `CityRenderer` reads this table to draw the seam in `/demos/grid_patterns`.
 
 | Constant | Value | Edge |
 | --- | --- | --- |
@@ -104,11 +104,11 @@ The renderer retains the original role alongside the display class. An adapted s
 
 ## 5. Staged Implementation Plan
 
-Build strictly step by step (`experiments/<name>/` -> radical refactor -> `src/lib/` + `preview/lab/<name>/`, follow [the coding standards](coding-standards.md), commit + checkpoint after each David-approved step):
+Build strictly step by step (`experiments/<name>/` -> radical refactor -> `src/lib/` + `demos/<category>_<topic>.ts`, follow [the coding standards](coding-standards.md), commit + checkpoint after each David-approved step):
 
 1. **Stage 1 — Coarse Topology Core:** shared vertex table, CCW n-gon cell rings, derived half-edge incidence (`neighbors`, `boundary`, validation), plus `'square'` (10 m default) and `'polygons'` (3/4/5/6-gon & concave proof).
 2. **Stage 2 — Seam System:** fit boundary vertices and stitch differently subdivided districts without T-junctions.
 3. **Stage 3 — Adaptive n-Gon Volumes:** `Space` unfolds directly from any `cellRing` (triangle, quad, pentagon, hexagon, seam-subdivided cell) with live re-derivation on `grid.setValues()`.
-4. **Stage 4 — Additional Patterns (complete):** all ten planar patterns are implemented and verified in `/lab/grid`: `'square'`, `'polygons'`, `'quad'` (flexible, `organic`, `relaxSteps`), `'triangle'`, `'hex'`, `'voronoi'`, `'cartesian'` (`cellDepth`), `'bands'`, `'contour'` (planar sinusoidal chart), and `'polar'` (`sectors`, `origin`).
-5. **Stage 5 — Terrain & River Adaptation (complete for the current demos):** implemented and shown in `/lab/terrain`: per-vertex elevation sampling (`adapt.terrain: 'height'`), damped shore morphing (`adapt.shore: 'morph'`), dropping flooded cells into a compact mesh (`adapt.shore: 'clip'`) and slope snapping (`adapt.maxGrade`). Deferred per T0 until a demo needs them: terrain-tangent orientation (`adapt.terrain: 'contour'`, distinct from planar `pattern: 'contour'`) and `adapt.jitter`. Both are rejected with a `RangeError` today.
+4. **Stage 4 — Additional Patterns (complete):** all ten planar patterns are implemented and verified in `/demos/grid_patterns`: `'square'`, `'polygons'`, `'quad'` (flexible, `organic`, `relaxSteps`), `'triangle'`, `'hex'`, `'voronoi'`, `'cartesian'` (`cellDepth`), `'bands'`, `'contour'` (planar sinusoidal chart), and `'polar'` (`sectors`, `origin`).
+5. **Stage 5 — Terrain & River Adaptation (complete for the current demos):** implemented and shown in `/demos/terrain_river`: per-vertex elevation sampling (`adapt.terrain: 'height'`), damped shore morphing (`adapt.shore: 'morph'`), dropping flooded cells into a compact mesh (`adapt.shore: 'clip'`) and slope snapping (`adapt.maxGrade`). Deferred per T0 until a demo needs them: terrain-tangent orientation (`adapt.terrain: 'contour'`, distinct from planar `pattern: 'contour'`) and `adapt.jitter`. Both are rejected with a `RangeError` today.
 6. **Stage 6 — Fine subgrid (proposed):** `level: 'fine'` / `scope: parentCell` subdividing coarse cells (corner quads / strips) using the same complex and seam primitives.

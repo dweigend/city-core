@@ -2,7 +2,7 @@
 
 Paths connects dry streets on one stitched Grid. City fits building footprints
 and civic squares into the land left between them. The renderer draws the
-result on the existing ground and adds bridge and block solids. Check the [City Flow](../../../../preview/lab/city-flow/) and [City Ports](../../../../preview/lab/city-ports/) labs for interactive examples.
+result on the existing ground and adds bridge and block solids. See [`/demos/city_streets`](../../../../demos/city_streets.ts) and [`/demos/city_ports`](../../../../demos/city_ports.ts) for interactive examples.
 
 `CityRenderer → City → Paths → Grid → Terrain → CityScene`
 
@@ -165,5 +165,5 @@ when `City.massing` is unset, `cityStyle.blockHeight` and `courtyards` drive
 renderer-only placeholder massing (not persisted in `toJSON()`), while active
 `City.massing` renders true CPU tiers and optional `cityStyle.ports` plates,
 packed into one draw per kind via `TriangleBatch`.
-See [library syntax](../../../../docs/syntax.md), `/lab/city-flow`, and
-`/lab/city-ports` for the display controls.
+See [library syntax](../../../../docs/syntax.md), `/demos/city_streets`, and
+`/demos/city_ports` for the display controls.

@@ -2,6 +2,8 @@
 
 [Library syntax](syntax.md) covers the scene graph, streets, skyways and buildings.
 
+Try [`/demos/grid_picking`](../demos/grid_picking.ts) for cell queries, [`/demos/space_ceiling`](../demos/space_ceiling.ts) for height limits and [`/demos/terrain_horizon`](../demos/terrain_horizon.ts) for camera-driven streaming. [`/demos/scene_lighting`](../demos/scene_lighting.ts) shows how stage edits affect the same two facades.
+
 ## Grid and space
 
 ```ts

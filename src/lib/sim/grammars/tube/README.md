@@ -1,6 +1,6 @@
 # Tube
 
-High-tech facades with an exposed steel frame, ducts, stairs and plant, exposed as `grammars.tube`. A **mesh grammar**: it solves the whole [`Envelope`](../../envelope/README.md) once and emits it at LOD 0, 1 and 2. Six sliders span one continuous design space with 6 presets. `lerp()` blends two designs and `sample(seed)` rolls a complete one. Live uniforms: `palette`, `finish` and `glow`. The [Tube lab](../../../../../preview/lab/tube/) shows standalone and instanced buildings.
+High-tech facades with an exposed steel frame, ducts, stairs and plant, exposed as `grammars.tube`. A **mesh grammar**: it solves the whole [`Envelope`](../../envelope/README.md) once and emits it at LOD 0, 1 and 2. Six sliders span one continuous design space with 6 presets. `lerp()` blends two designs and `sample(seed)` rolls a complete one. Live uniforms: `palette`, `finish` and `glow`. The Tube demo at [`/demos/facade_tube`](../../../../../demos/facade_tube.ts) shows three shapes. Compare [`/demos/envelope_instancing`](../../../../../demos/envelope_instancing.ts) for instancing.
 
 ## Usage
 

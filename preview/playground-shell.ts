@@ -20,6 +20,8 @@ export interface PlaygroundOptions {
 	readonly title?: string;
 	/** Additional virtual imports available to the script. */
 	readonly extraModules?: PlaygroundModules;
+	/** Address of a demo gallery. Adds a link to the tab bar and a button beside the editor toggle. */
+	readonly galleryHref?: string;
 }
 
 const debounceMs = 500;
@@ -41,6 +43,7 @@ export function mountPlaygroundShell(target: HTMLElement, options: PlaygroundOpt
 	bindSplitter(shell, pane, splitter);
 	if (options.title !== undefined) document.title = options.title;
 	requiredElement(shell, '.filename').textContent = options.filename ?? 'script.ts';
+	if (options.galleryHref !== undefined) addGalleryLinks(shell, options.galleryHref);
 	target.append(shell);
 	const stopErrors = watchRuntimeErrors(showError);
 	const stopLayout = bindToolbar(shell, pane, splitter, editor.open);
@@ -99,6 +102,24 @@ function createLayout(): HTMLElement {
 		</section>
 		<div class="error-bar" role="alert" hidden></div>`;
 	return shell;
+}
+
+/** Keeps the gallery reachable while the editor is closed. */
+function addGalleryLinks(shell: HTMLElement, href: string): void {
+	const tabLink = Object.assign(document.createElement('a'), {
+		href,
+		className: 'gallery-link',
+		textContent: '← Demos'
+	});
+	const button = Object.assign(document.createElement('a'), {
+		href,
+		className: 'toggle-btn gallery-btn',
+		title: 'All demos',
+		textContent: '▦'
+	});
+	button.setAttribute('aria-label', 'All demos');
+	requiredElement(shell, '.tab-bar').prepend(tabLink);
+	requiredElement(shell, '.viewport-pane').append(button);
 }
 
 function requiredElement(shell: HTMLElement, selector: string): HTMLElement {

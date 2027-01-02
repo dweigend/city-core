@@ -1,6 +1,6 @@
 # Repository structure
 
-`city-core` strictly separates the **core library** (`src/lib/`) from the **browser preview app** (`preview/`). Nothing in the library may depend on Svelte, SvelteKit, CodeMirror, or any preview file.
+`city-core` strictly separates the **core library** (`src/lib/`) from the **browser preview app** (`preview/`). Nothing in the library may depend on Svelte, SvelteKit, CodeMirror, demo scripts or any preview file.
 
 ## Overview
 
@@ -10,39 +10,19 @@ city-core/
 │   ├── sim/          Headless simulations (pure TypeScript, Bun-runnable)
 │   ├── gpu/          three.js renderer & TSL shaders
 │   └── index.ts      Single public entry point of the library
-├── preview/          Browser preview & interactive playground (SvelteKit)
-│   ├── +error.svelte  Route error page
-│   ├── +layout.svelte
-│   ├── +page.svelte  Main playground demo
-│   ├── playground-shell.ts    Shared split-view TypeScript editor and WebGPU viewport
-│   ├── playground-shell.css   Shared playground styles
-│   ├── viewport-template.ts   Renderer start, camera, controls, GUI, frame loop and one-time teardown for viewers
-│   ├── grammar-panel.ts       Grammar controls, preset menu and View folder shared by the grammar labs
-│   ├── city-viewer.ts         Shared orbit views, panels and frames of the city and skyways labs
-│   ├── code-editor.ts         CodeMirror TypeScript editor
-│   ├── script-imports.ts      Shared script compiler and per-run virtual module bindings
-│   ├── script-runner.ts       Script runner and cleanup queue
-│   ├── default-scene-script.txt Default playground script
-│   ├── lab/grid/     Grid verification page, editable script and WebGPU inspection viewer
-│   ├── lab/terrain/  Terrain verification page, editable script, WebGPU viewer and grid readouts
-│   ├── lab/space/    Two-zone ceiling editor and shared perspective viewer
-│   │   └── simple/   Minimal Space example
-│   ├── lab/city-flow/ Automatic streets, bridges, blocks and local edits
-│   ├── lab/city-ports/ CPU stepped building massing and derived docking ports
-│   ├── lab/skyways/      Composable Skyways patterns, SAT clearance, and live A8 loads
-│   ├── lab/skyways-live/ Coordinate-free closed-loop host demo driving live Skyways loads
-│   ├── lab/brutalist/   17 systems, 60 presets, 11 scenarios and the analytic view
-│   ├── lab/eco/         20 systems, 60 presets, five views and the instanced `district-100`
-│   ├── lab/tube/        Six high-tech presets, ten views and a three-level instancing comparison
-│   ├── lab/historic/    Historic presets, morph, party-wall street row, live warmth and the 1,000-house `city-1000` district
-│   ├── lab/industrial/  Six industrial presets, components, party-wall row and the `district-1000` campus
-│   ├── lab/spectrum/    Nine Spectrum presets, morphing, five shapes and live chroma
-│   ├── lab/recipes/     Five recipe presets and five slots on five volumes with live palettes
-│   ├── lab/flora/       Three greened scenes with live style, season, succession and wind
-│   ├── lab/sdk/         Seven minimal scenes, from a bare meadow to a greened house without a City
-│   ├── app.html      HTML shell for the preview app
-│   └── app.d.ts      SvelteKit app types
-├── static/           Static files served only by the preview app (e.g. favicon.svg)
+├── demos/            One editable <category>_<topic>.ts per demo and README.md
+├── preview/          SvelteKit gallery and playground
+│   ├── +page.svelte          Gallery index
+│   ├── demo-catalog.ts       Categories, entries and search
+│   ├── demo-scripts.ts       Lazy script loading and catalog validation
+│   ├── demos/[slug]/         Shared demo route
+│   ├── lab/[...path]/       Redirects for old bookmarks
+│   ├── playground-shell.ts   Split editor and viewport
+│   ├── viewport-template.ts  Camera, controls, rendering and teardown
+│   ├── grammar-panel.ts      Grammar controls and preset menus
+│   ├── skyways-host.ts       Trip simulation for Live Skyways
+│   └── script-runner.ts      Virtual modules and cleanup queue
+├── static/demos/     Gallery thumbnails (<slug>.webp)
 ├── tests/            Scene, Brutalist, Eco, Tube, Flora and Flora ground contracts, run with `bun run test`
 ├── experiments/      Local, git-ignored scratch space for new modules
 └── docs/             Architecture, public syntax, structure and reference lists
@@ -62,7 +42,7 @@ city-core/
   - The `'polygons'` pattern generates organic parcels by default (`cellSize` 10 m, `organic` 0.75, `relaxSteps` 4). It relaxes blocks with pinned borders and splits selected interior junctions into short links before stitching. The optional `polygons` array overrides generation with simple rings, including concave ones, with disjoint interiors. Uncovered areas stay empty. Long sides receive stops wherever neighboring parcels meet them.
   - Spatial queries use full rings, including collinear stops and authored concavities. Each cell has a separate four-point XYZ frame for bilinear sampling. Triangles repeat the third corner, convex quads use their true corners and other polygons use a longest-edge-aligned bounding rectangle that can extend outside the ring.
   - The root `Grid` caches the planar `GridMesh` for its district tree. `terrain-adapt.ts` derives a second snapshot on demand from the base mesh and the closest Terrain surface. `adapt-layout.ts` owns the cached neighborhoods and probes for shore morphing and grade snapping. `terrain-trace.ts` splits edges at raster triangle boundaries for snapping and rendering. `adapted-mesh.ts` packs the snapped vertices into a mesh, reframes only the cells that touch a moved vertex, flags those vertices in `vertexMoved` and samples elevation last. `shore-clip.ts` drops cells that are underwater at their ring center or at half or more of their ring vertices and compacts the rest with rebuilt twins for `adapt.shore: 'clip'`. Only authored inputs and node metadata are serialized.
-  - `cell-lookup.ts` owns `locateCell(mesh, x, z)`, the uniform bucket index behind `grid.cellAt(x, z)`. It is built on the first lookup of a planar topology and kept in a `WeakMap`. `edge-classes.ts` owns `meshEdgeClasses(mesh)` and the four `EDGE_CLASS_*` values (border, seam, interior, adapted) shared by the renderer and `/lab/grid`. `classifyEdges(mesh)` also gives each half-edge its owning cell and its original role before adaptation. `grid/index.ts` collects the grid API for the public entry point.
+  - `cell-lookup.ts` owns `locateCell(mesh, x, z)`, the uniform bucket index behind `grid.cellAt(x, z)`. It is built on the first lookup of a planar topology and kept in a `WeakMap`. `edge-classes.ts` owns `meshEdgeClasses(mesh)` and the four `EDGE_CLASS_*` values (border, seam, interior, adapted) used by the renderer to draw borders and seams. `classifyEdges(mesh)` also gives each half-edge its owning cell and its original role before adaptation. `grid/index.ts` collects the grid API for the public entry point.
 - **[`space/`](../src/lib/sim/space/README.md)** owns 3D cells, district seams and portal queries over the current Grid. The root owns the optional ceiling profile. `space-zones.ts` filters whole cells after generation and shares the Grid's prefilter XZ bounds in the packed snapshot. Its README covers the metric inputs, three runnable examples, invariants and module map.
 - **[`paths/`](../src/lib/sim/paths/README.md)** owns automatic pedestrian connections on the active Grid. `path-plan.ts` caches dry topology, routed demand, design, scoped width edits and derived dry ground ports (`street-ports.ts`). `dry-streets.ts` joins dry edges to the Terrain waterline. `crossings.ts` selects surveyed spans and shortcuts. `demand.ts` routes tributaries, `superblocks.ts` closes lanes on the planar dual and `reservations.ts` supplies setbacks.
 - **`city/`** reads the closest Paths and optional Space. `city-snapshot.ts` retains the original residential routes, automatic squares, optional CPU massing and local revisions. `blocks.ts` and `block-inset.ts` fit convex pieces into reserved frontages. `block-survey.ts` checks dry terrain and samples roof limits without editing Space. When `City.massing` is set, `massing.ts` derives deterministic `CityUnit`s seeded by `${block.key}#${pieceIndex}`, `stepped-volume.ts` steps their tiers and exports the same rule as `steppedVolume()` for houses without a City, and `unit-ports.ts` derives dry outward facade, terrace, roof and core ports. `block-massing.ts` reuses both for every block that an edit left alone.
@@ -116,59 +96,26 @@ city-core/
 - **Belongs here:** clean re-exports of the public classes, functions, and types of `city-core`.
 - **Must NOT go here:** implementation logic, explicit registration calls or preview-only helpers. Re-exporting the node classes evaluates the modules that register their own JSON readers.
 
-### `preview/` — Preview & playground app
-- **Belongs here:** the SvelteKit preview routes (`+layout.svelte`, `+page.svelte`, `lab/<name>/`), shared split-view shell (`playground-shell.ts`, `playground-shell.css`), CodeMirror editor (`code-editor.ts`), viewport template (`viewport-template.ts`), grammar controls (`grammar-panel.ts`), script compiler/runner and editable scene scripts (`script-imports.ts`, `script-runner.ts`, `default-scene-script.txt`), `app.html`, `app.d.ts`, `OrbitControls`, `Stats`, and `lil-gui` wiring. Imports the library strictly through `#lib` (`src/lib/index.ts`).
-- **Must NOT go here:** reusable core simulation or rendering logic (move it to `src/lib/`), or imports from `experiments/`.
+### `demos/` — Editable scenes
 
-Preview pages import their editable TypeScript as `*.txt?playground`. Vite calls `compileScript` to ship each original source together with its JavaScript and static import locations. The runner binds the virtual modules for each run. A compilation failure or a superseded pending edit preserves the current scene. The next accepted edit awaits cleanup before it starts. It loads TypeScript only for edits or raw experiment scripts, and the shell loads CodeMirror when the editor first opens. The server-rendered Brutalist status and the startup handler in `app.html` cover failures before hydration.
+Each [demo](../demos/README.md) is a standalone TypeScript file. The stem of `<category>_<topic>.ts` identifies one catalog entry, one route and one thumbnail. Keep helper modules, UI infrastructure and binary assets out of this directory. Scripts use only the [virtual imports](../demos/README.md#write-a-scene) that the preview supplies. The library never imports from `demos/` or `preview/`.
 
-Every demo under `preview/` and `preview/lab/<name>/`, and every experiment under `experiments/<name>/`, must mount `preview/playground-shell.ts`. Above 820 CSS pixels the shell opens the CodeMirror TypeScript editor on the left and the live WebGPU viewport on the right. At 820 pixels and below the viewport fills the screen. The editor opens over it without resizing the canvas. The shell switches modes automatically when the window crosses this breakpoint. Bespoke HTML layouts, custom HUDs, and per-experiment UIs are prohibited. The shell mounts `#viewport` for `createCityTemplate()` from the `city-template` script module. This element hosts the canvas, stats, and `lil-gui` panel for each run. Define scene controls in the editable script using `lil-gui`. Custom viewers use `mountViewportPanels()` from `viewport-template.ts` for Stats and a GUI that starts collapsed and scrollable on mobile and opens on desktop. Call the returned `dispose()` on teardown to remove both panels and the breakpoint listener. The same module shares the viewer lifecycle: `startRenderer(renderer, release, isWebGPU?)` initializes a mounted `CityRenderer` or bare three.js renderer, returns the canvas host and releases the renderer when the start fails, a newer run removed the canvas or a required WebGPU backend is missing. `releaseOnce(release)` makes a teardown idempotent and drops its closure afterwards.
+### `preview/` — Gallery and playground
 
-Editable scripts may import the virtual modules `'city-core'`, `'city-template'`, `'grammar-panel'`, `'three'`, `'three/webgpu'`, `'three/tsl'`, `'three/addons/controls/OrbitControls.js'`, `'three/addons/libs/stats.module.js'`, and `'three/addons/libs/lil-gui.module.min.js'` (plus per-run `'city-frames'` prepended automatically for `requestAnimationFrame` cleanup), and must `export { dispose }` so re-runs tear down WebGPU and animation loops cleanly. Preview Svelte components use Svelte 5 runes (`runes: true` in `vite.config.ts`).
+The [preview app](../preview/README.md) owns SvelteKit routes, search, the editor, viewport wiring and preview-only helpers. It imports the public library through `#lib`. Reusable simulations and rendering belong in `src/lib/`.
 
-The City Flow lab at `/lab/city-flow` runs the editable `city-flow-script.txt` with `city-core` and the virtual `city-flow-viewer` binding. `city-districts.ts` builds the district tree. `city-viewer.ts` supplies orbit, views, frame loop and disposal. `city-flow-controls.ts` and `city-flow-edits.ts` bind the viewport settings, local edits and metrics.
-
-The City Massing & Ports lab at `/lab/city-ports` runs the editable `city-ports-script.txt` with `city-ports-viewer` and `city-districts.ts` to verify opt-in `City.massing` tiers, derived facade/terrace/roof/core ports, `Paths` ground street ports and the live `cityStyle.ports` draw switch.
-
-The Skyways Core lab at `/lab/skyways` runs the editable `skyways-script.txt` with `skyways-viewer` (`skyways-viewer.ts`, `skyways-controls.ts`, `skyways-requests.ts`) to verify composable root/child `Skyways` across all five patterns (`gallery`, `spine`, `spiral`, `tags`, `requests`), sibling-order reservations, SAT clearance auditing, internal core markers, and live A8 `skywaysStyle` uniforms and `LinkLoad` updates.
-
-The Skyways Live lab at `/lab/skyways-live` runs the editable `skyways-live-script.txt` with `skyways-live-viewer` (`live-viewer.ts`, `live-controls.ts`, `live-sim.ts`, `live-graph.ts`) to exercise the coordinate-free `city-library` boundary strictly inside `preview/` (zero `city-library` imports in `src/lib/`): it consumes only `skyways.topology` and `skyways.reports`, routes deterministic shortest-path trips, evolves `LinkRequest[]` on a structural cadence, and streams live `LinkLoad[]` updates every tick without rebuilding skyway vertex buffers (A8).
-
-The [17 labs](../preview/README.md#routes-and-labs) share the same shell as the starter page. The seven grammar labs carry the names of their `grammars.<name>` namespace and share `grammar-panel.ts`. `addGrammarControls()` builds labels, ranges and menus from `grammar.parameters` for the keys a lab assigns to a folder; `finishKeys` wait for the end of a drag. `addPresetMenu()` shows `custom` once the design matches no preset. `addMeshView()` and `addRuleView()` add the closed `View` folder with LOD tiers for mesh grammars, or mass and depth for rule grammars. Folder grouping stays in `preview/`; the library holds no UI metadata.
-
-The Historic lab at `/lab/historic` runs the editable `historic-script.txt` directly on `createCityTemplate()`: it exercises `grammars.historic` on five shapes (`townhouse`, `palais`, L-shaped `corner-block`, `villa` and a five-house `street-row` with `party` walls) and the 1,000-house `city-1000` district from the `historic-district` binding, all 14 presets with `morphTo`/`morph` blending, every coordinate, the global ornament controls and live warmth through `renderer.envelopeStyle.overrides`.
-
-The Industrial lab at `/lab/industrial` runs `industrial-script.txt` on `createCityTemplate({ renderOnDemand: true })`. Scene edits, GUI controls, camera motion including damping, and resizes request a frame. Other templates render continuously by default. The `industrial-district` binding provides individual volume studies, a party-wall street row and the `district-1000` campus with 1,000 placements.
-
-The Brutalist lab at `/lab/brutalist` runs `brutalist-script.txt` on an on-demand city viewport. The volumes binding authors nine single volumes, and the district binding builds them, the party-wall row and four prototypes for the 100 grounded campus placements. The Scene folder selects volume and preset, rolls a design with `sample()` and morphs to a target preset with `lerp()`. The View folder switches between `mesh` and `analytic`, selects the relief and shows the fallback reason. The stage binding supplies the forecourt, lighting, cameras and diagnostic surface modes, with the poses in `brutalist-poses.ts`. Selecting `analytic` locks `Mode` to `standard` until the view returns to `mesh`.
-
-The Eco lab at `/lab/eco` runs `eco-script.txt` on an on-demand viewport. The `eco-studies` binding lays out five views: `campus` with all 20 systems, `family`, `studies` with the presets and patterns of one system, `single`, and `district-100` with 20 prototypes at five placements each. The Scene folder selects view, volume (`box`, `tiers`, `drum`), seed and preset. `finish`, `tone` and `glow` apply to all buildings without rebuilding them.
-
-The Tube lab at `/lab/tube` binds `tube-studies` to the editable `tube-script.txt`. The flat panel controls the gallery, seed, design and finish. `tube-lots.ts` lays out the studies, `tube-stage.ts` manages the standalone hero, instanced galleries, plinths and camera, and `tube-capture.ts` reads the active adapter and frame statistics.
-
-The Spectrum lab at `/lab/spectrum` runs the editable `spectrum-script.txt` on `createCityTemplate()`: it exercises `grammars.spectrum` on five shapes, all nine presets with `morphTo`/`morph` blending and live chroma. A `ResizeObserver` keeps the orbit center in the unobstructed part of the viewport.
-
-The Recipes lab at `/lab/recipes` runs the editable `recipes-script.txt` directly on `createCityTemplate()`: it exercises `Envelope`, `grammars.recipes` and `renderer.envelopeStyle` across all 5 base volumes (`cube`, `pentagon`, `cylinder`, `pyramid`, `sphere`) and 5 orthogonal grammar slots (`typology`, `construction`, `detail`, `layer`, `palette`) with live A8 palette updates.
-
-The Flora lab at `/lab/flora` runs the editable `flora-script.txt` on a continuous viewport. The `flora-scenes` binding builds `courtyard-block`, `eco-terrace` and `street-row` from Recipes, Eco and Historic Envelopes, reads the start state from the URL and derives the camera presets from the current plan. One `Flora` node stays in the scene while its buildings change. The script owns the matte ground and releases it with the viewport.
-
-The SDK lab at `/lab/sdk` runs the editable `sdk-script.txt` on a continuous viewport. Each of its seven cases adds only the nodes it names: `Flora`, `Terrain` with `Flora`, `Grid` with a facadeless `EnvelopeSet`, two Envelopes with `surfaces`, a Historic Envelope with `surfaces`, and a `steppedVolume()` house alone and with `surfaces` and `Flora`. Switching a case replaces all scene nodes under one renderer, and **Save and load JSON** rebuilds them from `scene.toJSON()`. The `gpu-capture` binding reuses the frame sampling of the Tube lab.
-
-The Grid lab at `/lab/grid` binds `grid-lab-viewer` for its editable `grid-lab-script.txt`. The script owns the CityScene and context-sensitive `lil-gui` controls for both districts. Each district supports all ten implemented planar patterns (`square`, `quad`, `triangle`, `hex`, `voronoi`, `polygons`, `cartesian`, `bands`, `contour`, `polar`) with per-pattern options (`cellSize`, `cellDepth`, `rotation`, `sectors`, `origin`, `organic`, `relaxSteps`). The **Reroll** button calls `grid.reroll()` for `quad`, `voronoi` and generated `polygons`. It is separate from `GridOptions`. The viewer mounts into the shell’s `#viewport` and owns its orthographic camera, picking, mesh diagnostics and WebGPU layers. Earcut triangulates the full cell rings when structural edits replace the drawing. Borders and seams come from the shared `meshEdgeClasses(mesh)` table and draw as instanced strips; every other edge draws as a thin line. Hover and selection update TSL uniforms. The exported disposer releases the viewer before each rerun.
-
-The Space labs share `createSpaceLab(scene, { title, editCeiling })` from the virtual `space-lab-viewer` module. The viewer owns the renderer, perspective orbit, measurements and teardown. `space-lab-controls.ts` binds the metrics, Space roots and live Space style to the viewport panel. `space-ground-controls.ts` binds Grid patterns, Terrain clipping and sea level.
-
-At `/lab/space/simple`, `space-simple-script.txt` starts with a single Space and includes a commented terrain and basement example. At `/lab/space`, `space-lab-script.txt` joins `voronoi3d` and `bcc` zones over two Grid districts and enables the ceiling editor. `ceiling-controls.ts` manages the selected root's ceiling drafts and commits, `ceiling-panel.ts` binds the viewport controls, and `ceiling-pins.ts` draws draggable pins and handles pointer capture.
-
-The Terrain and Grid labs require WebGPU. The Terrain lab offers **Horizon (m)**, **Fly forward** and **Jump +2 km** in the Flight folder. The route `/lab/terrain` binds `terrain-lab-viewer` for its editable `terrain-lab-script.txt`. The script creates a `CityScene`, `Terrain`, and `CityRenderer` directly from `'city-core'`, exposing `lil-gui` controls for seed/reroll, generative terrain options (`size`, `spacing`, `relief`, `terraces`, `roughness`, `runoff`, `sinuosity`, `riverPattern`, `mobility`, `sea`), two stitched grid districts, the scene clock and live `cityRenderer.terrainStyle` uniforms (`contours`, `wireframe`). The Grid folder holds **Show grid**, **Adapt terrain** (`height`, `none`), **Shore** (`none`, `morph`, `clip`), **Snap slopes** and **Max grade**, which replace the root's `adapt` settings. Its **Grid style** subfolder binds **Opacity**, **Borders**, **Seams**, **Interior** and **Adapted** directly to `cityRenderer.gridStyle`, so dragging changes uniforms only. `terrain-lab-grid-metrics.ts` adds the read-only **Cells**, **Edges** and **Adapt (ms)** readouts. The viewer polls the grid's mesh before each render and measures the first read of a new snapshot: the adaptation, plus the district compile after a reseed. **Show grid** only changes `gridStyle.visible`, so hidden grids retain their scene seed. The exported disposer releases the WebGPU renderer, OrbitControls, and panels before each rerun.
+- `/` is the searchable gallery and the sole layout exception. `/demos` redirects to it. Legacy `/lab/*` bookmarks use HTTP 308 redirects with the query intact.
+- `/demos/[slug]` mounts `playground-shell.ts` for the selected file. Experiments mount the same shell. The editor sits beside the viewport above 820 CSS pixels and overlays it on smaller screens. Put scene controls in the viewport’s `lil-gui` panel.
+- [The loader](../preview/demo-scripts.ts) checks that the catalog and files match and loads each script through `.ts?playground`. Vite ships the original source, compiled JavaScript and import locations together. The runner binds modules per run and awaits the exported `dispose` before replacing a scene. Compilation failures leave the current scene running.
+- [The template](../preview/viewport-template.ts) manages the camera, optional ground, horizon, panels, capture hooks and teardown. [Grammar controls](../preview/grammar-panel.ts) derive menus from grammar parameters. [Live Skyways](../demos/skyways_live.ts) uses a [preview host](../preview/skyways-host.ts) for trips and demand.
 
 ### `static/` — Static preview assets
-- **Belongs here:** static files served directly by SvelteKit for the preview app (such as `favicon.svg`).
+- **Belongs here:** static files served directly by SvelteKit for the preview app (including `favicon.svg` and 480 × 300 `static/demos/<slug>.webp` thumbnails).
 - **Must NOT go here:** library code, runtime simulation data, or assets imported by `src/lib/`.
 
 ### `experiments/` — Local sandbox (git-ignored)
 - **Belongs here:** quick-and-dirty prototypes for new modules (`experiments/<name>/`), run with `bunx vite experiments/<name>`. Each experiment imports its shared shell from `../../preview/playground-shell.ts` and passes its editable script and any extra module bindings at mount time.
-- **Must NOT go here:** anything imported by `src/` or `preview/`, or anything expected to be committed.
+- **Must NOT go here:** anything imported by `src/`, `demos/` or `preview/`, or anything expected to be committed.
 
 ### `docs/` — Documentation
 - **Belongs here:** `coding-standards.md`, `code-template.md`, `syntax.md`, `syntax-world.md`, `facade-grammars.md`, `structure.md`, `grid.md`, `terrain-principles.md`, `skyways-plan.md`, `index.html` (verified `city-reference` functions), and `reference.html` (candidates).
@@ -200,5 +147,5 @@ libraries (`DOM` and `DOM.Iterable`). The source currently does not support
 
 ## Automated enforcement
 
-- `biome.json` enforces that `src/lib/` cannot import Svelte, CodeMirror, `preview/`, or `experiments/`; `preview/` cannot import `experiments/`; `src/lib/gpu/` uses `three/webgpu` & `three/tsl` (not `'three'`, `three/addons/generators/**`, `lil-gui`, or `stats.js`); and `src/lib/sim/` stays free of `gpu/`, `three`, `three/webgpu`, `three/tsl`, `three/addons/**`, `three/src/core/**`, the configured browser globals and `Math.random()`. The simulation override also restricts `three/src/**` to the B2 allow-list and blocks random helpers from `MathUtils.js`. Review indirect calls and seed derivation manually.
-- `tsconfig.json` enforces strict TypeScript (`strict`, `noImplicitOverride`, `noFallthroughCasesInSwitch`) across both `src/` and `preview/`.
+- `biome.json` enforces that `src/lib/` cannot import Svelte, CodeMirror, `demos/`, `preview/`, or `experiments/`; `preview/` cannot import `experiments/`; `src/lib/gpu/` uses `three/webgpu` & `three/tsl` (not `'three'`, `three/addons/generators/**`, `lil-gui`, or `stats.js`); and `src/lib/sim/` stays free of `gpu/`, `three`, `three/webgpu`, `three/tsl`, `three/addons/**`, `three/src/core/**`, the configured browser globals and `Math.random()`. The simulation override also restricts `three/src/**` to the B2 allow-list and blocks random helpers from `MathUtils.js`. Review indirect calls and seed derivation manually.
+- `tsconfig.json` enforces strict TypeScript (`strict`, `noImplicitOverride`, `noFallthroughCasesInSwitch`) across `src/`, `demos/` and `preview/`.

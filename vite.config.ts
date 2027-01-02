@@ -18,7 +18,7 @@ export default defineConfig({
 			name: 'playground-script',
 			enforce: 'pre',
 			async load(id) {
-				if (!id.endsWith('.txt?playground')) return;
+				if (!/\.(ts|txt)\?playground$/.test(id)) return;
 				const path = id.split('?')[0];
 				this.addWatchFile(path);
 				const source = await this.fs.readFile(path, { encoding: 'utf8' });

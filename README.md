@@ -78,7 +78,7 @@ flowchart LR
 
 - **`src/lib/sim/`** — headless, deterministic simulations in plain TypeScript. Data in, plain objects and typed arrays out. Construction, `add`, `setValues`, `tick` and `toJSON` run in Bun without a canvas.
 - **`src/lib/gpu/`** — `CityRenderer`, built on three.js (WebGPU + TSL). It owns the three.js scene and meshes and only reads simulation data.
-- **`preview/`** — a SvelteKit playground with a live TypeScript editor next to a WebGPU viewport, plus 17 interactive labs.
+- **`preview/`** — a SvelteKit playground with a live TypeScript editor next to a WebGPU viewport.
 
 ## Architecture
 
@@ -147,7 +147,7 @@ Run this example in Bun from the repository root. See [Render and save](docs/syn
 
 ## Quick start
 
-Install [Bun](https://bun.sh). Use a WebGPU browser for the full preview. `CityRenderer` can fall back to WebGL2. The Grid and Terrain labs require WebGPU.
+Install [Bun](https://bun.sh). Use a WebGPU browser for the full preview. `CityRenderer` can fall back to WebGL2. The [demo catalog](demos/README.md#gallery) marks scenes that require WebGPU.
 
 ```sh
 bun install
@@ -157,30 +157,11 @@ bun run test                    # scene, Brutalist, Eco, Tube and Flora contract
 bun run build                   # production build of the preview app
 ```
 
-## Interactive labs
+## Interactive demos
 
-Every page mounts the same playground. On desktop, an editable TypeScript scene script sits beside a live viewport with a `lil-gui` panel. At 820 CSS pixels or less, the editor opens over the viewport.
+Open `/` for the [38 demos in nine categories](demos/README.md). Press `/` to search. Try [Valley City](demos/city_valley.ts) at `/demos/city_valley` for the whole scene or [Hello Space](demos/space_basic.ts) at `/demos/space_basic` for a single point query.
 
-| Route               | Shows                                                                                 |
-| ------------------- | ------------------------------------------------------------------------------------- |
-| `/`                 | Starter playground: a valley city with Terrain, Grid, Paths, City massing and Skyways |
-| `/lab/terrain`      | Terrain relief, rivers and grid readouts                                              |
-| `/lab/grid`         | Grid patterns, district seams and terrain adaptation                                  |
-| `/lab/space`        | 3D Space zones, portals and ceiling profiles                                          |
-| `/lab/space/simple` | A minimal Space introduction                                                          |
-| `/lab/city-flow`    | Automatic streets, bridges, blocks and local edits                                    |
-| `/lab/city-ports`   | Stepped building massing and derived docking ports                                    |
-| `/lab/skyways`      | Composable Skyways patterns, clearance checks and live loads                          |
-| `/lab/skyways-live` | A preview host that routes trips and feeds loads back into Skyways                    |
-| `/lab/historic`     | Historicist facades: 14 presets, morphing, live warmth and a 1,000-house LOD city     |
-| `/lab/industrial`   | Six industrial presets, components, party walls and a 1,000-building LOD campus       |
-| `/lab/brutalist`    | 17 Brutalist systems, 60 presets, 11 scenarios, morphing and an analytic view         |
-| `/lab/eco`          | 20 Eco systems, 60 presets, five views and an instanced 100-building district         |
-| `/lab/tube`         | Six high-tech presets with exposed frames, ducts, circulation and volume morphing     |
-| `/lab/spectrum`     | Continuous parametric cell facades: nine presets, morphing and live chroma            |
-| `/lab/recipes`      | Five recipe presets, five slots and five volumes with live palettes                   |
-| `/lab/flora`        | Greened buildings with live style, season, succession year and wind                   |
-| `/lab/sdk`          | Seven minimal scenes that use single layers without a City                            |
+Each `/demos/[slug]` page opens an editable TypeScript scene beside the viewport and its `lil-gui` panel. At 820 CSS pixels or less, the editor opens over the viewport. The [preview app](preview/README.md) redirects old `/lab/*` bookmarks with HTTP 308 and keeps the query string.
 
 ## Project layout
 
@@ -188,7 +169,9 @@ Every page mounts the same playground. On desktop, an editable TypeScript scene 
 src/lib/sim/      Headless simulations (pure TypeScript, Bun-runnable)
 src/lib/gpu/      three.js WebGPU renderer and TSL shaders
 src/lib/index.ts  The single public entry point
-preview/          SvelteKit playground and lab pages
+demos/            Standalone editable TypeScript scenes
+preview/          SvelteKit gallery and shared playground
+static/demos/     Gallery thumbnails (<slug>.webp)
 docs/             Architecture, syntax, standards and design notes
 ```
 
