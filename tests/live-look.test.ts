@@ -144,6 +144,9 @@ test('invalid surfaces leave an Envelope unchanged', () => {
 	const badRule = { Wall: { split: 'y', parts: [['A', { param: 'nope' }]] } } as const;
 	const buildings = new Buildings();
 	expect(() => buildings.setValues({ rules: badRule })).toThrow(RangeError);
+	expect(() => new Buildings({ ...grammars.historic.resolve(), rules: badRule })).toThrow(
+		RangeError
+	);
 	expect(buildings.toJSON()).toEqual({ kind: 'Buildings' });
 });
 

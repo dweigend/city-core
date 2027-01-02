@@ -114,8 +114,8 @@ function readDesign(input: EnvelopeDesignOptions, current: BuildingDesign): Buil
 		surfaces: validateSurfaces(surfaces, current.surfaces, facade),
 		roofs: roofs === undefined ? current.roofs : validateRoofs(roofs)
 	});
-	// Derive rule designs eagerly so missing param references fail before committing inputs.
-	if (!facade && Object.keys(design.rules).length > 0) new Envelope(design);
+	// Derive rule designs eagerly on the default volume so missing param references fail before committing.
+	if (Object.keys(design.rules).length > 0) new Envelope(design);
 	return design;
 }
 
