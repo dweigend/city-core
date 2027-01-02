@@ -20,13 +20,13 @@ Workload: `courtyard-block` (384 hanging strands), `1600 × 1000`, MSAA enabled,
 
 - **Padded shared field atlases per orientation:** Merging wall and deck moisture/sunlight textures cut standalone WebGPU draws (`water-irrigation` 15 → 10, `vertical-pioneer-flora` 12 → 8, `ecological-succession` 16 → 10) while keeping metric paint coordinates intact.
 - **Shadow-map sizing & selective shadow casters:** Reducing the courtyard shadow map from `4096²` (62 m window) to `2048²` (40 m window with scaled filter radius) saved ~1.1 ms GPU time; disabling shadows on tiny moss and fissure tufts trimmed ~44k shadow triangles with minimal visual delta.
-- **Zero-allocation WebGL2 wind specialization:** Eliminating 179 per-frame 4-element pose arrays and per-frame pioneer buffer copies reduced V8 sampled allocation traffic over 120 steps from **1.52 GB to 29.9 MB** (736k → 14.5k samples) and WebGL2 physics p50 from 5.0 ms to 1.8 ms, with **0 m** maximum position drift against the reference 240 Hz solver across 384 strands.
+- **Low-allocation WebGL2 wind specialization:** Eliminating 179 per-frame 4-element pose arrays and per-frame pioneer buffer copies reduced V8 sampled allocation traffic over 120 steps from **1.52 GB to 29.9 MB** (736k → 14.5k samples) and WebGL2 physics p50 from 5.0 ms to 1.8 ms, with **0 m** maximum position drift against the reference 240 Hz solver across 384 strands (under the ecosystem's zero sphere-collider assumption).
 - **Varying budget:** Compiling every foliage shader family kept the maximum varying count at **15 locations**, safely within WebGPU/WebGL2 limits.
 - **Open gap:** Spring scenes with ~2M triangles remain below 55–60 FPS on integrated RDNA 2 without LOD/culling reductions (which is why `experiments/plants` explores GPU culling separately).
 
 ## 2. Brutalist & Industrial Shader Discipline
 
-- **RADV fragment register gates (`brutalist-avantgarde`):** Enforcing `≤ 120 ALU / 32 VGPR` (glass), `≤ 300 ALU / 40 VGPR` (opaque), and `≤ 380 ALU / 40 VGPR` (distant) with **0 register spills** kept 4× MSAA street frames inside 16.6 ms.
+- **RADV fragment register gates (`brutalist-avantgarde`):** Documented target budgets of `≤ 120 ALU / 32 VGPR` (glass), `≤ 300 ALU / 40 VGPR` (opaque), and `≤ 380 ALU / 40 VGPR` (distant) with **0 register spills** and a `16.6 ms` frame target (including regenerated shadows when present).
 - **Nyquist analytic normals (`brutalist-v6`):** Analytic cloth/board normals must fade to flat before thread pitch drops below 2 pixels (`fwidth`), preventing shimmer without mipmapped bitmaps.
 - **Analytic SDF hull limits (`brutalist-v6`, `neon-raymarch-sdf`):** Raymarching up to 256 steps + 7 bisections on a 12-triangle box with `viewZToPerspectiveDepth` writes true depth for ground intersections, but cost scales with covered pixels: at `1280 × 800` on Radeon 610M, one full building takes **~16 ms**, a close-up **~30 ms**, and a geometry edit adds **~60 ms** once to rebuild its shadow pass. Furthermore, MSAA only smooths the outer box, not marched interior edges. Result: keep analytic SDF as a single-building hero mode only; use meshes for districts.
 - **Live morphing & offscreen shadow pitfall (`industrial-gpu`):**
@@ -37,7 +37,7 @@ Workload: `courtyard-block` (384 hanging strands), `1600 × 1000`, MSAA enabled,
 
 Both standalone TSL galleries (`80` generators in `pattern-studio`, `11` synthesis studies in `pattern-synth`) validated a strict single-draw, zero-bake, zero-compute fragment architecture on Radeon 610M WebGPU:
 
-- **Cost envelope:** At `701–743 × 840` canvas resolution (DPR 1), every generator ran in **1 draw / 1 pipeline**, CPU submission **0.1–0.8 ms p50**, GPU fragment time **2.3–11.7 ms p50** (lightest: Truchet ribbon `2.38 ms`, generative facade `2.33 ms`; heaviest: anisotropic LIC brush `11.70 ms`, multi-engine ink/tone `10.93 ms`).
+- **Cost envelope:** At `701–743 × 840` canvas resolution (DPR 1), all 80 `pattern-studio` generators (2 initial render pipelines each) and all 11 `pattern-synth` studies (1 initial pipeline each) passed single-draw verification. Across the 19 sentinel/audited `pattern-studio` generators and all 11 `pattern-synth` studies, CPU submission ran **0.1–0.8 ms p50** and GPU fragment time **2.3–11.7 ms p50** (lightest: Truchet ribbon `2.38 ms`, generative facade `2.33 ms`; heaviest: anisotropic LIC brush `11.70 ms`, multi-engine ink/tone `10.93 ms`).
 - **WGSL/TSL lessons that transferred well:**
   - **Hoist repeated noise with `.toVar()`:** MaterialX drift evaluated inside two sibling loops dropped Study 04 GPU p50 by **−9.6%** (`11.50 → 10.40 ms`) once hoisted into a single `.toVar()`.
   - **Guard inactive uniform waves/blobs before derivatives:** Early uniform-weight guards before phase derivatives cut Study 06 GPU p50 by **−18.6%** (`6.93 → 5.64 ms`).

@@ -1943,12 +1943,12 @@ pre { margin: 0; white-space: pre-wrap; }
 <td>shape-fold-rigid-origami.ts</td>
 <td>foldRigidOrigami</td>
 <td>cpu</td>
-<td>Computes collision-free vertex positions and thick-panel bevel clearances for rigid-foldable crease patterns.</td>
-<td>Evaluates closed-form 1-DOF kinematics (Miura-ori, Waterbomb, Yoshimura) or projected fold angles and offsets hinged panel thickness via Tachi bevel-miters.</td>
+<td>Computes vertex positions and local thick-panel bevel clearances for rigid-foldable crease patterns.</td>
+<td>Evaluates closed-form 1-DOF kinematics (Miura-ori, Waterbomb, Yoshimura) or projected fold angles and offsets hinged panel thickness via Tachi bevel-miters (local hinge clearance only, not a global collision proof).</td>
 <td>Generate folded-plate roofs, kinetic shading skins and pleated concrete shells that maintain planar facets under fold changes.</td>
 <td>Do not use for static rectangular bay grids where a separable multigrid lift produces planar faces directly.</td>
 <td><pre>state = foldRigidOrigami(pattern: 'miura', foldAngle: 0.6, thickness: 0.18)</pre></td>
-<td><a href="https://doi.org/10.1115/1.4003500">Tomohiro Tachi</a><br>Rigid-Foldable Thick Origami · Mathematical notation</td>
+<td><a href="https://doi.org/10.1201/b10971-24">Tomohiro Tachi</a><br>Rigid-Foldable Thick Origami · Mathematical notation</td>
 <td>Tachi 2011 &quot;Rigid-Foldable Thick Origami&quot;, Origami 5, 253–263</td>
 <td>Separable multigrid folding (de Bruijn) for static pleated tilings without iterative kinematics</td>
 </tr>

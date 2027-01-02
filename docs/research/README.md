@@ -21,7 +21,7 @@ Compressed engineering notes distilled from local `experiments/` studies before 
 | `brutalist`, `brutalist-v4`..`v6`, `brutalist-avantgarde`, `brutalist-synthesis`, `neon-*` (13 labs) | Cast-concrete tectonic systems, 13 algorithmic geometry labs, and raymarched SDF relief. | Unified into the five-sort shell algebra in `grammars.brutalist` plus the optional upright-box analytic view. Unported solvers recorded in [geometry-and-routing.md](geometry-and-routing.md) and [reference.html](../reference.html). | `src/lib/sim/grammars/brutalist/`, `demos/facade_{brutalist,analytic}` |
 | `eco`, `eco-v3` | Timber, earth, terrace, solar, kinetic, and bio-bubble facades. | Transferred as `grammars.eco` (20 systems, 60 presets) with shared facade kit and closed bio-bubble geometry. | `src/lib/sim/grammars/eco/`, `demos/facade_eco` |
 | `blossom-fruit`, `botanical-craft`, `climbing-flora`, `deck-flora`, `ecological-succession`, `flora-exp3`, `flora-graphic`, `flora-ink`, `green-contracts`, `hanging-flora`, `living-facade-ecosystem`, `seasonal-phenology`, `surface-greening`, `tree-flora`, `vertical-pioneer-flora`, `water-irrigation` | Whole-building and free-ground vegetation, hydrology mass conservation, 30-year succession, print looks, and headless wind physics. | Transferred as `Flora` with staged cache invalidation, padded wall/deck atlases, 4 live styles (`gouache`, `solarpunk`, `moebius`, `riso`), and zero-drift WebGL2 wind specialization. `PlanterSocket` contract with `eco` remains open. | `src/lib/sim/flora/`, `src/lib/gpu/flora/`, `demos/flora_*` |
-| `art-look-atmosphere`, `art-look-npr`, `art-look-blender`, `art-look-northstar`, `pbr-colab` | Atmospheric fog/exposure, roof-garden silhouettes, and offline Blender/Cycles lighting benchmarks. | Live sun, fog, background, and exposure controls landed in `renderer.setStage()` / `setSun()`; offline look findings summarized in [print-and-light.md](print-and-light.md). | `demos/scene_lighting` |
+| `art-look-atmosphere`, `art-look-npr`, `art-look-blender`, `art-look-northstar/out`, `pbr-colab` | Atmospheric fog/exposure, roof-garden silhouettes, and offline Blender/Cycles lighting benchmarks. | Live sun, fog, background, and exposure controls landed in `renderer.setStage()` / `setSun()`; offline look findings summarized in [print-and-light.md](print-and-light.md). | `demos/scene_lighting` |
 
 ## Active Local Tracks (Not Retired)
 
@@ -32,11 +32,11 @@ These unreleased local tracks remain outside git in `experiments/` until their o
 - **Modular architecture:** `modular-assets`, `city-assets`, `riso-tower-kit`.
 - **Park-scale flora:** `plants` (Stage 1 GPU park planner and culling beyond free-ground meadows).
 - **Characters & crowds:** `characters`, `characters-lab`, `characters-city-preview`, `procedural-characters`, `crowd-lod-city` (coupled cast/rig/crowd pipeline).
-- **Look & pattern tools (retained pending direction):** `art-look-40-*` with `art-look-materials` (coupled look kit), and source-only `pattern-studio` / `pattern-synth` (80 + 11 standalone TSL generators with no library successor).
+- **Look & pattern tools (retained pending direction):** `art-look-40-*` with `art-look-materials` and `art-look-northstar` Python helpers (coupled look kit), plus `pattern-studio` / `pattern-synth` (80 + 11 standalone TSL generators with no library successor).
 
 ## Restoring Retired Sources
 
 Retired experiment code is not tracked in git. If a retired study ever needs to run again:
 
-1. Check out tag `checkpoint/sdk-final` (`ed693d6`) if the study imports the retired `preview/lab/city-flow/city-districts.ts` helper (used by `skywalks`, `proto-base`, and `levels-base`).
-2. Unpack the offline source archive into `experiments/` and run `bunx vite experiments/<name>`.
+1. Check out tag `checkpoint/sdk-final` (`ed693d6`) if the study imports the retired `preview/lab/city-flow/city-districts.ts` helper (used directly or via base modules by `skywalks`, `proto-01`..`06`, `proto-base`, `levels-01`..`10`, and `levels-base`).
+2. From the **repository root**, extract only the requested study folder from the offline source archive (its paths already begin with `experiments/`), e.g. `tar -xzf <archive> experiments/<name>`, then run `bunx vite experiments/<name>`.
