@@ -122,7 +122,7 @@ pre { margin: 0; white-space: pre-wrap; }
 <h2>Candidates</h2>
 <p>Status: 🔴 not created · 🟡 file exists, not checked · 🟢 file exists, type check passed</p>
 <p>Order: basics (random, noise, geometry) → structure (grid, graph) → ground (terrain, water) → growth and shape → GPU (deform, surface).</p>
-<p>The catalog covers 117 functions and two templates. The <a href="index.html">checked index</a> includes 18 functions and both templates. The remaining 99 functions are candidates.</p>
+<p>The catalog covers 121 functions and two templates. The <a href="index.html">checked index</a> includes 18 functions and both templates. The remaining 103 functions are candidates.</p>
 <table>
 <thead>
 <tr>
@@ -1891,6 +1891,66 @@ pre { margin: 0; white-space: pre-wrap; }
 <td><a href="https://github.com/Syomus/ProceduralToolkit/blob/master/Samples/Buildings/Runtime/ProceduralFacadePlanner.cs#L208-L233">ProceduralToolkit</a><br>Samples/Buildings/Runtime/ProceduralFacadePlanner.cs · C# · MIT</td>
 <td>Wonka et al. 2003 &quot;Instant Architecture&quot;</td>
 <td>Wonka et al. give the split grammar background. https://erzherzog.cg.tuwien.ac.at/research/vr/instantarchitecture/instant_architecture.pdf</td>
+</tr>
+<tr>
+<td>🔴</td>
+<td>T5</td>
+<td>shape-optimize-topology-simp.ts</td>
+<td>optimizeTopologySimp</td>
+<td>cpu</td>
+<td>Optimizes a 2D plane-stress density grid under boundary loads using Q4 finite elements and SIMP penalization.</td>
+<td>Runs matrix-free Jacobi-preconditioned conjugate gradient steps with sensitivity filtering to carve low-stress voids and thicken load paths.</td>
+<td>Derive structural arch ribs, truss webs and stress-aligned openings for expressive brutalist or bridge elevations.</td>
+<td>Do not use for city-wide districts where scalar conductance flow suffices, or as a substitute for certified structural engineering.</td>
+<td><pre>densities = optimizeTopologySimp(grid, loads, supports, volumeFraction: 0.45)</pre></td>
+<td><a href="https://doi.org/10.1007/s001580050176">Sigmund</a><br>99-line topology optimization · MATLAB/Mathematical notation</td>
+<td>Sigmund 2001 &quot;A 99 line topology optimization code written in Matlab&quot;, Structural and Multidisciplinary Optimization 21, 120–127</td>
+<td>Andreassen et al. 2011 (88-line vectorized formulation); scalar load-flow conductance for fast facade rib widths</td>
+</tr>
+<tr>
+<td>🔴</td>
+<td>T5</td>
+<td>shape-dual-contour-field.ts</td>
+<td>dualContourField</td>
+<td>cpu</td>
+<td>Extracts an indexed quad/triangle surface from a 3D signed distance field while preserving sharp creases.</td>
+<td>Solves a Tikhonov-regularized quadratic error function per sign-changing voxel using field gradients and connects dual vertices across active edges.</td>
+<td>Mesh implicit minimal surfaces, carved monolithic concrete shells and smooth-fillet boolean solids with crisp corners.</td>
+<td>Do not use on thin 2D height-field reliefs where a direct grid or kite chart uses a fraction of the triangles.</td>
+<td><pre>mesh = dualContourField(sdf, gradient, bounds, resolution: 48)</pre></td>
+<td><a href="https://doi.org/10.1145/566654.566586">Ju, Losasso, Schaefer and Warren</a><br>QEF Dual Contouring · Mathematical notation</td>
+<td>Ju et al. 2002 &quot;Dual Contouring of Hermite Data&quot;, ACM SIGGRAPH, 339–346</td>
+<td>Surface Nets for smoother low-cost shells; Marching Tetrahedra when crease preservation is unnecessary</td>
+</tr>
+<tr>
+<td>🔴</td>
+<td>T5</td>
+<td>shape-collapse-voxel-wfc.ts</td>
+<td>collapseVoxelWfc</td>
+<td>cpu</td>
+<td>Fills a 3D grid with socket-compatible architectural modules using Wave Function Collapse and load-path pruning.</td>
+<td>Propagates adjacency constraints from lowest-entropy cells, enforces vertical support paths and backtracks deterministically on contradiction.</td>
+<td>Assemble modular metabolist capsule clusters, stepped habitats and interconnected precast structures on irregular envelopes.</td>
+<td>Do not use for simple facade bays where a backtrack-free 3-state collapse or grammar split is deterministic in O(n).</td>
+<td><pre>cells = collapseVoxelWfc(volume, tileSockets, seed: 42)</pre></td>
+<td><a href="https://github.com/mxgmn/WaveFunctionCollapse">Maxim Gumin</a><br>WaveFunctionCollapse · C# · MIT</td>
+<td>Merrell 2007 &quot;Example-Based Model Synthesis&quot;</td>
+<td>Model Synthesis for large bounded domains; backtrack-free collapse with a universal flush tile</td>
+</tr>
+<tr>
+<td>🔴</td>
+<td>T5</td>
+<td>shape-fold-rigid-origami.ts</td>
+<td>foldRigidOrigami</td>
+<td>cpu</td>
+<td>Computes collision-free vertex positions and thick-panel bevel clearances for rigid-foldable crease patterns.</td>
+<td>Evaluates closed-form 1-DOF kinematics (Miura-ori, Waterbomb, Yoshimura) or projected fold angles and offsets hinged panel thickness via Tachi bevel-miters.</td>
+<td>Generate folded-plate roofs, kinetic shading skins and pleated concrete shells that maintain planar facets under fold changes.</td>
+<td>Do not use for static rectangular bay grids where a separable multigrid lift produces planar faces directly.</td>
+<td><pre>state = foldRigidOrigami(pattern: 'miura', foldAngle: 0.6, thickness: 0.18)</pre></td>
+<td><a href="https://doi.org/10.1115/1.4003500">Tomohiro Tachi</a><br>Rigid-Foldable Thick Origami · Mathematical notation</td>
+<td>Tachi 2011 &quot;Rigid-Foldable Thick Origami&quot;, Origami 5, 253–263</td>
+<td>Separable multigrid folding (de Bruijn) for static pleated tilings without iterative kinematics</td>
 </tr>
 <tr><th colspan="13">Surface (CPU)</th></tr>
 <tr>

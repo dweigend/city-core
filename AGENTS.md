@@ -80,6 +80,7 @@ Private study library with one TypeScript function per file, ported from other l
 - `docs/syntax.md` & `docs/syntax-world.md` — the public syntax of the library (core, facades, world layers and rendering). Every module follows it.
 - `docs/facade-grammars.md` — facade grammar architecture and evolution notes.
 - `docs/grid.md` — Grid topology, public queries, and implementation stages.
+- `docs/research/` — distilled findings from retired experiments (shell algebra, unported solvers, GPU/TSL measurements).
 - `docs/index.html` — functions of the private city-reference repository that are built and checked (🟢). Search here first when you need a function.
 - `docs/reference.html` — all candidate functions and ideas, with status 🔴 not created, 🟡 file exists but not checked, 🟢 type check passed. A new idea goes here as a new row with 🔴.
 

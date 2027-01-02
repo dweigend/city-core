@@ -20,6 +20,7 @@ Design notes, public syntax and engineering standards for `city-core`. Start wit
 | [grid.md](grid.md) | Adaptive `Grid` design lock: planar cell complex, seam validation, the five orthogonal axes, public queries, ownership and staged implementation plan. |
 | [skyways-plan.md](skyways-plan.md) | Multi-level `Skyways` layer: core architectural decisions and the completed transfer stages (PR 0–6), including the preview host. |
 | [facade-grammars.md](facade-grammars.md) | Seven facade grammars, their shared contracts, renderer behavior, the M0 consolidation, roadmap and target architecture. |
+| [research/](research/README.md) | Distilled findings from retired local experiments: facade shell algebra, unported geometry/routing solvers, GPU/TSL measurements and restore notes. |
 
 ## Engineering Standards
 

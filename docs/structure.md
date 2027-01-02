@@ -118,7 +118,7 @@ The [preview app](../preview/README.md) owns SvelteKit routes, search, the edito
 - **Must NOT go here:** anything imported by `src/`, `demos/` or `preview/`, or anything expected to be committed.
 
 ### `docs/` — Documentation
-- **Belongs here:** `coding-standards.md`, `code-template.md`, `syntax.md`, `syntax-world.md`, `facade-grammars.md`, `structure.md`, `grid.md`, `terrain-principles.md`, `skyways-plan.md`, `index.html` (verified `city-reference` functions), and `reference.html` (candidates).
+- **Belongs here:** `coding-standards.md`, `code-template.md`, `syntax.md`, `syntax-world.md`, `facade-grammars.md`, `structure.md`, `grid.md`, `terrain-principles.md`, `skyways-plan.md`, `research/` (distilled notes from retired experiments), `index.html` (verified `city-reference` functions), and `reference.html` (candidates).
 - **Must NOT go here:** executable source code imported by the library or preview app.
 
 ## Dependencies (`package.json`)
