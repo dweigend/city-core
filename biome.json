@@ -82,6 +82,39 @@
 			}
 		},
 		{
+			"includes": ["demos/**"],
+			"linter": {
+				"rules": {
+					"style": {
+						"noRestrictedImports": {
+							"level": "error",
+							"options": {
+								"patterns": [
+									{
+										"group": [
+											"./**",
+											"../**",
+											"#lib",
+											"#lib/**",
+											"$lib",
+											"$lib/**",
+											"src/**",
+											"preview/**",
+											"experiments/**",
+											"**/src/lib/**",
+											"**/preview/**",
+											"**/experiments/**"
+										],
+										"message": "Demos run from blob URLs: import only the virtual modules of preview/script-runner.ts."
+									}
+								]
+							}
+						}
+					}
+				}
+			}
+		},
+		{
 			"includes": ["src/lib/**"],
 			"linter": {
 				"rules": {
@@ -94,6 +127,8 @@
 										"group": [
 											"**/preview",
 											"**/preview/**",
+											"**/demos",
+											"**/demos/**",
 											"**/experiments",
 											"**/experiments/**",
 											"svelte",
@@ -105,7 +140,7 @@
 											"codemirror",
 											"@codemirror/**"
 										],
-										"message": "The core library in src/lib/ must not import Svelte, CodeMirror, preview/, or experiments/."
+										"message": "The core library in src/lib/ must not import Svelte, CodeMirror, preview/, demos/, or experiments/."
 									}
 								]
 							}
@@ -133,6 +168,8 @@
 											"three/addons/generators/**",
 											"**/preview",
 											"**/preview/**",
+											"**/demos",
+											"**/demos/**",
 											"**/experiments",
 											"**/experiments/**",
 											"svelte",
@@ -144,7 +181,7 @@
 											"codemirror",
 											"@codemirror/**"
 										],
-										"message": "Rule A5/B6: src/lib/gpu/ must not import three/addons/generators, UI libraries, preview/, or experiments/."
+										"message": "Rule A5/B6: src/lib/gpu/ must not import three/addons/generators, UI libraries, preview/, demos/, or experiments/."
 									}
 								]
 							}
@@ -218,6 +255,8 @@
 											"**/gpu/**",
 											"**/preview",
 											"**/preview/**",
+											"**/demos",
+											"**/demos/**",
 											"**/experiments",
 											"**/experiments/**",
 											"svelte",
@@ -229,7 +268,7 @@
 											"codemirror",
 											"@codemirror/**"
 										],
-										"message": "Rule A5/B2: sim/ must not import GPU/renderer, three.js outside math, curves, ShapeUtils and Earcut, UI frameworks, preview/, or experiments/."
+										"message": "Rule A5/B2: sim/ must not import GPU/renderer, three.js outside math, curves, ShapeUtils and Earcut, UI frameworks, preview/, demos/, or experiments/."
 									}
 								]
 							}

@@ -3,7 +3,12 @@
 	"compilerOptions": {
 		"strict": true,
 		"noImplicitOverride": true,
-		"noFallthroughCasesInSwitch": true
+		"noFallthroughCasesInSwitch": true,
+		"paths": {
+			"city-template": ["./preview/city-template.ts"],
+			"grammar-panel": ["./preview/grammar-panel.ts"],
+			"skyways-host": ["./preview/skyways-host.ts"]
+		}
 	},
-	"include": ["src", "preview", "vite.config.ts"]
+	"include": ["src", "preview", "demos", "vite.config.ts"]
 }

@@ -6,6 +6,7 @@ import * as Stats from 'three/addons/libs/stats.module.js';
 import * as TSL from 'three/tsl';
 import * as ThreeWebGPU from 'three/webgpu';
 import * as CityCore from '#lib';
+import type * as CityTemplateModule from './city-template.ts';
 import * as GrammarPanel from './grammar-panel.ts';
 import {
 	type CompiledScript,
@@ -13,6 +14,7 @@ import {
 	importScript,
 	type PlaygroundModules
 } from './script-imports.ts';
+import * as SkywaysHost from './skyways-host.ts';
 import { type CityTemplateOptions, createCityTemplate, defaults } from './viewport-template.ts';
 
 export type { PlaygroundModules };
@@ -27,6 +29,7 @@ export interface PlaygroundRunner {
 const MODULES: PlaygroundModules = {
 	'city-core': CityCore,
 	'grammar-panel': GrammarPanel,
+	'skyways-host': SkywaysHost,
 	'three/webgpu': ThreeWebGPU,
 	'three/tsl': TSL,
 	'three/addons/controls/OrbitControls.js': OrbitControls,
@@ -91,8 +94,9 @@ function createRun(container: HTMLElement, modules: PlaygroundModules) {
 		if (!modules.three && code.imports.some(({ name }) => name === 'three')) {
 			modules = { ...modules, three: await import('three') };
 		}
+		const template = { createCityTemplate: mount, defaults } satisfies typeof CityTemplateModule;
 		const script = await importScript(code, {
-			'city-template': { createCityTemplate: mount, defaults },
+			'city-template': template,
 			...modules,
 			'city-frames': frames.bindings
 		});

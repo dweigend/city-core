@@ -1,9 +1,7 @@
 /* Styles the shared editor, mobile sheet and live viewport. */
 
-html:has(.playground-shell),
-body:has(.playground-shell) {
+:is(html, body):has(.playground-shell) {
 	margin: 0;
-	padding: 0;
 	overflow: hidden;
 	background: #1a1e26;
 }
@@ -29,10 +27,11 @@ body:has(.playground-shell) {
 .playground-shell [hidden] {
 	display: none;
 }
-.playground-shell .tab-bar {
+.playground-shell :is(.tab-bar, .tab, .actions) {
 	display: flex;
 	align-items: center;
-	justify-content: space-between;
+}
+.playground-shell .tab-bar {
 	height: 34px;
 	padding: 0 8px 0 0;
 	background: #21252b;
@@ -41,9 +40,8 @@ body:has(.playground-shell) {
 	flex-shrink: 0;
 }
 .playground-shell .tab {
-	display: flex;
-	align-items: center;
 	gap: 7px;
+	margin-right: auto;
 	height: 100%;
 	padding: 0 14px;
 	background: #282c34;
@@ -58,16 +56,17 @@ body:has(.playground-shell) {
 	border-radius: 3px;
 	background: #3178c6;
 	color: #ffffff;
-	letter-spacing: 0.02em;
 }
-.playground-shell .actions {
-	display: flex;
-	align-items: center;
-	gap: 4px;
+.playground-shell .gallery-link {
+	padding: 0 12px;
+	color: #9da5b4;
+	font-size: 12px;
+	text-decoration: none;
 }
 .playground-shell .icon-btn {
 	width: 26px;
 	height: 24px;
+	margin-left: 4px;
 	border: 0;
 	border-radius: 4px;
 	background: transparent;
@@ -75,8 +74,6 @@ body:has(.playground-shell) {
 	font-size: 15px;
 	line-height: 1;
 	cursor: pointer;
-	display: grid;
-	place-items: center;
 }
 .playground-shell .editor-host {
 	flex: 1;
@@ -122,8 +119,7 @@ body:has(.playground-shell) {
 }
 .playground-shell .viewport .lil-gui.root {
 	position: absolute;
-	top: env(safe-area-inset-top);
-	right: env(safe-area-inset-right);
+	inset: env(safe-area-inset-top) env(safe-area-inset-right) auto auto;
 	z-index: 5;
 }
 .playground-shell .toggle-btn {
@@ -142,8 +138,14 @@ body:has(.playground-shell) {
 	box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
 	backdrop-filter: blur(6px);
 }
-.playground-shell .icon-btn:hover,
-.playground-shell .toggle-btn:hover {
+.playground-shell .gallery-btn {
+	right: calc(68px + env(safe-area-inset-right));
+	box-sizing: border-box;
+	display: grid;
+	place-items: center;
+	text-decoration: none;
+}
+.playground-shell :is(.icon-btn, .toggle-btn, .gallery-link):hover {
 	background: #2c313c;
 	color: #ffffff;
 }
@@ -182,8 +184,7 @@ body:has(.playground-shell) {
 	.playground-shell .tab-bar {
 		height: 48px;
 	}
-	.playground-shell .icon-btn,
-	.playground-shell .toggle-btn {
+	.playground-shell :is(.icon-btn, .toggle-btn) {
 		width: 44px;
 		height: 44px;
 	}

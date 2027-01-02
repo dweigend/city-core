@@ -1,0 +1,198 @@
+/* Styles the demo gallery in the colors of the playground shell. */
+
+:is(html, body):has(.gallery) {
+	margin: 0;
+	background: #1a1e26;
+	color-scheme: dark;
+}
+.gallery {
+	--raised: #282c34;
+	--line: #353b45;
+	display: flex;
+	min-height: 100dvh;
+	color: #d7dae0;
+	font-family: system-ui, -apple-system, sans-serif;
+	font-size: 14px;
+	line-height: 1.45;
+}
+.gallery a {
+	color: inherit;
+	text-decoration: none;
+}
+.gallery :is(a, button, input):focus-visible {
+	outline: 2px solid #6f9bef;
+	outline-offset: 2px;
+}
+.gallery :is(.count, .description, .no-results, .placeholder, kbd) {
+	color: #9da5b4;
+}
+.gallery .count {
+	font-size: 12px;
+	font-weight: 400;
+	font-variant-numeric: tabular-nums;
+}
+.gallery :is(.brand, .category) {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+}
+
+.gallery aside {
+	position: sticky;
+	top: 0;
+	box-sizing: border-box;
+	display: flex;
+	flex-direction: column;
+	gap: 14px;
+	width: 250px;
+	height: 100dvh;
+	padding: 18px 12px;
+	overflow-y: auto;
+	flex-shrink: 0;
+	background: #21252b;
+	border-right: 1px solid #181a1f;
+}
+.gallery .brand {
+	padding: 0 10px;
+	font-size: 17px;
+	font-weight: 650;
+}
+.gallery .search {
+	position: relative;
+}
+.gallery .search input {
+	box-sizing: border-box;
+	width: 100%;
+	height: 36px;
+	padding: 0 34px 0 10px;
+	border: 1px solid var(--line);
+	border-radius: 6px;
+	background: #1a1e26;
+	color: inherit;
+	font: inherit;
+}
+.gallery .search input::-webkit-search-cancel-button {
+	display: none;
+}
+.gallery kbd {
+	position: absolute;
+	top: 8px;
+	right: 9px;
+	padding: 1px 6px;
+	border: 1px solid var(--line);
+	border-radius: 4px;
+	font-size: 11px;
+	pointer-events: none;
+}
+.gallery .category {
+	padding: 7px 10px;
+	border-radius: 6px;
+}
+.gallery :is(.category, button):hover {
+	background: var(--raised);
+}
+.gallery .category[aria-current] {
+	background: #31435f;
+}
+
+.gallery main {
+	flex: 1;
+	padding: 14px 24px 48px;
+}
+.gallery header {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+}
+.gallery header button {
+	width: 36px;
+	height: 36px;
+	border: 0;
+	border-radius: 6px;
+	background: transparent;
+	color: inherit;
+	font-size: 16px;
+	cursor: pointer;
+}
+.gallery h1 {
+	margin: 0;
+	font-size: 18px;
+}
+.gallery h2 {
+	margin: 24px 0 10px;
+	font-size: 14px;
+}
+.gallery .grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr));
+	gap: 22px 18px;
+}
+.gallery .card {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+}
+.gallery .thumbnail {
+	position: relative;
+	aspect-ratio: 16 / 10;
+	margin-bottom: 6px;
+	overflow: hidden;
+	border-radius: 6px;
+	background: var(--raised);
+	outline: 1px solid var(--line);
+}
+.gallery .card:hover .thumbnail {
+	outline: 2px solid #4d78cc;
+}
+.gallery .thumbnail img {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+}
+.gallery .placeholder {
+	display: grid;
+	height: 100%;
+	place-items: center;
+}
+.gallery .badge {
+	position: absolute;
+	right: 8px;
+	bottom: 8px;
+	padding: 1px 7px;
+	border-radius: 4px;
+	background: rgba(24, 26, 31, 0.85);
+	font-size: 11px;
+}
+.gallery .no-results a {
+	text-decoration: underline;
+}
+@media (max-width: 820px) {
+	.gallery {
+		flex-direction: column;
+	}
+	.gallery aside {
+		position: static;
+		width: 100%;
+		height: auto;
+	}
+	.gallery .search input {
+		height: 44px;
+		font-size: 16px;
+	}
+	.gallery .category {
+		padding-block: 11px;
+	}
+	.gallery header button {
+		width: 44px;
+		height: 44px;
+	}
+	.gallery[data-sidebar="auto"] aside,
+	.gallery kbd {
+		display: none;
+	}
+}
+.gallery[data-sidebar="false"] aside {
+	display: none;
+}
