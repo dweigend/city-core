@@ -42,22 +42,19 @@ export const worldEntries: readonly Omit<Demo, 'category'>[] = [
 		slug: 'terrain_river',
 		title: 'River Landscape',
 		description: 'A seeded watershed with terraces, a wandering river and an adapting grid.',
-		tags: ['contours', 'sea', 'shore', 'morph', 'mobility', 'clock'],
-		webgpuOnly: true
+		tags: ['contours', 'sea', 'shore', 'morph', 'mobility', 'clock']
 	},
 	{
 		slug: 'terrain_horizon',
 		title: 'Endless Horizon',
 		description: 'A flight over ground that the GPU streams in around the camera.',
-		tags: ['infinite', 'tiles', 'streaming', 'fog', 'flight'],
-		webgpuOnly: true
+		tags: ['infinite', 'tiles', 'streaming', 'fog', 'flight']
 	},
 	{
 		slug: 'terrain_replay',
 		title: 'River Replay',
 		description: 'Restores a migrated river from JSON and replays it to the identical result.',
-		tags: ['tick', 'mobility', 'deterministic', 'cellAt', 'save'],
-		webgpuOnly: true
+		tags: ['tick', 'mobility', 'deterministic', 'cellAt', 'save']
 	},
 	{
 		slug: 'grid_patterns',
@@ -74,15 +71,13 @@ export const worldEntries: readonly Omit<Demo, 'category'>[] = [
 			'bands',
 			'contour',
 			'cartesian'
-		],
-		webgpuOnly: true
+		]
 	},
 	{
 		slug: 'grid_picking',
 		title: 'Grid Picking',
 		description: 'Point at the ground and read the key, district, area and neighbors of a cell.',
-		tags: ['raycaster', 'hover', 'click', 'cellAt', 'select'],
-		webgpuOnly: true
+		tags: ['raycaster', 'hover', 'click', 'cellAt', 'select']
 	},
 	{
 		slug: 'grid_volumes',

@@ -4,7 +4,7 @@ Run `bun install` and `bun run dev` from the repository root. Open `/` for a sea
 
 ## Gallery
 
-The 38 demos span nine categories. Click a title to read its source or open the route on the dev server. Use a WebGPU browser for the full gallery. A dash means the catalog sets no WebGPU requirement.
+The 38 demos span nine categories. Click a title to read its source or open the route on the dev server. Without WebGPU, three.js falls back to WebGL2. All 38 demos start on it, so none sets `webgpuOnly`. A dash means the catalog sets no WebGPU requirement.
 
 | Category | Source                                     | Route                        | Requires WebGPU |
 | -------- | ------------------------------------------ | ---------------------------- | --------------- |
@@ -14,11 +14,11 @@ The 38 demos span nine categories. Click a title to read its source or open the 
 | City     | [City Square](city_square.ts)              | `/demos/city_square`         | —               |
 | City     | [Massing & Ports](city_ports.ts)           | `/demos/city_ports`          | —               |
 | City     | [Height Zoning](city_zoning.ts)            | `/demos/city_zoning`         | —               |
-| Terrain  | [River Landscape](terrain_river.ts)        | `/demos/terrain_river`       | Yes             |
-| Terrain  | [Endless Horizon](terrain_horizon.ts)      | `/demos/terrain_horizon`     | Yes             |
-| Terrain  | [River Replay](terrain_replay.ts)          | `/demos/terrain_replay`      | Yes             |
-| Grid     | [Grid Patterns](grid_patterns.ts)          | `/demos/grid_patterns`       | Yes             |
-| Grid     | [Grid Picking](grid_picking.ts)            | `/demos/grid_picking`        | Yes             |
+| Terrain  | [River Landscape](terrain_river.ts)        | `/demos/terrain_river`       | —               |
+| Terrain  | [Endless Horizon](terrain_horizon.ts)      | `/demos/terrain_horizon`     | —               |
+| Terrain  | [River Replay](terrain_replay.ts)          | `/demos/terrain_replay`      | —               |
+| Grid     | [Grid Patterns](grid_patterns.ts)          | `/demos/grid_patterns`       | —               |
+| Grid     | [Grid Picking](grid_picking.ts)            | `/demos/grid_picking`        | —               |
 | Grid     | [Grid Volumes](grid_volumes.ts)            | `/demos/grid_volumes`        | —               |
 | Space    | [Hello Space](space_basic.ts)              | `/demos/space_basic`         | —               |
 | Space    | [Space Ceiling](space_ceiling.ts)          | `/demos/space_ceiling`       | —               |
@@ -41,7 +41,7 @@ The 38 demos span nine categories. Click a title to read its source or open the 
 | Facade   | [Spectrum Facades](facade_spectrum.ts)     | `/demos/facade_spectrum`     | —               |
 | Facade   | [Recipe Facades](facade_recipes.ts)        | `/demos/facade_recipes`      | —               |
 | Flora    | [Meadow](flora_meadow.ts)                  | `/demos/flora_meadow`        | —               |
-| Flora    | [Hillside Planting](flora_landscape.ts)    | `/demos/flora_landscape`     | Yes             |
+| Flora    | [Hillside Planting](flora_landscape.ts)    | `/demos/flora_landscape`     | —               |
 | Flora    | [Terrace Gardens](flora_house.ts)          | `/demos/flora_house`         | —               |
 | Flora    | [Green Street](flora_street.ts)            | `/demos/flora_street`        | —               |
 | Scene    | [Save & Load](scene_json.ts)               | `/demos/scene_json`          | —               |

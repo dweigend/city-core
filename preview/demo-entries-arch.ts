@@ -93,8 +93,7 @@ export const archEntries: readonly Omit<Demo, 'category'>[] = [
 		slug: 'flora_landscape',
 		title: 'Hillside Planting',
 		description: 'Change the relief of a watershed beneath a stand of trees.',
-		tags: ['terrain', 'slope', 'ground', 'years'],
-		webgpuOnly: true
+		tags: ['terrain', 'slope', 'ground', 'years']
 	},
 	{
 		slug: 'flora_house',

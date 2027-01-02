@@ -193,11 +193,12 @@ export class SkywayHost {
 		const links = [...this.links.values()];
 		const linked = new Set(links.map(({ from, to }) => pairKey(from.unit, to.unit)));
 		const busy = new Set(links.flatMap(({ from, to }) => [from.key, to.key]));
+		const limit = Math.min(defaults.proposalsPerStep, defaults.maxLinks - links.length);
 		const proposals: PortPair[] = [];
-		for (let i = 0; i < unitPairs.length && proposals.length < defaults.proposalsPerStep; i++) {
+		for (let i = 0; i < unitPairs.length && proposals.length < limit; i++) {
 			const pair = unitPairs[(nextPair + i) % unitPairs.length];
 			if (linked.has(pairKey(pair[0].key, pair[1].key))) continue;
-			proposals.push(...pairPorts(pair, busy, rejected));
+			proposals.push(...pairPorts(pair, busy, rejected).slice(0, limit - proposals.length));
 		}
 		for (const [from, to] of proposals) this.addLink(from, to);
 		this.nextPair = (nextPair + defaults.revisionInterval) % unitPairs.length;

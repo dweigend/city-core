@@ -95,6 +95,7 @@ function select(key: string | undefined): void {
 const raycaster = new THREE.Raycaster();
 const ground = new THREE.Plane(new THREE.Vector3(0, 1, 0));
 const hit = new THREE.Vector3();
+const down = new THREE.Vector2();
 
 /** Cell under the pointer. The dot marks the exact ground point of the query. */
 function pick({ clientX, clientY }: PointerEvent): string | undefined {
@@ -113,6 +114,7 @@ function onMove(event: PointerEvent): void {
 	if (!pinned) select(key);
 }
 function onClick(event: PointerEvent): void {
+	if (Math.hypot(event.x - down.x, event.y - down.y) > 4) return; // OrbitControls drag
 	const key = pick(event);
 	pinned = key === pinned ? undefined : key;
 	select(key);
@@ -125,6 +127,7 @@ function reroll(): void {
 	select(grid.cellAt(hit.x, hit.z));
 }
 renderer.domElement.addEventListener('pointermove', onMove);
+renderer.domElement.addEventListener('pointerdown', ({ x, y }) => down.set(x, y));
 renderer.domElement.addEventListener('click', onClick);
 
 for (const key of ['key', 'district', 'pointer'] as const) {
@@ -133,8 +136,7 @@ for (const key of ['key', 'district', 'pointer'] as const) {
 gui.add(readout, 'area').name('area (m²)').disable().listen();
 gui.add(readout, 'neighbors').disable().listen();
 gui.add({ reroll }, 'reroll');
-hit.set(-14, 0, 8);
-dot.position.copy(hit);
+dot.position.copy(hit.set(-14, 0, 8));
 select(grid.cellAt(hit.x, hit.z));
 
 function dispose(): Promise<void> {

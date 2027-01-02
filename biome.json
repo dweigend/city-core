@@ -138,7 +138,10 @@
 											"$lib",
 											"$lib/**",
 											"codemirror",
-											"@codemirror/**"
+											"@codemirror/**",
+											"city-template",
+											"grammar-panel",
+											"skyways-host"
 										],
 										"message": "The core library in src/lib/ must not import Svelte, CodeMirror, preview/, demos/, or experiments/."
 									}
@@ -179,7 +182,10 @@
 											"$lib",
 											"$lib/**",
 											"codemirror",
-											"@codemirror/**"
+											"@codemirror/**",
+											"city-template",
+											"grammar-panel",
+											"skyways-host"
 										],
 										"message": "Rule A5/B6: src/lib/gpu/ must not import three/addons/generators, UI libraries, preview/, demos/, or experiments/."
 									}
@@ -266,7 +272,10 @@
 											"$lib",
 											"$lib/**",
 											"codemirror",
-											"@codemirror/**"
+											"@codemirror/**",
+											"city-template",
+											"grammar-panel",
+											"skyways-host"
 										],
 										"message": "Rule A5/B2: sim/ must not import GPU/renderer, three.js outside math, curves, ShapeUtils and Earcut, UI frameworks, preview/, demos/, or experiments/."
 									}

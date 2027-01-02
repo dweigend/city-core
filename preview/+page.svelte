@@ -71,7 +71,6 @@
 <svelte:window onkeydown={focusSearch} />
 
 {#snippet categoryLink(key: DemoCategory | null, label: string)}
-	
 	<a
 		class="category"
 		href={galleryUrl(query, key)}
