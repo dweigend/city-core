@@ -23,7 +23,7 @@ city-core/
 │   ├── skyways-host.ts       Trip simulation for Live Skyways
 │   └── script-runner.ts      Virtual modules and cleanup queue
 ├── static/demos/     Gallery thumbnails (<slug>.webp)
-├── tests/            Scene, Brutalist, Eco, Tube, Flora and Flora ground contracts, run with `bun run test`
+├── tests/            Headless scene, house/grammar and Flora contract suites, run with `bun run test`
 ├── experiments/      Local, git-ignored scratch space for new modules
 └── docs/             Architecture, public syntax, structure and reference lists
 ```
