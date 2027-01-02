@@ -171,11 +171,11 @@ Every Envelope volume builds in all seventeen systems at every LOD. The builder 
 - The architectural `cut` of Monolith needs a right-angled outside corner.
 - Each LOD returns indexed opaque and glazing streams with world-space positions in meters and story-relative glazing UVs. Brutalist instances merge the two streams per prototype and LOD. Placement `tone` gives each copy its own concrete tint.
 - The renderer's Brutalist style uses a LOD-2 geometry shadow proxy for placements outside LOD 0, so a drum or L-court retains its footprint in shadow. LOD 0 casts with its detailed geometry.
-- The [Brutalist lab](../../../../../preview/lab/brutalist/brutalist-script.txt) includes nine single volumes, a party-wall row and `campus-100`. Its Scene folder rolls designs with `sample()` and morphs toward a preset with `lerp()`, and its View folder switches to the analytic view. The campus uses four fixed prototypes with a seeded placement plan and offers overview and street cameras.
+- Use [`/demos/facade_brutalist`](../../../../../demos/facade_brutalist.ts) to sample designs and blend toward a preset, or [`/demos/envelope_instancing`](../../../../../demos/envelope_instancing.ts) to inspect LOD across 1,000 placements.
 
 ## Analytic view
 
-Use the `scene` from [Usage](#usage) with an [initialized renderer and perspective camera](../../../../../docs/syntax-world.md#render-and-save). The preview resets `Mode` to `standard` and locks that control while `analytic` is selected, including during a mesh fallback.
+Use the `scene` from [Usage](#usage) with an [initialized renderer and perspective camera](../../../../../docs/syntax-world.md#render-and-save). Try [`/demos/facade_analytic`](../../../../../demos/facade_analytic.ts) to inspect the mesh fallback reason.
 
 `renderer.envelopeStyle.view = 'analytic'` replaces the mesh of one free-standing box building with a relief that the GPU marches per pixel. It is off by default (`'mesh'`) and is a renderer setting only: `view` and `analyticField` are no grammar parameters and never enter `toJSON()` (A5, A7). `build()` returns the same mesh in both views.
 

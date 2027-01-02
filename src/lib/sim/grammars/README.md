@@ -2,15 +2,15 @@
 
 Facade grammar sets above [`envelope/`](../envelope/README.md) (A1). A grammar resolves authored inputs for an `Envelope`. `recipes` and `spectrum` return Envelope rules. `brutalist`, `eco`, `historic`, `industrial` and `tube` build indexed facade meshes. All seven share the contract in `facade-types.ts` and the validation in `facade-schema.ts`. Historic builds from `envelope.roots` using `Surface` and `MeshWriter`. Industrial reads `envelope.volume.tiers` and writes through `IndustrialMeshWriter`. Brutalist fits seventeen cast-concrete systems to every Envelope volume, including stepped tiers, angled rings, drums, pyramids and spheres, using `BrutalistWriter`. Eco fits twenty timber, earth, terrace, solar, kinetic and exoskeleton systems to vertical tiers and drums, using `EcoMeshWriter`. Tube solves exposed frames and services with `TubeMeshWriter`. All five writers extend `FacadeStream`. The Envelope layer is style-independent.
 
-| Grammar                              | Kind                          | Live uniforms                     | Lab                                                      |
-| ------------------------------------ | ----------------------------- | --------------------------------- | -------------------------------------------------------- |
-| [`brutalist`](brutalist/README.md)   | Mesh, continuous coordinates  | `finish`, `tone`, `glow`, `glass` | [`/lab/brutalist`](../../../../preview/lab/brutalist/)   |
-| [`eco`](eco/README.md)               | Mesh, continuous coordinates  | `finish`, `tone`, `glow`          | [`/lab/eco`](../../../../preview/lab/eco/)               |
-| [`tube`](tube/README.md)             | Mesh, continuous coordinates  | `palette`, `finish`, `glow`       | [`/lab/tube`](../../../../preview/lab/tube/)             |
-| [`historic`](historic/README.md)     | Mesh, continuous coordinates  | `warmth`                          | [`/lab/historic`](../../../../preview/lab/historic/)     |
-| [`industrial`](industrial/README.md) | Mesh, discrete menus          | `cladding`, `palette`, seed       | [`/lab/industrial`](../../../../preview/lab/industrial/) |
-| [`spectrum`](spectrum/README.md)     | Rules, continuous coordinates | `chroma`                          | [`/lab/spectrum`](../../../../preview/lab/spectrum/)     |
-| [`recipes`](recipes/README.md)       | Rules, five discrete slots    | `palette`                         | [`/lab/recipes`](../../../../preview/lab/recipes/)       |
+| Grammar                              | Kind                          | Live uniforms                     | Demo                                                                 |
+| ------------------------------------ | ----------------------------- | --------------------------------- | -------------------------------------------------------------------- |
+| [`brutalist`](brutalist/README.md)   | Mesh, continuous coordinates  | `finish`, `tone`, `glow`, `glass` | [`/demos/facade_brutalist`](../../../../demos/facade_brutalist.ts)   |
+| [`eco`](eco/README.md)               | Mesh, continuous coordinates  | `finish`, `tone`, `glow`          | [`/demos/facade_eco`](../../../../demos/facade_eco.ts)               |
+| [`tube`](tube/README.md)             | Mesh, continuous coordinates  | `palette`, `finish`, `glow`       | [`/demos/facade_tube`](../../../../demos/facade_tube.ts)             |
+| [`historic`](historic/README.md)     | Mesh, continuous coordinates  | `warmth`                          | [`/demos/facade_historic`](../../../../demos/facade_historic.ts)     |
+| [`industrial`](industrial/README.md) | Mesh, discrete menus          | `cladding`, `palette`, seed       | [`/demos/facade_industrial`](../../../../demos/facade_industrial.ts) |
+| [`spectrum`](spectrum/README.md)     | Rules, continuous coordinates | `chroma`                          | [`/demos/facade_spectrum`](../../../../demos/facade_spectrum.ts)     |
+| [`recipes`](recipes/README.md)       | Rules, five discrete slots    | `palette`                         | [`/demos/facade_recipes`](../../../../demos/facade_recipes.ts)       |
 
 Each grammar guide covers usage, parameters, presets, module layout and rendering. The [Brutalist guide](brutalist/README.md#analytic-view) also describes the optional analytic view.
 

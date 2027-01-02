@@ -11,8 +11,9 @@ The repository strictly separates the `city-core` library (`src/lib/`) from the 
 - `src/lib/sim/` — headless simulations. Data in, plain objects and typed arrays out. three.js only from the allow-list (B2).
 - `src/lib/gpu/` — the renderer: owns the three.js scene and meshes, one instanced draw per kind, TSL shaders.
 - `src/lib/index.ts` — the only public entry point of the core library.
-- `preview/` — browser preview and interactive playground (SvelteKit app). Every demo, including each module verification page in `preview/lab/<name>/`, must mount the shared split-view shell in `preview/playground-shell.ts`.
-- `static/` — static assets served by the preview app (e.g., `favicon.svg`).
+- `demos/` — tracked, standalone editable scripts named `<category>_<topic>.ts`. Follow the [demo checklist](demos/README.md#add-a-demo).
+- `preview/` — SvelteKit gallery and playground. The gallery index at `/` is the only UI exception to the shared shell. Every demo at `/demos/[slug]` mounts `preview/playground-shell.ts`. Legacy `/lab/*` addresses only redirect.
+- `static/` — preview assets including `static/demos/<slug>.webp` thumbnails.
 - `experiments/` — local, git-ignored workspace for new modules (see Experiments first).
 
 ## Experiments first
@@ -21,9 +22,9 @@ Every new module is built in three stages, in this order:
 
 1. **Experiment:** build it in `experiments/<name>/` until it works and looks right. Mount the shared split-view playground from `../../preview/playground-shell.ts` and make the scene script editable in its TypeScript editor. Every experiment and demo uses this shell with its live WebGPU viewport. Bespoke HTML layouts, custom HUDs, and per-experiment UIs are prohibited. Put scene controls in the viewport’s `lil-gui` panel. Run the experiment with `bunx vite experiments/<name>`.
 2. **Radical refactor:** keep the same result with minimal, clearly readable code following [the coding standards](docs/coding-standards.md).
-3. **Transfer:** only then write it into `src/lib/` (with its lab page in `preview/lab/<name>/`), as new code, never by copying the experiment.
+3. **Transfer:** only then write it into `src/lib/` with a verification demo in `demos/<category>_<topic>.ts`, as new code, never by copying the experiment.
 
-Nothing in `src/` or `preview/` imports from `experiments/`, and nothing in `src/lib/` imports from `preview/`. The `experiments/` folder is never committed and may be deleted at any time.
+Nothing in `src/`, `demos/` or `preview/` imports from `experiments/`, and nothing in `src/lib/` imports from `demos/` or `preview/`. The `experiments/` folder is never committed and may be deleted at any time.
 
 ## Architecture
 

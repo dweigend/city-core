@@ -1,6 +1,6 @@
 # Flora
 
-`Flora` greens the buildings of a scene or grows a meadow with trees on its own ground. On buildings it plans climbers, hanging strands, roof beds, street trees, wall pioneers, blossoms and eco-hardware. It solves rainwater and a 30-year succession headlessly, and the renderer draws the result. It reads the [`Envelope`](../envelope/README.md), `EnvelopeSet`, `Buildings` and `Terrain` nodes of its scene, needs neither and never changes them (A1). Interactive lab: [`/lab/flora`](../../../../preview/lab/flora/).
+`Flora` greens the buildings of a scene or grows a meadow with trees on its own ground. On buildings it plans climbers, hanging strands, roof beds, street trees, wall pioneers, blossoms and eco-hardware. It solves rainwater and a 30-year succession headlessly, and the renderer draws the result. It reads the [`Envelope`](../envelope/README.md), `EnvelopeSet`, `Buildings` and `Terrain` nodes of its scene, needs neither and never changes them (A1). Try [`/demos/flora_street`](../../../../demos/flora_street.ts).
 
 ## Usage
 

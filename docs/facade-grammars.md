@@ -4,15 +4,15 @@ An [Envelope](../src/lib/sim/envelope/README.md) owns a volume and its authored 
 
 ## Choose a grammar
 
-| Grammar | What it produces | Live shading | Lab |
+| Grammar | What it produces | Live shading | Demo |
 | --- | --- | --- | --- |
-| [Recipes](../src/lib/sim/grammars/recipes/README.md) | Five presets or a combination of typology, construction, detail, layer and palette | Built-in palette | [`/lab/recipes`](../preview/lab/recipes/) |
-| [Spectrum](../src/lib/sim/grammars/spectrum/README.md) | Nine presets over 11 coordinates for a continuous field of cells | `chroma` | [`/lab/spectrum`](../preview/lab/spectrum/) |
-| [Historic](../src/lib/sim/grammars/historic/README.md) | 14 historicist presets with bays, ornaments and party walls | `warmth` | [`/lab/historic`](../preview/lab/historic/) |
-| [Industrial](../src/lib/sim/grammars/industrial/README.md) | Six presets with selectable frames, glazing and service components | `cladding`, `palette` and seed | [`/lab/industrial`](../preview/lab/industrial/) |
-| [Brutalist](../src/lib/sim/grammars/brutalist/README.md) | 17 cast-concrete systems and 43 additional studies, 60 presets in all | `finish`, `tone`, `glow` and `glass` | [`/lab/brutalist`](../preview/lab/brutalist/) |
-| [Eco](../src/lib/sim/grammars/eco/README.md) | 20 timber, earth, terrace, solar, kinetic and exoskeleton systems and 40 studies, 60 presets in all | `finish`, `tone` and `glow` | [`/lab/eco`](../preview/lab/eco/) |
-| [Tube](../src/lib/sim/grammars/tube/README.md) | Six high-tech presets with exposed frames, ducts and circulation | `palette`, `finish` and `glow` | [`/lab/tube`](../preview/lab/tube/) |
+| [Recipes](../src/lib/sim/grammars/recipes/README.md) | Five presets or a combination of typology, construction, detail, layer and palette | Built-in palette | [`/demos/facade_recipes`](../demos/facade_recipes.ts) |
+| [Spectrum](../src/lib/sim/grammars/spectrum/README.md) | Nine presets over 11 coordinates for a continuous field of cells | `chroma` | [`/demos/facade_spectrum`](../demos/facade_spectrum.ts) |
+| [Historic](../src/lib/sim/grammars/historic/README.md) | 14 historicist presets with bays, ornaments and party walls | `warmth` | [`/demos/facade_historic`](../demos/facade_historic.ts) |
+| [Industrial](../src/lib/sim/grammars/industrial/README.md) | Six presets with selectable frames, glazing and service components | `cladding`, `palette` and seed | [`/demos/facade_industrial`](../demos/facade_industrial.ts) |
+| [Brutalist](../src/lib/sim/grammars/brutalist/README.md) | 17 cast-concrete systems and 43 additional studies, 60 presets in all | `finish`, `tone`, `glow` and `glass` | [`/demos/facade_brutalist`](../demos/facade_brutalist.ts) |
+| [Eco](../src/lib/sim/grammars/eco/README.md) | 20 timber, earth, terrace, solar, kinetic and exoskeleton systems and 40 studies, 60 presets in all | `finish`, `tone` and `glow` | [`/demos/facade_eco`](../demos/facade_eco.ts) |
+| [Tube](../src/lib/sim/grammars/tube/README.md) | Six high-tech presets with exposed frames, ducts and circulation | `palette`, `finish` and `glow` | [`/demos/facade_tube`](../demos/facade_tube.ts) |
 
 Every grammar exposes `name`, `defaults`, `presets`, `parameters`, `validate()` and `resolve()`. All but Recipes add `extract()`, `lerp()` and `sample()`. Mesh grammars add `geometryKey()` and `build(envelope, { lod, params })`. The [shared types](../src/lib/sim/grammars/facade/facade-types.ts) describe the public contract. Parameter descriptors supply labels, ranges, choices and update cadence. The preview owns the controls and their grouping.
 
@@ -56,7 +56,7 @@ Milestone M0 unified the contracts around the seven grammars and left their look
 
 - **One grammar contract.** Validation, `extract()`, `lerp()`, `sample()`, `geometryKey()` and the `params` merge of `build()` come from the shared kit in `facade/`.
 - **Savable surfaces.** `Envelope.surfaces` stores finishes per building, and edits of their values only write uniforms.
-- **Independent layers.** `steppedVolume()` builds a house without a City, an `EnvelopeSet` accepts bare volumes, and `Flora` grows on its own ground. The [SDK lab](../preview/lab/sdk/) shows each combination.
+- **Independent layers.** `steppedVolume()` builds a house without a City, an `EnvelopeSet` accepts bare volumes, and `Flora` grows on its own ground. See [`/demos/envelope_stepped`](../demos/envelope_stepped.ts), [`/demos/grid_volumes`](../demos/grid_volumes.ts), [`/demos/flora_meadow`](../demos/flora_meadow.ts).
 - **Live stage.** `renderer.setStage()` edits sun, background, fog and exposure, and `renderer.shadowReceiver` serves custom materials.
 
 Mesh writers, wall frames and materials still differ between the grammars. This is deliberate while styles are explored. New grammars must satisfy `GrammarDefinition` or `FacadeGrammar` and add no cross-grammar dependencies. Known interim couplings such as `part: 'spectrum'` stay until the work below replaces them.

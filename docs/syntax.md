@@ -26,7 +26,7 @@ CityScene owns the seed, clock and tree. Terrain supplies ground and water. Grid
 
 ## Use only the layers you need
 
-No layer requires a full city. The [SDK lab](../preview/lab/sdk/sdk-script.txt) builds each row with the nodes it names and can save and reload every scene.
+No layer requires a full city. Start with [`/demos/flora_meadow`](../demos/flora_meadow.ts), [`/demos/grid_volumes`](../demos/grid_volumes.ts) or [`/demos/envelope_stepped`](../demos/envelope_stepped.ts). For a round trip through JSON, see [`/demos/scene_json`](../demos/scene_json.ts).
 
 | Scene | Nodes |
 | --- | --- |
@@ -143,7 +143,7 @@ One root `Skyways` holds shared defaults (lengths in meters, grade as rise over 
 - `'spine'` lifts one dry street corridor per landmass to `spineLevel` (default `2`) with grounded ramps (`<= maxGrade`) and flared building shortcuts.
 - `'spiral'` winds a smooth facade-hugging 3D ramp (`width >= 1.5 m`) around each landmass's landmark tower up to `reachableSummitY`, pairing tangential street-flank off-ramps with internal vertical cores.
 
-Steep vertical rises beyond `maxOutdoorRise` and `maxGrade` reject with `'needs-core'` and emit an internal vertical core marker. `skyways.reports` combines reports across layers. `live.reports` covers that child only. `loads` persist in JSON (A3) and update a GPU uniform array without rebuilding geometry (A8). The [Skyways Live host](../preview/lab/skyways-live/live-sim.ts) uses this split to route trips.
+Steep vertical rises beyond `maxOutdoorRise` and `maxGrade` reject with `'needs-core'` and emit an internal vertical core marker. `skyways.reports` combines reports across layers. `live.reports` covers that child only. `loads` persist in JSON (A3) and update a GPU uniform array without rebuilding geometry (A8). The Live Skyways demo at [`/demos/skyways_live`](../demos/skyways_live.ts) uses this split to route trips.
 
 ## Declarative envelopes and recipes
 
@@ -177,7 +177,7 @@ envelope.setValues({ volume: { shape: 'pyramid', width: 16, depth: 12, height: 1
 envelope.setValues({ volume: { shape: 'sphere', radius: 7 } });
 ```
 
-`Envelope` is a headless `CityNode` storing only authored inputs (`volume`, `floorHeight`, `datum`, `roofs`, `params`, `rules`, `surfaces`, placement, seam roles, optional `facade` grammar name; A3) and validating/deriving scopes eagerly on construction and `setValues()`. Its `roots`, `scopes`, `levels`, and `maxDepth` getters expose frozen local `(u, v, w)` trapezoid scopes keyed by the node's deterministic `seed` (A6, A9). `grammars.recipes.library` is an immutable 5-slot catalog (`typology × construction × detail × layer × palette`) with zero forbidden combinations. `resolve()` and `pick()` accept a preset name such as `'limestone-classic'` or a patch of slots. A slot takes a recipe name, a tag or `'auto'`, which follows `options.seed`. `pick()` reports the picked names, tags and the merged palette, which the plan of `resolve()` carries as `surfaces`. Lay own finishes over it with `options.palette`. `library.extend([...])` returns a new catalog for `options.library`. The [Recipes lab](../preview/lab/recipes/recipes-script.txt) combines all slots on five volumes.
+`Envelope` is a headless `CityNode` storing only authored inputs (`volume`, `floorHeight`, `datum`, `roofs`, `params`, `rules`, `surfaces`, placement, seam roles, optional `facade` grammar name; A3) and validating/deriving scopes eagerly on construction and `setValues()`. Its `roots`, `scopes`, `levels`, and `maxDepth` getters expose frozen local `(u, v, w)` trapezoid scopes keyed by the node's deterministic `seed` (A6, A9). `grammars.recipes.library` is an immutable 5-slot catalog (`typology × construction × detail × layer × palette`) with zero forbidden combinations. `resolve()` and `pick()` accept a preset name such as `'limestone-classic'` or a patch of slots. A slot takes a recipe name, a tag or `'auto'`, which follows `options.seed`. `pick()` reports the picked names, tags and the merged palette, which the plan of `resolve()` carries as `surfaces`. Lay own finishes over it with `options.palette`. `library.extend([...])` returns a new catalog for `options.library`. The Recipes demo at [`/demos/facade_recipes`](../demos/facade_recipes.ts) combines all slots on five volumes.
 
 ### Place and stack Envelopes
 
@@ -254,7 +254,7 @@ shell.setValues(grammars.recipes.resolve('limestone-classic')); // `floorHeight`
 
 `spectrum.resolve()` accepts a preset name or a coordinate patch over `spectrum.defaults` and returns `params` and `rules`. `spectrum.parameters` describes the eleven controls. Edit coordinates through `resolve()`, because the rules read a row offset derived from `stagger`. Rows are `bayWidth` high. No grammar plan sets `floorHeight`, so an Envelope keeps its own across every switch. Applying a recipe or Spectrum plan with `setValues()` also clears a `facade` set earlier. `roofs: true` adds Roof roots on closed quadrilateral caps. Custom rules can combine `{ part: 'spectrum' }` with discrete parts on the same Envelope.
 
-Use `renderer.envelopeStyle.overrides.chroma` (finite number in [0, 1] or `null`, default `null`) for live changes across all Spectrum draws. This skips CPU derivation and geometry uploads. Use `setValues()` to persist coordinates in scene JSON. The [Spectrum lab](../preview/lab/spectrum/spectrum-script.txt) demonstrates all nine presets and their morphs on five shapes.
+Use `renderer.envelopeStyle.overrides.chroma` (finite number in [0, 1] or `null`, default `null`) for live changes across all Spectrum draws. This skips CPU derivation and geometry uploads. Use `setValues()` to persist coordinates in scene JSON. The Spectrum demo at [`/demos/facade_spectrum`](../demos/facade_spectrum.ts) demonstrates all nine presets and their morphs on five shapes.
 
 ### Historic grammar
 
@@ -283,7 +283,7 @@ renderer.envelopeStyle.overrides = { warmth: null }; // Restore authored values.
 
 `CityRenderer` draws every Envelope with a `facade` through that grammar instead of its discrete parts and mass: an opaque stream and a glazing stream per Envelope. Walls render front faces only. Historic glazing, Tube glazing and industrial parallax panes shade opaque procedural interiors. Industrial facades can also draw selected panes in a transparent pass. An unknown `facade` name throws `RangeError` when it is set. Call `setValues({ facade: undefined })` to clear the grammar. `envelopeStyle.overrides = { warmth: null }` replaces all overrides from a partial patch; omitted keys return to `null`. `envelopeStyle.visible`, `parts`, `wireframe` and `axes` apply; `mass` and `depth` do not. Layout and geometry params rebuild and upload the used buffer prefix. `uniform` params such as historic `warmth` only write shader uniforms.
 
-`renderer.envelopeStyle.overrides` holds live renderer-only values for uniform-cadence params: `warmth` and `chroma`, each a finite number in [0, 1] or `null` (default) to use each Envelope's authored value. Assign one key or replace the table with a plain object; omitted keys return to `null`. Unknown keys, structural params such as `bayWidth`, and out-of-range values throw `RangeError`. Overrides never change `geometryVersion` and are not part of scene JSON. The [Historic lab](../preview/lab/historic/historic-script.txt) demonstrates all 14 presets, morphing and live warmth on five shapes, including a street row with party walls, plus the `city-1000` district.
+`renderer.envelopeStyle.overrides` holds live renderer-only values for uniform-cadence params: `warmth` and `chroma`, each a finite number in [0, 1] or `null` (default) to use each Envelope's authored value. Assign one key or replace the table with a plain object; omitted keys return to `null`. Unknown keys, structural params such as `bayWidth`, and out-of-range values throw `RangeError`. Overrides never change `geometryVersion` and are not part of scene JSON. The Historic demo at [`/demos/facade_historic`](../demos/facade_historic.ts) demonstrates all 14 presets, morphing and live warmth on four shapes, including a street row with party walls.
 
 ### Industrial grammar
 
@@ -319,7 +319,7 @@ scene.setValues({ seed: 8 });
 
 Change `cladding` and `palette` in the authored params or the set overlay to update shader uniforms without rebuilding facade geometry. Changing the scene's `seed` likewise updates industrial shader detail without rebuilding. Per-instance `placement.tone` in [0, 1] biases brightness and offsets the detail seed for varied weathering.
 
-Standalone Envelopes support `glass: 'mixed' | 'transparent'` for clear panes where the design has openings, with opaque parallax shading available as `'parallax'`. Industrial instances use opaque parallax glazing in their merged draw. The [Industrial lab](../preview/lab/industrial/industrial-script.txt) includes single forms, a party-wall street row and a campus of 1,000 placements.
+Standalone Envelopes support `glass: 'mixed' | 'transparent'` for clear panes where the design has openings, with opaque parallax shading available as `'parallax'`. Industrial instances use opaque parallax glazing in their merged draw. The Industrial demo at [`/demos/facade_industrial`](../demos/facade_industrial.ts) includes a hall, a silo and a party-wall street row.
 
 For static facade studies, set `renderer.autoUpdateShadows = false` to reuse the sun shadow map during camera motion and uniform edits. Changes to facade geometry, placement proxies or part visibility refresh the map on the next render. Leave the default `true` for moving casters, other overlays or a changing sun.
 
@@ -368,7 +368,7 @@ renderer.envelopeStyle.view = 'analytic'; // Default 'mesh'.
 renderer.envelopeStyle.analyticField = 'menger'; // Or 'fillet' (default) and 'twist'.
 ```
 
-The analytic view ray marches the first supported standalone Brutalist box in scene order. It needs a perspective camera, a single axis-aligned tier at the origin, no party walls, no own `surfaces` and space for the relief between base and crown. It is a renderer setting and never part of `params` or scene JSON. Unsupported buildings keep their mesh, and `renderer.envelopeStyle.analyticFallback` gives the reason. The [Brutalist lab](../preview/lab/brutalist/brutalist-script.txt) shows nine single volumes, a party-wall row and `campus-100` with 100 instances of four prototypes. The [Brutalist README](../src/lib/sim/grammars/brutalist/README.md) lists every parameter, volume and view contract.
+The analytic view ray marches the first supported standalone Brutalist box in scene order. It needs a perspective camera, a single axis-aligned tier at the origin, no party walls, no own `surfaces` and space for the relief between base and crown. It is a renderer setting and never part of `params` or scene JSON. Unsupported buildings keep their mesh, and `renderer.envelopeStyle.analyticFallback` gives the reason. The Brutalist demo at [`/demos/facade_brutalist`](../demos/facade_brutalist.ts) shows preset blending. See [`/demos/facade_analytic`](../demos/facade_analytic.ts) for the three relief fields and mesh fallback. The [Brutalist README](../src/lib/sim/grammars/brutalist/README.md) lists every parameter, volume and view contract.
 
 ### Eco grammar
 
@@ -391,7 +391,7 @@ house.setValues(eco.resolve(eco.sample(7))); // Same seed, same design.
 const mesh = eco.build(house, { lod: 1 }); // { opaque, glass, stats }
 ```
 
-`grammars.eco` offers twenty systems in six families (`timber`, `earth`, `terrace`, `solar`, `kinetic`, `exoskeleton`) with 60 presets. `resolve()` takes a preset or a partial design over the defaults and returns `{ facade: 'eco', params, rules: {} }`. A `params` patch passed to `build()` is merged over the Envelope coordinates. `finish`, `tone` and `glow` update shader uniforms. All other parameters rebuild the mesh. `eco.families` and `eco.systemPatterns` list the systems of a family and the patterns of a system. Party walls stay blank. Eco walls are always vertical, so pyramids and spheres become upright bodies on their footprint. The [Eco README](../src/lib/sim/grammars/eco/README.md) lists every system, preset and parameter. The [Eco lab](../preview/lab/eco/eco-script.txt) shows them on three volumes and in an instanced district.
+`grammars.eco` offers twenty systems in six families (`timber`, `earth`, `terrace`, `solar`, `kinetic`, `exoskeleton`) with 60 presets. `resolve()` takes a preset or a partial design over the defaults and returns `{ facade: 'eco', params, rules: {} }`. A `params` patch passed to `build()` is merged over the Envelope coordinates. `finish`, `tone` and `glow` update shader uniforms. All other parameters rebuild the mesh. `eco.families` and `eco.systemPatterns` list the systems of a family and the patterns of a system. Party walls stay blank. Eco walls are always vertical, so pyramids and spheres become upright bodies on their footprint. The [Eco README](../src/lib/sim/grammars/eco/README.md) lists every system, preset and parameter. The Eco demo at [`/demos/facade_eco`](../demos/facade_eco.ts) shows them on three volumes.
 
 ### Tube grammar
 
@@ -411,7 +411,7 @@ const plan = tube.plan(house);
 const mesh = tube.build(house, { lod: 1 });
 ```
 
-The [Tube lab](../preview/lab/tube/tube-script.txt) compares six presets. `frame`, `ducts`, `skin`, `transit`, `cantilever` and `bay` change the geometry. `palette`, `finish` and `glow` update uniforms. Use `tube.sample(seed)` for a reproducible design or `tube.lerp(a, b, t)` to blend two designs. The palette switches at the midpoint. Both standalone and instanced buildings support the [Tube parameters](../src/lib/sim/grammars/tube/README.md#parameters).
+The Tube demo at [`/demos/facade_tube`](../demos/facade_tube.ts) compares six presets. `frame`, `ducts`, `skin`, `transit`, `cantilever` and `bay` change the geometry. `palette`, `finish` and `glow` update uniforms. Use `tube.sample(seed)` for a reproducible design or `tube.lerp(a, b, t)` to blend two designs. The palette switches at the midpoint. Both standalone and instanced buildings support the [Tube parameters](../src/lib/sim/grammars/tube/README.md#parameters).
 
 ### Instanced envelope sets
 
@@ -443,7 +443,7 @@ renderer.envelopeStyle.lod.near = 30; // Live camera tiers, no rebuild.
 
 The renderer caches each prototype by LOD and geometry key and draws it with one `InstancedMesh` per (prototype × LOD), with opaque and glazing geometry merged for those draws. The renderer caches each prototype sphere in world space at layout time and refreshes it if a built LOD grows the bounds. When the camera moves, it culls against these spheres and sorts only visible houses inside `mid` when they exceed the budget. The nearest `budget` houses get LOD 0 below `near` and LOD 1 below `mid`. Other visible instances use LOD 2, the coarsest representation. A LOD is built when a visible instance or shadow proxy first needs it. A prototype without `facade` and `rules` is its bare volume: one draw for all distances, with `wall` and `roof` from its `surfaces`, then from `envelopeStyle.palette`. Such volumes are always solid. A placed prototype with `rules` but no facade throws `RangeError` before any draw changes. The default shadow batch uses boxes. Brutalist, Eco and Tube use detailed casters at LOD 0 and a batch per prototype sharing its coarsest geometry for its other placements, including culled placements that can cast into the view. A bare volume has one level of detail, so that batch casts for all its placements and camera motion leaves the shadow map alone. A static camera and scene changes outside the set upload nothing; `envelopeStyle.overrides.warmth` keeps each house's tone offset from its prototype's warmth and only writes uniforms.
 
-`renderer.envelopeStyle.lod` holds `enabled` (true; `false` draws every visible house at LOD 0), `near` (45 m), `mid` (135 m) and `budget` (140 houses). Distances are finite and non-negative, `near` never exceeds `mid` and `budget` is a non-negative integer; anything else throws `RangeError`. The `city-1000` shape of the [Historic lab](../preview/lab/historic/historic-script.txt) places ten prototypes 1,000 times around 25 courtyards.
+`renderer.envelopeStyle.lod` holds `enabled` (true; `false` draws every visible house at LOD 0), `near` (45 m), `mid` (135 m) and `budget` (140 houses). Distances are finite and non-negative, `near` never exceeds `mid` and `budget` is a non-negative integer; anything else throws `RangeError`. In [`/demos/envelope_instancing`](../demos/envelope_instancing.ts), two prototypes share 1,000 placements along an avenue.
 
 ## Green buildings with Flora
 
@@ -461,7 +461,7 @@ flora.setValues({ pioneers: 0.2 }); // Plans only lichens, mosses and joint tuft
 const { stats, hydrology, succession } = flora.plan; // Derived, never serialized.
 ```
 
-One `Flora` greens every building of its scene where it stands: Envelopes, the houses of `Buildings` and the placements of an `EnvelopeSet`, also inside groups. Of each `Buildings` and each `EnvelopeSet` it greens the first 64 houses, so large cities stay fast. Later houses stay bare but still cast shade and block plants. `plan.stats.buildings` counts only houses with a planted wall, ledge or deck, so it is at most 64 per set and 0 for a meadow; `plan.surfaces.occluders` lists the tiers of all houses. It plans climbers, hanging strands, roof beds, street trees, pioneers, blossoms and eco-hardware. `roofs: true` on an Envelope opens its roofs for planting. Party walls stay bare. `groundWidth` and `groundDepth` (up to 64 m, centered at `groundX`, `groundZ`) let a node grow a meadow with trees on its own ground instead, at Y = 0 or on the closest Terrain. A scene can hold several nodes. `dayOfYear` in [0, 365] and `years` in [0, 30] are live inputs, all others are structural; `floraParameters` lists the cadence of each. `toJSON()` holds the inputs that differ from the defaults. The [Flora README](../src/lib/sim/flora/README.md) lists every input, layer and invariant, and [`renderer.floraStyle`](syntax-world.md#live-styles-and-structural-settings) controls the look. The [Flora lab](../preview/lab/flora/flora-script.txt) shows three scenes.
+One `Flora` greens every building of its scene where it stands: Envelopes, the houses of `Buildings` and the placements of an `EnvelopeSet`, also inside groups. Of each `Buildings` and each `EnvelopeSet` it greens the first 64 houses, so large cities stay fast. Later houses stay bare but still cast shade and block plants. `plan.stats.buildings` counts only houses with a planted wall, ledge or deck, so it is at most 64 per set and 0 for a meadow; `plan.surfaces.occluders` lists the tiers of all houses. It plans climbers, hanging strands, roof beds, street trees, pioneers, blossoms and eco-hardware. `roofs: true` on an Envelope opens its roofs for planting. Party walls stay bare. `groundWidth` and `groundDepth` (up to 64 m, centered at `groundX`, `groundZ`) let a node grow a meadow with trees on its own ground instead, at Y = 0 or on the closest Terrain. A scene can hold several nodes. `dayOfYear` in [0, 365] and `years` in [0, 30] are live inputs, all others are structural; `floraParameters` lists the cadence of each. `toJSON()` holds the inputs that differ from the defaults. The [Flora README](../src/lib/sim/flora/README.md) lists every input, layer and invariant, and [`renderer.floraStyle`](syntax-world.md#live-styles-and-structural-settings) controls the look. The Flora demo at [`/demos/flora_street`](../demos/flora_street.ts) shows a planted street. Compare [`/demos/flora_house`](../demos/flora_house.ts) for roof planting.
 
 ## Open
 

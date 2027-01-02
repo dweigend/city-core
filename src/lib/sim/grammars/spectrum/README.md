@@ -1,6 +1,6 @@
 # Spectrum
 
-Continuous field of tilted, hollow and rounded cells, exposed as `grammars.spectrum`. A **rule grammar**: it resolves to [`Envelope`](../../envelope/README.md) rules whose leaves are `spectrum` parts, and the renderer sweeps them into one indexed mesh. Eleven coordinates span the field, `lerp()` blends any two presets and `sample(seed)` rolls such a blend. Live uniform: `chroma`. Interactive lab: [`/lab/spectrum`](../../../../../preview/lab/spectrum/).
+Continuous field of tilted, hollow and rounded cells, exposed as `grammars.spectrum`. A **rule grammar**: it resolves to [`Envelope`](../../envelope/README.md) rules whose leaves are `spectrum` parts, and the renderer sweeps them into one indexed mesh. Eleven coordinates span the field, `lerp()` blends any two presets and `sample(seed)` rolls such a blend. Live uniform: `chroma`. Try [`/demos/facade_spectrum`](../../../../../demos/facade_spectrum.ts).
 
 ## Usage
 

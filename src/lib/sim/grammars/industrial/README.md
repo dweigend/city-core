@@ -1,6 +1,6 @@
 # Industrial
 
-Factory facades with structure, glazing and baked components, exposed as `grammars.industrial`. A **mesh grammar**: it builds the whole [`Envelope`](../../envelope/README.md) from its volume tiers at LOD 0, 1 and 2. Discrete menus combine freely, `lerp()` blends two designs and `sample(roll)` rolls a complete one. Live uniforms: `cladding`, `palette` and the Envelope seed. Interactive lab: [`/lab/industrial`](../../../../../preview/lab/industrial/).
+Factory facades with structure, glazing and baked components, exposed as `grammars.industrial`. A **mesh grammar**: it builds the whole [`Envelope`](../../envelope/README.md) from its volume tiers at LOD 0, 1 and 2. Discrete menus combine freely, `lerp()` blends two designs and `sample(roll)` rolls a complete one. Live uniforms: `cladding`, `palette` and the Envelope seed. Try [`/demos/facade_industrial`](../../../../../demos/facade_industrial.ts).
 
 ## Usage
 
